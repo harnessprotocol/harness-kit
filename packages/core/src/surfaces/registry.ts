@@ -611,7 +611,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   "grok-cli": {
     label: "Grok Build CLI",
     verifiedAt: "2026-12-07",
-    docs: ["https://docs.grok.com/build"],
+    docs: ["https://docs.grok.com/build/features/mcp-servers"],
     family: "grok",
     priority: true,
     requiredBinary: "grok",
@@ -663,11 +663,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     priority: true,
     appBundles: ["Zed.app"],
     detect: [
-      {
-        scope: "user",
-        path: ".config/zed",
-        pathByPlatform: { darwin: ".config/zed", linux: ".config/zed", win32: "AppData/Roaming/Zed" },
-      },
+      { scope: "user", path: ".config/zed" },
       { scope: "project", path: ".zed" },
     ],
     stores: [
@@ -678,11 +674,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         scope: "user",
         formatId: "mcp-config",
         path: ".config/zed/settings.json",
-        pathByPlatform: {
-          darwin: ".config/zed/settings.json",
-          linux: ".config/zed/settings.json",
-          win32: "AppData/Roaming/Zed/settings.json",
-        },
+        // No vendor page states the Windows path, so the store is not modelled there.
+        platforms: ["darwin", "linux"],
         syntax: "jsonc",
         mcp: ZED_DIALECT,
       },
@@ -757,8 +750,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     stores: [
       // The standalone CLI's config (C12): OpenCode's entry shape under `mcp`.
       { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".config/kilo/kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT },
-      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: "kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT },
-      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".kilo/kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT },
+      // Kilo reads either project file. Writes go to the one that exists, refuse
+      // when both do, and default to `kilo.jsonc` (same rule as OpenCode).
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: "kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT, siblingPaths: [".kilo/kilo.jsonc"] },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".kilo/kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT, siblingPaths: ["kilo.jsonc"] },
     ],
     notApplicable: [],
   },

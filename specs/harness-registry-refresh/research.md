@@ -137,4 +137,7 @@ Re-checked each UNVERIFIED row against vendor pages. No surface was dropped: all
 
 ### Corrections
 - Goose entries need `name` (and `enabled`) beside `type`; the dialect now has `nameField` to write the entry key into `name`.
-- Kilo writes go to the first listed project file (`kilo.jsonc`) even when only `.kilo/kilo.jsonc` exists; OpenCode's redirect logic is not reused.
+- Kilo project writes now go to the file that exists (`kilo.jsonc` or `.kilo/kilo.jsonc`), refuse when both exist, and default to `kilo.jsonc` (same rule as OpenCode, shared helper).
+- Goose `builtin` and `platform` extensions (https://goose-docs.ai/docs/guides/config-files: "Supported extension types are `builtin`, `platform`, `stdio`, and `streamable_http`") are not MCP servers; reads pass over them silently and writes refuse to replace one.
+- Zed Windows path dropped: no vendor page states it (https://zed.dev/docs/configuring-zed, /docs/ai/mcp and /docs/windows name none). The user store applies to darwin and linux only (`platforms`); on Windows it is neither read nor written and the write allowlist omits it. The darwin/linux path `~/.config/zed/settings.json` rests on https://zed.dev/docs/configuring-zed, where it appears as a comment in an example, with no OS named.
+- Grok Build CLI MCP fields are documented at https://docs.grok.com/build/features/mcp-servers (command, args, env, url, headers, `${VAR}`; `~/.grok/config.toml` and `.grok/config.toml`); that page, not /build, is the citation, and it has a verbatim example.

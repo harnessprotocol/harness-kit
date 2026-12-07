@@ -13,7 +13,7 @@ import { isRecord } from "../utils/is-record.js";
 import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import { reverseTranslateServer, type McpJsonEntry } from "../import/read-mcp.js";
 import { readMcpMap } from "../codecs/mcp-file.js";
-import { fromDialect as fromMcpDialect } from "../surfaces/mcp-dialects.js";
+import { fromDialect as fromMcpDialect, isNonServerEntry } from "../surfaces/mcp-dialects.js";
 import { frontmatterName, frontmatterDescription } from "../import/read-skills.js";
 import { readCodexMarketplaces, readCodexMcp, readCodexPlugins } from "../codecs/toml-codex.js";
 import { readCopilotPlugins } from "../codecs/dir-copilot-plugins.js";
@@ -398,6 +398,8 @@ async function readMcpConfigStore(
       });
       continue;
     }
+    // A documented non-MCP entry type (goose `builtin`) is not a server and not a problem.
+    if (isNonServerEntry(entry, dialect)) continue;
     const server = fromMcpDialect(entry, dialect);
     if (!server) {
       skipped.push({

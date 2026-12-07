@@ -146,6 +146,11 @@ export const PRODUCT_FAMILIES = [
 /** The harness product a surface belongs to (multiple surfaces may share one). */
 export type ProductFamily = (typeof PRODUCT_FAMILIES)[number];
 
+/** Whether a store applies on `platform` (see {@link ConfigStore.platforms}). */
+export function storeAppliesOn(store: ConfigStore, platform: "darwin" | "win32" | "linux"): boolean {
+  return store.platforms === undefined || store.platforms.includes(platform);
+}
+
 /** Note: "user" corresponds to "personal" in the portability layer vocabulary (HarnessScope). */
 export type SurfaceScope = "user" | "project";
 
@@ -212,6 +217,18 @@ export interface ConfigStore {
   mcp?: McpDialect;
   /** `false`: HarnessKit reads this store but never writes it. */
   writable?: false;
+  /**
+   * The only operating systems the vendor documents this store for. Absent =
+   * every OS. On another OS the store does not exist for HarnessKit: it is
+   * neither read nor written, and the write allowlist omits it.
+   */
+  platforms?: Array<"darwin" | "win32" | "linux">;
+  /**
+   * Other project-relative paths at the same scope that hold the same config
+   * (Kilo's `kilo.jsonc` and `.kilo/kilo.jsonc`). A write goes to the one
+   * that exists, and is refused when more than one does.
+   */
+  siblingPaths?: string[];
   /**
    * The store only takes effect while another file holds a given value
    * (e.g. an experimental flag in a settings file). `jsonPath` addresses the

@@ -40,6 +40,12 @@ export interface McpDialect {
   extraFields?: Record<string, unknown>;
   /** The entry also carries its own key under this field (goose `name`); never overwrites a value already present. */
   nameField?: "name";
+  /**
+   * Entries whose transport field holds one of these values are not MCP
+   * servers (goose `builtin`, `platform`): reads pass over them silently and
+   * writes never replace them.
+   */
+  nonServerTypes?: string[];
 }
 
 /** Claude Code's `mcpServers` entry: `type` always written, plain `${NAME}` refs. */
@@ -232,6 +238,9 @@ export const GOOSE_DIALECT: McpDialect = {
   supports: ["stdio", "http"],
   extraFields: { enabled: true },
   nameField: "name",
+  // "Supported extension types are builtin, platform, stdio, and streamable_http."
+  // (https://goose-docs.ai/docs/guides/config-files)
+  nonServerTypes: ["builtin", "platform"],
 };
 
 /** Kiro's `mcp.json`: `mcpServers`, no transport field, `${VAR}` refs, `disabled`. */
@@ -440,6 +449,14 @@ export function fromDialect(entry: Record<string, unknown>, d: McpDialect): McpS
   if (url === undefined) return null;
   const headers = stringRecord(entry.headers, ref);
   return { transport: known, url: ref(url), ...(headers ? { headers } : {}) };
+}
+
+/** Whether the entry is one of the dialect's non-MCP extension types. */
+export function isNonServerEntry(entry: Record<string, unknown>, d: McpDialect): boolean {
+  const field = d.transport.field;
+  if (!field || !d.nonServerTypes) return false;
+  const value = entry[field];
+  return typeof value === "string" && d.nonServerTypes.includes(value);
 }
 
 /** Whether the entry is switched off, by the dialect's `disabled` field (both polarities). */

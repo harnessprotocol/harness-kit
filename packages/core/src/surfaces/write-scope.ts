@@ -1,5 +1,6 @@
 import type { TransactionRoot } from "../portability/transaction.js";
 import { SURFACES } from "./registry.js";
+import { storeAppliesOn } from "./types.js";
 import type { ConfigStore, PlatformPathOverrides, SurfaceDescriptor } from "./types.js";
 import { isWritableStore } from "../write/write-store.js";
 
@@ -62,6 +63,7 @@ export function homeWriteScope(
     for (const store of surface.stores) {
       if (store.scope !== "user") continue;
       if (!isWritableStore(store)) continue;
+      if (!storeAppliesOn(store, platform)) continue;
       const path = normalize(store.pathByPlatform?.[platform] ?? store.path);
       if (path.length === 0) continue;
       if (isDirectoryStore(store)) directories.add(path);

@@ -10,6 +10,7 @@ import type {
   SurfaceScope,
 } from "../surfaces/types.js";
 import { SURFACES } from "../surfaces/registry.js";
+import { storeAppliesOn } from "../surfaces/types.js";
 import { readMarketplaceStore, readStore } from "./read-store.js";
 import type { MarketplaceEntry, SkippedEntry } from "./read-store.js";
 
@@ -86,6 +87,7 @@ function resolveStorePath(
   item: ConfigStore | DetectProbe | MarketplaceStore,
   opts: ObserveOptions,
 ): string | null {
+  if ("kind" in item && !storeAppliesOn(item, opts.platform)) return null;
   const relativePath = item.pathByPlatform?.[opts.platform] ?? item.path;
   if (item.scope === "user") return fs.joinPath(opts.homeRoot, relativePath);
   if (opts.projectRoot === null) return null;

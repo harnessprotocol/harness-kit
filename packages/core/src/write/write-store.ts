@@ -1,6 +1,6 @@
 import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "../codecs/json-opencode.js";
 import { McpFileParseError, readMcpMap, writeMcpEntry } from "../codecs/mcp-file.js";
-import { UnsupportedTransportError, dialectFromShape, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
+import { UnsupportedTransportError, dialectFromShape, isNonServerEntry, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
 import { writeCodexMcp } from "../codecs/toml-codex.js";
 import type { CodexMcpValue } from "../codecs/toml-codex.js";
 import {
@@ -14,6 +14,7 @@ import { parse as parseJsonc } from "jsonc-parser";
 import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessResourceKind } from "../portability/types.js";
+import { storeAppliesOn } from "../surfaces/types.js";
 import type { ConfigStore, StoreFormatId, SurfaceDescriptor, SurfaceScope } from "../surfaces/types.js";
 import type { McpServer } from "../types.js";
 import { isRecord } from "../utils/is-record.js";
@@ -138,6 +139,22 @@ async function writeJsonMcpServers(
   };
 }
 
+/**
+ * Of several files a harness reads as one config, the one an edit belongs in:
+ * the only one that exists, `candidates[0]` when none does. `conflict` lists
+ * the files when more than one exists, because an edit would land in an
+ * arbitrary one. Shared by OpenCode and every store with `siblingPaths`.
+ */
+async function pickExistingConfig(
+  fs: FsProvider,
+  candidates: string[],
+): Promise<{ path: string } | { conflict: string[] }> {
+  const present: string[] = [];
+  for (const candidate of candidates) if (await fs.exists(candidate)) present.push(candidate);
+  if (present.length > 1) return { conflict: present };
+  return { path: present[0] ?? candidates[0]! };
+}
+
 // ── mcp-config ──────────────────────────────────────────────────
 
 const ENV_REFERENCE = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/;
@@ -160,11 +177,22 @@ function findEnvReference(server: McpServer): string | null {
 async function writeMcpConfig(
   fs: FsProvider,
   store: ConfigStore,
-  path: string,
+  requestedPath: string,
   edit: StoreEdit,
 ): Promise<StoreWritePlan> {
+  let path = requestedPath;
   if (store.writable === false) {
     return unsupported(`${path} is read-only in harness-kit (legacy location)`);
+  }
+  if (store.siblingPaths && requestedPath.endsWith(store.path)) {
+    const root = requestedPath.slice(0, requestedPath.length - store.path.length);
+    const picked = await pickExistingConfig(fs, [requestedPath, ...store.siblingPaths.map((s) => `${root}${s}`)]);
+    if ("conflict" in picked) {
+      return unsupported(
+        `both ${picked.conflict.join(" and ")} exist — the harness reads them as one config, so harness-kit will not guess which to edit. Remove or merge one.`,
+      );
+    }
+    path = picked.path;
   }
   const dialect = store.mcp;
   if (!dialect) return unsupported(`${path}: the store declares no mcp dialect.`);
@@ -179,6 +207,9 @@ async function writeMcpConfig(
       return unsupported(`${path} is not valid ${syntax} (${error}) — fix it before syncing into it.`);
     }
     const current = entries[edit.name];
+    if (isRecord(current) && isNonServerEntry(current, dialect)) {
+      return unsupported(`${path}: '${edit.name}' is a built-in extension, not an MCP server — harness-kit will not replace it.`);
+    }
     if (dialect.envRef === "none") {
       const at = findEnvReference(edit.value as McpServer);
       if (at !== null) {
@@ -241,14 +272,13 @@ async function writeJsonOpencode(
   const dir = path.slice(0, slash + 1);
   if (names.includes(path.slice(slash + 1))) {
     const [jsonPath, jsoncPath] = names.map((n) => `${dir}${n}`) as [string, string];
-    const hasJson = await fs.exists(jsonPath);
-    const hasJsonc = await fs.exists(jsoncPath);
-    if (hasJson && hasJsonc) {
+    const picked = await pickExistingConfig(fs, [path, ...[jsonPath, jsoncPath].filter((p) => p !== path)]);
+    if ("conflict" in picked) {
       return unsupported(
         `both ${jsonPath} and ${jsoncPath} exist — OpenCode merges them, so harness-kit will not guess which to edit. Remove or merge one.`,
       );
     }
-    path = hasJsonc ? jsoncPath : hasJson ? jsonPath : path;
+    path = picked.path;
   }
   const before = await readBefore(fs, path);
   const text = before ?? "";
@@ -550,6 +580,7 @@ export async function resolveWriteStore(
   for (const store of surface.stores) {
     if (store.kind !== kind || store.scope !== scope) continue;
     if (!isWritableStore(store)) continue;
+    if (!storeAppliesOn(store, platform)) continue;
     if (await writeWhenHolds(store, fs, homeRoot, platform)) return store;
   }
   return null;

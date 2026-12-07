@@ -1,5 +1,5 @@
-# Shape from https://docs.grok.com/build (MCP, [mcp_servers.<name>] tables). The vendor page
-# publishes no verbatim example; field names are the documented ones.
+# Adapted from https://docs.grok.com/build/features/mcp-servers ([mcp_servers.<name>] tables:
+# command/args/env, url/headers, ${VAR} references).
 model = "grok-build"
 
 [mcp_servers.local-server]

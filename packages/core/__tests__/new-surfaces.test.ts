@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { observeSurface } from "../src/observe/observe-surface.js";
 import type { ObserveOptions } from "../src/observe/observe-surface.js";
 import { getSurface } from "../src/surfaces/registry.js";
+import { homeWriteScope } from "../src/surfaces/write-scope.js";
 import { PRODUCT_FAMILIES, SURFACE_IDS } from "../src/surfaces/types.js";
 import type { SurfaceId } from "../src/surfaces/types.js";
 import { planStoreWrite, resolveWriteStore } from "../src/write/write-store.js";
@@ -135,8 +136,7 @@ describe.each(CASES)("$id", (c) => {
   it("reads the vendor example", async () => {
     const fs = new MockFsProvider({ [`${HOME}/${c.path}`]: text }, PROJECT, HOME);
     const obs = await observeSurface(fs, getSurface(c.id), OPTS);
-    // Goose lists builtin extensions beside MCP servers; those are not servers.
-    expect(obs.skipped.filter((k) => !k.reason.includes("'developer'"))).toEqual([]);
+    expect(obs.skipped).toEqual([]);
     const mcp = Object.fromEntries(
       obs.resources.filter((r) => r.kind === "mcp-server").map((r) => [r.name, r.value]),
     );
@@ -204,6 +204,86 @@ describe("zed", () => {
   });
 });
 
+describe("kilo project config (one of two files)", () => {
+  const kilo = getSurface("kilo");
+  const ROOT_FILE = `${PROJECT}/kilo.jsonc`;
+  const DIR_FILE = `${PROJECT}/.kilo/kilo.jsonc`;
+  const body = (names: string[]) =>
+    `// kilo\n{\n  "model": "x",\n  "mcp": {\n${names.map((n) => `    "${n}": { "type": "local", "command": ["a"] }`).join(",\n")}\n  }\n}\n`;
+
+  async function write(fs: MockFsProvider, name: string, value: McpServer | null) {
+    const store = await resolveWriteStore(kilo, "mcp-server", "project", fs, HOME);
+    return planStoreWrite(fs, store!, `${PROJECT}/${store!.path}`, { kind: "mcp-server", name, value });
+  }
+
+  it("edits the server in .kilo/kilo.jsonc when that is the only file, creating nothing else", async () => {
+    const fs = new MockFsProvider({ [DIR_FILE]: body(["one"]) }, PROJECT, HOME);
+    const plan = await write(fs, "one", LOCAL);
+    if (!plan.supported) throw new Error(plan.reason);
+    expect(plan.changes.map((c) => c.path)).toEqual([DIR_FILE]);
+    expect(plan.changes[0]!.after).toContain("// kilo");
+    expect(plan.changes[0]!.after).toContain('"model": "x"');
+  });
+
+  it("removes a server from .kilo/kilo.jsonc", async () => {
+    const fs = new MockFsProvider({ [DIR_FILE]: body(["one", "two"]) }, PROJECT, HOME);
+    const plan = await write(fs, "one", null);
+    if (!plan.supported) throw new Error(plan.reason);
+    expect(plan.changes.map((c) => c.path)).toEqual([DIR_FILE]);
+    expect(Object.keys((parseJsonc(plan.changes[0]!.after!) as { mcp: object }).mcp)).toEqual(["two"]);
+  });
+
+  it("adds a server to .kilo/kilo.jsonc rather than creating kilo.jsonc", async () => {
+    const fs = new MockFsProvider({ [DIR_FILE]: body(["one"]) }, PROJECT, HOME);
+    const plan = await write(fs, "new", REMOTE);
+    if (!plan.supported) throw new Error(plan.reason);
+    expect(plan.changes.map((c) => c.path)).toEqual([DIR_FILE]);
+  });
+
+  it("writes kilo.jsonc when neither file exists, and when only kilo.jsonc does", async () => {
+    const none = await write(new MockFsProvider({}, PROJECT, HOME), "x", LOCAL);
+    if (!none.supported) throw new Error(none.reason);
+    expect(none.changes.map((c) => c.path)).toEqual([ROOT_FILE]);
+    const root = await write(new MockFsProvider({ [ROOT_FILE]: body(["one"]) }, PROJECT, HOME), "x", LOCAL);
+    if (!root.supported) throw new Error(root.reason);
+    expect(root.changes.map((c) => c.path)).toEqual([ROOT_FILE]);
+  });
+
+  it("refuses when both files exist, naming both", async () => {
+    const fs = new MockFsProvider({ [ROOT_FILE]: body(["a"]), [DIR_FILE]: body(["b"]) }, PROJECT, HOME);
+    const plan = await write(fs, "a", LOCAL);
+    expect(plan.supported).toBe(false);
+    if (!plan.supported) {
+      expect(plan.reason).toContain(ROOT_FILE);
+      expect(plan.reason).toContain(DIR_FILE);
+    }
+  });
+});
+
+describe("zed on Windows", () => {
+  it("has no user store there: no vendor page states the path", async () => {
+    const zed = getSurface("zed");
+    const user = zed.stores.find((s) => s.scope === "user")!;
+    expect(user.platforms).toEqual(["darwin", "linux"]);
+    const fs = new MockFsProvider({}, PROJECT, HOME);
+    expect(await resolveWriteStore(zed, "mcp-server", "user", fs, HOME, "win32")).toBeNull();
+    expect((await resolveWriteStore(zed, "mcp-server", "user", fs, HOME, "linux"))?.path).toBe(".config/zed/settings.json");
+    expect(homeWriteScope("win32").files.has(".config/zed/settings.json")).toBe(false);
+    expect(homeWriteScope("win32").files.has("AppData/Roaming/Zed/settings.json")).toBe(false);
+    expect(homeWriteScope("linux").files.has(".config/zed/settings.json")).toBe(true);
+    // Not read either: a file at the Unix path is ignored on Windows.
+    const withFile = new MockFsProvider({ [`${HOME}/.config/zed/settings.json`]: '{"context_servers":{"a":{"command":"x"}}}' }, PROJECT, HOME);
+    const obs = await observeSurface(withFile, zed, { ...OPTS, platform: "win32" });
+    expect(obs.resources.filter((r) => r.kind === "mcp-server")).toEqual([]);
+  });
+});
+
+describe("grok-cli citation", () => {
+  it("cites the MCP page that documents the fields", () => {
+    expect(getSurface("grok-cli").docs).toContain("https://docs.grok.com/build/features/mcp-servers");
+  });
+});
+
 describe("amp", () => {
   it("keeps `amp.mcpServers` as one literal key, not a nested path", async () => {
     const fs = new MockFsProvider({}, PROJECT, HOME);
@@ -213,6 +293,35 @@ describe("amp", () => {
 });
 
 describe("goose", () => {
+  it("passes over builtin and platform extensions silently: not servers, not skipped", async () => {
+    const config = [
+      "extensions:",
+      "  developer:",
+      "    type: builtin",
+      "    name: developer",
+      "    enabled: true",
+      "    bundled: true",
+      "  computercontroller:",
+      "    type: platform",
+      "    name: computercontroller",
+      "    enabled: true",
+      "",
+    ].join("\n");
+    const fs = new MockFsProvider({ [`${HOME}/.config/goose/config.yaml`]: config }, PROJECT, HOME);
+    const obs = await observeSurface(fs, getSurface("goose"), OPTS);
+    expect(obs.skipped).toEqual([]);
+    expect(obs.resources.filter((r) => r.kind === "mcp-server")).toEqual([]);
+  });
+
+  it("refuses to overwrite a builtin extension with an MCP server of the same name", async () => {
+    const config = "extensions:\n  developer:\n    type: builtin\n    name: developer\n    enabled: true\n";
+    const fs = new MockFsProvider({ [`${HOME}/.config/goose/config.yaml`]: config }, PROJECT, HOME);
+    const store = getSurface("goose").stores.find((s) => s.kind === "mcp-server")!;
+    const result = await planStoreWrite(fs, store, `${HOME}/${store.path}`, { kind: "mcp-server", name: "developer", value: LOCAL });
+    expect(result.supported).toBe(false);
+    if (!result.supported) expect(result.reason).toContain("built-in");
+  });
+
   it("writes the fields Goose requires and keeps other config", async () => {
     const original = "GOOSE_PROVIDER: anthropic\nextensions:\n  developer:\n    type: builtin\n    name: developer\n    enabled: true\n";
     const fs = new MockFsProvider({ [`${HOME}/.config/goose/config.yaml`]: original }, PROJECT, HOME);

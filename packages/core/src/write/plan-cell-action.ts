@@ -7,6 +7,7 @@ import { buildCapabilityMatrix, buildLossReport } from "../portability/capabilit
 import type { HarnessResource, LossReport } from "../portability/types.js";
 import { looksLikeSecret } from "../portability/secrets.js";
 import { SURFACES } from "../surfaces/registry.js";
+import { storeAppliesOn } from "../surfaces/types.js";
 import { getSurfaceFrom } from "../surfaces/resolve.js";
 import type {
   ConfigStore,
@@ -152,6 +153,7 @@ function lossFor(
 
 /** Resolve a store's absolute path for this platform and scope. */
 function storePath(fs: FsProvider, store: ConfigStore, opts: ObserveOptions): string | null {
+  if (!storeAppliesOn(store, opts.platform)) return null;
   const relative = store.pathByPlatform?.[opts.platform] ?? store.path;
   if (store.scope === "user") return fs.joinPath(opts.homeRoot, relative);
   if (opts.projectRoot === null) return null;

@@ -236,6 +236,14 @@ function validateStore(value: unknown, path: string): ConfigStore {
     }
     store.syntax = syntax;
   }
+  if (value.platforms !== undefined) {
+    store.platforms = validateStringArray(value.platforms, `${path}.platforms`).map((p, i) =>
+      requireOneOf(p, ["darwin", "win32", "linux"] as const, `${path}.platforms[${i}]`),
+    );
+  }
+  if (value.siblingPaths !== undefined) {
+    store.siblingPaths = validateStringArray(value.siblingPaths, `${path}.siblingPaths`);
+  }
   if (value.writable !== undefined) {
     if (value.writable !== false) {
       fail(`${path}.writable must be false when present (got ${describe(value.writable)})`);
@@ -335,6 +343,9 @@ function validateMcpDialect(value: unknown, path: string): McpDialect {
   if (value.extraFields !== undefined) {
     if (!isRecord(value.extraFields)) fail(`${path}.extraFields must be an object (got ${describe(value.extraFields)})`);
     dialect.extraFields = { ...value.extraFields };
+  }
+  if (value.nonServerTypes !== undefined) {
+    dialect.nonServerTypes = validateStringArray(value.nonServerTypes, `${path}.nonServerTypes`);
   }
   if (value.nameField !== undefined) {
     dialect.nameField = requireOneOf(value.nameField, ["name"] as const, `${path}.nameField`);
