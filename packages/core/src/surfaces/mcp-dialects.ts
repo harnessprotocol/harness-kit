@@ -38,6 +38,8 @@ export interface McpDialect {
   supports: McpTransport[];
   /** Fixed fields the harness requires on every entry (goose `enabled: true`); never overwrite a value already present. */
   extraFields?: Record<string, unknown>;
+  /** The entry also carries its own key under this field (goose `name`); never overwrites a value already present. */
+  nameField?: "name";
 }
 
 /** Claude Code's `mcpServers` entry: `type` always written, plain `${NAME}` refs. */
@@ -158,6 +160,108 @@ export const DEVIN_DIALECT: McpDialect = {
   supports: ["stdio", "http", "sse"],
 };
 
+/** Grok Build CLI `config.toml`: TOML `mcp_servers` tables, transport inferred, `${VAR}` refs. */
+export const GROK_CLI_DIALECT: McpDialect = {
+  root: ["mcp_servers"],
+  transport: { field: null, values: {} },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "plain",
+  supports: ["stdio", "http"],
+};
+
+/**
+ * Antigravity `mcp_config.json`: `mcpServers`, remote servers use `serverUrl`
+ * (`url` also reads) over streamable HTTP only, no transport field. The vendor
+ * documents no variable interpolation, so references are never written.
+ */
+export const ANTIGRAVITY_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: null, values: {} },
+  urlField: "serverUrl",
+  altUrlFields: ["url"],
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "none",
+  disabled: { field: "disabled", invert: false },
+  supports: ["stdio", "http"],
+};
+
+/** Zed `context_servers`: `command`/`args`/`env` or `url`/`headers`, no transport field, no documented interpolation. */
+export const ZED_DIALECT: McpDialect = {
+  root: ["context_servers"],
+  transport: { field: null, values: {} },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "none",
+  supports: ["stdio", "http"],
+};
+
+/** Cline's `cline_mcp_settings.json`: `type` streamableHttp|sse for remote servers, none for stdio. */
+export const CLINE_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: "type", values: { http: "streamableHttp", sse: "sse" }, omitForStdio: true },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "none",
+  disabled: { field: "disabled", invert: false },
+  supports: ["stdio", "http", "sse"],
+};
+
+/**
+ * Goose `config.yaml` `extensions`: `type` stdio|streamable_http, `cmd`/`envs`,
+ * remote `uri`, plus the `name` and `enabled` fields every entry carries.
+ * SSE is no longer supported.
+ */
+export const GOOSE_DIALECT: McpDialect = {
+  root: ["extensions"],
+  transport: { field: "type", values: { stdio: "stdio", http: "streamable_http" } },
+  urlField: "uri",
+  command: "string+args",
+  commandField: "cmd",
+  envField: "envs",
+  envRef: "none",
+  disabled: { field: "enabled", invert: true },
+  supports: ["stdio", "http"],
+  extraFields: { enabled: true },
+  nameField: "name",
+};
+
+/** Kiro's `mcp.json`: `mcpServers`, no transport field, `${VAR}` refs, `disabled`. */
+export const KIRO_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: null, values: {} },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "plain",
+  disabled: { field: "disabled", invert: false },
+  supports: ["stdio", "http"],
+};
+
+/** Qwen Code `settings.json`: the Gemini CLI shape (`httpUrl` streamable HTTP, `url` SSE), `${VAR}` refs. */
+export const QWEN_DIALECT: McpDialect = { ...GEMINI_DIALECT };
+
+/** Amp `settings.json`: the single literal key `amp.mcpServers`; `url`/`headers`, `${VAR}` refs. */
+export const AMP_DIALECT: McpDialect = {
+  root: ["amp.mcpServers"],
+  transport: { field: null, values: {} },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "plain",
+  supports: ["stdio", "http"],
+};
+
 /** The dialect a legacy `shape: { rootKey, envRefDialect }` store described. */
 export function dialectFromShape(shape: { rootKey?: string; envRefDialect?: EnvRefDialect } | undefined): McpDialect {
   return {
@@ -214,6 +318,7 @@ export function toDialect(
   d: McpDialect,
   existing?: Record<string, unknown>,
   surfaceLabel = "this harness",
+  entryName?: string,
 ): Record<string, unknown> {
   if (!d.supports.includes(server.transport)) {
     throw new UnsupportedTransportError(server.transport, surfaceLabel);
@@ -253,6 +358,7 @@ export function toDialect(
   for (const [key, value] of Object.entries(d.extraFields ?? {})) {
     if (!(key in result)) result[key] = value;
   }
+  if (d.nameField && entryName !== undefined && !(d.nameField in result)) result[d.nameField] = entryName;
   return result;
 }
 

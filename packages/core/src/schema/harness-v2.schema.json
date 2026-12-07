@@ -19,7 +19,7 @@
       "type": "object",
       "description": "Lossless target-native configuration. A block is only applied by its matching adapter.",
       "propertyNames": {
-        "enum": ["claude-code", "claude-desktop", "grok-build", "cursor", "copilot", "copilot-vscode", "copilot-cli", "codex", "opencode", "pi", "devin", "windsurf", "gemini", "junie"]
+        "enum": ["claude-code", "claude-desktop", "grok-build", "cursor", "copilot", "copilot-vscode", "copilot-cli", "codex", "opencode", "pi", "devin", "windsurf", "gemini", "junie", "grok-cli", "antigravity", "zed", "cline", "goose", "kilo", "kiro", "qwen", "amp"]
       },
       "additionalProperties": {
         "type": "object",

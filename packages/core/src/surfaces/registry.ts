@@ -1,13 +1,22 @@
 import { SURFACE_IDS } from "./types.js";
 import type { SurfaceDescriptor, SurfaceId } from "./types.js";
 import {
+  AMP_DIALECT,
+  ANTIGRAVITY_DIALECT,
+  CLINE_DIALECT,
   COPILOT_CLI_DIALECT,
   COPILOT_PORTABLE_DIALECT,
   DEVIN_DIALECT,
   GEMINI_DIALECT,
+  GOOSE_DIALECT,
+  GROK_CLI_DIALECT,
   JUNIE_DIALECT,
+  KIRO_DIALECT,
+  OPENCODE_V1_DIALECT,
   OPENCODE_V2_DIALECT,
   PI_DIALECT,
+  QWEN_DIALECT,
+  ZED_DIALECT,
 } from "./mcp-dialects.js";
 
 /**
@@ -593,6 +602,236 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".junie/AGENTS.md" },
       { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".junie/mcp/mcp.json", syntax: "json", mcp: JUNIE_DIALECT },
+    ],
+    notApplicable: [],
+  },
+  // ── Surfaces added in the 2026-12 registry refresh. A store is declared only
+  // where a vendor page confirms its path and shape (C13); kinds left out
+  // render "unmanaged locally". Plugin cells stay read-only: no installer.
+  "grok-cli": {
+    label: "Grok Build CLI",
+    verifiedAt: "2026-12-07",
+    docs: ["https://docs.grok.com/build"],
+    family: "grok",
+    priority: true,
+    requiredBinary: "grok",
+    ambiguousDetect: ["AGENTS.md"],
+    detect: [
+      { scope: "user", path: ".grok" },
+      { scope: "project", path: ".grok" },
+    ],
+    stores: [
+      // The project file honours only [mcp_servers], [plugins] and [permission].
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".grok/config.toml", syntax: "toml", mcp: GROK_CLI_DIALECT },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".grok/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".grok/rules", shape: { directory: true } },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".grok/config.toml", syntax: "toml", mcp: GROK_CLI_DIALECT },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".grok/skills" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".grok/rules", shape: { directory: true } },
+    ],
+    notApplicable: [],
+  },
+  antigravity: {
+    label: "Antigravity",
+    verifiedAt: "2026-12-07",
+    docs: ["https://antigravity.google/docs/mcp", "https://github.com/google-gemini/gemini-cli/discussions/27274"],
+    family: "antigravity",
+    priority: true,
+    requiredBinary: "agy",
+    ambiguousDetect: ["AGENTS.md"],
+    detect: [
+      { scope: "user", path: ".gemini/config" },
+      { scope: "project", path: ".agents/mcp_config.json" },
+    ],
+    stores: [
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".gemini/config/mcp_config.json", syntax: "json", mcp: ANTIGRAVITY_DIALECT },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".gemini/config/skills" },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".agents/mcp_config.json", syntax: "json", mcp: ANTIGRAVITY_DIALECT },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".agents/rules", shape: { directory: true } },
+    ],
+    notApplicable: [],
+  },
+  zed: {
+    label: "Zed",
+    verifiedAt: "2026-12-07",
+    docs: ["https://zed.dev/docs/ai/mcp", "https://zed.dev/docs/configuring-zed"],
+    family: "zed",
+    priority: true,
+    appBundles: ["Zed.app"],
+    detect: [
+      {
+        scope: "user",
+        path: ".config/zed",
+        pathByPlatform: { darwin: ".config/zed", linux: ".config/zed", win32: "AppData/Roaming/Zed" },
+      },
+      { scope: "project", path: ".zed" },
+    ],
+    stores: [
+      // The settings file holds every Zed setting; a write replaces only the
+      // one entry under context_servers and keeps comments and the rest.
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".config/zed/settings.json",
+        pathByPlatform: {
+          darwin: ".config/zed/settings.json",
+          linux: ".config/zed/settings.json",
+          win32: "AppData/Roaming/Zed/settings.json",
+        },
+        syntax: "jsonc",
+        mcp: ZED_DIALECT,
+      },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".zed/settings.json", syntax: "jsonc", mcp: ZED_DIALECT },
+    ],
+    notApplicable: [],
+  },
+  cline: {
+    label: "Cline",
+    verifiedAt: "2026-12-07",
+    docs: ["https://docs.cline.bot/cline-cli/mcp-servers", "https://docs.cline.bot/cline-cli/overview"],
+    family: "cline",
+    priority: true,
+    requiredBinary: "cline",
+    detect: [{ scope: "user", path: ".cline" }],
+    stores: [
+      // The CLI's own settings file (C12). The IDE extensions keep theirs in
+      // editor global storage, which no vendor page documents.
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".cline/data/settings/cline_mcp_settings.json",
+        syntax: "json",
+        mcp: CLINE_DIALECT,
+      },
+    ],
+    notApplicable: [],
+  },
+  goose: {
+    label: "Goose",
+    verifiedAt: "2026-12-07",
+    docs: ["https://goose-docs.ai/docs/guides/config-files", "https://goose-docs.ai/docs/getting-started/using-extensions"],
+    family: "goose",
+    priority: true,
+    detect: [
+      {
+        scope: "user",
+        path: ".config/goose",
+        pathByPlatform: { darwin: ".config/goose", linux: ".config/goose", win32: "AppData/Roaming/Block/goose/config" },
+      },
+    ],
+    stores: [
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".config/goose/config.yaml",
+        pathByPlatform: {
+          darwin: ".config/goose/config.yaml",
+          linux: ".config/goose/config.yaml",
+          win32: "AppData/Roaming/Block/goose/config/config.yaml",
+        },
+        syntax: "yaml",
+        mcp: GOOSE_DIALECT,
+      },
+    ],
+    notApplicable: [],
+  },
+  kilo: {
+    label: "Kilo Code",
+    verifiedAt: "2026-12-07",
+    docs: ["https://kilo.ai/docs/automate/mcp/using-in-kilo-code", "https://kilo.ai/docs/cli"],
+    family: "kilo",
+    priority: true,
+    requiredBinary: "kilo",
+    detect: [
+      { scope: "user", path: ".config/kilo" },
+      { scope: "project", path: ".kilo" },
+      { scope: "project", path: "kilo.jsonc" },
+    ],
+    stores: [
+      // The standalone CLI's config (C12): OpenCode's entry shape under `mcp`.
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".config/kilo/kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: "kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".kilo/kilo.jsonc", syntax: "jsonc", mcp: OPENCODE_V1_DIALECT },
+    ],
+    notApplicable: [],
+  },
+  kiro: {
+    label: "Kiro",
+    verifiedAt: "2026-12-07",
+    docs: ["https://kiro.dev/docs/mcp/configuration/", "https://kiro.dev/docs/skills/", "https://kiro.dev/docs/cli/"],
+    family: "kiro",
+    priority: true,
+    requiredBinary: "kiro-cli",
+    // The IDE and kiro-cli share ~/.kiro/settings/mcp.json (C12).
+    mergedClients: ["kiro-ide", "kiro-cli"],
+    detect: [
+      { scope: "user", path: ".kiro" },
+      { scope: "project", path: ".kiro" },
+    ],
+    stores: [
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".kiro/settings/mcp.json", syntax: "json", mcp: KIRO_DIALECT },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".kiro/skills" },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".kiro/settings/mcp.json", syntax: "json", mcp: KIRO_DIALECT },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".kiro/skills" },
+    ],
+    notApplicable: [],
+  },
+  qwen: {
+    label: "Qwen Code",
+    verifiedAt: "2026-12-07",
+    docs: [
+      "https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/",
+      "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
+    ],
+    family: "qwen",
+    priority: false,
+    requiredBinary: "qwen",
+    ambiguousDetect: ["AGENTS.md"],
+    detect: [
+      { scope: "user", path: ".qwen" },
+      { scope: "project", path: ".qwen" },
+    ],
+    stores: [
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".qwen/settings.json", syntax: "jsonc", mcp: QWEN_DIALECT },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".qwen/settings.json", syntax: "jsonc", mcp: QWEN_DIALECT },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".qwen/skills" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
+    ],
+    notApplicable: [],
+  },
+  amp: {
+    label: "Amp",
+    verifiedAt: "2026-12-07",
+    docs: [
+      "https://ampcode.com/docs/customize/mcp",
+      "https://ampcode.com/docs/customize/agents-md",
+      "https://ampcode.com/docs/customize/skills",
+    ],
+    family: "amp",
+    priority: false,
+    requiredBinary: "amp",
+    ambiguousDetect: ["AGENTS.md"],
+    detect: [
+      { scope: "user", path: ".config/amp" },
+      { scope: "project", path: ".amp" },
+    ],
+    stores: [
+      // `amp.mcpServers` is one literal key, not a nested path.
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".config/amp/settings.json", syntax: "jsonc", mcp: AMP_DIALECT },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".config/amp/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".config/amp/AGENTS.md" },
+      // Workspace servers run only after `amp mcp approve <name>`.
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".amp/settings.json", syntax: "jsonc", mcp: AMP_DIALECT, trustGated: true },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
     ],
     notApplicable: [],
   },

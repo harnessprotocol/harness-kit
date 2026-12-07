@@ -65,6 +65,10 @@ describe("TARGETS is derived from the registry", () => {
       { platform: "devin", indicators: ["AGENTS.md"], needsConfirmation: true },
       { platform: "gemini", indicators: ["AGENTS.md"], needsConfirmation: true },
       { platform: "junie", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "grok-cli", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "antigravity", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "qwen", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "amp", indicators: ["AGENTS.md"], needsConfirmation: true },
     ]);
   });
 });

@@ -1,0 +1,20 @@
+// Adapted from https://kilo.ai/docs/automate/mcp/using-in-kilo-code (top-level mcp; type local|remote).
+{
+  "mcp": {
+    "local-server": {
+      "type": "local",
+      "command": ["npx", "-y", "@acme/mcp-server"],
+      "environment": { "REGION": "us-east-1" },
+      "enabled": true,
+      "timeout": 10000
+    },
+    "remote-server": {
+      "type": "remote",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer example-token" },
+      "oauth": false,
+      "enabled": true,
+      "timeout": 15000
+    }
+  }
+}

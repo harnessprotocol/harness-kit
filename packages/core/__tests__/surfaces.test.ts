@@ -9,16 +9,23 @@ describe("surface registry", () => {
   it("declares exactly the supported surfaces, in SURFACE_IDS order", () => {
     expect(SURFACES.map((s) => s.id)).toEqual([...SURFACE_IDS]);
   });
-  it("flags exactly the 8 priority surfaces", () => {
+  it("flags exactly the 15 priority surfaces", () => {
     expect([...PRIORITY_SURFACES].sort()).toEqual([
+      "antigravity",
       "claude-code",
       "claude-desktop",
+      "cline",
       "codex",
       "copilot-cli",
       "copilot-vscode",
+      "goose",
       "grok-build",
+      "grok-cli",
+      "kilo",
+      "kiro",
       "opencode",
       "pi",
+      "zed",
     ]);
   });
   it("every surface has a product family and at least one config store", () => {

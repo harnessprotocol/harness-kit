@@ -24,6 +24,15 @@ export const SURFACE_IDS = [
   "devin",
   "gemini",
   "junie",
+  "grok-cli",
+  "antigravity",
+  "zed",
+  "cline",
+  "goose",
+  "kilo",
+  "kiro",
+  "qwen",
+  "amp",
 ] as const;
 
 export type SurfaceId = (typeof SURFACE_IDS)[number];
@@ -131,7 +140,7 @@ export function resolveTargetAlias<T extends string>(name: T): T | SurfaceId {
 /** The harness products surfaces belong to (multiple surfaces may share one). */
 export const PRODUCT_FAMILIES = [
   "claude", "copilot", "codex", "grok", "pi", "opencode",
-  "devin", "gemini", "junie",
+  "devin", "gemini", "junie", "antigravity", "zed", "cline", "goose", "kilo", "kiro", "qwen", "amp",
 ] as const;
 
 /** The harness product a surface belongs to (multiple surfaces may share one). */

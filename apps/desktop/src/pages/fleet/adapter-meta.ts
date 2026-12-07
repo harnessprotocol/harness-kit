@@ -1,5 +1,5 @@
 import { resolveRenamedSurfaceId } from "@harness-kit/core";
-import type { AdapterId } from "@harness-kit/core";
+import type { AdapterId, SurfaceId } from "@harness-kit/core";
 import type { HarnessInfo } from "@harness-kit/shared";
 
 /**
@@ -19,13 +19,22 @@ export interface AdapterMeta {
   harnessInfoId?: string;
 }
 
-export const ADAPTER_META: Record<AdapterId, AdapterMeta> = {
+export const ADAPTER_META: Record<AdapterId, AdapterMeta> & Partial<Record<SurfaceId, AdapterMeta>> = {
   "claude-code": { name: "Claude Code", monogram: "CC", harnessInfoId: "claude" },
   "grok-build": { name: "Grok Build", monogram: "GB", harnessInfoId: "grok-build" },
   copilot: { name: "GitHub Copilot", monogram: "GH", harnessInfoId: "copilot" },
   opencode: { name: "OpenCode", monogram: "OC", harnessInfoId: "opencode" },
   pi: { name: "Pi", monogram: "PI" },
   "agents-md": { name: "AGENTS.md tools", monogram: "AM" },
+  "grok-cli": { name: "Grok Build CLI", monogram: "GC" },
+  antigravity: { name: "Antigravity", monogram: "AG" },
+  zed: { name: "Zed", monogram: "ZD" },
+  cline: { name: "Cline", monogram: "CL" },
+  goose: { name: "Goose", monogram: "GS" },
+  kilo: { name: "Kilo Code", monogram: "KC" },
+  kiro: { name: "Kiro", monogram: "KR" },
+  qwen: { name: "Qwen Code", monogram: "QW" },
+  amp: { name: "Amp", monogram: "AP" },
 };
 
 /** Look up a version string for `adapterId` from the detectHarnesses() result set. */

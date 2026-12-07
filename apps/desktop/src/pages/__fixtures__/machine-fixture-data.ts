@@ -18,6 +18,14 @@ const UNREADABLE_MARKETPLACES = (
 ): MachineInventory["surfaces"] =>
   surfaces.map((surface) => ({ ...surface, marketplaces: [], marketplacesReadable: false }));
 
+/** Surfaces added in the 2026-12 refresh: none detected on the fixture machine. */
+const NEW_SURFACE_IDS = [
+  "grok-cli", "antigravity", "zed", "cline", "goose", "kilo", "kiro", "qwen", "amp",
+] as const;
+const NEW_SURFACE_CELLS = Object.fromEntries(
+  NEW_SURFACE_IDS.map((id) => [id, { status: "absent" as const, entries: [] }]),
+) as Record<(typeof NEW_SURFACE_IDS)[number], { status: "absent"; entries: never[] }>;
+
 export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
   surfaces: [
     {
@@ -74,6 +82,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
       { id: "devin", detected: false, resourceCount: 0, skipped: [] },
       { id: "gemini", detected: true, resourceCount: 1, skipped: [] },
       { id: "junie", detected: false, resourceCount: 0, skipped: [] },
+      ...NEW_SURFACE_IDS.map((id) => ({ id, detected: false, resourceCount: 0, skipped: [] })),
     ]),
   ],
   rows: [
@@ -120,6 +129,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         devin: { status: "unmanaged", entries: [] },
         gemini: { status: "unmanaged", entries: [] },
         junie: { status: "unmanaged", entries: [] },
+        ...NEW_SURFACE_CELLS,
       },
     },
     {
@@ -148,6 +158,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         devin: { status: "absent", entries: [] },
         gemini: { status: "absent", entries: [] },
         junie: { status: "absent", entries: [] },
+        ...NEW_SURFACE_CELLS,
       },
     },
     {
@@ -209,6 +220,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         devin: { status: "absent", entries: [] },
         gemini: { status: "absent", entries: [] },
         junie: { status: "absent", entries: [] },
+        ...NEW_SURFACE_CELLS,
       },
     },
     {
@@ -247,6 +259,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         devin: { status: "absent", entries: [] },
         gemini: { status: "absent", entries: [] },
         junie: { status: "absent", entries: [] },
+        ...NEW_SURFACE_CELLS,
       },
     },
   ],

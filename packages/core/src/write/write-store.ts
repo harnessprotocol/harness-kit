@@ -140,6 +140,23 @@ async function writeJsonMcpServers(
 
 // ── mcp-config ──────────────────────────────────────────────────
 
+const ENV_REFERENCE = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/;
+
+/** The first field of `server` holding a `${NAME}` reference (e.g. "env.API_KEY", "url"), or null. */
+function findEnvReference(server: McpServer): string | null {
+  const holds = (v: unknown): boolean => typeof v === "string" && ENV_REFERENCE.test(v);
+  if (server.transport === "stdio") {
+    if (holds(server.command)) return "command";
+    const arg = (server.args ?? []).findIndex(holds);
+    if (arg !== -1) return `args[${arg}]`;
+    for (const [k, v] of Object.entries(server.env ?? {})) if (holds(v)) return `env.${k}`;
+    return null;
+  }
+  if (holds(server.url)) return "url";
+  for (const [k, v] of Object.entries(server.headers ?? {})) if (holds(v)) return `headers.${k}`;
+  return null;
+}
+
 async function writeMcpConfig(
   fs: FsProvider,
   store: ConfigStore,
@@ -162,8 +179,16 @@ async function writeMcpConfig(
       return unsupported(`${path} is not valid ${syntax} (${error}) — fix it before syncing into it.`);
     }
     const current = entries[edit.name];
+    if (dialect.envRef === "none") {
+      const at = findEnvReference(edit.value as McpServer);
+      if (at !== null) {
+        return unsupported(
+          `${path}: this harness expands no environment references, and '${at}' holds a \${NAME} reference that would be written literally — set a literal value or remove the reference.`,
+        );
+      }
+    }
     try {
-      entry = toMcpDialect(edit.value as McpServer, dialect, isRecord(current) ? current : undefined);
+      entry = toMcpDialect(edit.value as McpServer, dialect, isRecord(current) ? current : undefined, undefined, edit.name);
     } catch (error) {
       if (error instanceof UnsupportedTransportError) return unsupported(error.message);
       throw error;

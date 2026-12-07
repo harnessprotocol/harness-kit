@@ -336,6 +336,9 @@ function validateMcpDialect(value: unknown, path: string): McpDialect {
     if (!isRecord(value.extraFields)) fail(`${path}.extraFields must be an object (got ${describe(value.extraFields)})`);
     dialect.extraFields = { ...value.extraFields };
   }
+  if (value.nameField !== undefined) {
+    dialect.nameField = requireOneOf(value.nameField, ["name"] as const, `${path}.nameField`);
+  }
   return dialect;
 }
 

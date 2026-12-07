@@ -1,0 +1,16 @@
+# Shape from https://docs.grok.com/build (MCP, [mcp_servers.<name>] tables). The vendor page
+# publishes no verbatim example; field names are the documented ones.
+model = "grok-build"
+
+[mcp_servers.local-server]
+command = "npx"
+args = ["-y", "@acme/mcp-server"]
+
+[mcp_servers.local-server.env]
+REGION = "us-east-1"
+
+[mcp_servers.remote-server]
+url = "https://example.com/mcp"
+
+[mcp_servers.remote-server.headers]
+Authorization = "Bearer example-token"

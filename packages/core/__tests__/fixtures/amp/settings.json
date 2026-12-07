@@ -1,0 +1,14 @@
+// Adapted from https://ampcode.com/docs/customize/mcp (amp.mcpServers is one literal key; command/args/env, url/headers).
+{
+  "amp.mcpServers": {
+    "local-server": {
+      "command": "npx",
+      "args": ["-y", "@acme/mcp-server"],
+      "env": { "REGION": "us-east-1" }
+    },
+    "remote-server": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer example-token" }
+    }
+  }
+}

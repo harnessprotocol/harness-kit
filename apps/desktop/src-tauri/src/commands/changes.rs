@@ -343,7 +343,7 @@ fn is_surface_id(text: &str) -> bool {
 /// The surface registry's ids (`SURFACE_IDS` in packages/core/src/surfaces/
 /// types.ts). Rust cannot read the TypeScript registry, so a vitest test
 /// (`surface-ids-rust.test.ts`) fails if this list drifts from it.
-pub(crate) const SURFACE_IDS: [&str; 11] = [
+pub(crate) const SURFACE_IDS: [&str; 20] = [
     "claude-code",
     "claude-desktop",
     "copilot-vscode",
@@ -355,6 +355,15 @@ pub(crate) const SURFACE_IDS: [&str; 11] = [
     "devin",
     "gemini",
     "junie",
+    "grok-cli",
+    "antigravity",
+    "zed",
+    "cline",
+    "goose",
+    "kilo",
+    "kiro",
+    "qwen",
+    "amp",
 ];
 
 /// Legacy surface ids and the surfaces they were renamed to (`SURFACE_ALIASES`

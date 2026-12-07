@@ -110,3 +110,31 @@ Not researched: Warp, Crush, Continue, Auggie, Factory Droid, Trae, JetBrains AI
 - Agent Plugins 1.0 (agent-plugins.org): root `plugin.json` with `$schema`, `skills/`, root `mcp.json`, vendor parts under `extensions`. Read by VS Code, Copilot CLI, Grok Build; documented for Codex.
 - MCP: streamable HTTP is the default remote transport, SSE deprecated almost everywhere; OAuth (CIMD/DCR) and `headers` are standard in remote entries.
 - MCP entry shapes diverge: root key (`mcpServers`, `servers`, `mcp.servers`, `mcp`, `context_servers`, `extensions`, `amp.mcpServers`, TOML `mcp_servers`), URL field (`url`, `serverUrl`, `httpUrl`, `uri`), transport field (`type`, `transport`, none), env syntax (`${VAR}`, `${env:VAR}`, `{env:VAR}`, none).
+
+## Dropped at build (Task 8, re-verified 2026-12-07)
+
+Re-checked each UNVERIFIED row against vendor pages. No surface was dropped: all nine have a vendor-confirmed MCP store. Kinds below stay out of `stores` and render "unmanaged locally".
+
+### Verified at build
+- Antigravity: https://antigravity.google/docs/mcp. `~/.gemini/config/mcp_config.json` (CLI and IDE), `<workspace>/.agents/mcp_config.json`; root `mcpServers`; remote `serverUrl` (`url` also works), streamable HTTP only, `httpUrl`/`sseUrl` unsupported; `disabled` boolean; binary `agy` (`agy mcp add`, `agy mcp list`). The page documents no `${VAR}` interpolation, so the dialect is `envRef: "none"`.
+- Zed: https://zed.dev/docs/ai/mcp. `context_servers`; local `command`/`args`/`env`, remote `url`/`headers` (no OAuth fields needed), no per-server disabled field, no interpolation. Settings path `~/.config/zed/settings.json` (macOS and Linux), `%APPDATA%\Zed\settings.json` (Windows), project `.zed/settings.json`: https://zed.dev/docs/configuring-zed (the fetched page text confirmed `.zed/settings.json` and JSONC mapping of `**/.zed/*.json` and `**/{zed,Zed}/settings.json`; the user path came from the docs as quoted by a search summary, not from the fetched page text).
+- Cline: https://docs.cline.bot/cline-cli/mcp-servers. `~/.cline/data/settings/cline_mcp_settings.json` (override `CLINE_MCP_SETTINGS_PATH`); `type` `streamableHttp` or `sse` (default `sse` when omitted); `disabled`, `autoApprove`. Binary `cline` (npm `cline`): https://docs.cline.bot/cline-cli/overview.
+- Goose: https://goose-docs.ai/docs/guides/config-files. `extensions` map in `~/.config/goose/config.yaml` (Windows `%APPDATA%\Block\goose\config\config.yaml`); `type` stdio|streamable_http, `name`, `enabled`, `timeout`, `cmd`/`args`/`envs`/`env_keys`, `uri`, and `headers` (the earlier UNVERIFIED headers row is now confirmed). SSE unsupported. No interpolation documented.
+- Kilo: https://kilo.ai/docs/automate/mcp/using-in-kilo-code. `~/.config/kilo/kilo.jsonc`, `kilo.jsonc` or `.kilo/kilo.jsonc`; top-level `mcp`; `type` local|remote, `command` array, `environment`, `enabled`, `{env:NAME}`. Binary `kilo` (npm `@kilocode/cli`): https://kilo.ai/docs/cli.
+- Kiro: https://kiro.dev/docs/mcp/configuration/. `~/.kiro/settings/mcp.json` and `.kiro/settings/mcp.json`, shared by the IDE and kiro-cli; `mcpServers`, no `type`, `${VAR}`, `disabled`. Skills `.kiro/skills`, `~/.kiro/skills` (+ `.agents/skills` from CLI 3.7.1): https://kiro.dev/docs/skills/. Binary `kiro-cli`: https://kiro.dev/docs/cli/.
+- Qwen Code: https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/. `~/.qwen/settings.json`, `.qwen/settings.json`; `url` = SSE, `httpUrl` = streamable HTTP, `headers`, `${VAR}`/`$VAR` in `env`; no disabled field. Overview https://qwenlm.github.io/qwen-code-docs/en/users/overview/: binary `qwen`, context file `QWEN.md` or `AGENTS.md`, skills `.qwen/skills`.
+- Amp: https://ampcode.com/docs/customize/mcp. `amp.mcpServers` in `~/.config/amp/settings.json` or `.amp/settings.json`; workspace servers need `amp mcp approve <name>` (modelled as trust-gated); `${VAR}` in `url`, `headers`, `env`. AGENTS.md: project plus `~/.config/amp/AGENTS.md`, `~/.config/AGENTS.md` (https://ampcode.com/docs/customize/agents-md). Skills `.agents/skills`, `~/.agents/skills`, `~/.config/amp/skills`, `~/.config/agents/skills`, `.claude/skills` (https://ampcode.com/docs/customize/skills).
+
+### Left out (unverified; render "unmanaged locally")
+- Zed: skills (`.agents/skills`) and instructions (`~/.config/zed/AGENTS.md`); the rules page returned 404. Binary `zed` not confirmed, so no `requiredBinary`.
+- Cline: skills and rules paths (`.cline/skills`, `.cline/rules`); the CLI overview page names neither. The IDE extension's globalStorage MCP file is undocumented (C12).
+- Kilo: skills and instructions paths; the CLI page names no directory.
+- Kiro: steering path (the CLI page links to /docs/steering/, not fetched).
+- Qwen: user-scope skills (`~/.qwen/skills`); the overview names only `.qwen/skills`, modelled at project scope.
+- Goose: binary name (only third-party pages), project-scope config, instructions, skills.
+- Amp: project-scope skills beyond `.agents/skills`; `.claude/skills` is read but already belongs to Claude Code.
+- All nine: permissions and plugin stores, and every env-reference spelling the vendor does not document (Antigravity, Zed, Cline, Goose use `envRef: "none"`, and a write that carries `${NAME}` is refused).
+
+### Corrections
+- Goose entries need `name` (and `enabled`) beside `type`; the dialect now has `nameField` to write the entry key into `name`.
+- Kilo writes go to the first listed project file (`kilo.jsonc`) even when only `.kilo/kilo.jsonc` exists; OpenCode's redirect logic is not reused.
