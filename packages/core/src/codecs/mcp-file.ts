@@ -149,6 +149,15 @@ function removeJsoncProperty(text: string, path: string[]): string | null {
   return result;
 }
 
+/** `modify` throws a plain Error when a path segment crosses a non-object; surface it as a parse error. */
+function jsoncModify(source: string, path: string[], value: unknown) {
+  try {
+    return modify(source, path, value, {});
+  } catch (error) {
+    throw new McpFileParseError(`cannot edit jsonc file: ${errorText(error)}`);
+  }
+}
+
 function writeJsonc(
   text: string,
   root: string[],
@@ -164,7 +173,7 @@ function writeJsonc(
   if (entry === null) {
     if (!exists) return text;
     const removed = removeJsoncProperty(source, path);
-    return removed ?? applyEdits(source, modify(source, path, undefined, {}));
+    return removed ?? applyEdits(source, jsoncModify(source, path, undefined));
   }
 
   // Let `modify` place the value (compact), then re-print only the new or
@@ -176,7 +185,7 @@ function writeJsonc(
     }
   }
   const depth = Math.min(existing, path.length - 1); // index of the first new/replaced segment
-  const edited = applyEdits(source, modify(source, path, entry, {}));
+  const edited = applyEdits(source, jsoncModify(source, path, entry));
   const tree = parseTree(edited, [], { allowTrailingComma: true });
   const valueNode: JsonNode | undefined = tree && findNodeAtLocation(tree, path.slice(0, depth + 1));
   const propNode = valueNode?.parent;
@@ -186,18 +195,38 @@ function writeJsonc(
   const baseIndent = unit.repeat(depth + 1);
   const printed = JSON.stringify(parseJsonc(edited.slice(valueNode.offset, valueNode.offset + valueNode.length)), null, unit)
     .replace(/\n/g, `${eol}${baseIndent}`);
-  const replaced = edited.slice(0, valueNode.offset) + printed + edited.slice(valueNode.offset + valueNode.length);
+  let replaced = edited.slice(0, valueNode.offset) + printed + edited.slice(valueNode.offset + valueNode.length);
   if (exists) return replaced;
+
+  // `modify` inserts the comma right after the previous property's value, so a
+  // same-line comment that followed it now trails the new property. Move it back.
+  let shift = 0;
+  const siblings = propNode.parent?.children ?? [];
+  const previous = siblings[siblings.indexOf(propNode) - 1];
+  if (previous) {
+    const commaAt = previous.offset + previous.length;
+    const tailAt = valueNode.offset + printed.length;
+    const comment = /^[ \t]*(\/\/[^\r\n]*|\/\*[^\r\n]*?\*\/)/.exec(replaced.slice(tailAt));
+    if (replaced[commaAt] === "," && comment) {
+      const moved = ` ${comment[1]!.trimEnd()}`;
+      replaced =
+        replaced.slice(0, commaAt + 1) +
+        moved +
+        replaced.slice(commaAt + 1, tailAt) +
+        replaced.slice(tailAt + comment[0].length);
+      shift = moved.length;
+    }
+  }
 
   // A new property goes on its own line, with the parent's closing brace on its own line.
   // Fix the tail first so the offsets before it stay valid.
-  const afterProp = valueNode.offset + printed.length;
+  const afterProp = valueNode.offset + shift + printed.length;
   const closing = /^\s*/.exec(replaced.slice(afterProp))![0];
   let out = replaced;
   if (!closing.includes("\n") && out[afterProp + closing.length] === "}") {
     out = `${out.slice(0, afterProp)}${eol}${unit.repeat(depth)}${out.slice(afterProp + closing.length)}`;
   }
-  const keyStart = propNode.offset;
+  const keyStart = propNode.offset + shift;
   const gap = /\s*$/.exec(out.slice(0, keyStart))![0];
   if (gap.includes("\n")) return out;
   return `${out.slice(0, keyStart - gap.length)}${eol}${baseIndent}${out.slice(keyStart)}`;
@@ -266,6 +295,12 @@ function writeYaml(
     isMap(parent) && !parent.flow
       ? (parent.items.find((item) => isScalar(item.key) && item.key.value === name) as Pair | undefined)
       : undefined;
+
+  if (entry !== null && root.length > 0 && doc.hasIn(root) && doc.getIn(root) == null) {
+    // `extensions:` with nothing under it: treat the null value as an empty map.
+    doc.setIn(root, doc.createNode({ [name]: entry }));
+    return doc.toString();
+  }
 
   if (entry === null) {
     if (!doc.hasIn(path)) return text;

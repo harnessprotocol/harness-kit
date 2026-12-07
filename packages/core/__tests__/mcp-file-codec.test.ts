@@ -35,6 +35,18 @@ describe("jsonc", () => {
     const src = '{\n  "m": {\n    "a": 1, // about a\n    "b": 2\n  }\n}\n';
     expect(writeMcpEntry(src, "jsonc", ["m"], "b", null)).toBe('{\n  "m": {\n    "a": 1 // about a\n  }\n}\n');
   });
+  it("adding an entry keeps the last property's trailing comment on its line", () => {
+    const src = '{\n  "m": {\n    "a": 1 // about a\n  }\n}\n';
+    const out = writeMcpEntry(src, "jsonc", ["m"], "b", { command: "b" });
+    expect(out).toContain('"a": 1, // about a\n');
+    expect(readMcpMap(out, "jsonc", ["m"]).entries).toEqual({ a: 1, b: { command: "b" } });
+    const root = writeMcpEntry('{\n  "x": 1 // last\n}\n', "jsonc", ["m"], "b", { command: "b" });
+    expect(root).toContain('"x": 1, // last\n');
+    expect(JSON.parse(root.replace(/\/\/.*/g, ""))).toEqual({ x: 1, m: { b: { command: "b" } } });
+  });
+  it("non-object root throws McpFileParseError on write", () => {
+    expect(() => writeMcpEntry('{"m": 5}', "jsonc", ["m"], "b", entry)).toThrow(McpFileParseError);
+  });
   it("creates the root when absent, keeping indent", () => {
     const out = writeMcpEntry('{\n    "x": 1 // c\n}\n', "jsonc", ["mcp"], "a", { command: "a" });
     expect(out).toContain("// c");
@@ -105,6 +117,14 @@ extensions:
     const replaced = writeMcpEntry(added, "yaml", ["extensions"], "b", { cmd: "c" });
     expect(readMcpMap(replaced, "yaml", ["extensions"]).entries.b).toEqual({ cmd: "c" });
     expect(writeMcpEntry(replaced, "yaml", ["extensions"], "b", null)).toBe(text);
+  });
+  it("null root value takes the entry and keeps comments", () => {
+    const src = "# top\nextensions:\ntheme: dark # t\n";
+    const out = writeMcpEntry(src, "yaml", ["extensions"], "a", { cmd: "a" });
+    expect(out).toContain("# top");
+    expect(out).toContain("# t");
+    expect(readMcpMap(out, "yaml", ["extensions"]).entries).toEqual({ a: { cmd: "a" } });
+    expect(readMcpMap(src, "yaml", ["extensions"]).entries).toEqual({});
   });
   it("literal dotted root key", () => {
     const out = writeMcpEntry("", "yaml", ["amp.mcpServers"], "a", { cmd: "a" });
