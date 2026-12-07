@@ -153,7 +153,8 @@ export type StoreFormatId =
   | "skills-dir"           // SKILL.md tree
   | "markdown-instructions" // one markdown file; with shape.directory, every *.md/*.mdc in the dir
   | "json-claude-plugins"  // code codec (Claude Code installed_plugins.json)
-  | "toml-codex-plugins";  // code codec ([plugins."name@marketplace"] in config.toml)
+  | "toml-codex-plugins"  // code codec ([plugins."name@marketplace"] in config.toml)
+  | "dir-copilot-plugins"; // code codec (installed-plugins/{marketplace}/{plugin}/ directory tree, read-only)
 
 /**
  * Per-OS path overrides. The entry for the current platform wins; a missing
@@ -207,7 +208,15 @@ export interface ConfigStore {
    * (e.g. an experimental flag in a settings file). `jsonPath` addresses the
    * value inside `file`, read at `scope`.
    */
-  writeWhen?: { file: string; scope: SurfaceScope; jsonPath: string[]; equals: unknown };
+  writeWhen?: {
+    /** Path of the file to read, relative to `scope`'s root; JSONC. */
+    file: string;
+    /** Per-OS overrides of `file`: the current platform's entry wins. */
+    pathByPlatform?: PlatformPathOverrides;
+    scope: SurfaceScope;
+    jsonPath: string[];
+    equals: unknown;
+  };
   /** The harness asks the user to trust the project before it reads this store. */
   trustGated?: true;
   /** The vendor deprecates this store after this month (YYYY-MM). */

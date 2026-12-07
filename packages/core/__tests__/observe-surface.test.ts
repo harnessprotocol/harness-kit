@@ -286,7 +286,8 @@ describe("observeAllSurfaces", () => {
     expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
 
     const copilotCli = observations.find((o) => o.surface === "copilot-cli")!;
-    expect(copilotCli.resources.map((r) => r.name)).toEqual(["playwright"]);
+    // Copilot CLI also reads the project's .mcp.json and .claude/skills.
+    expect(copilotCli.resources.map((r) => r.name)).toEqual(["playwright", "project-db", "local-skill"]);
 
     const codex = observations.find((o) => o.surface === "codex")!;
     expect(codex.resources.map((r) => `${r.scope}:${r.name}`)).toEqual(["user:context7"]);

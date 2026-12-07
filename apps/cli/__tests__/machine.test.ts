@@ -146,9 +146,11 @@ describe.sequential("machine inventory CLI", () => {
         // process.cwd() rather than `project`: macOS tmpdir paths resolve
         // through the /var -> /private/var symlink when chdir'd into.
         expect(snapshot?.meta.projectRoot).toBe(process.cwd());
+        // Claude Code's user + project entries, plus the project .mcp.json
+        // that Copilot (VS Code and CLI) also reads.
         expect(
           snapshot?.resources.filter((r) => r.identityKey === "mcp-server:postgres"),
-        ).toHaveLength(2);
+        ).toHaveLength(4);
       } finally {
         await store.close();
       }

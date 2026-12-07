@@ -71,6 +71,8 @@ export {
 export type { McpDialect, McpTransport } from "./surfaces/mcp-dialects.js";
 export {
   CLAUDE_DIALECT,
+  COPILOT_CLI_DIALECT,
+  COPILOT_PORTABLE_DIALECT,
   VSCODE_SERVERS_DIALECT,
   UnsupportedTransportError,
   dialectFromShape,
@@ -355,7 +357,7 @@ export { recordAppliedTransaction } from "./state/ledger.js";
 export type { LedgerEntryInput, LedgerOutcome } from "./state/ledger.js";
 export type { CodexMcpValue, CodexMcpReadResult, CodexMcpWrite } from "./codecs/toml-codex.js";
 export { writeCodexMcp } from "./codecs/toml-codex.js";
-export { planStoreWrite, unsupportedKindReason } from "./write/write-store.js";
+export { isWritableStore, planStoreWrite, resolveWriteStore, unsupportedKindReason } from "./write/write-store.js";
 export { planCellAction, syncCliCommand } from "./write/plan-cell-action.js";
 export { applyCellAction, applyPluginCellAction, CellActionError } from "./write/apply-cell-action.js";
 export { buildAgentPrompt } from "./write/agent-prompt.js";

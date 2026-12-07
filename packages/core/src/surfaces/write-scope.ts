@@ -1,7 +1,7 @@
 import type { TransactionRoot } from "../portability/transaction.js";
 import { SURFACES } from "./registry.js";
 import type { ConfigStore, PlatformPathOverrides, SurfaceDescriptor } from "./types.js";
-import { isWritableFormat } from "../write/write-store.js";
+import { isWritableStore } from "../write/write-store.js";
 
 type Platform = keyof PlatformPathOverrides;
 
@@ -61,7 +61,7 @@ export function homeWriteScope(
   for (const surface of registry) {
     for (const store of surface.stores) {
       if (store.scope !== "user") continue;
-      if (!isWritableFormat(store.formatId)) continue;
+      if (!isWritableStore(store)) continue;
       const path = normalize(store.pathByPlatform?.[platform] ?? store.path);
       if (path.length === 0) continue;
       if (isDirectoryStore(store)) directories.add(path);
@@ -86,7 +86,7 @@ export function projectWriteScope(
   for (const surface of registry) {
     for (const store of surface.stores) {
       if (store.scope !== "project") continue;
-      if (!isWritableFormat(store.formatId)) continue;
+      if (!isWritableStore(store)) continue;
       const path = normalize(store.path);
       if (path.length === 0) continue;
       if (isDirectoryStore(store)) directories.add(path);

@@ -1,0 +1,20 @@
+// Adapted from Adding MCP servers for GitHub Copilot CLI (~/.copilot/mcp-config.json):
+// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers
+{
+  "mcpServers": {
+    "playwright": {
+      "type": "local",
+      "command": "npx",
+      "args": ["@playwright/mcp@latest"]
+    },
+    "legacy-stdio": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["server.js"]
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    }
+  }
+}

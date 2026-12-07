@@ -1,0 +1,5 @@
+{
+  "$comment": "Manifest shape per https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference",
+  "name": "solo-plugin",
+  "version": "1.0.0"
+}

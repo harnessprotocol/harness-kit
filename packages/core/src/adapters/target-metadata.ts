@@ -3,7 +3,7 @@ import type { CompileSurfaceId, SurfaceId } from "../types.js";
 import type { HarnessResourceKind } from "../portability/types.js";
 import { getSurface } from "../surfaces/registry.js";
 import { COMPILE_SURFACE_IDS } from "../surfaces/types.js";
-import type { StoreFormatId, SurfaceDescriptor } from "../surfaces/types.js";
+import type { ConfigStore, StoreFormatId, SurfaceDescriptor } from "../surfaces/types.js";
 
 /**
  * Per-legacy-target path/binary/layout metadata. This is tool METADATA
@@ -49,6 +49,34 @@ const COMPILE_MCP_FORMATS: Partial<Record<StoreFormatId, "json">> = {
 };
 
 /**
+ * Whether the compiler can serialize this store, and the root key and env-ref
+ * spelling it needs. The compiler writes plain JSON, so an `mcp-config` store
+ * qualifies only in JSON/JSONC syntax with a one-segment root and an env-ref
+ * dialect the compiler knows. A store gated by `writeWhen` never qualifies:
+ * the compiler cannot evaluate the condition, so it takes the unconditional
+ * store (Copilot's `.mcp.json` needs an experimental VS Code setting).
+ */
+function compileMcpStore(
+  st: ConfigStore,
+): { rootKey?: string; envRefDialect?: EnvRefDialect } | undefined {
+  if (st.writeWhen !== undefined) return undefined;
+  if (Object.prototype.hasOwnProperty.call(COMPILE_MCP_FORMATS, st.formatId)) {
+    return {
+      ...(st.shape?.rootKey !== undefined ? { rootKey: st.shape.rootKey } : {}),
+      ...(st.shape?.envRefDialect !== undefined ? { envRefDialect: st.shape.envRefDialect } : {}),
+    };
+  }
+  if (st.formatId === "mcp-config" && st.mcp !== undefined) {
+    const syntax = st.syntax ?? "json";
+    if (syntax !== "json" && syntax !== "jsonc") return undefined;
+    if (st.mcp.root.length !== 1) return undefined;
+    if (st.mcp.envRef !== "plain" && st.mcp.envRef !== "vscode") return undefined;
+    return { rootKey: st.mcp.root[0], envRefDialect: st.mcp.envRef };
+  }
+  return undefined;
+}
+
+/**
  * Derive a compile target from a surface descriptor. Values come from the
  * surface's stores; the descriptor's `compile*` fields override only where
  * derivation cannot reproduce what the compiler writes today.
@@ -59,8 +87,11 @@ export function targetFromSurface(s: SurfaceDescriptor): IntegrationTarget {
   const user = (kind: HarnessResourceKind) =>
     s.stores.find((st) => st.kind === kind && st.scope === "user");
 
-  const mcp = project("mcp-server");
-  const mcpFormat = mcp ? COMPILE_MCP_FORMATS[mcp.formatId] : undefined;
+  const mcp = s.stores.find(
+    (st) => st.kind === "mcp-server" && st.scope === "project" && compileMcpStore(st) !== undefined,
+  );
+  const mcpShape = mcp ? compileMcpStore(mcp) : undefined;
+  const mcpFormat = mcpShape ? "json" : undefined;
   const requiredBinary =
     s.compileRequiredBinary ??
     (Array.isArray(s.requiredBinary) ? s.requiredBinary[0] : s.requiredBinary);
@@ -76,9 +107,9 @@ export function targetFromSurface(s: SurfaceDescriptor): IntegrationTarget {
     mcpConfigFormat: mcp && mcpFormat ? mcpFormat : null,
   };
   if (requiredBinary !== undefined) target.requiredBinary = requiredBinary;
-  if (mcp && mcpFormat) {
-    if (mcp.shape?.rootKey !== undefined) target.mcpRootKey = mcp.shape.rootKey;
-    if (mcp.shape?.envRefDialect !== undefined) target.envRefDialect = mcp.shape.envRefDialect;
+  if (mcp && mcpShape) {
+    if (mcpShape.rootKey !== undefined) target.mcpRootKey = mcpShape.rootKey;
+    if (mcpShape.envRefDialect !== undefined) target.envRefDialect = mcpShape.envRefDialect;
   }
   if (s.skillsReadDirect) target.skillsReadDirect = true;
   return target;

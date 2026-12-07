@@ -10,10 +10,11 @@ import {
   findMarkerBlock,
   syncedInstructionsContent,
 } from "../compile/markers.js";
+import { parse as parseJsonc } from "jsonc-parser";
 import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessResourceKind } from "../portability/types.js";
-import type { ConfigStore, StoreFormatId } from "../surfaces/types.js";
+import type { ConfigStore, StoreFormatId, SurfaceDescriptor, SurfaceScope } from "../surfaces/types.js";
 import type { McpServer } from "../types.js";
 import { isRecord } from "../utils/is-record.js";
 import type { InstructionsStoreValue, SkillStoreValue } from "../observe/read-store.js";
@@ -356,6 +357,7 @@ const WRITERS: Record<StoreFormatId, StoreWriter | null> = {
   "json-opencode": writeJsonOpencode,
   "json-claude-plugins": null,
   "toml-codex-plugins": null,
+  "dir-copilot-plugins": null,
 };
 
 /**
@@ -395,6 +397,15 @@ export function isWritableFormat(formatId: StoreFormatId): boolean {
 }
 
 /**
+ * Whether harness-kit may write this store: its format has a writer and the
+ * descriptor has not declared it read-only (`writable: false`, e.g. Copilot
+ * CLI's shared MCP file seen from the VS Code surface).
+ */
+export function isWritableStore(store: ConfigStore): boolean {
+  return store.writable !== false && isWritableFormat(store.formatId);
+}
+
+/**
  * Resolve a format's writer, or null when this build has none.
  *
  * `hasOwnProperty` rather than a bare index: an unknown formatId must fail
@@ -425,6 +436,9 @@ export async function planStoreWrite(
 ): Promise<StoreWritePlan> {
   const kindReason = unsupportedKindReason(edit.kind);
   if (kindReason !== null) return unsupported(kindReason);
+  if (store.writable === false && store.formatId !== "mcp-config") {
+    return unsupported(`${absolutePath} is read-only in harness-kit`);
+  }
   const writer = lookupWriter(store.formatId);
   if (!writer) {
     return unsupported(
@@ -432,4 +446,55 @@ export async function planStoreWrite(
     );
   }
   return writer(fs, store, absolutePath, edit);
+}
+
+/**
+ * Whether a store's `writeWhen` condition holds. A store without one always
+ * qualifies. The condition file is read as JSONC (VS Code settings allow
+ * comments and trailing commas); a missing, unreadable or unparseable file,
+ * or a missing key, means the condition does not hold. Only user-scope
+ * condition files are supported: the signature carries no project root.
+ */
+async function writeWhenHolds(
+  store: ConfigStore,
+  fs: FsProvider,
+  homeRoot: string,
+  platform: "darwin" | "win32" | "linux",
+): Promise<boolean> {
+  const when = store.writeWhen;
+  if (when === undefined) return true;
+  if (when.scope !== "user") return false;
+  const path = fs.joinPath(homeRoot, when.pathByPlatform?.[platform] ?? when.file);
+  const text = await readBefore(fs, path);
+  if (text === null) return false;
+  const doc = parseJsonc(text, [], { allowTrailingComma: true });
+  let node: unknown = doc;
+  for (const segment of when.jsonPath) {
+    if (!isRecord(node)) return false;
+    node = node[segment];
+  }
+  return node === when.equals;
+}
+
+/**
+ * The single place that picks a write target for (surface, kind, scope):
+ * among the surface's writable stores of that kind and scope, in declaration
+ * order, the first whose `writeWhen` is absent or satisfied. Null when none
+ * qualifies. `platform` selects `pathByPlatform` entries (default darwin;
+ * core never reads the host platform).
+ */
+export async function resolveWriteStore(
+  surface: SurfaceDescriptor,
+  kind: HarnessResourceKind,
+  scope: SurfaceScope,
+  fs: FsProvider,
+  homeRoot: string,
+  platform: "darwin" | "win32" | "linux" = "darwin",
+): Promise<ConfigStore | null> {
+  for (const store of surface.stores) {
+    if (store.kind !== kind || store.scope !== scope) continue;
+    if (!isWritableStore(store)) continue;
+    if (await writeWhenHolds(store, fs, homeRoot, platform)) return store;
+  }
+  return null;
 }

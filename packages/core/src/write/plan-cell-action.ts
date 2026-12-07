@@ -17,7 +17,7 @@ import type {
 } from "../surfaces/types.js";
 import { isRecord } from "../utils/is-record.js";
 import { findAnySyncBlock, textOutsideSyncBlock } from "../compile/markers.js";
-import { planStoreWrite, unsupportedKindReason } from "./write-store.js";
+import { planStoreWrite, resolveWriteStore, unsupportedKindReason } from "./write-store.js";
 import { diffCanonicalForms } from "../observe/machine-inventory.js";
 import type { FieldDelta } from "../observe/machine-inventory.js";
 import { instructionsRowName, normalizeResource } from "../observe/normalize.js";
@@ -311,8 +311,15 @@ export async function planCellAction(
     };
   }
 
-  const targetStore = getSurfaceFrom(registry, request.to).stores.find(
-    (store) => store.kind === request.kind && store.scope === request.scope,
+  // The one place that picks a write target: skips read-only stores and
+  // stores whose `writeWhen` condition does not hold (Copilot's `.mcp.json`).
+  const targetStore = await resolveWriteStore(
+    getSurfaceFrom(registry, request.to),
+    request.kind,
+    request.scope,
+    fs,
+    opts.homeRoot,
+    opts.platform,
   );
   if (!targetStore) {
     return {

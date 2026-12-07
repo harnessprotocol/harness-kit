@@ -1,3 +1,5 @@
+import { parse as parseJsonc, printParseErrorCode } from "jsonc-parser";
+import type { ParseError } from "jsonc-parser";
 import type { FsProvider } from "../fs-provider.js";
 import type {
   ConfigStore,
@@ -14,6 +16,7 @@ import { readMcpMap } from "../codecs/mcp-file.js";
 import { fromDialect as fromMcpDialect } from "../surfaces/mcp-dialects.js";
 import { frontmatterName, frontmatterDescription } from "../import/read-skills.js";
 import { readCodexMarketplaces, readCodexMcp, readCodexPlugins } from "../codecs/toml-codex.js";
+import { readCopilotPlugins } from "../codecs/dir-copilot-plugins.js";
 import { readOpenCodeMcpConfig } from "../codecs/json-opencode.js";
 import {
   readClaudeEnabledPlugins,
@@ -204,6 +207,7 @@ const EXECUTORS: Record<StoreFormatId, StoreExecutor> = {
   "json-opencode": readJsonOpencodeStore,
   "json-claude-plugins": readClaudePluginsStore,
   "toml-codex-plugins": readCodexPluginsStore,
+  "dir-copilot-plugins": readCopilotPluginsStore,
 };
 
 /**
@@ -242,6 +246,20 @@ function looksMcpShaped(value: unknown): boolean {
   return isRecord(value) && ("command" in value || "url" in value || "type" in value);
 }
 
+/**
+ * Parse JSON that may carry comments and trailing commas (VS Code's mcp.json
+ * does). Throws on anything still malformed, so the caller's "invalid JSON"
+ * diagnostic is unchanged for genuinely broken files.
+ */
+function parseJsoncStrict(text: string): unknown {
+  const errors: ParseError[] = [];
+  const value = parseJsonc(text, errors, { allowTrailingComma: true });
+  if (errors.length > 0) {
+    throw new Error(`${printParseErrorCode(errors[0]!.error)} at offset ${errors[0]!.offset}`);
+  }
+  return value;
+}
+
 async function readJsonMcpServersStore(
   fs: FsProvider,
   store: ConfigStore,
@@ -255,7 +273,7 @@ async function readJsonMcpServersStore(
 
   let doc: unknown;
   try {
-    doc = JSON.parse(read.content);
+    doc = parseJsoncStrict(read.content);
   } catch (error) {
     return {
       entries: [],
@@ -726,6 +744,23 @@ async function readCodexPluginsStore(
     return { entries: [], skipped: [{ file: absolutePath, reason: read.reason }] };
   }
   return stampCodecResult(readCodexPlugins(read.content), store, absolutePath);
+}
+
+async function readCopilotPluginsStore(
+  fs: FsProvider,
+  store: ConfigStore,
+  absolutePath: string,
+): Promise<StoreReadResult> {
+  const result = await readCopilotPlugins(fs, absolutePath);
+  return {
+    entries: result.entries.map(({ name, value }) => ({
+      kind: store.kind,
+      name,
+      value,
+      provenance: { file: fs.joinPath(absolutePath, value.marketplace === "" ? "_direct" : value.marketplace, value.name), formatId: store.formatId },
+    })),
+    skipped: result.skipped,
+  };
 }
 
 /**

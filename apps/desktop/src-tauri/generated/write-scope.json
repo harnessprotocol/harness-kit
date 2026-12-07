@@ -89,6 +89,7 @@
       ".cursor/mcp.json",
       ".gemini/settings.json",
       ".github/copilot-instructions.md",
+      ".github/mcp.json",
       ".junie/mcp/mcp.json",
       ".mcp.json",
       ".pi/APPEND_SYSTEM.md",

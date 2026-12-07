@@ -7,7 +7,7 @@ import {
   projectWriteScope,
 } from "../src/surfaces/write-scope.js";
 import { SURFACES } from "../src/surfaces/registry.js";
-import { isWritableFormat } from "../src/write/write-store.js";
+import { isWritableFormat, isWritableStore } from "../src/write/write-store.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
 
 describe("home write scope (AC-31)", () => {
@@ -20,7 +20,7 @@ describe("home write scope (AC-31)", () => {
     for (const surface of SURFACES) {
       for (const store of surface.stores) {
         if (store.scope !== "user") continue;
-        if (!isWritableFormat(store.formatId)) continue;
+        if (!isWritableStore(store)) continue;
         const path = store.pathByPlatform?.darwin ?? store.path;
         // A directory store is never written *at* its own path — only
         // beneath it — so reachability is the property, not exact acceptance.
@@ -180,7 +180,7 @@ describe("project write scope", () => {
   it("derives from every writable project store in the registry", () => {
     for (const surface of SURFACES) {
       for (const store of surface.stores) {
-        if (store.scope !== "project" || !isWritableFormat(store.formatId)) continue;
+        if (store.scope !== "project" || !isWritableStore(store)) continue;
         expect(
           isWritableHomePath(store.path, scope) || isWritableHomePath(`${store.path}/child.md`, scope),
           `${surface.id} ${store.path}`,

@@ -144,7 +144,7 @@ describe("write path matches compile byte for byte", () => {
       ["grok-build", ".cursor/mcp.json"],
       ["copilot-vscode", ".vscode/mcp.json"],
     ] as const) {
-      const store = SURFACES.find((s) => s.id === surface)!.stores.find((s) => s.kind === "mcp-server" && s.scope === "project")!;
+      const store = SURFACES.find((s) => s.id === surface)!.stores.find((s) => s.kind === "mcp-server" && s.scope === "project" && s.path === path)!;
       const plan = await planStoreWrite(new MockFsProvider(), store, `/project/${path}`, {
         kind: "mcp-server",
         name: "github",
@@ -238,7 +238,7 @@ describe("legacy mcpServers in a servers-root file", () => {
     const fs = new MockFsProvider({ "/project/.vscode/mcp.json": legacyFile });
     const { files } = await compileMcpServers(one, ["copilot-vscode"], fs);
     const store = SURFACES.find((s) => s.id === "copilot-vscode")!.stores.find(
-      (s) => s.kind === "mcp-server" && s.scope === "project",
+      (s) => s.kind === "mcp-server" && s.scope === "project" && s.path === ".vscode/mcp.json",
     )!;
     const plan = await planStoreWrite(fs, store, "/project/.vscode/mcp.json", {
       kind: "mcp-server",

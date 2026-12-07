@@ -37,7 +37,7 @@ describe("surface registry", () => {
   });
   it("copilot-vscode workspace MCP store uses the 'servers' root key", () => {
     const store = getSurface("copilot-vscode").stores.find(
-      (st) => st.kind === "mcp-server" && st.scope === "project",
+      (st) => st.kind === "mcp-server" && st.scope === "project" && st.path === ".vscode/mcp.json",
     );
     expect(store?.shape?.rootKey).toBe("servers");
   });
@@ -49,9 +49,9 @@ describe("surface registry", () => {
     const ALLOWED: Partial<Record<HarnessResourceKind, StoreFormatId[]>> = {
       skill: ["skills-dir"],
       instructions: ["markdown-instructions"],
-      "mcp-server": ["json-mcpservers", "toml-codex", "json-opencode"],
+      "mcp-server": ["json-mcpservers", "mcp-config", "toml-codex", "json-opencode"],
       permissions: ["json-generic"],
-      plugin: ["json-claude-plugins", "toml-codex-plugins"],
+      plugin: ["json-claude-plugins", "toml-codex-plugins", "dir-copilot-plugins"],
     };
     for (const s of SURFACES) {
       for (const store of s.stores) {
@@ -132,6 +132,7 @@ describe("surface verification and detection metadata", () => {
           deprecatedAfter: "2027-02",
           writeWhen: {
             file: ".vscode/settings.json",
+            pathByPlatform: { linux: ".config/Code/User/settings.json" },
             scope: "project" as const,
             jsonPath: ["chat", "enabled"],
             equals: true,

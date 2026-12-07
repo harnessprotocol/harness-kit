@@ -1,5 +1,6 @@
 import { SURFACE_IDS } from "./types.js";
 import type { SurfaceDescriptor, SurfaceId } from "./types.js";
+import { COPILOT_CLI_DIALECT, COPILOT_PORTABLE_DIALECT } from "./mcp-dialects.js";
 
 /**
  * The Surface registry: pure per-surface path/binary/store metadata that keys
@@ -148,15 +149,56 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       },
     ],
     stores: [
+      // Portable workspace file. VS Code reads it only while the experimental
+      // `chat.mcp.workspaceRootConfig.enabled` setting is on (C4), so it is the
+      // write target only then; otherwise writes go to `.vscode/mcp.json`.
+      {
+        kind: "mcp-server",
+        scope: "project",
+        formatId: "mcp-config",
+        path: ".mcp.json",
+        syntax: "jsonc",
+        mcp: COPILOT_PORTABLE_DIALECT,
+        writeWhen: {
+          file: "Library/Application Support/Code/User/settings.json",
+          pathByPlatform: {
+            darwin: "Library/Application Support/Code/User/settings.json",
+            linux: ".config/Code/User/settings.json",
+            win32: "AppData/Roaming/Code/User/settings.json",
+          },
+          scope: "user",
+          // A flat key: VS Code settings.json keys are dotted names, not nested objects.
+          jsonPath: ["chat.mcp.workspaceRootConfig.enabled"],
+          equals: true,
+        },
+      },
+      // Deprecated "Local harness" file; the vendor removes it in Feb 2027.
+      // Stays on json-mcpservers: that format keeps compile output byte-equal
+      // and migrates leftover `mcpServers` roots (env-refs tests pin both).
       {
         kind: "mcp-server",
         scope: "project",
         formatId: "json-mcpservers",
         path: ".vscode/mcp.json",
         shape: { rootKey: "servers", envRefDialect: "vscode" },
+        deprecatedAfter: "2027-02",
       },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".github/copilot-instructions.md" },
+      {
+        kind: "instructions",
+        scope: "project",
+        formatId: "markdown-instructions",
+        path: ".github/instructions",
+        // *.instructions.md files. The directory writer appends `.md` to an
+        // entry name, and a name read from here already ends in
+        // `.instructions.md`, so a write would mangle it: read-only.
+        shape: { directory: true },
+        writable: false,
+      },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".github/skills" },
+      // User profile file (the default profile). Deprecated with the project
+      // file; still the only user-scope file stock VS Code reads, so it is the
+      // user-scope write target (C11).
       {
         kind: "mcp-server",
         scope: "user",
@@ -168,9 +210,21 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
           win32: "AppData/Roaming/Code/User/mcp.json",
         },
         shape: { rootKey: "servers", envRefDialect: "vscode" },
+        deprecatedAfter: "2027-02",
         // VS Code profiles keep per-profile copies of User/ — inventory from
         // the default profile dir may be incomplete.
         needsConfirmation: true,
+      },
+      // The portable user file. Copilot CLI owns writes to it: a write from
+      // here would silently change the CLI too (C11).
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".copilot/mcp-config.json",
+        syntax: "json",
+        mcp: COPILOT_CLI_DIALECT,
+        writable: false,
       },
     ],
     notApplicable: [],
@@ -188,13 +242,48 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     requiredBinary: "copilot",
     detect: [{ scope: "user", path: ".copilot" }],
     stores: [
-      { kind: "mcp-server", scope: "user", formatId: "json-mcpservers", path: ".copilot/mcp-config.json" },
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".copilot/mcp-config.json",
+        syntax: "json",
+        mcp: COPILOT_CLI_DIALECT,
+      },
       { kind: "permissions", scope: "user", formatId: "json-generic", path: ".copilot/settings.json" },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".copilot/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".copilot/copilot-instructions.md" },
+      // `.mcp.json` is shared with Claude Code and VS Code, so it keeps the
+      // portable `type: "stdio"` spelling; `.github/mcp.json` is the CLI's own.
+      // The CLI loads both only after the user trusts the project.
+      {
+        kind: "mcp-server",
+        scope: "project",
+        formatId: "mcp-config",
+        path: ".mcp.json",
+        syntax: "json",
+        mcp: COPILOT_PORTABLE_DIALECT,
+        trustGated: true,
+      },
+      {
+        kind: "mcp-server",
+        scope: "project",
+        formatId: "mcp-config",
+        path: ".github/mcp.json",
+        syntax: "json",
+        mcp: COPILOT_CLI_DIALECT,
+        trustGated: true,
+      },
       { kind: "permissions", scope: "project", formatId: "json-generic", path: ".github/copilot/settings.json" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".github/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".claude/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
+      // `installed-plugins/{marketplace}/{plugin}/`, with `_direct/{plugin}`
+      // for plugins installed without a marketplace. Read-only: installs go
+      // through `copilot plugin`.
+      { kind: "plugin", scope: "user", formatId: "dir-copilot-plugins", path: ".copilot/installed-plugins" },
     ],
     notApplicable: [],
     // `copilot plugin uninstall --help` documents its argument as
@@ -204,9 +293,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     // the marketplace also drops the disambiguator when two marketplaces
     // provide the same plugin name.
     //
-    // No plugin STORE is declared: `copilot plugin list` has no machine
-    // -readable output and nothing on disk was verifiable, so this surface can
-    // be written to but not yet enumerated.
+    // The plugin store above enumerates installs from the config directory;
+    // writes still go through the installer below.
     pluginInstall: {
       kind: "native",
       binary: "copilot",

@@ -59,6 +59,26 @@ export const VSCODE_SERVERS_DIALECT: McpDialect = {
   envRef: "vscode",
 };
 
+/**
+ * Copilot's portable `mcpServers` entry (the VS Code workspace `.mcp.json` and
+ * `~/.copilot/mcp-config.json`): `type` stdio|http|sse, plain `${NAME}` refs.
+ * No websocket transport.
+ */
+export const COPILOT_PORTABLE_DIALECT: McpDialect = {
+  ...CLAUDE_DIALECT,
+  transport: { field: "type", values: { stdio: "stdio", http: "http", sse: "sse" } },
+  supports: ["stdio", "http", "sse"],
+};
+
+/**
+ * Copilot CLI's entry: the portable shape, but a local server's documented
+ * `type` is "local". "stdio" is still read (the portable files use it).
+ */
+export const COPILOT_CLI_DIALECT: McpDialect = {
+  ...COPILOT_PORTABLE_DIALECT,
+  transport: { field: "type", values: { stdio: "local", http: "http", sse: "sse" } },
+};
+
 /** The dialect a legacy `shape: { rootKey, envRefDialect }` store described. */
 export function dialectFromShape(shape: { rootKey?: string; envRefDialect?: EnvRefDialect } | undefined): McpDialect {
   return {

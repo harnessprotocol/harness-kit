@@ -94,7 +94,7 @@ describe("readStore: json-mcpservers", () => {
     const fs = fixtureFs("copilot-vscode");
     const configStore = store(
       "copilot-vscode",
-      (s) => s.kind === "mcp-server" && s.scope === "project",
+      (s) => s.kind === "mcp-server" && s.scope === "project" && s.path === ".vscode/mcp.json",
     );
     expect(configStore.shape?.rootKey).toBe("servers");
     const path = `${HOME}/.vscode/mcp.json`;

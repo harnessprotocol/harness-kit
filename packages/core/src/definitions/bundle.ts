@@ -258,8 +258,10 @@ function validateStore(value: unknown, path: string): ConfigStore {
   if (value.writeWhen !== undefined) {
     const at = `${path}.writeWhen`;
     if (!isRecord(value.writeWhen)) fail(`${at} must be an object (got ${describe(value.writeWhen)})`);
+    const writeWhenPaths = validatePathOverrides(value.writeWhen.pathByPlatform, `${at}.pathByPlatform`);
     store.writeWhen = {
       file: requireString(value.writeWhen.file, `${at}.file`),
+      ...(writeWhenPaths !== undefined ? { pathByPlatform: writeWhenPaths } : {}),
       scope: requireScope(value.writeWhen.scope, `${at}.scope`),
       jsonPath: validateStringArray(value.writeWhen.jsonPath, `${at}.jsonPath`),
       equals: value.writeWhen.equals,
