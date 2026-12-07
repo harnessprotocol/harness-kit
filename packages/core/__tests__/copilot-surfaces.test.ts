@@ -235,3 +235,36 @@ describe("copilot descriptors in a definitions bundle", () => {
     expect(fromBundle(JSON.parse(JSON.stringify(bundle))).surfaces).toEqual(surfaces);
   });
 });
+
+describe("copilot-cli project MCP writes (fix round 1)", () => {
+  const cli = getSurface("copilot-cli");
+  const SHARED = `${PROJECT}/.mcp.json`;
+  const SHARED_TEXT = `{\n  // shared with Claude Code and VS Code\n  "mcpServers": { "keep": { "type": "stdio", "command": "k" } },\n}\n`;
+
+  it("project-scope MCP write targets .github/mcp.json only and leaves .mcp.json untouched", async () => {
+    const fs = new MockFsProvider({ [SHARED]: SHARED_TEXT }, PROJECT, HOME);
+    const store = await resolveWriteStore(cli, "mcp-server", "project", fs, HOME);
+    expect(store?.path).toBe(".github/mcp.json");
+    const plan = await planStoreWrite(fs, store!, `${PROJECT}/.github/mcp.json`, { kind: "mcp-server", name: "pg", value: SERVER });
+    if (!plan.supported) throw new Error(plan.reason);
+    expect(plan.changes.map((c) => c.path)).toEqual([`${PROJECT}/.github/mcp.json`]);
+    expect(fs.getFile(SHARED)).toBe(SHARED_TEXT);
+  });
+
+  it("keeps .mcp.json readable but read-only on copilot-cli, and refuses a write to it", async () => {
+    const shared = cli.stores.find((s) => s.scope === "project" && s.path === ".mcp.json")!;
+    expect(shared.writable).toBe(false);
+    const fs = new MockFsProvider({ [SHARED]: SHARED_TEXT }, PROJECT, HOME);
+    const plan = await planStoreWrite(fs, shared, SHARED, { kind: "mcp-server", name: "pg", value: SERVER });
+    expect(plan.supported).toBe(false);
+  });
+
+  it("reads a commented .mcp.json on copilot-cli, as on copilot-vscode", async () => {
+    const fs = new MockFsProvider({ [SHARED]: SHARED_TEXT }, PROJECT, HOME);
+    for (const id of ["copilot-cli", "copilot-vscode"] as const) {
+      const obs = await observeSurface(fs, getSurface(id), OPTS);
+      expect(obs.skipped, id).toEqual([]);
+      expect(obs.resources.filter((r) => r.kind === "mcp-server").map((r) => r.name), id).toEqual(["keep"]);
+    }
+  });
+});

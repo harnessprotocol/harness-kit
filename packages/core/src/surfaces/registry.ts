@@ -255,23 +255,26 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".copilot/copilot-instructions.md" },
       // `.mcp.json` is shared with Claude Code and VS Code, so it keeps the
-      // portable `type: "stdio"` spelling; `.github/mcp.json` is the CLI's own.
-      // The CLI loads both only after the user trusts the project.
+      // portable `type: "stdio"` spelling and is read-only here: a write would
+      // silently change those harnesses too (C11). `.github/mcp.json` is the
+      // CLI's own and its project write target. The CLI loads both only after
+      // the user trusts the project. Both read as JSONC.
       {
         kind: "mcp-server",
         scope: "project",
         formatId: "mcp-config",
         path: ".mcp.json",
-        syntax: "json",
+        syntax: "jsonc",
         mcp: COPILOT_PORTABLE_DIALECT,
         trustGated: true,
+        writable: false,
       },
       {
         kind: "mcp-server",
         scope: "project",
         formatId: "mcp-config",
         path: ".github/mcp.json",
-        syntax: "json",
+        syntax: "jsonc",
         mcp: COPILOT_CLI_DIALECT,
         trustGated: true,
       },
