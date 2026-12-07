@@ -20,7 +20,7 @@ vi.mock("../cell-actions", async (importOriginal) => ({
   applyCellActionViaTauri: vi.fn(async () => ({ written: [] })),
 }));
 
-const SURFACE_ORDER: SurfaceId[] = ["claude-code", "codex", "cursor", "gemini"];
+const SURFACE_ORDER: SurfaceId[] = ["claude-code", "codex", "grok-build", "gemini"];
 
 function present(digest: string) {
   return {
@@ -42,14 +42,14 @@ function makeRow(): GridRow {
     cells: {
       "claude-code": present("sha256:xxxx"),
       codex: present("sha256:yyyy"),
-      cursor: present("sha256:yyyy"),
+      "grok-build": present("sha256:yyyy"),
       gemini: { status: "absent", entries: [] },
     },
   } as unknown as GridRow;
 }
 
 const GEMINI_GAP: MachineGap[] = [
-  { row: "mcp-server:postgres", presentOn: ["claude-code", "codex", "cursor"], missingOn: ["gemini"] },
+  { row: "mcp-server:postgres", presentOn: ["claude-code", "codex", "grok-build"], missingOn: ["gemini"] },
 ] as unknown as MachineGap[];
 
 function renderDrawer(gaps: MachineGap[] = []) {
@@ -108,7 +108,7 @@ describe("RowDrawer from → to (AC-15)", () => {
     expect(sourceSelect().value).toBe("claude-code");
     // From claude-code, codex and cursor are the ones that differ. The old
     // target (claude-code itself) is no longer valid, so the default returns.
-    expect(options()).toEqual(["codex", "cursor"]);
+    expect(options()).toEqual(["codex", "grok-build"]);
     expect(targetSelect().value).toBe("codex");
     await waitFor(() => expect(lastPlan()).toEqual(["claude-code", "codex"]));
   });
@@ -155,7 +155,7 @@ describe("RowDrawer clicked-cell target (AC-57)", () => {
 
   it("falls back to the default target when the clicked surface cannot be one", () => {
     // cursor holds the baseline digest: nothing to copy onto it from codex.
-    render(drawer("cursor"));
+    render(drawer("grok-build"));
     expect(targetSelect().value).toBe("gemini");
   });
 

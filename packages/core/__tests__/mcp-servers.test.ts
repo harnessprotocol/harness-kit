@@ -47,7 +47,7 @@ describe("compileMcpServers", () => {
       },
     });
 
-    const { files } = await compileMcpServers(config, ["claude-code", "cursor"], fs);
+    const { files } = await compileMcpServers(config, ["claude-code", "grok-build"], fs);
     expect(files).toHaveLength(2);
 
     const cc = files.find((f) => f.platform === "claude-code");

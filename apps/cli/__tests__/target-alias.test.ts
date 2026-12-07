@@ -56,6 +56,17 @@ describe.sequential("agents-md target alias", () => {
     expect(() => parseTargets("agents")).toThrow(/agents-md/);
   });
 
+  it("legacy cursor and windsurf ids resolve to grok-build and devin", () => {
+    expect(parseTargets("cursor,windsurf")).toEqual(["grok-build", "devin"]);
+    expect(parseTargets("cursor,grok-build")).toEqual(["grok-build"]);
+  });
+
+  it("compile --target cursor writes the Grok Build files and reports the canonical id", async () => {
+    await compileCommand("harness.yaml", { target: "cursor", force: true });
+    expect(await readFile(join(project, ".cursor", "rules", "harness.mdc"), "utf-8")).toContain("pnpm build");
+    expect(env.getLog()).toContain("grok-build");
+  });
+
   it("init suggests agents-md when no tool is confirmed", () => {
     expect(compileHint([])).toContain("--target agents-md");
     expect(compileHint([{ needsConfirmation: true }])).toContain("--target agents-md");

@@ -23,6 +23,7 @@ import {
 } from "../../lib/tauri";
 import { errorDetails } from "../../lib/error-details";
 import { appDataDir, join as joinPath } from "@tauri-apps/api/path";
+import { harnessParam } from "../fleet/adapter-meta";
 import { buildDesktopPortabilitySnapshot, type DesktopPortabilitySnapshot } from "../fleet/portability-data";
 import { useProjectDir } from "../../lib/project-dir";
 import { LEGACY_CLAUDE_IGNORED_NOTICE, LEGACY_CLAUDE_PROFILE_NOTICE } from "../../lib/legacy-harness-notice";
@@ -64,7 +65,7 @@ export interface DriftPageProps {
 
 export default function DriftPage({ embedded = false, onSummary }: DriftPageProps = {}) {
   const [searchParams] = useSearchParams();
-  const harnessFilter = searchParams.get("harness");
+  const harnessFilter = harnessParam(searchParams);
   // The title bar's project (AC-17); a change rescans.
   const [projectDir] = useProjectDir();
 

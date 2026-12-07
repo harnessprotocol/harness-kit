@@ -12,7 +12,7 @@ const EMPTY_RESULT: ImportProjectResult = {
   findings: {
     adapters: [
       { adapter: "claude-code", detected: false, found: [], skipped: [], warnings: [] },
-      { adapter: "cursor", detected: false, found: [], skipped: [], warnings: [] },
+      { adapter: "grok-build", detected: false, found: [], skipped: [], warnings: [] },
       { adapter: "copilot", detected: false, found: [], skipped: [], warnings: [] },
       { adapter: "opencode", detected: false, found: [], skipped: [], warnings: [] },
       { adapter: "pi", detected: false, found: [], skipped: [], warnings: [] },
@@ -39,10 +39,10 @@ describe("buildSprawlReveal", () => {
     const reveal = buildSprawlReveal(ONBOARDING_FIXTURE_RESULT);
     const byAdapter = Object.fromEntries(reveal.convergence.sources.map((s) => [s.adapter, s]));
 
-    expect(Object.keys(byAdapter).sort()).toEqual(["claude-code", "copilot", "cursor"]);
+    expect(Object.keys(byAdapter).sort()).toEqual(["claude-code", "copilot", "grok-build"]);
     expect(byAdapter["claude-code"].fileCount).toBe(3);
     expect(byAdapter["claude-code"].conflictCount).toBe(2);
-    expect(byAdapter["cursor"].conflictCount).toBe(1);
+    expect(byAdapter["grok-build"].conflictCount).toBe(1);
     expect(byAdapter["copilot"].conflictCount).toBe(1);
   });
 
@@ -50,7 +50,7 @@ describe("buildSprawlReveal", () => {
     const reveal = buildSprawlReveal(ONBOARDING_FIXTURE_RESULT);
     expect(reveal.conflicts).toHaveLength(2);
     expect(reveal.conflicts[0].description).toMatch(/mcp server 'github'/i);
-    expect(reveal.conflicts[0].adapters).toEqual(["claude-code", "cursor"]);
+    expect(reveal.conflicts[0].adapters).toEqual(["claude-code", "grok-build"]);
     expect(reveal.conflicts[1].description).toMatch(/allowed.*denied/i);
   });
 

@@ -70,8 +70,8 @@ export const BUILTIN_HARNESSES: HarnessDefinition[] = [
     },
   },
   {
-    id: "cursor-agent",
-    name: "Cursor Agent",
+    id: "grok-build",
+    name: "Grok Build CLI",
     command: "agent",
     buildCommand: (prompt, model) => {
       const parts = ["agent", shellQuote(prompt)];
@@ -171,6 +171,20 @@ export const BUILTIN_HARNESSES: HarnessDefinition[] = [
 const harnessMap = new Map(BUILTIN_HARNESSES.map((h) => [h.id, h]));
 
 /**
+ * Harness ids that were renamed. Saved comparator sessions, staged agents and
+ * per-harness permission overrides may still carry the old id; every reader of
+ * a stored harness id resolves it here (the stored value is left as is).
+ */
+export const LEGACY_HARNESS_IDS: Readonly<Record<string, string>> = {
+  "cursor-agent": "grok-build",
+};
+
+/** The current id for a harness id read from storage; unknown ids pass through. */
+export function resolveHarnessId(id: string): string {
+  return Object.prototype.hasOwnProperty.call(LEGACY_HARNESS_IDS, id) ? LEGACY_HARNESS_IDS[id] : id;
+}
+
+/**
  * Build the shell command string for a given harness invocation.
  * Returns `null` if the harness ID is unknown (caller should handle custom commands).
  * Permission config applies to Claude Code only — other harnesses ignore it.
@@ -181,13 +195,13 @@ export function buildInvokeCommand(
   model?: string,
   config?: PermissionConfig,
 ): string | null {
-  const def = harnessMap.get(harnessId);
+  const def = harnessMap.get(resolveHarnessId(harnessId));
   if (!def) return null;
   return def.buildCommand(prompt, model, config);
 }
 
 export function getHarness(id: string): HarnessDefinition | undefined {
-  return harnessMap.get(id);
+  return harnessMap.get(resolveHarnessId(id));
 }
 
 export function getAllHarnesses(): HarnessDefinition[] {

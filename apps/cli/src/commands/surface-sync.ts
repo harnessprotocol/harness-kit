@@ -12,6 +12,7 @@ import {
   syncCliCommand,
   recordAppliedTransaction,
   SURFACE_IDS,
+  resolveSurfaceAlias,
 } from "@harness-kit/core";
 import type {
   CellActionPlan,
@@ -56,9 +57,10 @@ interface PlannedAction {
   plan: CellActionPlan;
 }
 
-function assertSurface(value: string, flag: string): SurfaceId {
+function assertSurface(raw: string, flag: string): SurfaceId {
+  const value = resolveSurfaceAlias(raw);
   if (!(SURFACE_IDS as readonly string[]).includes(value)) {
-    throw new Error(`unknown surface for ${flag}: '${value}' (expected one of ${SURFACE_IDS.join(", ")})`);
+    throw new Error(`unknown surface for ${flag}: '${raw}' (expected one of ${SURFACE_IDS.join(", ")})`);
   }
   return value as SurfaceId;
 }

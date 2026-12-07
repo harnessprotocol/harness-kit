@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import type { HarnessInfo } from "@harness-kit/shared";
-import { getHarness } from "../../lib/harness-definitions";
+import { getHarness, resolveHarnessId } from "../../lib/harness-definitions";
 import { Tooltip } from "@harness-kit/ui";
 
 // ── Types ───────────────────────────────────────────────────
@@ -320,7 +320,9 @@ export default function SetupPhase({ onStart }: SetupPhaseProps) {
         setHarnesses(detected);
         let staged = new Set<string>();
         try {
-          staged = new Set<string>(JSON.parse(localStorage.getItem(STAGED_AGENTS_KEY) ?? "[]"));
+          staged = new Set<string>(
+            (JSON.parse(localStorage.getItem(STAGED_AGENTS_KEY) ?? "[]") as string[]).map(resolveHarnessId),
+          );
         } catch {}
 
         const map = new Map<string, HarnessSelection>();

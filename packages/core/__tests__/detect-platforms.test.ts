@@ -20,7 +20,7 @@ describe("detectPlatforms", () => {
     });
     const result = await detectPlatforms(fs);
     expect(result).toHaveLength(1);
-    expect(result[0].platform).toBe("cursor");
+    expect(result[0].platform).toBe("grok-build");
   });
 
   it("detects Copilot from copilot-instructions.md", async () => {
@@ -53,7 +53,7 @@ describe("detectPlatforms", () => {
     expect(result.length).toBeGreaterThanOrEqual(2);
     const platforms = result.map((r) => r.platform);
     expect(platforms).toContain("claude-code");
-    expect(platforms).toContain("cursor");
+    expect(platforms).toContain("grok-build");
   });
 
   it("returns empty array when nothing detected", async () => {
@@ -87,7 +87,7 @@ describe("detectPlatforms", () => {
     });
     const result = await detectPlatforms(fs);
     expect(result).toHaveLength(1);
-    expect(result[0].platform).toBe("windsurf");
+    expect(result[0].platform).toBe("devin");
   });
 
   it("detects Gemini from .gemini directory", async () => {
@@ -134,7 +134,7 @@ describe("detectPlatforms", () => {
     expect(result).toHaveLength(2);
     const platforms = result.map((r) => r.platform);
     expect(platforms).toContain("pi");
-    expect(platforms).toContain("cursor");
+    expect(platforms).toContain("grok-build");
     for (const entry of result) {
       expect(entry.needsConfirmation).toBe(false);
     }

@@ -38,7 +38,7 @@ const TARGETS = getCheckableTargets();
 describe("compile then check with a permissions block", () => {
   it("covers every checkable target", () => {
     expect(TARGETS).toEqual(
-      expect.arrayContaining(["claude-code", "cursor", "codex", "opencode", "copilot-vscode"]),
+      expect.arrayContaining(["claude-code", "grok-build", "codex", "opencode", "copilot-vscode"]),
     );
   });
 
@@ -68,9 +68,9 @@ describe("compile then check with a permissions block", () => {
 
   it("still reports drift when instructions change after compile", async () => {
     const fs = new MockFsProvider();
-    await compile(YAML, ["cursor"], fs, { force: true });
+    await compile(YAML, ["grok-build"], fs, { force: true });
     const { config } = parseHarness(YAML.replace("pnpm build", "pnpm other"));
-    const result = await checkCompiled(config, ["cursor"], fs);
+    const result = await checkCompiled(config, ["grok-build"], fs);
     expect(result.hasDrift).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AdapterId } from "@harness-kit/core";
 import type { DriftSummary } from "../drift/drift-data";
-import { ADAPTER_META } from "../fleet/adapter-meta";
+import { ADAPTER_META, harnessParam } from "../fleet/adapter-meta";
 import { driftCountFor, viewOf, withView, type DriftCellState, type MachineView } from "./machine-view-model";
 
 /**
@@ -58,7 +58,7 @@ export function useMachineView<Row>({
 }: UseMachineViewOptions<Row>) {
   const [searchParams, setSearchParams] = useSearchParams();
   const view = viewOf(searchParams);
-  const harness = searchParams.get("harness");
+  const harness = harnessParam(searchParams);
   const setView = useCallback(
     (next: MachineView) => setSearchParams((current) => withView(current, next)),
     [setSearchParams],

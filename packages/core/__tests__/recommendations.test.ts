@@ -38,13 +38,13 @@ describe("machine-gap recommendations", () => {
   it("reports a resource one surface has and another reachably lacks", () => {
     const inventory = computeMachineInventory([
       observation("claude-code", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
-      observation("cursor", []),
+      observation("grok-build", []),
     ]);
     const [only] = recommend(inventory);
     expect(only.source).toBe("machine-gap");
     expect(only.identityKey).toBe("mcp-server:postgres");
     expect(only.presentOn).toEqual(["claude-code"]);
-    expect(only.missingOn).toEqual(["cursor"]);
+    expect(only.missingOn).toEqual(["grok-build"]);
   });
 
   it("never proposes what the grid itself calls unreachable", () => {
@@ -60,7 +60,7 @@ describe("machine-gap recommendations", () => {
   it("says nothing when there is nothing to say", () => {
     const inventory = computeMachineInventory([
       observation("claude-code", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
-      observation("cursor", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
+      observation("grok-build", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
     ]);
     expect(recommend(inventory)).toEqual([]);
   });
@@ -75,7 +75,7 @@ describe("baseline-gap recommendations", () => {
   };
 
   it("reports what the team declares and the machine has nowhere", () => {
-    const inventory = computeMachineInventory([observation("claude-code", []), observation("cursor", [])]);
+    const inventory = computeMachineInventory([observation("claude-code", []), observation("grok-build", [])]);
     const results = recommend(inventory, { baseline });
     expect(results.map((r) => r.identityKey).sort()).toEqual([
       "mcp-server:postgres",
@@ -99,7 +99,7 @@ describe("baseline-gap recommendations", () => {
     // once by that source rather than twice by both.
     const inventory = computeMachineInventory([
       observation("claude-code", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
-      observation("cursor", []),
+      observation("grok-build", []),
     ]);
     const results = recommend(inventory, { baseline });
     const postgres = results.filter((r) => r.identityKey === "mcp-server:postgres");
@@ -122,7 +122,7 @@ describe("baseline-gap recommendations", () => {
     const inventory = computeMachineInventory([
       observation("claude-code", []),
       observation("pi", []),
-      observation("cursor", [], false), // present but not installed
+      observation("grok-build", [], false), // present but not installed
     ]);
     const [research] = recommend(inventory, { baseline }).filter((r) => r.kind === "plugin");
     // pi has no plugin concept; cursor is undetected. Neither is a candidate.
@@ -236,7 +236,7 @@ describe("ordering is deterministic", () => {
         { kind: "mcp-server", name: "beta", value: mcp("b") },
         { kind: "mcp-server", name: "alpha", value: mcp("a") },
       ]),
-      observation("cursor", []),
+      observation("grok-build", []),
     ]);
     const results = recommend(inventory, { baseline });
     expect(results.map((r) => `${r.source}/${r.identityKey}`)).toEqual([

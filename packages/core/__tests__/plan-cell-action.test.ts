@@ -25,7 +25,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
     const fs = machine();
     const plan = await planCellAction(
       fs,
-      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     expect(plan.supported).toBe(true);
@@ -43,7 +43,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
     });
     const plan = await planCellAction(
       fs,
-      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     const after = JSON.parse(plan.changes[0]!.after!);
@@ -59,7 +59,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
     });
     const plan = await planCellAction(
       fs,
-      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     // The inventory's canonicalForm is sanitized; a same-machine copy is not,
@@ -71,7 +71,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
   it("does not flag a secret badge when there is no secret", async () => {
     const plan = await planCellAction(
       machine(),
-      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     expect(plan.carriesSecret).toBe(false);
@@ -99,7 +99,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
     });
     const plan = await planCellAction(
       fs,
-      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     expect(plan.supported).toBe(true);
@@ -110,7 +110,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
   it("reports unsupported when the source does not have the resource", async () => {
     const plan = await planCellAction(
       machine(),
-      { kind: "mcp-server", name: "absent", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "absent", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     expect(plan.supported).toBe(false);
@@ -130,7 +130,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
   it("names the source and target files it worked from", async () => {
     const plan = await planCellAction(
       machine(),
-      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     expect(plan.source?.file).toBe("/home/user/.claude.json");
@@ -140,7 +140,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
   it("matches the resource name case-insensitively, like the identity key", async () => {
     const plan = await planCellAction(
       machine(),
-      { kind: "mcp-server", name: "PostGres", from: "claude-code", to: "cursor", scope: "user" },
+      { kind: "mcp-server", name: "PostGres", from: "claude-code", to: "grok-build", scope: "user" },
       OPTS,
     );
     expect(plan.supported).toBe(true);

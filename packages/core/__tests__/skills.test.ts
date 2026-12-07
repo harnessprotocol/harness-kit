@@ -42,7 +42,7 @@ describe("compileSkills", () => {
       { name: "explain", source: "siracusa5/harness-kit" },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(files).toHaveLength(1);
     expect(files[0].path).toBe(".cursor/skills/explain/SKILL.md");
     expect(files[0].content).toContain("# Explain");
@@ -69,7 +69,7 @@ describe("compileSkills", () => {
       { name: "missing-plugin", source: "someone/repo" },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(files).toHaveLength(0);
     expect(skippedPlugins).toHaveLength(1);
     expect(skippedPlugins[0]).toContain("missing-plugin");
@@ -86,7 +86,7 @@ describe("compileSkills", () => {
       { name: "test", source: "test/repo" },
     ]);
 
-    const { files } = await compileSkills(config, ["cursor"], fs);
+    const { files } = await compileSkills(config, ["grok-build"], fs);
     expect(files[0].content).toContain("compatibility:");
     expect(files[0].content).not.toContain("dependencies:");
   });
@@ -101,7 +101,7 @@ describe("compileSkills", () => {
       { name: "explain", source: "siracusa5/harness-kit" },
     ]);
 
-    const { files } = await compileSkills(config, ["cursor", "copilot-vscode"], fs);
+    const { files } = await compileSkills(config, ["grok-build", "copilot-vscode"], fs);
     expect(files).toHaveLength(2);
     expect(files.map((f) => f.path)).toContain(".cursor/skills/explain/SKILL.md");
     expect(files.map((f) => f.path)).toContain(".github/skills/explain/SKILL.md");
@@ -122,7 +122,7 @@ describe("compileSkills", () => {
       },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(skippedPlugins).toHaveLength(0);
     expect(files[0].content).toContain("# My Skill");
   });
@@ -139,7 +139,7 @@ describe("compileSkills", () => {
       { name: "my-plugin", source: "./plugins/my-plugin" },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(skippedPlugins).toHaveLength(0);
     expect(files[0].content).toContain("# From Manifest");
   });
@@ -153,7 +153,7 @@ describe("compileSkills", () => {
       { name: "my-plugin", source: "./plugins/my-plugin" },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(skippedPlugins).toHaveLength(0);
     expect(files[0].content).toContain("# Walked");
   });
@@ -167,7 +167,7 @@ describe("compileSkills", () => {
       { name: "remote", source: "owner/repo" },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(skippedPlugins).toHaveLength(0);
     expect(files[0].content).toContain("# Cached");
   });
@@ -181,7 +181,7 @@ describe("compileSkills", () => {
       { name: "explain", source: "nonexistent/repo" },
     ]);
 
-    const { files, skippedPlugins } = await compileSkills(config, ["cursor"], fs);
+    const { files, skippedPlugins } = await compileSkills(config, ["grok-build"], fs);
     expect(skippedPlugins).toHaveLength(0);
     expect(files[0].content).toContain("# Legacy");
   });

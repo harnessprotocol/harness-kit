@@ -439,7 +439,7 @@ export type {
   DetectProbe,
   SurfaceDescriptor,
 } from "./surfaces/types.js";
-export { SURFACE_IDS, COMPILE_SURFACE_IDS, PRODUCT_FAMILIES, isCompileSurface, TARGET_ALIASES, resolveTargetAlias } from "./surfaces/types.js";
+export { SURFACE_IDS, COMPILE_SURFACE_IDS, PRODUCT_FAMILIES, isCompileSurface, TARGET_ALIASES, resolveTargetAlias, SURFACE_ALIASES, resolveSurfaceAlias, surfaceSpellings, FAMILY_ALIASES, resolveFamilyAlias } from "./surfaces/types.js";
 export { SURFACES, PRIORITY_SURFACES, getSurface } from "./surfaces/registry.js";
 export { resolveSurfaces, getSurfaceFrom } from "./surfaces/resolve.js";
 export { PUBLISHER_KEYS, releaseSnapshot } from "./definitions/publisher-keys.js";
@@ -533,6 +533,7 @@ export {
 export type { MigrationPreview } from "./portability/resource-model.js";
 export {
   LEGACY_SURFACE_RENAMES,
+  canonicalizeVendorKeys,
   migrateHarnessV2ToV21,
   migrateToCurrent,
 } from "./portability/migrate-v21.js";

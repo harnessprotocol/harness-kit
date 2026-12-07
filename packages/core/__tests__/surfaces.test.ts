@@ -16,7 +16,7 @@ describe("surface registry", () => {
       "codex",
       "copilot-cli",
       "copilot-vscode",
-      "cursor",
+      "grok-build",
       "opencode",
       "pi",
     ]);
@@ -100,9 +100,9 @@ describe("target aliases", () => {
     for (const id of SURFACE_IDS) expect(resolveTargetAlias(id)).toBe(id);
     expect(resolveTargetAlias("bogus")).toBe("bogus");
   });
-  it("agents-md is an alias, not a surface", () => {
+  it("aliases are not surfaces", () => {
     expect((SURFACE_IDS as readonly string[]).includes("agents-md")).toBe(false);
-    expect(TARGET_ALIASES).toEqual({ "agents-md": "codex" });
+    expect(TARGET_ALIASES).toEqual({ cursor: "grok-build", windsurf: "devin", "agents-md": "codex" });
   });
 });
 

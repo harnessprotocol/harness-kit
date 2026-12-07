@@ -253,7 +253,7 @@ describe("checkCompiled", () => {
     const config = makeConfig({
       plugins: [{ name: "explain", source: "siracusa5/harness-kit" }],
     });
-    const { entries, hasDrift } = await checkCompiled(config, ["cursor"], fs);
+    const { entries, hasDrift } = await checkCompiled(config, ["grok-build"], fs);
 
     // explain skill isn't deployed → missing (also not found in any source)
     // compileSkills skips unfound plugins, so no skill entry expected — hasDrift may be false
@@ -271,7 +271,7 @@ describe("checkCompiled", () => {
     const config = makeConfig({
       plugins: [{ name: "explain", source: "siracusa5/harness-kit" }],
     });
-    const { entries } = await checkCompiled(config, ["cursor"], fs);
+    const { entries } = await checkCompiled(config, ["grok-build"], fs);
 
     const skill = entries.find((e) => e.kind === "skill");
     expect(skill).toBeDefined();

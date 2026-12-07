@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveSurfaceAlias } from "../src/surfaces/types.js";
 import {
   HARNESS_RESOURCE_KINDS,
   PORTABLE_RESOURCE_KINDS,
@@ -44,14 +45,16 @@ describe("capability matrix re-keyed to surfaces (Task 11)", () => {
     // taken immediately before the re-key (8 targets x 10 kinds = 80 cells).
     expect(legacyMatrix).toHaveLength(80);
     for (const legacyCell of legacyMatrix) {
+      // The fixture predates the cursor/windsurf renames; resolve its target ids.
+      const target = resolveSurfaceAlias(legacyCell.target) as (typeof SURFACE_IDS)[number];
       const cell = getTargetCapability(
-        legacyCell.target as (typeof SURFACE_IDS)[number],
+        target,
         legacyCell.resource as (typeof HARNESS_RESOURCE_KINDS)[number],
       );
-      expect(cell, `${legacyCell.target}/${legacyCell.resource}`).toEqual(legacyCell);
+      expect(cell, `${legacyCell.target}/${legacyCell.resource}`).toEqual({ ...legacyCell, target });
     }
     // ...and the fixture covers exactly the compile-surface set.
-    expect(new Set(legacyMatrix.map((cell) => cell.target))).toEqual(new Set(COMPILE_SURFACE_IDS));
+    expect(new Set(legacyMatrix.map((cell) => resolveSurfaceAlias(cell.target)))).toEqual(new Set(COMPILE_SURFACE_IDS));
   });
 
   it("marks kinds the harness has no concept of as not-applicable everywhere", () => {

@@ -33,7 +33,7 @@ instructions:
     <!-- source: claude-code:.claude/CLAUDE.md -->
     Run tests before committing. Use conventional commits.
 
-    <!-- source: cursor:.cursor/rules/repo.mdc -->
+    <!-- source: grok-build:.cursor/rules/repo.mdc -->
     Always run the test suite before you commit any change.
 permissions:
   tools:
@@ -51,9 +51,9 @@ x-harness-import:
         - adapter: claude-code
           value: {transport: stdio, command: npx, args: ["-y", "@modelcontextprotocol/server-github"]}
           source: "claude-code:.claude/mcp.json"
-        - adapter: cursor
+        - adapter: grok-build
           value: {transport: stdio, command: github-mcp-server, args: []}
-          source: "cursor:.cursor/mcp.json"
+          source: "grok-build:.cursor/mcp.json"
     - field: permissions.tools
       alternates:
         - adapter: claude-code
@@ -72,7 +72,7 @@ x-harness-import:
     },
     instructions: {
       operational:
-        "<!-- source: claude-code:.claude/CLAUDE.md -->\nRun tests before committing. Use conventional commits.\n\n<!-- source: cursor:.cursor/rules/repo.mdc -->\nAlways run the test suite before you commit any change.",
+        "<!-- source: claude-code:.claude/CLAUDE.md -->\nRun tests before committing. Use conventional commits.\n\n<!-- source: grok-build:.cursor/rules/repo.mdc -->\nAlways run the test suite before you commit any change.",
     },
     permissions: {
       tools: { allow: ["Read", "Grep", "Glob", "Bash"], deny: ["rm -rf"] },
@@ -93,7 +93,7 @@ x-harness-import:
         warnings: [],
       },
       {
-        adapter: "cursor",
+        adapter: "grok-build",
         detected: true,
         found: [
           { domain: "instructions", file: ".cursor/rules/repo.mdc", detail: "operational instruction block (540 chars)" },
@@ -133,9 +133,9 @@ x-harness-import:
             source: { adapter: "claude-code", file: ".claude/mcp.json" },
           },
           {
-            adapter: "cursor",
+            adapter: "grok-build",
             value: { transport: "stdio", command: "github-mcp-server", args: [] },
-            source: { adapter: "cursor", file: ".cursor/mcp.json" },
+            source: { adapter: "grok-build", file: ".cursor/mcp.json" },
           },
         ],
       },
@@ -182,7 +182,7 @@ instructions:
         skipped: [],
         warnings: [],
       },
-      { adapter: "cursor", detected: false, found: [], skipped: [], warnings: [] },
+      { adapter: "grok-build", detected: false, found: [], skipped: [], warnings: [] },
       { adapter: "copilot", detected: false, found: [], skipped: [], warnings: [] },
       { adapter: "opencode", detected: false, found: [], skipped: [], warnings: [] },
       { adapter: "pi", detected: false, found: [], skipped: [], warnings: [] },

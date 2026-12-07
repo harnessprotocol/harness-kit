@@ -42,7 +42,7 @@ describe("rowCellVariants on the fixture", () => {
   });
 
   it("marks a present project-scope cell matching the baseline as present-project", () => {
-    expect(variantsFor("mcp-server:github").cursor).toBe("present-project");
+    expect(variantsFor("mcp-server:github")["grok-build"]).toBe("present-project");
   });
 
   it("marks a present cell whose digest departs from the row's majority as differs", () => {
@@ -65,7 +65,7 @@ describe("rowCellVariants on the fixture", () => {
 
   it("maps not-applicable, unmanaged and unknown to their own variants", () => {
     expect(variantsFor("plugin:board@harness-kit")["claude-desktop"]).toBe("none");
-    expect(variantsFor("plugin:board@harness-kit").cursor).toBe("unmanaged");
+    expect(variantsFor("plugin:board@harness-kit")["grok-build"]).toBe("unmanaged");
     expect(variantsFor("mcp-server:github")["copilot-vscode"]).toBe("unknown");
   });
 
@@ -102,9 +102,9 @@ describe("rowBaselineDigest / rowBaselineSource", () => {
     const row = syntheticRow({
       "claude-code": present("sha256:B"),
       codex: present("sha256:A"),
-      cursor: present("sha256:A"),
+      "grok-build": present("sha256:A"),
     });
-    const order: SurfaceId[] = ["claude-code", "codex", "cursor"];
+    const order: SurfaceId[] = ["claude-code", "codex", "grok-build"];
     expect(rowBaselineDigest(row, order)).toBe("sha256:A");
     expect(rowBaselineSource(row, order)).toBe("codex");
   });

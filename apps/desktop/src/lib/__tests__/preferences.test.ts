@@ -23,6 +23,8 @@ import {
   setConfigFilesDetailLevel,
   getLabs,
   setLab,
+  getHarnessPermissionOverrides,
+  setHarnessPermissionOverrides,
 } from "../preferences";
 
 beforeEach(() => {
@@ -273,5 +275,32 @@ describe("initPreferences", () => {
     const root = document.getElementById("root")!;
     expect(root.style.zoom).toBe(String(FONT_SIZE_MAX / FONT_SIZE_DEFAULT));
     expect(document.documentElement.style.getPropertyValue("--sidebar-width")).toBe("160px");
+  });
+});
+
+describe("harness permission overrides saved under a renamed harness id", () => {
+  const KEY = "harness-kit-harness-permission-overrides";
+
+  it("reads a cursor-agent override as grok-build and leaves the stored value alone", () => {
+    const stored = JSON.stringify({ "cursor-agent": { mode: "auto" }, claude: { mode: "skip" } });
+    localStorage.setItem(KEY, stored);
+    expect(getHarnessPermissionOverrides()).toEqual({
+      "grok-build": { mode: "auto" },
+      claude: { mode: "skip" },
+    });
+    expect(localStorage.getItem(KEY)).toBe(stored);
+  });
+
+  it("prefers an override already saved under the current id", () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ "cursor-agent": { mode: "auto" }, "grok-build": { mode: "skip" } }),
+    );
+    expect(getHarnessPermissionOverrides()).toEqual({ "grok-build": { mode: "skip" } });
+  });
+
+  it("saves under the current id", () => {
+    setHarnessPermissionOverrides(getHarnessPermissionOverrides());
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({});
   });
 });

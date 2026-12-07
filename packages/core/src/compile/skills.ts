@@ -18,11 +18,11 @@ import { collectCapsuleFiles } from "../portability/capsule.js";
 // entry here fails to compile.
 const SKILL_TARGET_DIR: Record<CompileSurfaceId, string | null> = {
   "claude-code": null,
-  cursor: ".cursor/skills",
+  "grok-build": ".cursor/skills",
   "copilot-vscode": ".github/skills",
   codex: ".agents/skills",
   opencode: ".opencode/skills",
-  windsurf: ".windsurf/skills",
+  devin: ".windsurf/skills",
   gemini: ".gemini/skills",
   junie: ".junie/skills",
 };

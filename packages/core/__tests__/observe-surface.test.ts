@@ -108,7 +108,7 @@ describe("observeSurface: scope attribution", () => {
   });
 
   it("cursor yields the same-named server at both scopes — two resources, no dedup", async () => {
-    const observation = await observeSurface(machineFs(), getSurface("cursor"), OPTS);
+    const observation = await observeSurface(machineFs(), getSurface("grok-build"), OPTS);
 
     const postgres = observation.resources.filter(
       (r) => r.kind === "mcp-server" && r.name === "postgres",
@@ -165,7 +165,7 @@ describe("observeSurface: machine-only mode (projectRoot null)", () => {
     }
 
     // Surfaces detectable only via project probes are undetected.
-    const windsurf = observations.find((o) => o.surface === "windsurf")!;
+    const windsurf = observations.find((o) => o.surface === "devin")!;
     expect(windsurf.detected).toBe(false);
   });
 });
@@ -281,7 +281,7 @@ describe("observeAllSurfaces", () => {
     const claudeCode = observations.find((o) => o.surface === "claude-code")!;
     expect(claudeCode.skipped.map((s) => s.file)).toEqual([blocked]);
 
-    const cursor = observations.find((o) => o.surface === "cursor")!;
+    const cursor = observations.find((o) => o.surface === "grok-build")!;
     expect(cursor.skipped).toEqual([]);
     expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
 
@@ -321,7 +321,7 @@ describe("observeAllSurfaces", () => {
     // The other 10 surfaces observe normally.
     const claudeCode = observations.find((o) => o.surface === "claude-code")!;
     expect(claudeCode.resources.length).toBeGreaterThan(0);
-    const cursor = observations.find((o) => o.surface === "cursor")!;
+    const cursor = observations.find((o) => o.surface === "grok-build")!;
     expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
     for (const o of observations) {
       if (o.surface === "codex") continue;

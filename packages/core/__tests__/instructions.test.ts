@@ -34,9 +34,9 @@ describe("compileInstructions", () => {
   it("creates Cursor .mdc files with frontmatter", async () => {
     const fs = new MockFsProvider();
     const config = makeConfig();
-    const { files } = await compileInstructions(config, ["cursor"], fs);
+    const { files } = await compileInstructions(config, ["grok-build"], fs);
 
-    const ops = files.find((f) => f.slot === "operational" && f.platform === "cursor");
+    const ops = files.find((f) => f.slot === "operational" && f.platform === "grok-build");
     expect(ops).toBeDefined();
     expect(ops!.path).toBe(".cursor/rules/harness.mdc");
     expect(ops!.content).toContain("description: Harness operational instructions");
@@ -63,7 +63,7 @@ describe("compileInstructions", () => {
         "import-mode": "merge",
       },
     });
-    const { files } = await compileInstructions(config, ["cursor", "copilot-vscode"], fs);
+    const { files } = await compileInstructions(config, ["grok-build", "copilot-vscode"], fs);
 
     const identity = files.filter((f) => f.slot === "identity");
     expect(identity).toHaveLength(0);
@@ -149,7 +149,7 @@ describe("compileInstructions", () => {
     const config = makeConfig();
     const { files } = await compileInstructions(
       config,
-      ["codex", "opencode", "windsurf", "gemini", "junie"],
+      ["codex", "opencode", "devin", "gemini", "junie"],
       fs,
     );
 
@@ -174,7 +174,7 @@ describe("compileInstructions", () => {
     await expect(
       compileInstructions(
         config,
-        ["claude-code", "cursor", "copilot-vscode", "codex", "opencode", "windsurf", "gemini", "junie"],
+        ["claude-code", "grok-build", "copilot-vscode", "codex", "opencode", "devin", "gemini", "junie"],
         fs,
       ),
     ).resolves.not.toThrow();

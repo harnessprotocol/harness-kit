@@ -70,7 +70,7 @@ function row(inventory: MachineInventory, key: string) {
 }
 
 // Surfaces detected in the machine fixture tree.
-const FIXTURE_DETECTED: SurfaceId[] = ["claude-code", "copilot-cli", "codex", "cursor", "pi"];
+const FIXTURE_DETECTED: SurfaceId[] = ["claude-code", "copilot-cli", "codex", "grok-build", "pi"];
 
 describe("buildMachineInventory: surface summary (integration)", () => {
   it("lists all 11 surfaces in registry order with correct detected flags", async () => {
@@ -97,7 +97,7 @@ describe("gaps (AC-9)", () => {
     expect(gap).toBeDefined();
     expect(gap.presentOn).toEqual(["claude-code"]);
     // Detected + has an mcp-server store + absent: copilot-cli, codex, cursor.
-    expect(gap.missingOn).toEqual(["copilot-cli", "codex", "cursor"]);
+    expect(gap.missingOn).toEqual(["copilot-cli", "codex", "grok-build"]);
 
     // pi has no MCP concept: not-applicable, never a gap target.
     expect(gap.missingOn).not.toContain("pi");
@@ -109,18 +109,18 @@ describe("gaps (AC-9)", () => {
     }
   });
 
-  it("a detected surface WITHOUT a store for the kind is never in missingOn (windsurf mcp: unmanaged locally, not a gap)", () => {
+  it("a detected surface WITHOUT a store for the kind is never in missingOn (devin mcp: unmanaged locally, not a gap)", () => {
     const inventory = computeMachineInventory([
       obs("claude-code", [{ name: "gh", value: { command: "npx", args: ["gh-mcp"] } }]),
       // Cursor: detected, kind-supporting, absent → the row's one real gap target.
-      obs("cursor", [], true),
+      obs("grok-build", [], true),
       // Windsurf: detected, mcp-server NOT in notApplicable, but zero mcp
       // stores in its descriptor — the concept exists, the config is just
       // not locally managed, so there is nothing the user could add here.
-      obs("windsurf", [], true),
+      obs("devin", [], true),
     ]);
 
-    const cell = row(inventory, "mcp-server:gh").cells.windsurf;
+    const cell = row(inventory, "mcp-server:gh").cells.devin;
     // "unmanaged", not "absent": windsurf HAS an MCP concept but declares no
     // locally managed MCP store, so this is nowhere to copy into rather than
     // a surface that could hold it and doesn't.
@@ -128,8 +128,8 @@ describe("gaps (AC-9)", () => {
 
     const gap = inventory.gaps.find((g) => g.row === "mcp-server:gh")!;
     expect(gap).toBeDefined();
-    expect(gap.missingOn).toEqual(["cursor"]);
-    expect(gap.missingOn).not.toContain("windsurf");
+    expect(gap.missingOn).toEqual(["grok-build"]);
+    expect(gap.missingOn).not.toContain("devin");
   });
 
   it("unknown cells appear in neither presentOn nor missingOn", () => {
@@ -151,7 +151,7 @@ describe("diffs (AC-8)", () => {
       obs("claude-code", [
         { name: "svc", value: { command: "npx", args: ["run", "serve"], env: { PORT: "3000" } } },
       ]),
-      obs("cursor", [
+      obs("grok-build", [
         {
           name: "svc",
           value: { command: "npx", args: ["run", "serve", "--verbose"], env: { PORT: "4000" } },
@@ -162,7 +162,7 @@ describe("diffs (AC-8)", () => {
     expect(inventory.diffs).toHaveLength(1);
     const diff = inventory.diffs[0];
     expect(diff.row).toBe("mcp-server:svc");
-    expect(diff.surfaces).toEqual(["claude-code", "cursor"]);
+    expect(diff.surfaces).toEqual(["claude-code", "grok-build"]);
     expect(diff.delta).toEqual([
       { path: "args[2]", kind: "added", right: "--verbose" },
       { path: "env.PORT", kind: "changed", left: "3000", right: "4000" },
@@ -174,7 +174,7 @@ describe("diffs (AC-8)", () => {
       obs("claude-code", [
         { name: "gh", value: { command: "npx", args: ["gh"], env: { GITHUB_TOKEN: "old-secret-aaa" } } },
       ]),
-      obs("cursor", [
+      obs("grok-build", [
         { name: "gh", value: { command: "npx", args: ["gh"], env: { GITHUB_TOKEN: "new-secret-bbb" } } },
       ]),
     ]);
@@ -182,19 +182,19 @@ describe("diffs (AC-8)", () => {
     const cells = row(inventory, "mcp-server:gh").cells;
     // End-to-end honesty: sanitized canonicalForms are identical, so the
     // digests match and no diff (or false "in sync" break) is reported.
-    expect(cells["claude-code"].effectiveDigest).toBe(cells.cursor.effectiveDigest);
+    expect(cells["claude-code"].effectiveDigest).toBe(cells["grok-build"].effectiveDigest);
     expect(inventory.diffs).toEqual([]);
   });
 
   it("root-level primitive canonicalForms diff at path '$'", () => {
     const inventory = computeMachineInventory([
       obs("claude-code", [{ kind: "env", name: "MODE", value: "fast" }]),
-      obs("cursor", [{ kind: "env", name: "MODE", value: "slow" }]),
+      obs("grok-build", [{ kind: "env", name: "MODE", value: "slow" }]),
     ]);
     expect(inventory.diffs).toEqual([
       {
         row: "env:mode",
-        surfaces: ["claude-code", "cursor"],
+        surfaces: ["claude-code", "grok-build"],
         delta: [{ path: "$", kind: "changed", left: "fast", right: "slow" }],
       },
     ]);
@@ -203,7 +203,7 @@ describe("diffs (AC-8)", () => {
   it("array-vs-object type mismatch collapses to a single 'changed' leaf at that node", () => {
     const inventory = computeMachineInventory([
       obs("claude-code", [{ kind: "env", name: "cfg", value: { a: { x: 1 } } }]),
-      obs("cursor", [{ kind: "env", name: "cfg", value: { a: [1] } }]),
+      obs("grok-build", [{ kind: "env", name: "cfg", value: { a: [1] } }]),
     ]);
     expect(inventory.diffs).toHaveLength(1);
     expect(inventory.diffs[0].delta).toEqual([
@@ -214,7 +214,7 @@ describe("diffs (AC-8)", () => {
   it("shorter right-hand array yields 'removed' deltas at the trailing indices", () => {
     const inventory = computeMachineInventory([
       obs("claude-code", [{ name: "svc", value: { command: "npx", args: ["a", "b", "c"] } }]),
-      obs("cursor", [{ name: "svc", value: { command: "npx", args: ["a"] } }]),
+      obs("grok-build", [{ name: "svc", value: { command: "npx", args: ["a"] } }]),
     ]);
     expect(inventory.diffs).toHaveLength(1);
     expect(inventory.diffs[0].delta).toEqual([
@@ -226,7 +226,7 @@ describe("diffs (AC-8)", () => {
   it("nested-object changes report the full dotted display path", () => {
     const inventory = computeMachineInventory([
       obs("claude-code", [{ kind: "env", name: "cfg", value: { a: { b: { c: 1 } } } }]),
-      obs("cursor", [{ kind: "env", name: "cfg", value: { a: { b: { c: 2 } } } }]),
+      obs("grok-build", [{ kind: "env", name: "cfg", value: { a: { b: { c: 2 } } } }]),
     ]);
     expect(inventory.diffs).toHaveLength(1);
     expect(inventory.diffs[0].delta).toEqual([
@@ -251,7 +251,7 @@ describe("cell precedence", () => {
     const inventory = await machineInventory();
 
     // Fixture: cursor defines postgres at BOTH scopes (home_db vs project_db).
-    const cell = row(inventory, "mcp-server:postgres").cells.cursor;
+    const cell = row(inventory, "mcp-server:postgres").cells["grok-build"];
     expect(cell.status).toBe("present");
     expect(cell.entries).toHaveLength(2);
     expect(cell.entries.map((e) => e.scope).sort()).toEqual(["project", "user"]);
@@ -270,11 +270,11 @@ describe("cell precedence", () => {
     // named "helper" in both collides on identityKey — first store wins.
     const inventory = computeMachineInventory([
       {
-        surface: "cursor",
+        surface: "grok-build",
         detected: true,
         resources: [
           {
-            surface: "cursor",
+            surface: "grok-build",
             kind: "skill",
             scope: "user",
             name: "helper",
@@ -282,7 +282,7 @@ describe("cell precedence", () => {
             provenance: { file: `${HOME}/.cursor/skills/helper/SKILL.md`, formatId: "skills-dir" },
           },
           {
-            surface: "cursor",
+            surface: "grok-build",
             kind: "skill",
             scope: "user",
             name: "helper",
@@ -295,7 +295,7 @@ describe("cell precedence", () => {
       },
     ]);
 
-    const cell = row(inventory, "skill:helper").cells.cursor;
+    const cell = row(inventory, "skill:helper").cells["grok-build"];
     expect(cell.entries).toHaveLength(2);
     expect(cell.effectiveDigest).toBe(cell.entries[0].digest);
     expect(cell.entries[0].provenance.file).toBe(`${HOME}/.cursor/skills/helper/SKILL.md`);
@@ -347,14 +347,14 @@ describe("row display name", () => {
   it("case-differing names join on one row; first-observed casing wins the display name", () => {
     const inventory = computeMachineInventory([
       obs("claude-code", [{ name: "MyServer", value: { command: "npx" } }]),
-      obs("cursor", [{ name: "myserver", value: { command: "npx" } }]),
+      obs("grok-build", [{ name: "myserver", value: { command: "npx" } }]),
     ]);
     expect(inventory.rows).toHaveLength(1);
     const only = inventory.rows[0];
     expect(only.key).toBe("mcp-server:myserver");
     expect(only.name).toBe("MyServer");
     expect(only.cells["claude-code"].status).toBe("present");
-    expect(only.cells.cursor.status).toBe("present");
+    expect(only.cells["grok-build"].status).toBe("present");
   });
 });
 

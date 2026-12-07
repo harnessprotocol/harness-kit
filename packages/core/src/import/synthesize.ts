@@ -16,7 +16,7 @@ import type {
  * over the same unchanged inputs always synthesize byte-identical output
  * regardless of incidental JS iteration-order variance.
  */
-const ADAPTER_ORDER: AdapterId[] = ["claude-code", "cursor", "copilot", "opencode", "pi", "agents-md"];
+const ADAPTER_ORDER: AdapterId[] = ["claude-code", "grok-build", "copilot", "opencode", "pi", "agents-md"];
 
 function adapterRank(id: AdapterId): number {
   const idx = ADAPTER_ORDER.indexOf(id);

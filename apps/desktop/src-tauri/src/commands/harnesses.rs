@@ -21,63 +21,100 @@ pub struct HarnessInfo {
     pub default_model: Option<String>,
 }
 
-/// Detect available CLI harnesses (claude, copilot, cursor agent, codex).
+/// One CLI harness the Parity dashboard can probe.
+struct HarnessDefinition {
+    id: &'static str,
+    name: &'static str,
+    /// Binaries to probe in order; the first that answers `--version` wins.
+    binaries: &'static [&'static str],
+    default_models: &'static [&'static str],
+}
+
+/// Grok Build's CLI has shipped as `grok`, `agent`, and (under the old Cursor
+/// name) `cursor-agent`; probe all three, newest first.
+const GROK_BUILD_BINARIES: &[&str] = &["grok", "agent", "cursor-agent"];
+
+// Model lists reflect the Claude 5 / GPT-5.6 generation, current as of
+// July 2026. These pickers age fast by nature — re-verify against each
+// provider's current model lineup rather than assuming these stay current.
+fn harness_definitions() -> Vec<HarnessDefinition> {
+    vec![
+        HarnessDefinition {
+            id: "claude",
+            name: "Claude Code",
+            binaries: &["claude"],
+            default_models: &[
+                "claude-sonnet-5", "claude-opus-5", "claude-fable-5", "claude-haiku-4-5-20251001",
+            ],
+        },
+        HarnessDefinition {
+            id: "grok-build",
+            name: "Grok Build CLI",
+            binaries: GROK_BUILD_BINARIES,
+            default_models: &[],
+        },
+        HarnessDefinition {
+            id: "copilot",
+            name: "GitHub Copilot",
+            binaries: &["copilot"],
+            default_models: &["claude-sonnet-5", "gpt-5.6"],
+        },
+        HarnessDefinition {
+            id: "codex",
+            name: "Codex CLI",
+            binaries: &["codex"],
+            // gpt-5.6-terra is Codex CLI's own default tier; sol/luna are the
+            // higher/lower tiers of the same GPT-5.6 family.
+            default_models: &["gpt-5.6-terra", "gpt-5.6-sol"],
+        },
+        HarnessDefinition {
+            id: "opencode",
+            name: "OpenCode",
+            binaries: &["opencode"],
+            default_models: &["anthropic/claude-sonnet-5", "openai/gpt-5.6", "ollama/qwen3-coder"],
+        },
+    ]
+}
+
+/// Detect available CLI harnesses (claude, copilot, grok build, codex).
 #[tauri::command]
 pub async fn detect_harnesses(app: AppHandle) -> Result<Vec<HarnessInfo>, String> {
     use tauri_plugin_shell::ShellExt;
 
-    // (id, display name, binary name, default models)
-    // Model lists reflect the Claude 5 / GPT-5.6 generation, current as of
-    // July 2026. These pickers age fast by nature — re-verify against each
-    // provider's current model lineup rather than assuming these stay current.
-    let definitions: Vec<(&str, &str, &str, Vec<&str>)> = vec![
-        ("claude", "Claude Code", "claude", vec![
-            "claude-sonnet-5", "claude-opus-5", "claude-fable-5", "claude-haiku-4-5-20251001",
-        ]),
-        ("cursor-agent", "Cursor Agent", "cursor-agent", vec![]),
-        ("copilot", "GitHub Copilot", "copilot", vec![
-            "claude-sonnet-5", "gpt-5.6",
-        ]),
-        ("codex", "Codex CLI", "codex", vec![
-            // gpt-5.6-terra is Codex CLI's own default tier; sol/luna are the
-            // higher/lower tiers of the same GPT-5.6 family.
-            "gpt-5.6-terra", "gpt-5.6-sol",
-        ]),
-        ("opencode", "OpenCode", "opencode", vec![
-            "anthropic/claude-sonnet-5", "openai/gpt-5.6", "ollama/qwen3-coder",
-        ]),
-    ];
-
     let mut harnesses = Vec::new();
 
-    for (id, name, check_cmd, default_models) in &definitions {
+    for def in &harness_definitions() {
         let shell = app.shell();
-        let output = shell
-            .command(check_cmd)
-            .args(vec!["--version"])
-            .output()
-            .await;
-
-        let available = output.as_ref().is_ok_and(|o| o.status.success());
-        let version = output
-            .as_ref()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        // First binary that answers `--version`; if none do, report the
+        // primary (first) binary as unavailable.
+        let mut command = def.binaries[0];
+        let mut version = None;
+        let mut available = false;
+        for binary in def.binaries {
+            let output = shell.command(binary).args(vec!["--version"]).output().await;
+            if let Ok(o) = output.as_ref() {
+                if o.status.success() {
+                    command = binary;
+                    version = Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
+                    available = true;
+                    break;
+                }
+            }
+        }
 
         let authenticated = available;
 
         let models: Vec<String> = if available {
-            default_models.iter().map(|m| m.to_string()).collect()
+            def.default_models.iter().map(|m| m.to_string()).collect()
         } else {
             vec![]
         };
         let default_model = models.first().cloned();
 
         harnesses.push(HarnessInfo {
-            id: id.to_string(),
-            name: name.to_string(),
-            command: check_cmd.to_string(),
+            id: def.id.to_string(),
+            name: def.name.to_string(),
+            command: command.to_string(),
             available,
             version,
             mode: if available {
@@ -92,4 +129,27 @@ pub async fn detect_harnesses(app: AppHandle) -> Result<Vec<HarnessInfo>, String
     }
 
     Ok(harnesses)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grok_build_probes_grok_then_agent_then_cursor_agent() {
+        let defs = harness_definitions();
+        let grok = defs.iter().find(|d| d.id == "grok-build").expect("grok-build entry");
+        assert_eq!(grok.name, "Grok Build CLI");
+        assert_eq!(grok.binaries, &["grok", "agent", "cursor-agent"]);
+    }
+
+    #[test]
+    fn no_harness_reports_the_old_cursor_agent_id() {
+        assert!(harness_definitions().iter().all(|d| d.id != "cursor-agent"));
+    }
+
+    #[test]
+    fn every_harness_probes_at_least_one_binary() {
+        assert!(harness_definitions().iter().all(|d| !d.binaries.is_empty()));
+    }
 }

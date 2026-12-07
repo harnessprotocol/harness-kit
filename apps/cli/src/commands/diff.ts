@@ -9,6 +9,7 @@ import {
   validateHarness,
   detectDrift,
   getCheckableTargets,
+  resolveSurfaceAlias,
   resolveTargetAlias,
   isProtocolV2,
   buildMachineInventory,
@@ -113,6 +114,7 @@ function parseSurfaceFlag(value: string | undefined, flag: string): SurfaceId {
     console.error(`Cross-surface diff requires both --from and --to (missing ${flag}).`);
     process.exit(1);
   }
+  value = resolveSurfaceAlias(value);
   if (!(SURFACE_IDS as readonly string[]).includes(value)) {
     console.error(
       `Unknown surface: ${value}${legacyTargetHint(value)}. Valid surfaces: ${SURFACE_IDS.join(", ")}`,

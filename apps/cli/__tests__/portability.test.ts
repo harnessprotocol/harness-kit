@@ -259,14 +259,14 @@ describe.sequential("portability CLI workflows", () => {
     ].join("\n"));
     process.chdir(targetProject);
     await applyCommand("harness.yaml", { target: "codex", yes: true });
-    await applyCommand("harness.yaml", { target: "cursor", yes: true });
+    await applyCommand("harness.yaml", { target: "grok-build", yes: true });
 
     expect(await readFile(join(targetProject, ".agents/skills/review/SKILL.md"), "utf8")).toContain("# Review");
     expect(await readFile(join(targetProject, ".cursor/skills/review/SKILL.md"), "utf8")).toContain("# Review");
     const state = JSON.parse(await readFile(join(targetProject, ".harness/state.json"), "utf8")) as {
       ownership: Array<{ target: string }>;
     };
-    expect(new Set(state.ownership.map((entry) => entry.target))).toEqual(new Set(["codex", "cursor"]));
+    expect(new Set(state.ownership.map((entry) => entry.target))).toEqual(new Set(["codex", "grok-build"]));
   });
 
   it("applies an assigned organization profile and reports rollout health", async () => {

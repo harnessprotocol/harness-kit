@@ -5,7 +5,9 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   STATE_SCHEMA_VERSION,
   STATE_VERSION_PROBES,
+  resolveSurfaceAlias,
   stateSchemaStatements,
+  surfaceSpellings,
 } from "@harness-kit/core";
 import type {
   CachedDefinitions,
@@ -256,7 +258,7 @@ export class SqliteStateStore implements StateStore {
         homeRoot: snapshot.home_root,
       },
       resources: rows.map((row) => ({
-        surface: row.surface as StoredResource["surface"],
+        surface: resolveSurfaceAlias(row.surface) as StoredResource["surface"],
         kind: row.kind as StoredResource["kind"],
         identityKey: row.identity_key,
         name: row.name,
@@ -334,9 +336,17 @@ export class SqliteStateStore implements StateStore {
   }
 
   async getFingerprint(surface: SurfaceId, scope: SurfaceScope): Promise<string | null> {
+    // Rows written before the cursor/windsurf renames keep their legacy id;
+    // read them through the alias instead of rewriting them. The most
+    // recently updated spelling wins.
+    const spellings = surfaceSpellings(surface);
     const row = this.db
-      .prepare("SELECT digest FROM fingerprints WHERE surface = ? AND scope = ?")
-      .get(surface, scope) as { digest: string } | undefined;
+      .prepare(
+        `SELECT digest FROM fingerprints
+          WHERE surface IN (${spellings.map(() => "?").join(", ")}) AND scope = ?
+          ORDER BY updated_at DESC LIMIT 1`,
+      )
+      .get(...spellings, scope) as { digest: string } | undefined;
     return row?.digest ?? null;
   }
 
@@ -349,7 +359,7 @@ export class SqliteStateStore implements StateStore {
            digest = excluded.digest,
            updated_at = excluded.updated_at`,
       )
-      .run(surface, scope, digest, new Date().toISOString());
+      .run(resolveSurfaceAlias(surface), scope, digest, new Date().toISOString());
   }
 
   async recordPluginInstall(record: PluginInstallRecord): Promise<void> {
@@ -359,7 +369,7 @@ export class SqliteStateStore implements StateStore {
          VALUES (?, ?, ?, ?, ?)`,
       )
       .run(
-        record.surface,
+        resolveSurfaceAlias(record.surface),
         record.plugin,
         record.manifestDigest,
         JSON.stringify(record.files),
@@ -368,12 +378,13 @@ export class SqliteStateStore implements StateStore {
   }
 
   async listPluginInstalls(surface: SurfaceId): Promise<PluginInstallRecord[]> {
+    const spellings = surfaceSpellings(surface);
     const rows = this.db
       .prepare(
         `SELECT surface, plugin, manifest_digest, files, installed_at
-         FROM plugin_installs WHERE surface = ? ORDER BY id DESC`,
+         FROM plugin_installs WHERE surface IN (${spellings.map(() => "?").join(", ")}) ORDER BY id DESC`,
       )
-      .all(surface) as Array<{
+      .all(...spellings) as Array<{
       surface: string;
       plugin: string;
       manifest_digest: string;
@@ -381,7 +392,7 @@ export class SqliteStateStore implements StateStore {
       installed_at: string;
     }>;
     return rows.map((row) => ({
-      surface: row.surface as SurfaceId,
+      surface: resolveSurfaceAlias(row.surface) as SurfaceId,
       plugin: row.plugin,
       manifestDigest: row.manifest_digest,
       // A row whose files column is not a JSON array is a corrupt record, not
@@ -403,7 +414,7 @@ export class SqliteStateStore implements StateStore {
       )
       .run(
         record.scopeRoot,
-        record.adapter,
+        resolveSurfaceAlias(record.adapter),
         record.path,
         record.harnessName,
         record.slot,
@@ -412,12 +423,16 @@ export class SqliteStateStore implements StateStore {
   }
 
   async unacknowledgeDrift(key: DriftAcknowledgementKey): Promise<void> {
+    // Withdraw the acknowledgement under every spelling of the adapter id: a
+    // row stored before the cursor rename keeps its legacy id.
+    const spellings = surfaceSpellings(key.adapter);
     this.db
       .prepare(
         `DELETE FROM drift_acknowledgements
-         WHERE scope_root = ? AND adapter = ? AND path = ? AND harness_name = ? AND slot = ?`,
+         WHERE scope_root = ? AND adapter IN (${spellings.map(() => "?").join(", ")})
+           AND path = ? AND harness_name = ? AND slot = ?`,
       )
-      .run(key.scopeRoot, key.adapter, key.path, key.harnessName, key.slot);
+      .run(key.scopeRoot, ...spellings, key.path, key.harnessName, key.slot);
   }
 
   async listDriftAcknowledgements(): Promise<DriftAcknowledgement[]> {
@@ -436,7 +451,7 @@ export class SqliteStateStore implements StateStore {
     }>;
     return rows.map((row) => ({
       scopeRoot: row.scope_root,
-      adapter: row.adapter,
+      adapter: resolveSurfaceAlias(row.adapter),
       path: row.path,
       harnessName: row.harness_name,
       slot: row.slot,
@@ -502,7 +517,7 @@ export class SqliteStateStore implements StateStore {
         manifestPath: row.manifest_path,
         manifestRoot: row.manifest_root,
         backupDir: row.backup_dir,
-        surfaces: payload.surfaces,
+        surfaces: payload.surfaces.map((id) => resolveSurfaceAlias(id) as SurfaceId),
         kinds: payload.kinds,
         identityKeys: payload.identityKeys,
       };

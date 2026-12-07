@@ -10,11 +10,11 @@ import type { IntegrationTarget } from "../src/adapters/target-metadata.js";
 // these values until a later task corrects them deliberately.
 const LEGACY_TARGETS: IntegrationTarget[] = [
   { id: "claude-code", label: "Claude Code", requiredBinary: "claude", skillsDir: null, globalSkillsDir: ".claude/skills", layout: "flat", instructionFile: "CLAUDE.md", mcpConfigFile: ".mcp.json", mcpConfigFormat: "json" },
-  { id: "cursor", label: "Cursor", requiredBinary: "cursor-agent", skillsDir: ".cursor/skills", globalSkillsDir: ".cursor/skills", layout: "nested", instructionFile: ".cursor/rules/harness.mdc", mcpConfigFile: ".cursor/mcp.json", mcpConfigFormat: "json", envRefDialect: "vscode" },
+  { id: "grok-build", label: "Grok Build", requiredBinary: "cursor-agent", skillsDir: ".cursor/skills", globalSkillsDir: ".cursor/skills", layout: "nested", instructionFile: ".cursor/rules/harness.mdc", mcpConfigFile: ".cursor/mcp.json", mcpConfigFormat: "json", envRefDialect: "vscode" },
   { id: "copilot-vscode", label: "GitHub Copilot", requiredBinary: "copilot", skillsDir: ".github/skills", globalSkillsDir: ".copilot/skills", layout: "flat", instructionFile: ".github/copilot-instructions.md", mcpConfigFile: ".vscode/mcp.json", mcpConfigFormat: "json", mcpRootKey: "servers", envRefDialect: "vscode" },
   { id: "codex", label: "OpenAI Codex", requiredBinary: "codex", skillsDir: ".agents/skills", globalSkillsDir: ".codex/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null, skillsReadDirect: true },
   { id: "opencode", label: "OpenCode", skillsDir: ".opencode/skills", globalSkillsDir: ".config/opencode/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: "opencode.json", mcpConfigFormat: "json" },
-  { id: "windsurf", label: "Windsurf", skillsDir: ".windsurf/skills", globalSkillsDir: ".windsurf/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null },
+  { id: "devin", label: "Devin", skillsDir: ".windsurf/skills", globalSkillsDir: ".windsurf/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null },
   { id: "gemini", label: "Gemini CLI", requiredBinary: "gemini", skillsDir: ".gemini/skills", globalSkillsDir: ".gemini/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: ".gemini/settings.json", mcpConfigFormat: "json" },
   { id: "junie", label: "Junie", requiredBinary: "junie", skillsDir: ".junie/skills", globalSkillsDir: ".junie/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: ".junie/mcp/mcp.json", mcpConfigFormat: "json" },
 ];
@@ -28,14 +28,14 @@ describe("TARGETS is derived from the registry", () => {
   });
 
   it("layout and read-direct live on the surface descriptor", () => {
-    expect(getSurface("cursor").skillsLayout).toBe("nested");
+    expect(getSurface("grok-build").skillsLayout).toBe("nested");
     expect(getSurface("codex").skillsReadDirect).toBe(true);
-    expect(getSurface("cursor").compileInstructionFile).toBe(".cursor/rules/harness.mdc");
+    expect(getSurface("grok-build").compileInstructionFile).toBe(".cursor/rules/harness.mdc");
   });
 
   it("fromBundle round-trips the compile fields", () => {
     const surface = {
-      ...getSurface("cursor"),
+      ...getSurface("grok-build"),
       skillsReadDirect: true as const,
       compileLabel: "L",
       compileRequiredBinary: "b",
@@ -60,9 +60,9 @@ describe("TARGETS is derived from the registry", () => {
       { platform: "claude-code", indicators: ["CLAUDE.md", ".mcp.json"], needsConfirmation: false },
       { platform: "copilot-vscode", indicators: [".github/skills", ".github", "AGENTS.md"], needsConfirmation: false },
       { platform: "codex", indicators: ["AGENTS.md"], needsConfirmation: true },
-      { platform: "cursor", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "grok-build", indicators: ["AGENTS.md"], needsConfirmation: true },
       { platform: "opencode", indicators: ["AGENTS.md"], needsConfirmation: true },
-      { platform: "windsurf", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "devin", indicators: ["AGENTS.md"], needsConfirmation: true },
       { platform: "gemini", indicators: ["AGENTS.md"], needsConfirmation: true },
       { platform: "junie", indicators: ["AGENTS.md"], needsConfirmation: true },
     ]);
@@ -73,8 +73,8 @@ describe("TARGETS registry", () => {
   it("contains all 8 platforms", () => {
     const ids = TARGETS.map((t) => t.id);
     const expected: SurfaceId[] = [
-      "claude-code", "cursor", "copilot-vscode",
-      "codex", "opencode", "windsurf", "gemini", "junie",
+      "claude-code", "grok-build", "copilot-vscode",
+      "codex", "opencode", "devin", "gemini", "junie",
     ];
     expect(ids).toEqual(expected);
   });
@@ -102,11 +102,11 @@ describe("TARGETS registry", () => {
   });
 
   it("cursor uses nested layout", () => {
-    expect(getTarget("cursor").layout).toBe("nested");
+    expect(getTarget("grok-build").layout).toBe("nested");
   });
 
   it("all other targets use flat layout", () => {
-    const nonNested = TARGETS.filter((t) => t.id !== "cursor");
+    const nonNested = TARGETS.filter((t) => t.id !== "grok-build");
     for (const t of nonNested) {
       expect(t.layout, `${t.id} should be flat`).toBe("flat");
     }
@@ -117,8 +117,8 @@ describe("TARGETS registry", () => {
   });
 
   it("windsurf has null mcpConfigFile (global-only)", () => {
-    expect(getTarget("windsurf").mcpConfigFile).toBeNull();
-    expect(getTarget("windsurf").mcpConfigFormat).toBeNull();
+    expect(getTarget("devin").mcpConfigFile).toBeNull();
+    expect(getTarget("devin").mcpConfigFormat).toBeNull();
   });
 
   it("codex has null mcpConfigFile (TOML not yet supported)", () => {
@@ -133,7 +133,7 @@ describe("TARGETS registry", () => {
 
 describe("AGENTS_MD_TARGETS", () => {
   it("includes codex, opencode, windsurf, gemini, junie", () => {
-    const expected: SurfaceId[] = ["codex", "opencode", "windsurf", "gemini", "junie"];
+    const expected: SurfaceId[] = ["codex", "opencode", "devin", "gemini", "junie"];
     for (const id of expected) {
       expect(AGENTS_MD_TARGETS).toContain(id);
     }
@@ -141,7 +141,7 @@ describe("AGENTS_MD_TARGETS", () => {
 
   it("does not include claude-code, cursor, or copilot-vscode", () => {
     expect(AGENTS_MD_TARGETS).not.toContain("claude-code");
-    expect(AGENTS_MD_TARGETS).not.toContain("cursor");
+    expect(AGENTS_MD_TARGETS).not.toContain("grok-build");
     expect(AGENTS_MD_TARGETS).not.toContain("copilot-vscode");
   });
 });

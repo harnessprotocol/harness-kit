@@ -17,12 +17,12 @@ import type { DriftReport as DriftReportType } from "../fix/types.js";
 // pipeline's file-path maps.
 //
 // `AdapterId` identifies a per-ADAPTER module. Several compile-target
-// surfaces that all consume the shared AGENTS.md convention (codex, windsurf,
+// surfaces that all consume the shared AGENTS.md convention (codex, devin,
 // gemini, junie) are served by a single `agents-md` adapter with per-tool path
 // variants.
 export type AdapterId =
   | "claude-code"
-  | "cursor"
+  | "grok-build"
   | "copilot"
   | "opencode"
   | "pi"

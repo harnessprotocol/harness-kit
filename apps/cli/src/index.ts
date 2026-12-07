@@ -97,7 +97,7 @@ program
   .argument("[path]", "Path to harness.yaml", "harness.yaml")
   .option(
     "--target <targets>",
-    "Target platforms: claude-code, cursor, copilot-vscode, codex, opencode, windsurf, gemini, junie, agents-md (alias of codex: AGENTS.md and .agents/skills) (comma-separated), or all",
+    "Target platforms: claude-code, grok-build, copilot-vscode, codex, opencode, devin, gemini, junie, agents-md (alias of codex: AGENTS.md and .agents/skills); cursor and windsurf are accepted aliases of grok-build and devin (comma-separated), or all",
   )
   .option("--dry-run", "Preview output without writing files")
   .option("--clean", "Remove orphaned marker blocks from previous compilations")
@@ -111,7 +111,7 @@ Examples:
   harness-kit compile                           Interactive platform detection
   harness-kit compile --target all --dry-run    Preview output for all platforms
   harness-kit compile --target claude-code      Compile for Claude Code only
-  harness-kit compile --target cursor,copilot-vscode   Compile for Cursor and Copilot
+  harness-kit compile --target grok-build,copilot-vscode   Compile for Grok Build and Copilot
   harness-kit compile --clean                   Compile and remove orphaned blocks
   harness-kit compile --watch                   Recompile automatically on harness.yaml changes`,
   )
@@ -173,7 +173,7 @@ Bare 'sync' reports and writes nothing. Applying requires --yes.
 Examples:
   harness-kit sync                                    Show every gap and its action
   harness-kit sync --only mcp-server                  Just MCP servers
-  harness-kit sync --from claude-code --to cursor     One direction
+  harness-kit sync --from claude-code --to grok-build     One direction
   harness-kit sync --only mcp-server:postgres --yes   Apply one resource
   harness-kit sync --to pi --prompt                   Agent prompts for cells we cannot write
 
@@ -202,7 +202,7 @@ program
     `
 Examples:
   harness-kit check                         Check all targets
-  harness-kit check --target cursor,copilot-vscode Check specific targets
+  harness-kit check --target grok-build,copilot-vscode Check specific targets
 
 Exit code 0 if all ok. Exit code 1 if any drift or missing.`,
   )
@@ -435,8 +435,8 @@ program
 Examples:
   harness-kit diff                        Show drift for all targets
   harness-kit diff --target claude-code   Show drift for Claude Code only
-  harness-kit diff --from claude-code --to cursor   Compare two surfaces' observed state
-  harness-kit diff --from claude-code --to cursor --only mcp-server   Only MCP server rows
+  harness-kit diff --from claude-code --to grok-build   Compare two surfaces' observed state
+  harness-kit diff --from claude-code --to grok-build --only mcp-server   Only MCP server rows
 
 Exit code 0 if no drift. Exit code 1 if any drift.`,
   )

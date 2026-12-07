@@ -113,7 +113,7 @@ describe.sequential("machine inventory CLI", () => {
       expect(machine.surfaces.map((s) => s.id)).toEqual([...SURFACE_IDS]);
       const byId = new Map(machine.surfaces.map((s) => [s.id, s]));
       expect(byId.get("claude-code")?.detected).toBe(true);
-      expect(byId.get("cursor")?.detected).toBe(true);
+      expect(byId.get("grok-build")?.detected).toBe(true);
       expect(byId.get("pi")?.detected).toBe(true);
       expect(byId.get("junie")?.detected).toBe(false);
       // Raw entry count includes the user+project duplicate...
@@ -176,21 +176,32 @@ describe.sequential("machine inventory CLI", () => {
       await seedDuplicateMcpFixture();
 
       await expect(
-        diffCommand(undefined, { from: "claude-code", to: "cursor" }),
+        diffCommand(undefined, { from: "claude-code", to: "grok-build" }),
       ).rejects.toThrow("process.exit(1)");
       expect(env.exitCode).toBe(1);
 
       const log = env.getLog();
       expect(log).toContain("mcp-server:postgres");
       expect(log).toContain("present on claude-code");
-      expect(log).toContain("absent on cursor");
+      expect(log).toContain("absent on grok-build");
+    });
+
+    it("accepts the legacy cursor id for --from/--to and reports the canonical surface", async () => {
+      await seedDuplicateMcpFixture();
+
+      await expect(
+        diffCommand(undefined, { from: "claude-code", to: "cursor", only: "mcp-server", json: true }),
+      ).rejects.toThrow("process.exit(1)");
+
+      const payload = JSON.parse(env.getLog()) as { to: string };
+      expect(payload.to).toBe("grok-build");
     });
 
     it("filters rows with --only and emits the documented --json shape", async () => {
       await seedDuplicateMcpFixture();
 
       await expect(
-        diffCommand(undefined, { from: "claude-code", to: "cursor", only: "mcp-server", json: true }),
+        diffCommand(undefined, { from: "claude-code", to: "grok-build", only: "mcp-server", json: true }),
       ).rejects.toThrow("process.exit(1)");
 
       const payload = JSON.parse(env.getLog()) as {
@@ -200,7 +211,7 @@ describe.sequential("machine inventory CLI", () => {
         summary: { gaps: number; diffs: number; identical: number };
       };
       expect(payload.from).toBe("claude-code");
-      expect(payload.to).toBe("cursor");
+      expect(payload.to).toBe("grok-build");
       expect(payload.rows).toHaveLength(1);
       expect(payload.rows[0]).toMatchObject({ key: "mcp-server:postgres", from: "present", to: "absent" });
       expect(payload.summary).toEqual({ gaps: 1, diffs: 0, identical: 0 });
@@ -210,7 +221,7 @@ describe.sequential("machine inventory CLI", () => {
     it("excludes rows via --only when the kind does not match", async () => {
       await seedDuplicateMcpFixture();
 
-      await diffCommand(undefined, { from: "claude-code", to: "cursor", only: "skill", json: true });
+      await diffCommand(undefined, { from: "claude-code", to: "grok-build", only: "skill", json: true });
 
       const payload = JSON.parse(env.getLog()) as { rows: unknown[]; summary: { gaps: number } };
       expect(payload.rows).toHaveLength(0);
@@ -227,11 +238,11 @@ describe.sequential("machine inventory CLI", () => {
         JSON.stringify({ mcpServers: { postgres: { command: "pg-mcp", args: ["--local"] } } }),
       );
 
-      await diffCommand(undefined, { from: "claude-code", to: "cursor" });
+      await diffCommand(undefined, { from: "claude-code", to: "grok-build" });
 
       expect(env.exitCode).toBeNull();
       const log = env.getLog();
-      expect(log).toContain("identical on claude-code and cursor");
+      expect(log).toContain("identical on claude-code and grok-build");
       expect(log).toMatch(/0 gap\(s\), 0 diff\(s\), 1 identical row\(s\)/);
     });
 
@@ -265,7 +276,7 @@ describe.sequential("machine inventory CLI", () => {
 
       // Forward (matches registry order): delta passes through unchanged.
       await expect(
-        diffCommand(undefined, { from: "claude-code", to: "cursor", json: true }),
+        diffCommand(undefined, { from: "claude-code", to: "grok-build", json: true }),
       ).rejects.toThrow("process.exit(1)");
       const forward = JSON.parse(env.getLog()) as DeltaPayload;
       expect(forward.rows[0].deltas).toEqual([
@@ -276,7 +287,7 @@ describe.sequential("machine inventory CLI", () => {
       // Swapped: removed becomes added, left becomes right, no stray keys.
       env.consoleLog = [];
       await expect(
-        diffCommand(undefined, { from: "cursor", to: "claude-code", json: true }),
+        diffCommand(undefined, { from: "grok-build", to: "claude-code", json: true }),
       ).rejects.toThrow("process.exit(1)");
       const swapped = JSON.parse(env.getLog()) as DeltaPayload;
       expect(swapped.rows[0].deltas).toEqual([
@@ -295,7 +306,7 @@ describe.sequential("machine inventory CLI", () => {
 
     it("rejects an unknown surface id with the legacy hint and the valid id list", async () => {
       await expect(
-        diffCommand(undefined, { from: "copilot", to: "cursor" }),
+        diffCommand(undefined, { from: "copilot", to: "grok-build" }),
       ).rejects.toThrow("process.exit(1)");
 
       expect(env.exitCode).toBe(1);

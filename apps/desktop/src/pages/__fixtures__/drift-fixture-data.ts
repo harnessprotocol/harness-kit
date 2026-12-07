@@ -49,8 +49,8 @@ export const DRIFT_FIXTURE_ENTRIES: ScopedDriftItem[] = [
     item: {
       class: "missing",
       path: ".cursor/rules/harness.mdc",
-      adapter: "cursor",
-      target: "cursor",
+      adapter: "grok-build",
+      target: "grok-build",
       harnessName: "harness-kit",
       slot: "behavioral",
       expectedContent: "## Tone\n\nDirect and concise. No filler words.\n",

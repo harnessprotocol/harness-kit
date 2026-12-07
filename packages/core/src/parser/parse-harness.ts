@@ -1,7 +1,7 @@
 import { parse } from "yaml";
 import type { HarnessConfig } from "../types.js";
 import { isLegacyFormat } from "../utils/legacy.js";
-import { migrateHarnessV2ToV21 } from "../portability/migrate-v21.js";
+import { canonicalizeVendorKeys, migrateHarnessV2ToV21 } from "../portability/migrate-v21.js";
 
 export interface ParseResult {
   config: HarnessConfig;
@@ -48,7 +48,7 @@ export function parseHarness(yamlString: string): ParseResult {
   const applied = migration.changes.length > 0;
 
   return {
-    config: migration.config,
+    config: canonicalizeVendorKeys(migration.config),
     isLegacyFormat: isLegacyFormat(doc),
     migration: { applied, changes: migration.changes },
     warnings: applied

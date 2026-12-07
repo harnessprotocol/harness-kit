@@ -1,3 +1,4 @@
+import { resolveSurfaceAlias } from "@harness-kit/core";
 import type { AdapterId } from "@harness-kit/core";
 import type { HarnessInfo } from "@harness-kit/shared";
 
@@ -20,7 +21,7 @@ export interface AdapterMeta {
 
 export const ADAPTER_META: Record<AdapterId, AdapterMeta> = {
   "claude-code": { name: "Claude Code", monogram: "CC", harnessInfoId: "claude" },
-  cursor: { name: "Cursor", monogram: "CU", harnessInfoId: "cursor-agent" },
+  "grok-build": { name: "Grok Build", monogram: "GB", harnessInfoId: "grok-build" },
   copilot: { name: "GitHub Copilot", monogram: "GH", harnessInfoId: "copilot" },
   opencode: { name: "OpenCode", monogram: "OC", harnessInfoId: "opencode" },
   pi: { name: "Pi", monogram: "PI" },
@@ -32,4 +33,13 @@ export function versionForAdapter(adapterId: AdapterId, harnesses: HarnessInfo[]
   const meta = ADAPTER_META[adapterId];
   if (!meta.harnessInfoId) return undefined;
   return harnesses.find((h) => h.id === meta.harnessInfoId)?.version;
+}
+
+/**
+ * The `harness=` URL param as an adapter id. A link or restored location that
+ * still says `cursor` means the renamed `grok-build` adapter.
+ */
+export function harnessParam(searchParams: URLSearchParams): string | null {
+  const raw = searchParams.get("harness");
+  return raw ? resolveSurfaceAlias(raw) : null;
 }

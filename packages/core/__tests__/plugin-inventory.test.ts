@@ -614,10 +614,10 @@ describe("observeSurface: plugins and marketplaces (AC-4)", () => {
   });
 
   it("a surface with no marketplace store observes an empty list, not an error", async () => {
-    const obs = await observeSurface(machineFs(), getSurface("cursor"), OPTS);
+    const obs = await observeSurface(machineFs(), getSurface("grok-build"), OPTS);
     expect(obs.marketplaces).toEqual([]);
     expect(obs.marketplacesReadable).toBe(false);
-    expect(getSurface("cursor").marketplaces).toBeUndefined();
+    expect(getSurface("grok-build").marketplaces).toBeUndefined();
   });
 });
 
@@ -793,10 +793,10 @@ describe("machine inventory: plugin rows join across surfaces", () => {
     const fs = machineFs();
     const inventory = computeMachineInventory([
       await observeSurface(fs, getSurface("claude-code"), OPTS),
-      await observeSurface(fs, getSurface("cursor"), OPTS),
+      await observeSurface(fs, getSurface("grok-build"), OPTS),
     ]);
     const claude = inventory.surfaces.find((s) => s.id === "claude-code");
-    const cursor = inventory.surfaces.find((s) => s.id === "cursor");
+    const cursor = inventory.surfaces.find((s) => s.id === "grok-build");
     expect(claude?.marketplacesReadable).toBe(true);
     expect(claude?.marketplaces.map((m) => m.id)).toEqual(["bundled", "harness-kit"]);
     // Empty for two different reasons — the flag is what separates them.
@@ -935,7 +935,7 @@ describe("AC-11 diff case: replacing what the target already has", () => {
 
   const request = {
     from: "claude-code" as const,
-    to: "cursor" as const,
+    to: "grok-build" as const,
     kind: "mcp-server" as const,
     name: "postgres",
     scope: "user" as const,
@@ -1005,7 +1005,7 @@ describe("AC-11 diff case: replacing what the target already has", () => {
     );
     const plan = await planCellAction(
       fs,
-      { from: "claude-code", to: "cursor", kind: "skill", name: "reviewer", scope: "user" },
+      { from: "claude-code", to: "grok-build", kind: "skill", name: "reviewer", scope: "user" },
       OPTS,
     );
     expect(plan.overwrites).toBeUndefined();
@@ -1027,7 +1027,7 @@ describe("AC-11 diff case: replacing what the target already has", () => {
     );
     const plan = await planCellAction(
       fs,
-      { from: "claude-code", to: "cursor", kind: "skill", name: "reviewer", scope: "user" },
+      { from: "claude-code", to: "grok-build", kind: "skill", name: "reviewer", scope: "user" },
       OPTS,
     );
     expect(plan.overwrites?.map((d) => d.path)).toEqual(["content"]);

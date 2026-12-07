@@ -3,6 +3,8 @@ import {
   shellQuote,
   buildInvokeCommand,
   BUILTIN_HARNESSES,
+  getHarness,
+  resolveHarnessId,
   type PermissionConfig,
 } from "../harness-definitions";
 
@@ -164,10 +166,10 @@ describe("buildInvokeCommand — non-Claude harnesses ignore permission config",
   const skipCfg: PermissionConfig = { mode: "skip" };
   const autoCfg: PermissionConfig = { mode: "auto" };
 
-  it("cursor-agent is unaffected by config", () => {
-    expect(buildInvokeCommand("cursor-agent", "refactor auth", undefined, skipCfg))
+  it("grok-build is unaffected by config", () => {
+    expect(buildInvokeCommand("grok-build", "refactor auth", undefined, skipCfg))
       .toBe("agent 'refactor auth'");
-    expect(buildInvokeCommand("cursor-agent", "refactor auth", undefined, autoCfg))
+    expect(buildInvokeCommand("grok-build", "refactor auth", undefined, autoCfg))
       .toBe("agent 'refactor auth'");
   });
 
@@ -190,8 +192,15 @@ describe("buildInvokeCommand — non-Claude harnesses ignore permission config",
 // ── Other harnesses (no config) ──────────────────────────────────────────────
 
 describe("buildInvokeCommand — other harnesses", () => {
-  it("builds cursor-agent command with model", () => {
-    expect(buildInvokeCommand("cursor-agent", "test", "gpt-5.6")).toBe("agent test --model gpt-5.6");
+  it("builds grok-build command with model", () => {
+    expect(buildInvokeCommand("grok-build", "test", "gpt-5.6")).toBe("agent test --model gpt-5.6");
+  });
+
+  it("still resolves the legacy cursor-agent id to grok-build", () => {
+    expect(resolveHarnessId("cursor-agent")).toBe("grok-build");
+    expect(resolveHarnessId("claude")).toBe("claude");
+    expect(getHarness("cursor-agent")?.id).toBe("grok-build");
+    expect(buildInvokeCommand("cursor-agent", "test")).toBe("agent test");
   });
 
   it("builds copilot command with -i flag", () => {

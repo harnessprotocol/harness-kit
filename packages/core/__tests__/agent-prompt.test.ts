@@ -15,7 +15,7 @@ function machine(server: Record<string, unknown>): MockFsProvider {
 async function planFor(fs: MockFsProvider) {
   return planCellAction(
     fs,
-    { kind: "mcp-server", name: "postgres", from: "claude-code", to: "cursor", scope: "user" },
+    { kind: "mcp-server", name: "postgres", from: "claude-code", to: "grok-build", scope: "user" },
     OPTS,
   );
 }
@@ -27,10 +27,10 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       kind: "mcp-server",
       name: "postgres",
       from: "claude-code",
-      to: "cursor",
+      to: "grok-build",
       scope: "user",
     });
-    expect(prompt).toContain("Cursor");
+    expect(prompt).toContain("Grok Build");
     expect(prompt).toContain(".cursor/mcp.json");
     expect(prompt).toContain("postgres");
   });
@@ -43,7 +43,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       kind: "mcp-server" as const,
       name: "postgres",
       from: "claude-code" as const,
-      to: "cursor" as const,
+      to: "grok-build" as const,
       scope: "user" as const,
     };
     const prompt = buildAgentPrompt(plan, request);
@@ -61,7 +61,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       kind: "mcp-server" as const,
       name: "postgres",
       from: "claude-code" as const,
-      to: "cursor" as const,
+      to: "grok-build" as const,
       scope: "user" as const,
     };
     expect(buildAgentPrompt(plan, request, { revealSecrets: true })).toContain("sk-live-abc123");
@@ -77,7 +77,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
         kind: "mcp-server",
         name: "postgres",
         from: "claude-code",
-        to: "cursor",
+        to: "grok-build",
         scope: "user",
       },
       { revealSecrets: true },
@@ -112,7 +112,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       kind: "mcp-server",
       name: "postgres",
       from: "claude-code",
-      to: "cursor",
+      to: "grok-build",
       scope: "user",
     });
     expect(prompt).toContain("pg-mcp");

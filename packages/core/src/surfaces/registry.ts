@@ -261,11 +261,12 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       jsonFlag: "--json",
     },
   },
-  cursor: {
-    label: "Cursor",
+  "grok-build": {
+    label: "Grok Build",
+    aliases: ["cursor"],
     verifiedAt: "2026-12-07",
     docs: ["https://docs.grok.com/build"],
-    family: "cursor",
+    family: "grok",
     priority: true,
     requiredBinary: "cursor-agent",
     skillsLayout: "nested",
@@ -351,11 +352,12 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   // ── Legacy surfaces retained at current fidelity (data carried over ──
   // from adapters/target-metadata.ts TARGETS).
-  windsurf: {
-    label: "Windsurf",
+  devin: {
+    label: "Devin",
+    aliases: ["windsurf"],
     verifiedAt: "2026-12-07",
     docs: ["https://docs.devin.ai/desktop/devin-desktop-faq"],
-    family: "windsurf",
+    family: "devin",
     priority: false,
     ambiguousDetect: ["AGENTS.md"],
     detect: [{ scope: "project", path: ".windsurf" }],

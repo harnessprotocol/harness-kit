@@ -24,8 +24,8 @@ const REGISTRY: SurfaceDescriptor[] = [
   base,
   {
     ...base,
-    id: "cursor",
-    label: "Cursor",
+    id: "grok-build",
+    label: "Grok Build",
     pluginInstall: undefined,
     detect: [{ scope: "user", path: ".cursor-missing" }],
   },
@@ -106,7 +106,7 @@ describe("Install to picker", () => {
     await waitFor(() =>
       expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
         "Claude Code",
-        "Cursor (not detected)",
+        "Grok Build (not detected)",
       ]),
     );
   });
@@ -139,7 +139,7 @@ describe("Install to picker", () => {
   it("unsupported surface: no CLI, Apply disabled with the reason, prompt still copies", async () => {
     render(<InstallCard plugin={plugin} {...SOURCE} />);
     const select = (await screen.findByLabelText("Surface")) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "cursor" } });
+    fireEvent.change(select, { target: { value: "grok-build" } });
     await waitFor(() => expect(screen.queryByTestId("install-cli")).toBeNull());
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copy CLI command" })).toBeDisabled();
@@ -303,7 +303,7 @@ describe("Apply: binary probe (AC-9)", () => {
     render(<InstallCard plugin={plugin} {...SOURCE} />);
     await screen.findByTestId("install-cli");
     const select = screen.getByLabelText("Surface") as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "cursor" } });
+    fireEvent.change(select, { target: { value: "grok-build" } });
     await waitFor(() => expect(screen.queryByTestId("install-cli")).toBeNull());
     fireEvent.change(select, { target: { value: "claude-code" } });
     await screen.findByTestId("install-cli");
@@ -339,7 +339,7 @@ describe("install-to helpers", () => {
   it("parses the identity and filters targets", () => {
     expect(identityFromInstallCommand("/plugin install a@b")).toBe("a@b");
     expect(identityFromInstallCommand("npm i foo")).toBeNull();
-    expect(installTargets(REGISTRY).map((s) => s.id)).toEqual(["claude-code", "cursor"]);
+    expect(installTargets(REGISTRY).map((s) => s.id)).toEqual(["claude-code", "grok-build"]);
   });
 
   it("plans a project-scope install only with a project root", () => {

@@ -6,7 +6,7 @@ const REQUEST: CellActionRequest = {
   kind: "mcp-server",
   name: "postgres",
   from: "claude-code",
-  to: "cursor",
+  to: "grok-build",
   scope: "user",
 };
 

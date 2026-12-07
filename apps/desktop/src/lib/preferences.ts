@@ -1,4 +1,5 @@
 import { NAV, type LabsFlags, type LabsKey } from "../nav";
+import { resolveHarnessId } from "./harness-definitions";
 
 // ── Constants ────────────────────────────────────────────────
 
@@ -232,7 +233,17 @@ export function getHarnessPermissionOverrides(): Record<string, HarnessPermissio
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null ? parsed : {};
+    if (typeof parsed !== "object" || parsed === null) return {};
+    // Overrides saved under a since-renamed harness id (cursor-agent) are read
+    // under the current id; the stored value is rewritten on the next save.
+    const out: Record<string, HarnessPermissionOverride> = {};
+    for (const [id, override] of Object.entries(parsed as Record<string, HarnessPermissionOverride>)) {
+      const current = resolveHarnessId(id);
+      // A current-id entry wins over a legacy one.
+      if (current !== id && current in parsed) continue;
+      out[current] = override;
+    }
+    return out;
   } catch {
     return {};
   }

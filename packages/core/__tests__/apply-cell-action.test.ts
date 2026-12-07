@@ -23,7 +23,7 @@ const context = (fs: MockFsProvider, timestamp = "apply") => ({
   roots: { home: createHomeTransactionRoot("/home/user", "darwin" as const) },
 });
 
-async function plan(fs: MockFsProvider, to: "cursor" | "pi" = "cursor") {
+async function plan(fs: MockFsProvider, to: "grok-build" | "pi" = "grok-build") {
   return planCellAction(
     fs,
     { kind: "mcp-server", name: "postgres", from: "claude-code", to, scope: "user" },

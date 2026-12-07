@@ -17,10 +17,10 @@ export const SURFACE_IDS = [
   "copilot-vscode",
   "copilot-cli",
   "codex",
-  "cursor",
+  "grok-build",
   "pi",
   "opencode",
-  "windsurf",
+  "devin",
   "gemini",
   "junie",
 ] as const;
@@ -36,11 +36,11 @@ export type SurfaceId = (typeof SURFACE_IDS)[number];
  */
 export const COMPILE_SURFACE_IDS = [
   "claude-code",
-  "cursor",
+  "grok-build",
   "copilot-vscode",
   "codex",
   "opencode",
-  "windsurf",
+  "devin",
   "gemini",
   "junie",
 ] as const;
@@ -53,26 +53,67 @@ export function isCompileSurface(id: SurfaceId): id is CompileSurfaceId {
 }
 
 /**
- * Target names accepted on the command line that are not surfaces of their
- * own. `agents-md` means "write AGENTS.md for any AGENTS.md-reading tool"; it
- * resolves to the codex surface (AGENTS.md + `.agents/skills`, no MCP file),
- * the most generic member of the AGENTS.md family.
+ * Names accepted at every input boundary (harness.yaml `targets`, CLI flags,
+ * bundles, persisted state) that are not canonical surface ids. Legacy ids
+ * `cursor` and `windsurf` resolve to their renamed surfaces; `agents-md`
+ * means "write AGENTS.md for any AGENTS.md-reading tool" and resolves to the
+ * codex surface (AGENTS.md + `.agents/skills`, no MCP file), the most generic
+ * member of the AGENTS.md family. Writers always emit canonical ids.
+ *
+ * The `cursor`/`windsurf` entries mirror `aliases` on the registry
+ * descriptors; a test keeps the two in step.
  */
-export const TARGET_ALIASES: Readonly<Record<string, CompileSurfaceId>> = {
+export const SURFACE_ALIASES: Readonly<Record<string, SurfaceId>> = {
+  cursor: "grok-build",
+  windsurf: "devin",
   "agents-md": "codex",
 };
 
-/** Resolve a target alias to its surface id; any other name passes through. */
-export function resolveTargetAlias<T extends string>(name: T): T | CompileSurfaceId {
-  return Object.prototype.hasOwnProperty.call(TARGET_ALIASES, name)
-    ? TARGET_ALIASES[name]
+/** Resolve an alias to its canonical surface id; any other name passes through. */
+export function resolveSurfaceAlias(name: string): string {
+  return Object.prototype.hasOwnProperty.call(SURFACE_ALIASES, name)
+    ? SURFACE_ALIASES[name]
     : name;
+}
+
+/**
+ * Every spelling a persisted row may carry for `id`: the canonical id first,
+ * then legacy aliases that resolve to it. Readers of stored surface ids query
+ * with these instead of rewriting rows in place.
+ */
+export function surfaceSpellings(id: string): string[] {
+  const canonical = resolveSurfaceAlias(id);
+  return [
+    canonical,
+    ...Object.keys(SURFACE_ALIASES).filter((alias) => SURFACE_ALIASES[alias] === canonical),
+  ];
+}
+
+/** Product-family renames, same rule as {@link SURFACE_ALIASES}. */
+export const FAMILY_ALIASES: Readonly<Record<string, string>> = {
+  cursor: "grok",
+  windsurf: "devin",
+};
+
+/** Resolve a legacy product-family name; any other name passes through. */
+export function resolveFamilyAlias(name: string): string {
+  return Object.prototype.hasOwnProperty.call(FAMILY_ALIASES, name)
+    ? FAMILY_ALIASES[name]
+    : name;
+}
+
+/** @deprecated Use {@link SURFACE_ALIASES}. */
+export const TARGET_ALIASES = SURFACE_ALIASES;
+
+/** @deprecated Use {@link resolveSurfaceAlias}. */
+export function resolveTargetAlias<T extends string>(name: T): T | SurfaceId {
+  return resolveSurfaceAlias(name) as T | SurfaceId;
 }
 
 /** The harness products surfaces belong to (multiple surfaces may share one). */
 export const PRODUCT_FAMILIES = [
-  "claude", "copilot", "codex", "cursor", "pi", "opencode",
-  "windsurf", "gemini", "junie",
+  "claude", "copilot", "codex", "grok", "pi", "opencode",
+  "devin", "gemini", "junie",
 ] as const;
 
 /** The harness product a surface belongs to (multiple surfaces may share one). */

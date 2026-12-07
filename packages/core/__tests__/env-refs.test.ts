@@ -61,8 +61,8 @@ describe("VS Code predefined variables survive compile and import", () => {
   };
 
   it("compile to cursor and vscode keeps them and still rewrites real env refs", async () => {
-    const { files } = await compileMcpServers(withPredefined, ["cursor", "copilot-vscode"], new MockFsProvider());
-    const cursor = JSON.parse(files.find((f) => f.platform === "cursor")!.content).mcpServers;
+    const { files } = await compileMcpServers(withPredefined, ["grok-build", "copilot-vscode"], new MockFsProvider());
+    const cursor = JSON.parse(files.find((f) => f.platform === "grok-build")!.content).mcpServers;
     const vscode = JSON.parse(files.find((f) => f.platform === "copilot-vscode")!.content).servers;
     for (const s of [cursor, vscode]) {
       expect(s.fs.args).toEqual(["${workspaceFolder}", "${userHome}/y", "--k=${env:KEY}"]);
@@ -75,7 +75,7 @@ describe("VS Code predefined variables survive compile and import", () => {
         mcpServers: { fs: { command: "x", args: ["${workspaceFolder}", "${userHome}/y", "--k=${env:KEY}"] } },
       }),
     });
-    const { imported } = await readMcpConfigFile(fs, ".cursor/mcp.json", "cursor", { envRefDialect: "vscode" });
+    const { imported } = await readMcpConfigFile(fs, ".cursor/mcp.json", "grok-build", { envRefDialect: "vscode" });
     expect((imported!.servers.fs!.value as { args: string[] }).args).toEqual([
       "${workspaceFolder}",
       "${userHome}/y",
@@ -85,7 +85,7 @@ describe("VS Code predefined variables survive compile and import", () => {
 
   it("normalize does not equate a predefined variable with an env ref of the same name", () => {
     const res = (arg: string): ObservedResource => ({
-      surface: "cursor",
+      surface: "grok-build",
       kind: "mcp-server",
       scope: "project",
       name: "g",
@@ -100,13 +100,13 @@ describe("VS Code predefined variables survive compile and import", () => {
 
 describe("compile emits per-target env references", () => {
   it("cursor and copilot get ${env:NAME} in env, headers, args and url; claude-code stays verbatim", async () => {
-    const { files } = await compileMcpServers(config, ["claude-code", "cursor", "copilot-vscode"], new MockFsProvider());
+    const { files } = await compileMcpServers(config, ["claude-code", "grok-build", "copilot-vscode"], new MockFsProvider());
     const cc = JSON.parse(files.find((f) => f.platform === "claude-code")!.content).mcpServers;
     expect(cc.github.env.GITHUB_TOKEN).toBe("${GITHUB_TOKEN}");
     expect(cc.api.url).toBe("https://${HOST}/mcp");
     expect(cc.api.headers.Already).toBe("${env:ALREADY}");
 
-    const cursor = JSON.parse(files.find((f) => f.platform === "cursor")!.content).mcpServers;
+    const cursor = JSON.parse(files.find((f) => f.platform === "grok-build")!.content).mcpServers;
     const vscode = JSON.parse(files.find((f) => f.platform === "copilot-vscode")!.content).servers;
     for (const s of [cursor, vscode]) {
       expect(s.github.env.GITHUB_TOKEN).toBe("${env:GITHUB_TOKEN}");
@@ -137,11 +137,11 @@ describe("write path matches compile byte for byte", () => {
   it("planStoreWrite for the cursor and vscode stores equals compileMcpServers output", async () => {
     const { files } = await compileMcpServers(
       { ...config, "mcp-servers": { github: config["mcp-servers"]!.github! } },
-      ["cursor", "copilot-vscode"],
+      ["grok-build", "copilot-vscode"],
       new MockFsProvider(),
     );
     for (const [surface, path] of [
-      ["cursor", ".cursor/mcp.json"],
+      ["grok-build", ".cursor/mcp.json"],
       ["copilot-vscode", ".vscode/mcp.json"],
     ] as const) {
       const store = SURFACES.find((s) => s.id === surface)!.stores.find((s) => s.kind === "mcp-server" && s.scope === "project")!;
@@ -164,7 +164,7 @@ describe("import reads the dialect and root key", () => {
         mcpServers: { g: { command: "x", args: ["${env:A}"], env: { T: "${env:T}" } } },
       }),
     });
-    const { imported } = await readMcpConfigFile(fs, ".cursor/mcp.json", "cursor", { envRefDialect: "vscode" });
+    const { imported } = await readMcpConfigFile(fs, ".cursor/mcp.json", "grok-build", { envRefDialect: "vscode" });
     const v = imported!.servers.g!.value as { args: string[]; env: Record<string, string> };
     expect(v.args).toEqual(["${A}"]);
     expect(v.env.T).toBe("${T}");
@@ -185,7 +185,7 @@ describe("import reads the dialect and root key", () => {
 
 describe("normalize and secret detection", () => {
   const res = (value: unknown): ObservedResource => ({
-    surface: "cursor",
+    surface: "grok-build",
     kind: "mcp-server",
     scope: "project",
     name: "g",

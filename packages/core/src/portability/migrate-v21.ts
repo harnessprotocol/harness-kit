@@ -1,5 +1,6 @@
 import type { HarnessConfig, SurfaceId } from "../types.js";
 import { CURRENT_PROTOCOL_VERSION } from "../utils/protocol-version.js";
+import { resolveSurfaceAlias } from "../surfaces/types.js";
 import { migrateHarnessV1ToV2, type MigrationPreview } from "./resource-model.js";
 
 /**
@@ -85,4 +86,34 @@ export function migrateToCurrent(config: HarnessConfig): MigrationPreview {
   const v2 = migrateHarnessV1ToV2(config);
   const v21 = migrateHarnessV2ToV21(v2.config);
   return { config: v21.config, changes: [...v2.changes, ...v21.changes] };
+}
+
+/** Legacy surface ids that vendor keys may still use; `agents-md` is a CLI-only alias. */
+const LEGACY_VENDOR_ALIASES: ReadonlySet<string> = new Set(["cursor", "windsurf"]);
+
+/**
+ * Rename `vendor` keys that use a legacy surface id (`cursor`, `windsurf`) to
+ * their canonical ids (`grok-build`, `devin`). When both spellings are
+ * present, the canonical block wins on overlapping keys. Returns the input by
+ * reference when nothing needs renaming; never mutates it.
+ */
+export function canonicalizeVendorKeys(config: HarnessConfig): HarnessConfig {
+  const vendor = config.vendor;
+  if (!vendor || typeof vendor !== "object" || Array.isArray(vendor)) return config;
+  const entries = Object.entries(vendor as Record<string, Record<string, unknown>>);
+  if (!entries.some(([key]) => LEGACY_VENDOR_ALIASES.has(key))) return config;
+
+  const merged = new Map<string, Record<string, unknown>>();
+  for (const [key, value] of entries) {
+    const target = LEGACY_VENDOR_ALIASES.has(key) ? resolveSurfaceAlias(key) : key;
+    const existing = merged.get(target);
+    if (existing === undefined) {
+      merged.set(target, value);
+    } else if (LEGACY_VENDOR_ALIASES.has(key)) {
+      merged.set(target, { ...value, ...existing });
+    } else {
+      merged.set(target, { ...existing, ...value });
+    }
+  }
+  return { ...config, vendor: Object.fromEntries(merged) as HarnessConfig["vendor"] };
 }

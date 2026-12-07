@@ -68,10 +68,10 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
       skipped: [{ file: "~/.codex/config.toml", reason: "unparseable TOML at line 12" }],
     },
     ...UNREADABLE_MARKETPLACES([
-      { id: "cursor", detected: true, resourceCount: 3, skipped: [] },
+      { id: "grok-build", detected: true, resourceCount: 3, skipped: [] },
       { id: "pi", detected: false, resourceCount: 0, skipped: [] },
       { id: "opencode", detected: false, resourceCount: 0, skipped: [] },
-      { id: "windsurf", detected: false, resourceCount: 0, skipped: [] },
+      { id: "devin", detected: false, resourceCount: 0, skipped: [] },
       { id: "gemini", detected: true, resourceCount: 1, skipped: [] },
       { id: "junie", detected: false, resourceCount: 0, skipped: [] },
     ]),
@@ -114,10 +114,10 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
             },
           ],
         },
-        cursor: { status: "unmanaged", entries: [] },
+        "grok-build": { status: "unmanaged", entries: [] },
         pi: { status: "not-applicable", entries: [] },
         opencode: { status: "unmanaged", entries: [] },
-        windsurf: { status: "unmanaged", entries: [] },
+        devin: { status: "unmanaged", entries: [] },
         gemini: { status: "unmanaged", entries: [] },
         junie: { status: "unmanaged", entries: [] },
       },
@@ -142,10 +142,10 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         "copilot-vscode": { status: "absent", entries: [] },
         "copilot-cli": { status: "absent", entries: [] },
         codex: { status: "absent", entries: [] },
-        cursor: { status: "absent", entries: [] },
+        "grok-build": { status: "absent", entries: [] },
         pi: { status: "absent", entries: [] },
         opencode: { status: "absent", entries: [] },
-        windsurf: { status: "absent", entries: [] },
+        devin: { status: "absent", entries: [] },
         gemini: { status: "absent", entries: [] },
         junie: { status: "absent", entries: [] },
       },
@@ -193,7 +193,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
             },
           ],
         },
-        cursor: {
+        "grok-build": {
           status: "present",
           effectiveDigest: "sha256:aa11bb22cc",
           entries: [
@@ -206,7 +206,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         },
         pi: { status: "not-applicable", entries: [] },
         opencode: { status: "absent", entries: [] },
-        windsurf: { status: "absent", entries: [] },
+        devin: { status: "absent", entries: [] },
         gemini: { status: "absent", entries: [] },
         junie: { status: "absent", entries: [] },
       },
@@ -231,7 +231,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         "copilot-vscode": { status: "absent", entries: [] },
         "copilot-cli": { status: "absent", entries: [] },
         codex: { status: "absent", entries: [] },
-        cursor: {
+        "grok-build": {
           status: "present",
           effectiveDigest: "sha256:0011223344",
           entries: [
@@ -244,15 +244,15 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         },
         pi: { status: "absent", entries: [] },
         opencode: { status: "absent", entries: [] },
-        windsurf: { status: "absent", entries: [] },
+        devin: { status: "absent", entries: [] },
         gemini: { status: "absent", entries: [] },
         junie: { status: "absent", entries: [] },
       },
     },
   ],
   gaps: [
-    { row: "mcp-server:github", presentOn: ["claude-code", "claude-desktop", "codex", "cursor"], missingOn: ["gemini"] },
-    { row: "skill:code-review", presentOn: ["claude-code", "cursor"], missingOn: ["codex", "gemini"] },
+    { row: "mcp-server:github", presentOn: ["claude-code", "claude-desktop", "codex", "grok-build"], missingOn: ["gemini"] },
+    { row: "skill:code-review", presentOn: ["claude-code", "grok-build"], missingOn: ["codex", "gemini"] },
   ],
   diffs: [
     {
@@ -273,7 +273,7 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
     },
     {
       row: "mcp-server:github",
-      surfaces: ["codex", "cursor"],
+      surfaces: ["codex", "grok-build"],
       delta: [
         { path: "env.GITHUB_TOKEN", kind: "changed", left: "«secret-2»", right: "«secret»" },
         { path: "args[1]", kind: "removed", left: "--readonly" },

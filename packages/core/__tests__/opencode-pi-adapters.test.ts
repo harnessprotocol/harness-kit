@@ -413,7 +413,7 @@ describe("importProject: opencode + pi are surfaced end-to-end (self-verify impo
     const byId = new Map(result.findings.adapters.map((a) => [a.adapter, a]));
 
     expect(byId.get("claude-code")!.detected).toBe(true);
-    expect(byId.get("cursor")!.detected).toBe(true);
+    expect(byId.get("grok-build")!.detected).toBe(true);
     expect(byId.get("agents-md")!.detected).toBe(false);
     expect(byId.get("opencode")!.detected).toBe(true);
     expect(byId.get("opencode")!.found.some((f) => f.domain === "mcp")).toBe(true);

@@ -1,4 +1,4 @@
-import { PRODUCT_FAMILIES, SURFACE_IDS } from "../surfaces/types.js";
+import { PRODUCT_FAMILIES, SURFACE_IDS, resolveFamilyAlias, resolveSurfaceAlias } from "../surfaces/types.js";
 import type {
   ConfigStore,
   DetectProbe,
@@ -361,14 +361,14 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
   if (!isRecord(value)) {
     fail(`${path} must be an object (got ${describe(value)})`);
   }
-  const id = requireString(value.id, `${path}.id`);
+  const id = resolveSurfaceAlias(requireString(value.id, `${path}.id`));
   if (!isOneOf(id, SURFACE_IDS)) {
     fail(
       `${path}.id "${id}" is not a known surface id. Known ids: ${SURFACE_IDS.join(", ")}. ` +
         `(Surfaces beyond this build's compiled set are not supported until M4.)`,
     );
   }
-  const family = requireString(value.family, `${path}.family`);
+  const family = resolveFamilyAlias(requireString(value.family, `${path}.family`));
   if (!isOneOf(family, PRODUCT_FAMILIES)) {
     fail(
       `${path}.family "${family}" is not a known product family. ` +

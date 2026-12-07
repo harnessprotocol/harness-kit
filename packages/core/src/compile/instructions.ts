@@ -42,11 +42,11 @@ const SLOT_MAPPINGS: SlotMapping[] = [
     slot: "operational",
     file: {
       "claude-code": "CLAUDE.md",
-      cursor: ".cursor/rules/harness.mdc",
+      "grok-build": ".cursor/rules/harness.mdc",
       "copilot-vscode": ".github/copilot-instructions.md",
       codex: "AGENTS.md",
       opencode: "AGENTS.md",
-      windsurf: "AGENTS.md",
+      devin: "AGENTS.md",
       gemini: "AGENTS.md",
       junie: "AGENTS.md",
     },
@@ -55,11 +55,11 @@ const SLOT_MAPPINGS: SlotMapping[] = [
     slot: "behavioral",
     file: {
       "claude-code": "AGENT.md",
-      cursor: ".cursor/rules/behavioral.mdc",
+      "grok-build": ".cursor/rules/behavioral.mdc",
       "copilot-vscode": ".github/instructions/behavioral.instructions.md",
       codex: null,
       opencode: null,
-      windsurf: null,
+      devin: null,
       gemini: null,
       junie: null,
     },
@@ -68,11 +68,11 @@ const SLOT_MAPPINGS: SlotMapping[] = [
     slot: "identity",
     file: {
       "claude-code": "SOUL.md",
-      cursor: null,
+      "grok-build": null,
       "copilot-vscode": null,
       codex: null,
       opencode: null,
-      windsurf: null,
+      devin: null,
       gemini: null,
       junie: null,
     },
@@ -112,7 +112,7 @@ function buildFrontmatter(
   platform: SurfaceId,
   slot: string,
 ): string | null {
-  if (platform === "cursor" && slot in CURSOR_FRONTMATTER) {
+  if (platform === "grok-build" && slot in CURSOR_FRONTMATTER) {
     return CURSOR_FRONTMATTER[slot];
   }
   if (platform === "copilot-vscode") {
