@@ -36,7 +36,7 @@ Sent as `POST /t`, at most once per UTC day per install. The server adds the UTC
 - Strict parse: exact key set, UUID v4 regex, `^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$` for version (length cap 40), enums for `app`, `os`, `arch`. Body cap 512 bytes.
 - `INSERT OR IGNORE INTO active(day, id, app, version, os, arch)` with primary key `(day, id, app)`; respond 204.
 - Rate limit per IP in memory, same approach as `feedback.ts`. The IP is never written or logged.
-- Retention: a scheduled job deletes rows older than 400 days. If Pages Functions cannot host a cron trigger, a small separate Worker does, or the report script runs the delete; the plan settles this in its first task.
+- Retention: rows older than 400 days are deleted. Pages Functions export request handlers only; Cloudflare documents `scheduled()` handlers and Cron Triggers for Workers (https://developers.cloudflare.com/workers/configuration/cron-triggers/), and its own Pages examples run scheduled jobs in a separate Worker (https://developers.cloudflare.com/pages/configuration/api/). So no cron here. `scripts/telemetry-prune.mjs` runs the delete through `wrangler d1 execute --remote`; John runs it monthly, or wires a separate Worker cron later.
 - `functions/migrations/0001_active.sql` creates the table. John creates the D1 database and the `TELEMETRY_DB` binding.
 
 ## Report
