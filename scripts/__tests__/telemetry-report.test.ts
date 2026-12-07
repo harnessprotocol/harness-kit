@@ -100,3 +100,53 @@ describe("d1 helpers", () => {
     expect(() => pickDatabaseId([], "x")).toThrow(/x/);
   });
 });
+
+async function openDb() {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec(
+    readFileSync(new URL("../../functions/migrations/0001_active.sql", import.meta.url), "utf8"),
+  );
+  return db;
+}
+
+describe("window edges", () => {
+  it("includes the oldest day of each window and excludes the day before it", async () => {
+    const db = await openDb();
+    const ins = db.prepare("INSERT INTO active VALUES (date('now', ?), ?, 'cli', '1.0.0', 'darwin', 'arm64')");
+    for (const d of [0, 6, 7, 13, 14, 29, 30]) ins.run(`-${d} days`, `id${d}`);
+
+    const run = (name: string) =>
+      db.prepare(queries().find((q) => q.name === name)!.sql).all() as Record<string, unknown>[];
+    const users = (r: Record<string, unknown>) => Number(r.users);
+
+    // WAU: days 0..6 -> id0, id6 (not id7)
+    expect(run("WAU").map(users)).toEqual([2]);
+    // MAU: days 0..29 -> id0, id6, id7, id13, id14, id29 (not id30)
+    expect(run("MAU").map(users)).toEqual([6]);
+    // app split and version share use the same 30-day window
+    expect(run("app split").map(users)).toEqual([6]);
+    expect(run("version share").map(users)).toEqual([6]);
+    // DAU: one row per day, days 0..13 only: id0, id6, id7, id13 (not id14, id29, id30)
+    expect(run("DAU")).toHaveLength(4);
+    db.close();
+  });
+});
+
+describe("prune statement", () => {
+  it("deletes only rows with day < date('now','-400 days')", async () => {
+    // @ts-expect-error plain .mjs without types
+    const { SQL } = await import("../telemetry-prune.mjs");
+    const db = await openDb();
+    const ins = db.prepare("INSERT INTO active VALUES (date('now', ?), ?, 'cli', '1.0.0', 'darwin', 'arm64')");
+    ins.run("-399 days", "d399"); // kept
+    ins.run("-400 days", "d400"); // kept: not strictly older than the cutoff
+    ins.run("-401 days", "d401"); // deleted
+    db.exec(SQL);
+    const ids = (db.prepare("SELECT id FROM active ORDER BY id").all() as { id: string }[]).map(
+      (r) => r.id,
+    );
+    expect(ids).toEqual(["d399", "d400"]);
+    db.close();
+  });
+});
