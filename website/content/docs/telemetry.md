@@ -22,7 +22,7 @@ One JSON event with six fields.
 
 The server rejects any event with an extra field, a missing field or a value outside this table.
 
-The server stores one row per install, app and UTC day: the day, `id`, `app`, `version`, `os` and `arch`. Your IP address is read only to rate limit requests. It is not stored or logged.
+The server stores one row per install, app and UTC day: the day, `id`, `app`, `version`, `os` and `arch`. Your IP address is read in memory only to rate limit requests. harness-kit's code does not store or log it.
 
 ## What is never collected
 
@@ -42,7 +42,7 @@ The server stores one row per install, app and UTC day: the day, `id`, `app`, `v
 
 - At most once per UTC day, per install.
 - Only after the first-run notice has been shown. The CLI prints the notice to stderr. The desktop app shows a banner.
-- Never in CI, in test runs, or in dev builds.
+- The CLI never sends in CI or test runs, and neither app sends in dev builds. The desktop app cannot read environment variables, so it has no CI check.
 - The `harness-kit telemetry` commands do not send anything.
 - A failed send is dropped. It does not block the command for more than a moment, and it is tried again on the next run.
 

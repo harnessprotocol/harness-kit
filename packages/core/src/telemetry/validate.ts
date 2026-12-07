@@ -18,7 +18,7 @@ export function validateEvent(
     }
   }
   for (const k of TELEMETRY_FIELDS) {
-    if (!(k in o)) return { ok: false, reason: `missing field: ${k}` };
+    if (!Object.hasOwn(o, k)) return { ok: false, reason: `missing field: ${k}` };
   }
   if (o.v !== 1) return { ok: false, reason: "v must be 1" };
   if (typeof o.id !== "string" || !UUID_V4.test(o.id)) return { ok: false, reason: "id must be a UUID v4" };
