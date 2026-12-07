@@ -23,8 +23,12 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     family: "claude",
     priority: true,
     requiredBinary: "claude",
+    // Claude Code installs skills through the plugin system, not a project dir.
+    compileSkillsDir: null,
     detect: [
+      { scope: "project", path: "CLAUDE.md" },
       { scope: "project", path: ".claude" },
+      { scope: "project", path: ".mcp.json" },
       { scope: "user", path: ".claude" },
     ],
     stores: [
@@ -124,9 +128,15 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     family: "copilot",
     priority: true,
     requiredBinary: "code",
+    // Legacy compile target values, kept until a later task corrects them.
+    compileLabel: "GitHub Copilot",
+    compileRequiredBinary: "copilot",
+    compileGlobalSkillsDir: ".copilot/skills",
+    ambiguousDetect: [".github", "AGENTS.md"],
     detect: [
       { scope: "project", path: ".github/copilot-instructions.md" },
       { scope: "project", path: ".vscode/mcp.json" },
+      { scope: "project", path: ".github/skills" },
       {
         scope: "user",
         path: "Library/Application Support/Code/User/mcp.json",
@@ -213,6 +223,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     family: "codex",
     priority: true,
     requiredBinary: "codex",
+    skillsReadDirect: true,
+    // Legacy compile target value (the registry's user skills dir is .agents/skills).
+    compileGlobalSkillsDir: ".codex/skills",
+    ambiguousDetect: ["AGENTS.md"],
     // One surface: the ChatGPT desktop app, Codex CLI, and Codex IDE
     // extension all read the same ~/.codex/config.toml.
     mergedClients: ["chatgpt-desktop", "codex-cli", "codex-ide"],
@@ -254,8 +268,15 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     family: "cursor",
     priority: true,
     requiredBinary: "cursor-agent",
+    skillsLayout: "nested",
+    // The compiler writes one .mdc file inside the rules directory store.
+    compileInstructionFile: ".cursor/rules/harness.mdc",
+    ambiguousDetect: ["AGENTS.md"],
     detect: [
       { scope: "project", path: ".cursor" },
+      { scope: "project", path: ".cursor/rules" },
+      { scope: "project", path: ".cursor/mcp.json" },
+      { scope: "project", path: ".cursor/skills" },
       { scope: "user", path: ".cursor" },
     ],
     stores: [
@@ -311,8 +332,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: ["https://opencode.ai/docs/mcp-servers"],
     family: "opencode",
     priority: true,
+    ambiguousDetect: ["AGENTS.md"],
     detect: [
       { scope: "project", path: "opencode.json" },
+      { scope: "project", path: ".opencode" },
       { scope: "user", path: ".config/opencode" },
     ],
     stores: [
@@ -334,6 +357,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: ["https://docs.devin.ai/desktop/devin-desktop-faq"],
     family: "windsurf",
     priority: false,
+    ambiguousDetect: ["AGENTS.md"],
     detect: [{ scope: "project", path: ".windsurf" }],
     stores: [
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".windsurf/skills" },
@@ -351,6 +375,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     family: "gemini",
     priority: false,
     requiredBinary: "gemini",
+    ambiguousDetect: ["AGENTS.md"],
     detect: [{ scope: "project", path: ".gemini" }],
     stores: [
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".gemini/skills" },
@@ -367,6 +392,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     family: "junie",
     priority: false,
     requiredBinary: "junie",
+    ambiguousDetect: ["AGENTS.md"],
     detect: [{ scope: "project", path: ".junie" }],
     stores: [
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".junie/skills" },

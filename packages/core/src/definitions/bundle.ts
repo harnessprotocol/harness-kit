@@ -421,6 +421,34 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
   if (value.ambiguousDetect !== undefined) {
     surface.ambiguousDetect = validateStringArray(value.ambiguousDetect, `${path}.ambiguousDetect`);
   }
+  if (value.skillsLayout !== undefined) {
+    if (value.skillsLayout !== "nested") {
+      fail(`${path}.skillsLayout must be "nested" when present (got ${describe(value.skillsLayout)})`);
+    }
+    surface.skillsLayout = "nested";
+  }
+  if (value.skillsReadDirect !== undefined) {
+    if (value.skillsReadDirect !== true) {
+      fail(`${path}.skillsReadDirect must be true when present (got ${describe(value.skillsReadDirect)})`);
+    }
+    surface.skillsReadDirect = true;
+  }
+  if (value.compileInstructionFile !== undefined) {
+    surface.compileInstructionFile = requireString(value.compileInstructionFile, `${path}.compileInstructionFile`);
+  }
+  if (value.compileLabel !== undefined) {
+    surface.compileLabel = requireString(value.compileLabel, `${path}.compileLabel`);
+  }
+  if (value.compileRequiredBinary !== undefined) {
+    surface.compileRequiredBinary = requireString(value.compileRequiredBinary, `${path}.compileRequiredBinary`);
+  }
+  if (value.compileSkillsDir !== undefined) {
+    surface.compileSkillsDir =
+      value.compileSkillsDir === null ? null : requireString(value.compileSkillsDir, `${path}.compileSkillsDir`);
+  }
+  if (value.compileGlobalSkillsDir !== undefined) {
+    surface.compileGlobalSkillsDir = requireString(value.compileGlobalSkillsDir, `${path}.compileGlobalSkillsDir`);
+  }
   if (value.pluginInstall !== undefined) {
     surface.pluginInstall = validatePluginInstall(value.pluginInstall, `${path}.pluginInstall`);
   }

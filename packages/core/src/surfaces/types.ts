@@ -230,6 +230,25 @@ export interface SurfaceDescriptor {
    * harnesses read them too (e.g. `AGENTS.md`). They never detect it alone.
    */
   ambiguousDetect?: string[];
+  /** Skills directory layout for compile output: flat = skills/name/, nested = skills/owner/repo/name/. Absent = flat. */
+  skillsLayout?: "nested";
+  /** The tool reads its project skills directory natively; no deploy step beyond writing the files. */
+  skillsReadDirect?: true;
+  /**
+   * Compile-target overrides. The compile target (`getTarget`) is derived
+   * from the stores above; these fields exist only where that derivation
+   * cannot reproduce the value the compiler writes today.
+   */
+  /** Instruction file the compiler writes when it differs from the project instructions store (e.g. one `.mdc` inside Cursor's rules directory). */
+  compileInstructionFile?: string;
+  /** Compile-target label when it differs from `label`. */
+  compileLabel?: string;
+  /** Compile-target binary when it differs from `requiredBinary`. */
+  compileRequiredBinary?: string;
+  /** Compile-target project skills dir when it differs from the first project skills store; `null` = installed through the plugin system. */
+  compileSkillsDir?: string | null;
+  /** Compile-target personal skills dir when it differs from the first user skills store. */
+  compileGlobalSkillsDir?: string;
   stores: ConfigStore[];
   /**
    * Resource kinds this harness has no concept of. Three-state semantics per

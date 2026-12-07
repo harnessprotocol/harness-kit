@@ -1,5 +1,9 @@
 import type { EnvRefDialect } from "../compile/env-refs.js";
 import type { CompileSurfaceId, SurfaceId } from "../types.js";
+import type { HarnessResourceKind } from "../portability/types.js";
+import { getSurface } from "../surfaces/registry.js";
+import { COMPILE_SURFACE_IDS } from "../surfaces/types.js";
+import type { StoreFormatId, SurfaceDescriptor } from "../surfaces/types.js";
 
 /**
  * Per-legacy-target path/binary/layout metadata. This is tool METADATA
@@ -38,105 +42,51 @@ export interface IntegrationTarget {
   skillsReadDirect?: true;
 }
 
-export const TARGETS: IntegrationTarget[] = [
-  {
-    id: "claude-code",
-    label: "Claude Code",
-    requiredBinary: "claude",
-    skillsDir: null,
-    globalSkillsDir: ".claude/skills",
-    layout: "flat",
-    instructionFile: "CLAUDE.md",
-    mcpConfigFile: ".mcp.json",
-    mcpConfigFormat: "json",
-  },
-  {
-    id: "cursor",
-    label: "Cursor",
-    requiredBinary: "cursor-agent",
-    skillsDir: ".cursor/skills",
-    globalSkillsDir: ".cursor/skills",
-    layout: "nested",
-    instructionFile: ".cursor/rules/harness.mdc",
-    mcpConfigFile: ".cursor/mcp.json",
-    mcpConfigFormat: "json",
-    envRefDialect: "vscode",
-  },
-  {
-    id: "copilot-vscode",
-    label: "GitHub Copilot",
-    // The Copilot CLI binary itself, not the VS Code binary — this field is
-    // unused today (no "harness doctor" binary probe consumes it yet), but
-    // "code" was the wrong proxy: it's the editor, not the CLI.
-    requiredBinary: "copilot",
-    skillsDir: ".github/skills",
-    globalSkillsDir: ".copilot/skills",
-    layout: "flat",
-    instructionFile: ".github/copilot-instructions.md",
-    mcpConfigFile: ".vscode/mcp.json",
-    mcpConfigFormat: "json",
-    mcpRootKey: "servers",
-    envRefDialect: "vscode",
-  },
-  {
-    id: "codex",
-    label: "OpenAI Codex",
-    requiredBinary: "codex",
-    skillsDir: ".agents/skills",
-    globalSkillsDir: ".codex/skills",
-    layout: "flat",
-    instructionFile: "AGENTS.md",
-    // Codex uses TOML config format which the compiler does not yet support.
-    // Skip project-level MCP write until TOML serialization is implemented.
-    mcpConfigFile: null,
-    mcpConfigFormat: null,
-    skillsReadDirect: true,
-  },
-  {
-    id: "opencode",
-    label: "OpenCode",
-    skillsDir: ".opencode/skills",
-    globalSkillsDir: ".config/opencode/skills",
-    layout: "flat",
-    instructionFile: "AGENTS.md",
-    mcpConfigFile: "opencode.json",
-    mcpConfigFormat: "json",
-  },
-  {
-    id: "windsurf",
-    label: "Windsurf",
-    skillsDir: ".windsurf/skills",
-    globalSkillsDir: ".windsurf/skills",
-    layout: "flat",
-    instructionFile: "AGENTS.md",
-    // Windsurf MCP config is global (~/.codeium/windsurf/mcp_config.json).
-    // The compiler only writes project-level files, so MCP is skipped for Windsurf.
-    mcpConfigFile: null,
-    mcpConfigFormat: null,
-  },
-  {
-    id: "gemini",
-    label: "Gemini CLI",
-    requiredBinary: "gemini",
-    skillsDir: ".gemini/skills",
-    globalSkillsDir: ".gemini/skills",
-    layout: "flat",
-    instructionFile: "AGENTS.md",
-    mcpConfigFile: ".gemini/settings.json",
-    mcpConfigFormat: "json",
-  },
-  {
-    id: "junie",
-    label: "Junie",
-    requiredBinary: "junie",
-    skillsDir: ".junie/skills",
-    globalSkillsDir: ".junie/skills",
-    layout: "flat",
-    instructionFile: "AGENTS.md",
-    mcpConfigFile: ".junie/mcp/mcp.json",
-    mcpConfigFormat: "json",
-  },
-];
+/** The mcp store formats the compiler can serialize today (TOML is not supported). */
+const COMPILE_MCP_FORMATS: Partial<Record<StoreFormatId, "json">> = {
+  "json-mcpservers": "json",
+  "json-opencode": "json",
+};
+
+/**
+ * Derive a compile target from a surface descriptor. Values come from the
+ * surface's stores; the descriptor's `compile*` fields override only where
+ * derivation cannot reproduce what the compiler writes today.
+ */
+export function targetFromSurface(s: SurfaceDescriptor): IntegrationTarget {
+  const project = (kind: HarnessResourceKind) =>
+    s.stores.find((st) => st.kind === kind && st.scope === "project");
+  const user = (kind: HarnessResourceKind) =>
+    s.stores.find((st) => st.kind === kind && st.scope === "user");
+
+  const mcp = project("mcp-server");
+  const mcpFormat = mcp ? COMPILE_MCP_FORMATS[mcp.formatId] : undefined;
+  const requiredBinary =
+    s.compileRequiredBinary ??
+    (Array.isArray(s.requiredBinary) ? s.requiredBinary[0] : s.requiredBinary);
+
+  const target: IntegrationTarget = {
+    id: s.id as CompileSurfaceId,
+    label: s.compileLabel ?? s.label,
+    skillsDir: s.compileSkillsDir !== undefined ? s.compileSkillsDir : (project("skill")?.path ?? null),
+    globalSkillsDir: s.compileGlobalSkillsDir ?? user("skill")?.path ?? "",
+    layout: s.skillsLayout ?? "flat",
+    instructionFile: s.compileInstructionFile ?? project("instructions")?.path ?? null,
+    mcpConfigFile: mcp && mcpFormat ? mcp.path : null,
+    mcpConfigFormat: mcp && mcpFormat ? mcpFormat : null,
+  };
+  if (requiredBinary !== undefined) target.requiredBinary = requiredBinary;
+  if (mcp && mcpFormat) {
+    if (mcp.shape?.rootKey !== undefined) target.mcpRootKey = mcp.shape.rootKey;
+    if (mcp.shape?.envRefDialect !== undefined) target.envRefDialect = mcp.shape.envRefDialect;
+  }
+  if (s.skillsReadDirect) target.skillsReadDirect = true;
+  return target;
+}
+
+export const TARGETS: IntegrationTarget[] = COMPILE_SURFACE_IDS.map((id) =>
+  targetFromSurface(getSurface(id)),
+);
 
 export function getTarget(id: SurfaceId): IntegrationTarget {
   const t = TARGETS.find((t) => t.id === id);

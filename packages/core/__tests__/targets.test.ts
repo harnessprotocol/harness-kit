@@ -1,6 +1,73 @@
 import { describe, it, expect } from "vitest";
 import { TARGETS, getTarget, AGENTS_MD_TARGETS } from "../src/compile/targets.js";
 import type { SurfaceId } from "../src/types.js";
+import { getSurface } from "../src/surfaces/registry.js";
+import { toBundle, fromBundle } from "../src/definitions/bundle.js";
+import { detectPlatforms } from "../src/detect/detect-platforms.js";
+import type { IntegrationTarget } from "../src/adapters/target-metadata.js";
+
+// The literal table the registry replaced. getTarget() must keep returning
+// these values until a later task corrects them deliberately.
+const LEGACY_TARGETS: IntegrationTarget[] = [
+  { id: "claude-code", label: "Claude Code", requiredBinary: "claude", skillsDir: null, globalSkillsDir: ".claude/skills", layout: "flat", instructionFile: "CLAUDE.md", mcpConfigFile: ".mcp.json", mcpConfigFormat: "json" },
+  { id: "cursor", label: "Cursor", requiredBinary: "cursor-agent", skillsDir: ".cursor/skills", globalSkillsDir: ".cursor/skills", layout: "nested", instructionFile: ".cursor/rules/harness.mdc", mcpConfigFile: ".cursor/mcp.json", mcpConfigFormat: "json", envRefDialect: "vscode" },
+  { id: "copilot-vscode", label: "GitHub Copilot", requiredBinary: "copilot", skillsDir: ".github/skills", globalSkillsDir: ".copilot/skills", layout: "flat", instructionFile: ".github/copilot-instructions.md", mcpConfigFile: ".vscode/mcp.json", mcpConfigFormat: "json", mcpRootKey: "servers", envRefDialect: "vscode" },
+  { id: "codex", label: "OpenAI Codex", requiredBinary: "codex", skillsDir: ".agents/skills", globalSkillsDir: ".codex/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null, skillsReadDirect: true },
+  { id: "opencode", label: "OpenCode", skillsDir: ".opencode/skills", globalSkillsDir: ".config/opencode/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: "opencode.json", mcpConfigFormat: "json" },
+  { id: "windsurf", label: "Windsurf", skillsDir: ".windsurf/skills", globalSkillsDir: ".windsurf/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null },
+  { id: "gemini", label: "Gemini CLI", requiredBinary: "gemini", skillsDir: ".gemini/skills", globalSkillsDir: ".gemini/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: ".gemini/settings.json", mcpConfigFormat: "json" },
+  { id: "junie", label: "Junie", requiredBinary: "junie", skillsDir: ".junie/skills", globalSkillsDir: ".junie/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: ".junie/mcp/mcp.json", mcpConfigFormat: "json" },
+];
+
+describe("TARGETS is derived from the registry", () => {
+  it("keeps the legacy values and order for every compile surface", () => {
+    expect(TARGETS).toStrictEqual(LEGACY_TARGETS);
+    for (const legacy of LEGACY_TARGETS) {
+      expect(getTarget(legacy.id)).toStrictEqual(legacy);
+    }
+  });
+
+  it("layout and read-direct live on the surface descriptor", () => {
+    expect(getSurface("cursor").skillsLayout).toBe("nested");
+    expect(getSurface("codex").skillsReadDirect).toBe(true);
+    expect(getSurface("cursor").compileInstructionFile).toBe(".cursor/rules/harness.mdc");
+  });
+
+  it("fromBundle round-trips the compile fields", () => {
+    const surface = {
+      ...getSurface("cursor"),
+      skillsReadDirect: true as const,
+      compileLabel: "L",
+      compileRequiredBinary: "b",
+      compileSkillsDir: null,
+      compileGlobalSkillsDir: ".g/skills",
+    };
+    const bundle = toBundle({ surfaces: [surface], capabilityMatrix: [], bundleNumber: 1 });
+    const revived = fromBundle(JSON.parse(JSON.stringify(bundle)));
+    expect(revived.surfaces[0]).toEqual(surface);
+  });
+
+  it("detectPlatforms lists indicators in probe order, confident before ambiguous, surfaces in SURFACE_IDS order", async () => {
+    const { MockFsProvider } = await import("./helpers/mock-fs.js");
+    const fs = new MockFsProvider({
+      "/project/.mcp.json": "{}",
+      "/project/CLAUDE.md": "x",
+      "/project/AGENTS.md": "x",
+      "/project/.github/skills/a/SKILL.md": "x",
+    });
+    const result = await detectPlatforms(fs);
+    expect(result).toEqual([
+      { platform: "claude-code", indicators: ["CLAUDE.md", ".mcp.json"], needsConfirmation: false },
+      { platform: "copilot-vscode", indicators: [".github/skills", ".github", "AGENTS.md"], needsConfirmation: false },
+      { platform: "codex", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "cursor", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "opencode", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "windsurf", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "gemini", indicators: ["AGENTS.md"], needsConfirmation: true },
+      { platform: "junie", indicators: ["AGENTS.md"], needsConfirmation: true },
+    ]);
+  });
+});
 
 describe("TARGETS registry", () => {
   it("contains all 8 platforms", () => {
