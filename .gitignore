@@ -90,3 +90,4 @@ packages/shared/shared
 plugins/*/evals/results/
 evals/results/*.json
 !evals/results/latest.json
+docs/superpowers/plans/
