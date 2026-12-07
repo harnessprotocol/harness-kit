@@ -168,7 +168,11 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   "copilot-cli": {
     label: "GitHub Copilot CLI",
     verifiedAt: "2026-12-07",
-    docs: ["https://code.visualstudio.com/docs/agents/reference/mcp-configuration"],
+    docs: [
+      "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+      "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers",
+      "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference",
+    ],
     family: "copilot",
     priority: true,
     requiredBinary: "copilot",
@@ -343,7 +347,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   gemini: {
     label: "Gemini CLI",
     verifiedAt: "2026-12-07",
-    docs: ["https://github.com/google-gemini/gemini-cli/discussions/27274"],
+    docs: ["https://www.geminicli.com/docs/reference/configuration"],
     family: "gemini",
     priority: false,
     requiredBinary: "gemini",
