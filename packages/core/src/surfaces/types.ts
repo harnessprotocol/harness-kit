@@ -136,6 +136,20 @@ export interface ConfigStore {
   enablement?: Array<{ scope: SurfaceScope; path: string }>;
   /** Inventory from this store may be incomplete or ambiguous (e.g. VS Code profile dirs). */
   needsConfirmation?: boolean;
+  /** File syntax when the formatId alone does not say (e.g. JSON with comments). */
+  syntax?: "json" | "jsonc" | "toml" | "yaml";
+  /** `false`: HarnessKit reads this store but never writes it. */
+  writable?: false;
+  /**
+   * The store only takes effect while another file holds a given value
+   * (e.g. an experimental flag in a settings file). `jsonPath` addresses the
+   * value inside `file`, read at `scope`.
+   */
+  writeWhen?: { file: string; scope: SurfaceScope; jsonPath: string[]; equals: unknown };
+  /** The harness asks the user to trust the project before it reads this store. */
+  trustGated?: true;
+  /** The vendor deprecates this store after this month (YYYY-MM). */
+  deprecatedAfter?: string;
 }
 
 /**
@@ -199,10 +213,23 @@ export interface SurfaceDescriptor {
   label: string;
   family: ProductFamily;
   priority: boolean;
-  /** CLI binary probed for tool availability (used by `harness doctor`). */
-  requiredBinary?: string;
+  /** CLI binary (or binaries; any one suffices) probed for tool availability (used by `harness doctor`). */
+  requiredBinary?: string | string[];
   /** Detection probes: any listed path existing ⇒ surface detected. */
   detect: DetectProbe[];
+  /** ISO date (YYYY-MM-DD) the descriptor's paths and formats were last checked against vendor docs. */
+  verifiedAt: string;
+  /** Vendor documentation URLs the descriptor was verified against; never empty. */
+  docs: string[];
+  /** Other names users and tools call this surface (e.g. a former product name). */
+  aliases?: string[];
+  /** macOS `.app` bundle names looked up under `/Applications` and `~/Applications`. */
+  appBundles?: string[];
+  /**
+   * Project-relative paths that only suggest this surface, because other
+   * harnesses read them too (e.g. `AGENTS.md`). They never detect it alone.
+   */
+  ambiguousDetect?: string[];
   stores: ConfigStore[];
   /**
    * Resource kinds this harness has no concept of. Three-state semantics per

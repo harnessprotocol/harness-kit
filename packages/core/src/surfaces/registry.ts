@@ -18,6 +18,8 @@ import type { SurfaceDescriptor, SurfaceId } from "./types.js";
 const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   "claude-code": {
     label: "Claude Code",
+    verifiedAt: "2026-12-07",
+    docs: ["https://code.claude.com/docs/en/plugins"],
     family: "claude",
     priority: true,
     requiredBinary: "claude",
@@ -87,6 +89,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   "claude-desktop": {
     label: "Claude Desktop",
+    verifiedAt: "2026-12-07",
+    docs: ["https://modelcontextprotocol.io/docs/develop/connect-local-servers"],
     family: "claude",
     priority: true,
     detect: [
@@ -115,6 +119,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   "copilot-vscode": {
     label: "GitHub Copilot (VS Code)",
+    verifiedAt: "2026-12-07",
+    docs: ["https://code.visualstudio.com/docs/agents/reference/mcp-configuration"],
     family: "copilot",
     priority: true,
     requiredBinary: "code",
@@ -161,6 +167,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   "copilot-cli": {
     label: "GitHub Copilot CLI",
+    verifiedAt: "2026-12-07",
+    docs: ["https://code.visualstudio.com/docs/agents/reference/mcp-configuration"],
     family: "copilot",
     priority: true,
     requiredBinary: "copilot",
@@ -196,6 +204,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   codex: {
     label: "OpenAI Codex",
+    verifiedAt: "2026-12-07",
+    docs: ["https://learn.chatgpt.com/docs"],
     family: "codex",
     priority: true,
     requiredBinary: "codex",
@@ -235,6 +245,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   cursor: {
     label: "Cursor",
+    verifiedAt: "2026-12-07",
+    docs: ["https://docs.grok.com/build"],
     family: "cursor",
     priority: true,
     requiredBinary: "cursor-agent",
@@ -262,6 +274,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   pi: {
     label: "pi",
+    verifiedAt: "2026-12-07",
+    docs: ["https://pi.dev"],
     family: "pi",
     priority: true,
     requiredBinary: "pi",
@@ -289,6 +303,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   opencode: {
     label: "OpenCode",
+    verifiedAt: "2026-12-07",
+    docs: ["https://opencode.ai/docs/mcp-servers"],
     family: "opencode",
     priority: true,
     detect: [
@@ -310,6 +326,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   // from adapters/target-metadata.ts TARGETS).
   windsurf: {
     label: "Windsurf",
+    verifiedAt: "2026-12-07",
+    docs: ["https://docs.devin.ai/desktop/devin-desktop-faq"],
     family: "windsurf",
     priority: false,
     detect: [{ scope: "project", path: ".windsurf" }],
@@ -324,6 +342,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   gemini: {
     label: "Gemini CLI",
+    verifiedAt: "2026-12-07",
+    docs: ["https://github.com/google-gemini/gemini-cli/discussions/27274"],
     family: "gemini",
     priority: false,
     requiredBinary: "gemini",
@@ -338,6 +358,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   junie: {
     label: "Junie",
+    verifiedAt: "2026-12-07",
+    docs: ["https://junie.jetbrains.com/docs/"],
     family: "junie",
     priority: false,
     requiredBinary: "junie",

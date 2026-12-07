@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toBundle, fromBundle } from "../src/definitions/bundle.js";
 import { SURFACES, getSurface, PRIORITY_SURFACES } from "../src/surfaces/registry.js";
 import { SURFACE_IDS, TARGET_ALIASES, resolveTargetAlias } from "../src/surfaces/types.js";
 import type { StoreFormatId, SurfaceId } from "../src/surfaces/types.js";
@@ -102,5 +103,55 @@ describe("target aliases", () => {
   it("agents-md is an alias, not a surface", () => {
     expect((SURFACE_IDS as readonly string[]).includes("agents-md")).toBe(false);
     expect(TARGET_ALIASES).toEqual({ "agents-md": "codex" });
+  });
+});
+
+describe("surface verification and detection metadata", () => {
+  it("every surface has verifiedAt and docs", () => {
+    for (const s of SURFACES) {
+      expect(s.verifiedAt, s.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(s.docs.length, s.id).toBeGreaterThanOrEqual(1);
+      for (const url of s.docs) expect(url, s.id).toMatch(/^https:\/\//);
+    }
+  });
+
+  it("fromBundle keeps verifiedAt, docs, aliases, appBundles and detection hints", () => {
+    const base = getSurface("claude-code");
+    const surface = {
+      ...base,
+      aliases: ["cc"],
+      appBundles: ["Claude.app"],
+      requiredBinary: ["claude", "claude-code"],
+      ambiguousDetect: ["AGENTS.md"],
+      stores: [
+        {
+          ...base.stores[0],
+          syntax: "jsonc" as const,
+          writable: false as const,
+          trustGated: true as const,
+          deprecatedAfter: "2027-02",
+          writeWhen: {
+            file: ".vscode/settings.json",
+            scope: "project" as const,
+            jsonPath: ["chat", "enabled"],
+            equals: true,
+          },
+        },
+      ],
+    };
+    const bundle = toBundle({ surfaces: [surface], capabilityMatrix: [], bundleNumber: 1 });
+    const revived = fromBundle(JSON.parse(JSON.stringify(bundle)));
+    expect(revived.surfaces[0]).toEqual(surface);
+  });
+
+  it("fromBundle rejects a surface without verifiedAt or docs", () => {
+    const raw = JSON.parse(
+      JSON.stringify(toBundle({ surfaces: [getSurface("pi")], capabilityMatrix: [], bundleNumber: 1 })),
+    );
+    delete raw.surfaces[0].verifiedAt;
+    expect(() => fromBundle(raw)).toThrow(/verifiedAt/);
+    raw.surfaces[0].verifiedAt = "2026-12-07";
+    raw.surfaces[0].docs = [];
+    expect(() => fromBundle(raw)).toThrow(/docs/);
   });
 });

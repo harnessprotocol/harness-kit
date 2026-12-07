@@ -221,6 +221,42 @@ function validateStore(value: unknown, path: string): ConfigStore {
     }
     store.needsConfirmation = value.needsConfirmation;
   }
+  if (value.syntax !== undefined) {
+    const syntax = requireString(value.syntax, `${path}.syntax`);
+    if (syntax !== "json" && syntax !== "jsonc" && syntax !== "toml" && syntax !== "yaml") {
+      fail(`${path}.syntax must be "json", "jsonc", "toml" or "yaml" (got ${JSON.stringify(syntax)})`);
+    }
+    store.syntax = syntax;
+  }
+  if (value.writable !== undefined) {
+    if (value.writable !== false) {
+      fail(`${path}.writable must be false when present (got ${describe(value.writable)})`);
+    }
+    store.writable = false;
+  }
+  if (value.trustGated !== undefined) {
+    if (value.trustGated !== true) {
+      fail(`${path}.trustGated must be true when present (got ${describe(value.trustGated)})`);
+    }
+    store.trustGated = true;
+  }
+  if (value.deprecatedAfter !== undefined) {
+    const month = requireString(value.deprecatedAfter, `${path}.deprecatedAfter`);
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      fail(`${path}.deprecatedAfter must be YYYY-MM (got ${JSON.stringify(month)})`);
+    }
+    store.deprecatedAfter = month;
+  }
+  if (value.writeWhen !== undefined) {
+    const at = `${path}.writeWhen`;
+    if (!isRecord(value.writeWhen)) fail(`${at} must be an object (got ${describe(value.writeWhen)})`);
+    store.writeWhen = {
+      file: requireString(value.writeWhen.file, `${at}.file`),
+      scope: requireScope(value.writeWhen.scope, `${at}.scope`),
+      jsonPath: validateStringArray(value.writeWhen.jsonPath, `${at}.jsonPath`),
+      equals: value.writeWhen.equals,
+    };
+  }
   return store;
 }
 
@@ -351,9 +387,17 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
   if (!Array.isArray(value.notApplicable)) {
     fail(`${path}.notApplicable must be an array (got ${describe(value.notApplicable)})`);
   }
+  const verifiedAt = requireString(value.verifiedAt, `${path}.verifiedAt`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(verifiedAt)) {
+    fail(`${path}.verifiedAt must be an ISO date YYYY-MM-DD (got ${JSON.stringify(verifiedAt)})`);
+  }
+  const docs = validateStringArray(value.docs, `${path}.docs`);
+  if (docs.length === 0) fail(`${path}.docs must list at least one URL`);
   const surface: SurfaceDescriptor = {
     id,
     label: requireString(value.label, `${path}.label`),
+    verifiedAt,
+    docs,
     family,
     priority: value.priority,
     detect: value.detect.map((probe, i) => validateProbe(probe, `${path}.detect[${i}]`)),
@@ -364,7 +408,18 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
     ),
   };
   if (value.requiredBinary !== undefined) {
-    surface.requiredBinary = requireString(value.requiredBinary, `${path}.requiredBinary`);
+    surface.requiredBinary = Array.isArray(value.requiredBinary)
+      ? validateStringArray(value.requiredBinary, `${path}.requiredBinary`)
+      : requireString(value.requiredBinary, `${path}.requiredBinary`);
+  }
+  if (value.aliases !== undefined) {
+    surface.aliases = validateStringArray(value.aliases, `${path}.aliases`);
+  }
+  if (value.appBundles !== undefined) {
+    surface.appBundles = validateStringArray(value.appBundles, `${path}.appBundles`);
+  }
+  if (value.ambiguousDetect !== undefined) {
+    surface.ambiguousDetect = validateStringArray(value.ambiguousDetect, `${path}.ambiguousDetect`);
   }
   if (value.pluginInstall !== undefined) {
     surface.pluginInstall = validatePluginInstall(value.pluginInstall, `${path}.pluginInstall`);
