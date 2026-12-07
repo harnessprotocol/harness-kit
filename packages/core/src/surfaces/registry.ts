@@ -479,15 +479,16 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     stores: [
       // The codec picks V1 or V2 per file (C5); `mcp` records the V2 default.
       { kind: "mcp-server", scope: "user", formatId: "json-opencode", path: ".config/opencode/opencode.json", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT },
-      // `.jsonc` is read for inventory; writes always go to `.json`, the
-      // first writable store, so one file per scope is ever created.
-      { kind: "mcp-server", scope: "user", formatId: "json-opencode", path: ".config/opencode/opencode.jsonc", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT, writable: false },
+      // Writes target `.json` (the first writable store); the json-opencode
+      // writer redirects to `.jsonc` when only that file exists, and refuses
+      // when both do.
+      { kind: "mcp-server", scope: "user", formatId: "json-opencode", path: ".config/opencode/opencode.jsonc", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".config/opencode/skills" },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".claude/skills" },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".config/opencode/AGENTS.md" },
       { kind: "mcp-server", scope: "project", formatId: "json-opencode", path: "opencode.json", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT },
-      { kind: "mcp-server", scope: "project", formatId: "json-opencode", path: "opencode.jsonc", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT, writable: false },
+      { kind: "mcp-server", scope: "project", formatId: "json-opencode", path: "opencode.jsonc", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".opencode/skills" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".claude/skills" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },

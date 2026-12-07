@@ -238,3 +238,134 @@ describe("observeSurface: platform path resolution", () => {
     expect(observation.resources[0]?.provenance.file).toBe(macPath);
   });
 });
+
+describe("observeSurface: needsConfirmation stamping", () => {
+  it("copilot-vscode user-store resources carry needsConfirmation: true", async () => {
+    const userMcpPath = `${HOME}/Library/Application Support/Code/User/mcp.json`;
+    const fs = new MockFsProvider(
+      {
+        [userMcpPath]: JSON.stringify({
+          servers: { memory: { command: "npx", args: ["-y", "memory-mcp"] } },
+        }),
+        [`${PROJECT}/.vscode/mcp.json`]: JSON.stringify({
+          servers: { issues: { type: "sse", url: "https://issues.example.com/sse" } },
+        }),
+      },
+      PROJECT,
+      HOME,
+    );
+
+    const observation = await observeSurface(fs, getSurface("copilot-vscode"), OPTS);
+
+    const memory = observation.resources.find((r) => r.name === "memory")!;
+    expect(memory.scope).toBe("user");
+    expect(memory.needsConfirmation).toBe(true);
+
+    const issues = observation.resources.find((r) => r.name === "issues")!;
+    expect(issues.scope).toBe("project");
+    expect(issues.needsConfirmation).toBeUndefined();
+  });
+});
+
+describe("observeSurface: degradation", () => {
+  it("an unreadable store file surfaces in skipped while other stores' resources are still reported", async () => {
+    const blocked = `${HOME}/.claude.json`;
+    const fs = new FailingReadFs(machineFs().getAllFiles(), new Set([blocked]));
+
+    const observation = await observeSurface(fs, getSurface("claude-code"), OPTS);
+
+    expect(observation.skipped).toHaveLength(1);
+    expect(observation.skipped[0].file).toBe(blocked);
+    expect(observation.skipped[0].reason).toContain("exists but could not be read");
+
+    // The blocked store yields nothing, but siblings still observe.
+    expect(observation.resources.filter((r) => r.provenance.file === blocked)).toEqual([]);
+    const names = observation.resources.map((r) => r.name);
+    expect(names).toContain("researcher");
+    expect(names).toContain("project-db");
+  });
+});
+
+describe("observeAllSurfaces", () => {
+  it("returns all 11 surfaces in registry order", async () => {
+    const observations = await observeAllSurfaces(machineFs(), OPTS);
+
+    expect(observations.map((o) => o.surface)).toEqual([...SURFACE_IDS]);
+    expect(observations).toHaveLength(SURFACES.length);
+  });
+
+  it("isolates per-surface failures: one surface's unreadable store doesn't affect others", async () => {
+    const blocked = `${HOME}/.claude.json`;
+    const fs = new FailingReadFs(machineFs().getAllFiles(), new Set([blocked]));
+
+    const observations = await observeAllSurfaces(fs, OPTS);
+
+    const claudeCode = observations.find((o) => o.surface === "claude-code")!;
+    expect(claudeCode.skipped.map((s) => s.file)).toEqual([blocked]);
+
+    const cursor = observations.find((o) => o.surface === "grok-build")!;
+    expect(cursor.skipped).toEqual([]);
+    expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
+
+    const copilotCli = observations.find((o) => o.surface === "copilot-cli")!;
+    // Copilot CLI also reads the project's .mcp.json and .claude/skills.
+    expect(copilotCli.resources.map((r) => r.name)).toEqual(["playwright", "project-db", "local-skill"]);
+
+    const codex = observations.find((o) => o.surface === "codex")!;
+    expect(codex.resources.map((r) => `${r.scope}:${r.name}`)).toEqual(["user:context7"]);
+  });
+
+  it("pinned: a surface whose fs probes THROW degrades to an empty observation while the other surfaces still report", async () => {
+    // FsProvider's contract says exists/isDirectory are non-throwing boolean
+    // probes; the try/catch in observeAllSurfaces is the backstop for a
+    // provider that breaks it — the broken surface degrades, never the sweep.
+    class ThrowingExistsFs extends MockFsProvider {
+      override async exists(path: string): Promise<boolean> {
+        if (path.includes("/.codex")) {
+          throw new Error("EIO: probe exploded");
+        }
+        return super.exists(path);
+      }
+    }
+    const fs = new ThrowingExistsFs(machineFs().getAllFiles(), PROJECT, HOME);
+
+    const observations = await observeAllSurfaces(fs, OPTS);
+
+    expect(observations.map((o) => o.surface)).toEqual([...SURFACE_IDS]);
+
+    const codex = observations.find((o) => o.surface === "codex")!;
+    expect(codex.detected).toBe(false);
+    expect(codex.resources).toEqual([]);
+    expect(codex.skipped).toHaveLength(1);
+    expect(codex.skipped[0].file).toBe("<observation>");
+    expect(codex.skipped[0].reason).toContain("codex");
+    expect(codex.skipped[0].reason).toContain("EIO: probe exploded");
+
+    // The other 10 surfaces observe normally.
+    const claudeCode = observations.find((o) => o.surface === "claude-code")!;
+    expect(claudeCode.resources.length).toBeGreaterThan(0);
+    const cursor = observations.find((o) => o.surface === "grok-build")!;
+    expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
+    for (const o of observations) {
+      if (o.surface === "codex") continue;
+      expect(o.skipped).toEqual([]);
+    }
+  });
+
+  it("resources appear in descriptor-store order, then entry order from readStore", async () => {
+    const observation = await observeSurface(machineFs(), getSurface("claude-code"), OPTS);
+
+    // Registry store order for claude-code: user mcp, user permissions,
+    // user skills, user instructions, project mcp, project permissions,
+    // project skills, project instructions.
+    expect(observation.resources.map((r) => `${r.scope}:${r.kind}:${r.name}`)).toEqual([
+      "user:mcp-server:github",
+      "user:mcp-server:docs",
+      "user:skill:researcher",
+      "user:instructions:CLAUDE.md",
+      "project:mcp-server:project-db",
+      "project:skill:local-skill",
+      "project:instructions:CLAUDE.md",
+    ]);
+  });
+});

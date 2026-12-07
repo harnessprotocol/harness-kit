@@ -205,9 +205,26 @@ async function writeTomlCodex(
 async function writeJsonOpencode(
   fs: FsProvider,
   _store: ConfigStore,
-  path: string,
+  requestedPath: string,
   edit: StoreEdit,
 ): Promise<StoreWritePlan> {
+  let path = requestedPath;
+  // OpenCode reads `opencode.json` or `opencode.jsonc`. Write the one that
+  // exists; with both present the edit would land in an arbitrary one, so refuse.
+  const names = ["opencode.json", "opencode.jsonc"];
+  const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const dir = path.slice(0, slash + 1);
+  if (names.includes(path.slice(slash + 1))) {
+    const [jsonPath, jsoncPath] = names.map((n) => `${dir}${n}`) as [string, string];
+    const hasJson = await fs.exists(jsonPath);
+    const hasJsonc = await fs.exists(jsoncPath);
+    if (hasJson && hasJsonc) {
+      return unsupported(
+        `both ${jsonPath} and ${jsoncPath} exist — OpenCode merges them, so harness-kit will not guess which to edit. Remove or merge one.`,
+      );
+    }
+    path = hasJsonc ? jsoncPath : hasJson ? jsonPath : path;
+  }
   const before = await readBefore(fs, path);
   const text = before ?? "";
   const parsed = parseOpencodeDocument(text);

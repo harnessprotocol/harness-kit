@@ -182,3 +182,82 @@ describe("OpenCode 2 MCP reads", () => {
     expect(result.entries.map((e) => e.name)).toEqual(["a"]);
   });
 });
+
+describe("OpenCode writes follow the file that exists (AC-17)", () => {
+  const JSONC_V1 = `{
+  // keep me
+  "mcp": {
+    "railway": { "type": "local", "command": ["railway", "mcp"] }, // trailing note
+  },
+}
+`;
+
+  async function plan(fs: MockFsProvider, value: typeof MCP | null, name = "postgres") {
+    // The resolved store is opencode.json (first writable); the writer redirects.
+    return planStoreWrite(fs, projectStore("opencode.json"), "/home/user/opencode.json", {
+      kind: "mcp-server",
+      name,
+      value,
+    });
+  }
+
+  it("adds to a jsonc-only project: edits opencode.jsonc, keeps comments and V1, creates no opencode.json", async () => {
+    const fs = new MockFsProvider({ "/home/user/opencode.jsonc": JSONC_V1 });
+    const result = await plan(fs, MCP);
+    if (!result.supported) throw new Error(result.reason);
+    expect(result.changes).toHaveLength(1);
+    const change = result.changes[0]!;
+    expect(change.path).toBe("/home/user/opencode.jsonc");
+    expect(change.after).toContain("// keep me");
+    expect(change.after).toContain("// trailing note");
+    const doc = JSON.parse(change.after!.replace(/\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
+    expect(doc.mcp.servers).toBeUndefined();
+    expect(doc.mcp.postgres).toMatchObject({ type: "local" });
+  });
+
+  it("edits an existing server in place in opencode.jsonc (no duplicate elsewhere)", async () => {
+    const fs = new MockFsProvider({ "/home/user/opencode.jsonc": JSONC_V1 });
+    const result = await plan(fs, { transport: "stdio", command: "other" }, "railway");
+    if (!result.supported) throw new Error(result.reason);
+    expect(result.changes.map((c) => c.path)).toEqual(["/home/user/opencode.jsonc"]);
+    expect(result.changes[0]!.after).toContain('"other"');
+    expect(result.changes[0]!.after).not.toContain('"railway", "mcp"');
+  });
+
+  it("removes a server from opencode.jsonc", async () => {
+    const fs = new MockFsProvider({ "/home/user/opencode.jsonc": JSONC_V1 });
+    const result = await plan(fs, null, "railway");
+    if (!result.supported) throw new Error(result.reason);
+    expect(result.changes).toHaveLength(1);
+    expect(result.changes[0]!.path).toBe("/home/user/opencode.jsonc");
+    expect(result.changes[0]!.after).not.toContain("railway");
+    expect(result.changes[0]!.after).toContain("// keep me");
+  });
+
+  it("still writes opencode.json when only that file exists, and when neither does", async () => {
+    const only = await plan(new MockFsProvider({ "/home/user/opencode.json": "{}" }), MCP);
+    if (!only.supported) throw new Error(only.reason);
+    expect(only.changes[0]!.path).toBe("/home/user/opencode.json");
+    const none = await plan(new MockFsProvider(), MCP);
+    if (!none.supported) throw new Error(none.reason);
+    expect(none.changes[0]!.path).toBe("/home/user/opencode.json");
+  });
+
+  it("refuses when both files exist, naming both paths", async () => {
+    const fs = new MockFsProvider({
+      "/home/user/opencode.json": "{}",
+      "/home/user/opencode.jsonc": "{}",
+    });
+    const result = await plan(fs, MCP);
+    expect(result.supported).toBe(false);
+    if (result.supported) return;
+    expect(result.reason).toContain("/home/user/opencode.json");
+    expect(result.reason).toContain("/home/user/opencode.jsonc");
+  });
+
+  it("opencode.jsonc stores are writable so the home write scope covers the redirect", () => {
+    for (const s of getSurface("opencode").stores.filter((x) => x.path.endsWith("opencode.jsonc"))) {
+      expect(s.writable).toBeUndefined();
+    }
+  });
+});

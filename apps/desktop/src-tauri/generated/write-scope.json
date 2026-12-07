@@ -9,6 +9,7 @@
       ".config/devin/mcp_config.json",
       ".config/opencode/AGENTS.md",
       ".config/opencode/opencode.json",
+      ".config/opencode/opencode.jsonc",
       ".copilot/copilot-instructions.md",
       ".copilot/mcp-config.json",
       ".cursor/mcp.json",
@@ -45,6 +46,7 @@
       ".config/devin/mcp_config.json",
       ".config/opencode/AGENTS.md",
       ".config/opencode/opencode.json",
+      ".config/opencode/opencode.jsonc",
       ".copilot/copilot-instructions.md",
       ".copilot/mcp-config.json",
       ".cursor/mcp.json",
@@ -77,6 +79,7 @@
       ".config/devin/mcp_config.json",
       ".config/opencode/AGENTS.md",
       ".config/opencode/opencode.json",
+      ".config/opencode/opencode.jsonc",
       ".copilot/copilot-instructions.md",
       ".copilot/mcp-config.json",
       ".cursor/mcp.json",
@@ -117,7 +120,8 @@
       ".vscode/mcp.json",
       "AGENTS.md",
       "CLAUDE.md",
-      "opencode.json"
+      "opencode.json",
+      "opencode.jsonc"
     ],
     "directories": [
       ".agents/skills",
