@@ -23,11 +23,21 @@ export function TelemetryBanner() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      // First launch: show the notice and let the visible effect below send
+      // once it is in the DOM. Returning users send straight away.
       if (claimTelemetryNotice()) setVisible(true);
-      void maybeSendDesktopTelemetry();
+      else void maybeSendDesktopTelemetry();
     }, TELEMETRY_SEND_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // The notice must be on screen before any event leaves (AC-5/AC-7). The
+  // effect runs after the banner commits; the zero timeout yields to its paint.
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => void maybeSendDesktopTelemetry(), 0);
+    return () => clearTimeout(timer);
+  }, [visible]);
 
   if (!visible) return null;
 

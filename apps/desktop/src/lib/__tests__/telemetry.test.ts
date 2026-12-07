@@ -108,6 +108,21 @@ describe("desktop telemetry", () => {
     expect(readTelemetryState().lastSentDay).toBeUndefined();
   });
 
+  it("a Turn off written during the platform-info await sends nothing and writes no id", async () => {
+    seed({ noticeShownAt: NOW.toISOString() });
+    const fetchFn = okFetch();
+    await maybeSendDesktopTelemetry({
+      releaseBuild: true, fetchFn, now: NOW,
+      platformInfo: async () => {
+        setTelemetryEnabled(false);
+        return { version: "1.2.3", os: "macOS", arch: "aarch64" };
+      },
+    });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(readTelemetryState()).toMatchObject({ enabled: false });
+    expect(readTelemetryState().id).toBeUndefined();
+  });
+
   it("claims the notice once, and never for a stored opt-out", () => {
     expect(claimTelemetryNotice(NOW)).toBe(true);
     expect(readTelemetryState().noticeShownAt).toBe(NOW.toISOString());

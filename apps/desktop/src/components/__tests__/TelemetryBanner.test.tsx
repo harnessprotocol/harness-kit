@@ -38,6 +38,26 @@ describe("TelemetryBanner", () => {
       "href", "https://harnesskit.ai/docs/telemetry",
     );
     expect(stored().noticeShownAt).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("first launch: the banner is in the DOM when the sender is invoked", async () => {
+    const seen: boolean[] = [];
+    send.mockImplementationOnce(() => {
+      seen.push(banner() !== null);
+      return Promise.resolve();
+    });
+    render(<TelemetryBanner />);
+    await flush();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(seen).toEqual([true]);
+  });
+
+  it("returning user (notice already recorded) sends without a banner", async () => {
+    localStorage.setItem(TELEMETRY_KEY, JSON.stringify({ noticeShownAt: "2026-12-01T00:00:00.000Z" }));
+    render(<TelemetryBanner />);
+    await flush();
     expect(send).toHaveBeenCalledTimes(1);
   });
 

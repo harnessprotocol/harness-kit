@@ -141,8 +141,12 @@ export async function maybeSendDesktopTelemetry(opts: MaybeSendOptions = {}): Pr
     if (state.lastSentDay === today) return;
 
     const info = await (opts.platformInfo ?? defaultPlatformInfo)();
-    const id = state.id ?? crypto.randomUUID();
-    if (!state.id) writeTelemetryState({ ...state, id });
+    // The user may have turned telemetry off while the platform info resolved:
+    // re-read and re-resolve, and merge the id into the fresh state.
+    const fresh = readTelemetryState();
+    if (!resolveTelemetry({ env: {}, stored: fresh, releaseBuild }).enabled) return;
+    const id = fresh.id ?? crypto.randomUUID();
+    if (!fresh.id) writeTelemetryState({ ...fresh, id });
 
     const event = buildEvent({
       id,
