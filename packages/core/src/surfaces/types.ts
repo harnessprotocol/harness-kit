@@ -53,6 +53,24 @@ export function isCompileSurface(id: SurfaceId): id is CompileSurfaceId {
 }
 
 /**
+ * Surface ids that were renamed (cursor, windsurf) and their current ids.
+ * Use this, not {@link SURFACE_ALIASES}, wherever a field holds adapter or
+ * harness ids: `agents-md` is a real adapter id there and must not become
+ * `codex`.
+ */
+export const RENAMED_SURFACE_IDS: Readonly<Record<string, SurfaceId>> = {
+  cursor: "grok-build",
+  windsurf: "devin",
+};
+
+/** Resolve a renamed id to its current id; every other name (agents-md included) passes through. */
+export function resolveRenamedSurfaceId(name: string): string {
+  return Object.prototype.hasOwnProperty.call(RENAMED_SURFACE_IDS, name)
+    ? RENAMED_SURFACE_IDS[name]
+    : name;
+}
+
+/**
  * Names accepted at every input boundary (harness.yaml `targets`, CLI flags,
  * bundles, persisted state) that are not canonical surface ids. Legacy ids
  * `cursor` and `windsurf` resolve to their renamed surfaces; `agents-md`
@@ -64,8 +82,7 @@ export function isCompileSurface(id: SurfaceId): id is CompileSurfaceId {
  * descriptors; a test keeps the two in step.
  */
 export const SURFACE_ALIASES: Readonly<Record<string, SurfaceId>> = {
-  cursor: "grok-build",
-  windsurf: "devin",
+  ...RENAMED_SURFACE_IDS,
   "agents-md": "codex",
 };
 
@@ -82,10 +99,10 @@ export function resolveSurfaceAlias(name: string): string {
  * with these instead of rewriting rows in place.
  */
 export function surfaceSpellings(id: string): string[] {
-  const canonical = resolveSurfaceAlias(id);
+  const canonical = resolveRenamedSurfaceId(id);
   return [
     canonical,
-    ...Object.keys(SURFACE_ALIASES).filter((alias) => SURFACE_ALIASES[alias] === canonical),
+    ...Object.keys(RENAMED_SURFACE_IDS).filter((alias) => RENAMED_SURFACE_IDS[alias] === canonical),
   ];
 }
 

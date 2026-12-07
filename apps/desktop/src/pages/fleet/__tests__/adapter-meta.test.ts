@@ -16,6 +16,7 @@ describe("adapter meta", () => {
     expect(harnessParam(new URLSearchParams("harness=cursor"))).toBe("grok-build");
     expect(harnessParam(new URLSearchParams("harness=grok-build"))).toBe("grok-build");
     expect(harnessParam(new URLSearchParams("harness=claude-code"))).toBe("claude-code");
+    expect(harnessParam(new URLSearchParams("harness=agents-md"))).toBe("agents-md");
     expect(harnessParam(new URLSearchParams(""))).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import type { Document } from "yaml";
 import {
   CURRENT_PROTOCOL_VERSION,
   LEGACY_SURFACE_RENAMES,
+  RENAMED_SURFACE_IDS,
   migrateToCurrent,
   validateHarness,
 } from "@harness-kit/core";
@@ -87,6 +88,9 @@ export async function migrateCommand(filePath?: string, flags: MigrateFlags = {}
  * replaces the merged vendor block wholesale, so comments INSIDE the two
  * merged blocks may be dropped.
  */
+/** Every vendor-key rename `migrateToCurrent` can make. */
+const RENAMES: Readonly<Record<string, string>> = { ...LEGACY_SURFACE_RENAMES, ...RENAMED_SURFACE_IDS };
+
 function applyMigrationToDocument(doc: Document, migrated: HarnessConfig): void {
   doc.set("version", migrated.version);
   if (migrated.$schema && !doc.has("$schema")) doc.set("$schema", migrated.$schema);
@@ -97,7 +101,7 @@ function applyMigrationToDocument(doc: Document, migrated: HarnessConfig): void 
   for (const pair of [...vendor.items]) {
     const key = pair.key instanceof Scalar ? pair.key.value : pair.key;
     if (typeof key !== "string") continue;
-    const target = LEGACY_SURFACE_RENAMES[key];
+    const target = Object.prototype.hasOwnProperty.call(RENAMES, key) ? RENAMES[key] : undefined;
     if (!target) continue;
     if (vendor.has(target)) {
       // Both spellings present: the migration merged them — write the merged

@@ -300,7 +300,8 @@ describe("harness permission overrides saved under a renamed harness id", () => 
   });
 
   it("saves under the current id", () => {
+    localStorage.setItem(KEY, JSON.stringify({ "cursor-agent": { mode: "auto" } }));
     setHarnessPermissionOverrides(getHarnessPermissionOverrides());
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({});
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ "grok-build": { mode: "auto" } });
   });
 });

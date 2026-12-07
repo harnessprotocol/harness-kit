@@ -1,4 +1,4 @@
-import { resolveSurfaceAlias } from "@harness-kit/core";
+import { resolveRenamedSurfaceId } from "@harness-kit/core";
 import type { AdapterId } from "@harness-kit/core";
 import type { HarnessInfo } from "@harness-kit/shared";
 
@@ -41,5 +41,5 @@ export function versionForAdapter(adapterId: AdapterId, harnesses: HarnessInfo[]
  */
 export function harnessParam(searchParams: URLSearchParams): string | null {
   const raw = searchParams.get("harness");
-  return raw ? resolveSurfaceAlias(raw) : null;
+  return raw ? resolveRenamedSurfaceId(raw) : null;
 }

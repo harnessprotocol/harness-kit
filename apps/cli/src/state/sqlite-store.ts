@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   STATE_SCHEMA_VERSION,
   STATE_VERSION_PROBES,
-  resolveSurfaceAlias,
+  resolveRenamedSurfaceId,
   stateSchemaStatements,
   surfaceSpellings,
 } from "@harness-kit/core";
@@ -258,7 +258,7 @@ export class SqliteStateStore implements StateStore {
         homeRoot: snapshot.home_root,
       },
       resources: rows.map((row) => ({
-        surface: resolveSurfaceAlias(row.surface) as StoredResource["surface"],
+        surface: resolveRenamedSurfaceId(row.surface) as StoredResource["surface"],
         kind: row.kind as StoredResource["kind"],
         identityKey: row.identity_key,
         name: row.name,
@@ -359,7 +359,7 @@ export class SqliteStateStore implements StateStore {
            digest = excluded.digest,
            updated_at = excluded.updated_at`,
       )
-      .run(resolveSurfaceAlias(surface), scope, digest, new Date().toISOString());
+      .run(resolveRenamedSurfaceId(surface), scope, digest, new Date().toISOString());
   }
 
   async recordPluginInstall(record: PluginInstallRecord): Promise<void> {
@@ -369,7 +369,7 @@ export class SqliteStateStore implements StateStore {
          VALUES (?, ?, ?, ?, ?)`,
       )
       .run(
-        resolveSurfaceAlias(record.surface),
+        resolveRenamedSurfaceId(record.surface),
         record.plugin,
         record.manifestDigest,
         JSON.stringify(record.files),
@@ -392,7 +392,7 @@ export class SqliteStateStore implements StateStore {
       installed_at: string;
     }>;
     return rows.map((row) => ({
-      surface: resolveSurfaceAlias(row.surface) as SurfaceId,
+      surface: resolveRenamedSurfaceId(row.surface) as SurfaceId,
       plugin: row.plugin,
       manifestDigest: row.manifest_digest,
       // A row whose files column is not a JSON array is a corrupt record, not
@@ -414,7 +414,7 @@ export class SqliteStateStore implements StateStore {
       )
       .run(
         record.scopeRoot,
-        resolveSurfaceAlias(record.adapter),
+        resolveRenamedSurfaceId(record.adapter),
         record.path,
         record.harnessName,
         record.slot,
@@ -451,7 +451,7 @@ export class SqliteStateStore implements StateStore {
     }>;
     return rows.map((row) => ({
       scopeRoot: row.scope_root,
-      adapter: resolveSurfaceAlias(row.adapter),
+      adapter: resolveRenamedSurfaceId(row.adapter),
       path: row.path,
       harnessName: row.harness_name,
       slot: row.slot,
@@ -517,7 +517,7 @@ export class SqliteStateStore implements StateStore {
         manifestPath: row.manifest_path,
         manifestRoot: row.manifest_root,
         backupDir: row.backup_dir,
-        surfaces: payload.surfaces.map((id) => resolveSurfaceAlias(id) as SurfaceId),
+        surfaces: payload.surfaces.map((id) => resolveRenamedSurfaceId(id) as SurfaceId),
         kinds: payload.kinds,
         identityKeys: payload.identityKeys,
       };

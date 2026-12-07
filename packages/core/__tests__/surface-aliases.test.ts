@@ -9,10 +9,13 @@ import {
   SURFACE_ALIASES,
   SURFACE_IDS,
   resolveFamilyAlias,
+  resolveRenamedSurfaceId,
+  surfaceSpellings,
   resolveSurfaceAlias,
   resolveTargetAlias,
   TARGET_ALIASES,
 } from "../src/surfaces/types.js";
+import { migrateToCurrent } from "../src/portability/migrate-v21.js";
 import { getTarget } from "../src/adapters/target-metadata.js";
 
 describe("surface aliases", () => {
@@ -36,6 +39,14 @@ describe("surface aliases", () => {
   it("keeps the deprecated target-alias exports pointing at the same data", () => {
     expect(TARGET_ALIASES).toBe(SURFACE_ALIASES);
     expect(resolveTargetAlias("cursor")).toBe("grok-build");
+  });
+
+  it("the rename-only resolver leaves agents-md alone", () => {
+    expect(resolveRenamedSurfaceId("cursor")).toBe("grok-build");
+    expect(resolveRenamedSurfaceId("windsurf")).toBe("devin");
+    expect(resolveRenamedSurfaceId("agents-md")).toBe("agents-md");
+    expect(surfaceSpellings("codex")).toEqual(["codex"]);
+    expect(surfaceSpellings("cursor")).toEqual(["grok-build", "cursor"]);
   });
 
   it("renames product families", () => {
@@ -152,5 +163,16 @@ describe("legacy ids at input boundaries", () => {
     );
     bundle.surfaces[0].id = "nonsense";
     expect(() => fromBundle(bundle)).toThrow(/not a known surface id/);
+  });
+});
+
+describe("migrateToCurrent renames cursor/windsurf vendor keys", () => {
+  it("reports the rename and merges both spellings, canonical winning", () => {
+    const { config, changes } = migrateToCurrent({
+      version: "2.1",
+      vendor: { cursor: { a: "old", b: 1 }, "grok-build": { a: "new" }, windsurf: { c: 2 } },
+    } as never);
+    expect(config.vendor).toEqual({ "grok-build": { a: "new", b: 1 }, devin: { c: 2 } });
+    expect(changes.some((c) => c.includes("windsurf") && c.includes("devin"))).toBe(true);
   });
 });

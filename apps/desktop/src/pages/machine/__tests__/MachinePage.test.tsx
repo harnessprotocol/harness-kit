@@ -59,7 +59,7 @@ vi.mock("../../../lib/definitions.js", () => ({
 
 vi.mock("@harness-kit/core", async () => ({
   buildMachineInventory: vi.fn(),
-  resolveSurfaceAlias: (id: string) => ({ cursor: "grok-build", windsurf: "devin" })[id] ?? id,
+  resolveRenamedSurfaceId: (id: string) => ({ cursor: "grok-build", windsurf: "devin" })[id] ?? id,
   // The Team baseline column (AC-26): tests set what the baseline parses to
   // and which entries core reports as covered.
   parseHarness: vi.fn((text: string) => ({ config: JSON.parse(text), warnings: [] })),

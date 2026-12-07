@@ -462,3 +462,37 @@ describe("rows stored under legacy surface ids", () => {
     }
   });
 });
+
+describe("agents-md is an adapter id, not an alias of codex", () => {
+  it("stores, lists and withdraws drift acknowledgements per adapter", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "harness-sqlite-agentsmd-"));
+    const store = await SqliteStateStore.open(join(dir, "harness.db"));
+    try {
+      const ack = (adapter: string) => ({
+        scopeRoot: "/p",
+        adapter,
+        path: "AGENTS.md",
+        harnessName: "h",
+        slot: "operational",
+        acknowledgedAt: "2026-09-01T00:00:00.000Z",
+      });
+      await store.acknowledgeDrift(ack("agents-md"));
+      await store.acknowledgeDrift(ack("codex"));
+      expect((await store.listDriftAcknowledgements()).map((a) => a.adapter).sort()).toEqual([
+        "agents-md",
+        "codex",
+      ]);
+      await store.unacknowledgeDrift({
+        scopeRoot: "/p",
+        adapter: "codex",
+        path: "AGENTS.md",
+        harnessName: "h",
+        slot: "operational",
+      });
+      expect((await store.listDriftAcknowledgements()).map((a) => a.adapter)).toEqual(["agents-md"]);
+    } finally {
+      await store.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

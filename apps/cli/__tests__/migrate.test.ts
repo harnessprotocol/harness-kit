@@ -100,6 +100,33 @@ describe("migrate command", () => {
     });
   });
 
+  it("--write renames cursor/windsurf vendor blocks to grok-build/devin on a current-version file", async () => {
+    const yaml = [
+      'version: "2.1"',
+      "metadata:",
+      "  name: renamed",
+      "  description: Rename fixture",
+      "vendor:",
+      "  # native cursor block",
+      "  cursor:",
+      "    rules: a",
+      "  windsurf:",
+      "    rules: b",
+      "",
+    ].join("\n");
+    await writeFile(harnessPath, yaml, "utf-8");
+
+    await migrateCommand(harnessPath, { write: true });
+
+    const written = await readFile(harnessPath, "utf-8");
+    expect(written).toContain("grok-build:");
+    expect(written).toContain("devin:");
+    expect(written).not.toMatch(/^\s*cursor:/m);
+    expect(written).not.toMatch(/^\s*windsurf:/m);
+    expect(written).toContain("# native cursor block");
+    expect(Object.keys(parse(written).vendor)).toEqual(["grok-build", "devin"]);
+  });
+
   it("reports already-current on a second run and leaves the file unchanged", async () => {
     await writeFile(harnessPath, V2_YAML, "utf-8");
     await migrateCommand(harnessPath, { write: true });
