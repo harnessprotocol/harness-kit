@@ -1,6 +1,14 @@
 import { SURFACE_IDS } from "./types.js";
 import type { SurfaceDescriptor, SurfaceId } from "./types.js";
-import { COPILOT_CLI_DIALECT, COPILOT_PORTABLE_DIALECT } from "./mcp-dialects.js";
+import {
+  COPILOT_CLI_DIALECT,
+  COPILOT_PORTABLE_DIALECT,
+  DEVIN_DIALECT,
+  GEMINI_DIALECT,
+  JUNIE_DIALECT,
+  OPENCODE_V2_DIALECT,
+  PI_DIALECT,
+} from "./mcp-dialects.js";
 
 /**
  * The Surface registry: pure per-surface path/binary/store metadata that keys
@@ -104,6 +112,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         path: "Library/Application Support/Claude/claude_desktop_config.json",
         pathByPlatform: {
           darwin: "Library/Application Support/Claude/claude_desktop_config.json",
+          linux: ".config/Claude/claude_desktop_config.json",
           win32: "AppData/Roaming/Claude/claude_desktop_config.json",
         },
       },
@@ -116,6 +125,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         path: "Library/Application Support/Claude/claude_desktop_config.json",
         pathByPlatform: {
           darwin: "Library/Application Support/Claude/claude_desktop_config.json",
+          linux: ".config/Claude/claude_desktop_config.json",
           win32: "AppData/Roaming/Claude/claude_desktop_config.json",
         },
       },
@@ -310,7 +320,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   codex: {
     label: "OpenAI Codex",
     verifiedAt: "2026-12-07",
-    docs: ["https://learn.chatgpt.com/docs"],
+    docs: ["https://learn.chatgpt.com/docs/extend/mcp", "https://learn.chatgpt.com/docs/config-file/config-reference"],
     family: "codex",
     priority: true,
     requiredBinary: "codex",
@@ -329,11 +339,12 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "mcp-server", scope: "user", formatId: "toml-codex", path: ".codex/config.toml" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".codex/AGENTS.md" },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
-      { kind: "mcp-server", scope: "project", formatId: "toml-codex", path: ".codex/config.toml" },
+      // Codex reads project config only after the user trusts the project.
+      { kind: "mcp-server", scope: "project", formatId: "toml-codex", path: ".codex/config.toml", trustGated: true },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "plugin", scope: "user", formatId: "toml-codex-plugins", path: ".codex/config.toml" },
-      { kind: "plugin", scope: "project", formatId: "toml-codex-plugins", path: ".codex/config.toml" },
+      { kind: "plugin", scope: "project", formatId: "toml-codex-plugins", path: ".codex/config.toml", trustGated: true },
     ],
     notApplicable: [],
     marketplaces: [
@@ -359,7 +370,11 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: ["https://docs.grok.com/build"],
     family: "grok",
     priority: true,
-    requiredBinary: "cursor-agent",
+    // The desktop's shell shims; `cursor-agent` is the legacy CLI, now `grok-cli`.
+    requiredBinary: ["grok-build", "cursor"],
+    // Legacy compile target value, kept until a later task corrects it.
+    compileRequiredBinary: "cursor-agent",
+    appBundles: ["Grok Build.app", "Cursor.app"],
     skillsLayout: "nested",
     // The compiler writes one .mdc file inside the rules directory store.
     compileInstructionFile: ".cursor/rules/harness.mdc",
@@ -376,6 +391,13 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".cursor/skills" },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "permissions", scope: "user", formatId: "json-generic", path: ".cursor/cli-config.json" },
+      {
+        kind: "instructions",
+        scope: "user",
+        formatId: "markdown-instructions",
+        path: ".cursor/rules",
+        shape: { directory: true },
+      },
       { kind: "mcp-server", scope: "project", formatId: "json-mcpservers", path: ".cursor/mcp.json", shape: { envRefDialect: "vscode" } },
       {
         kind: "instructions",
@@ -386,13 +408,14 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         shape: { directory: true },
       },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".cursor/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
     ],
     notApplicable: [],
   },
   pi: {
     label: "pi",
     verifiedAt: "2026-12-07",
-    docs: ["https://pi.dev"],
+    docs: ["https://github.com/earendil-works/pi", "https://pi.dev"],
     family: "pi",
     priority: true,
     requiredBinary: "pi",
@@ -401,12 +424,34 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { scope: "user", path: ".pi" },
     ],
     stores: [
+      // Built-in MCP (packages/coding-agent/docs): streamable HTTP and stdio
+      // only, `${NAME}` refs. The project file takes effect only after the
+      // user trusts the project.
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".pi/agent/mcp.json",
+        syntax: "json",
+        mcp: PI_DIALECT,
+      },
       { kind: "permissions", scope: "user", formatId: "json-generic", path: ".pi/agent/settings.json" },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".pi/agent/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".pi/agent/APPEND_SYSTEM.md" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".pi/agent/AGENTS.md" },
+      {
+        kind: "mcp-server",
+        scope: "project",
+        formatId: "mcp-config",
+        path: ".pi/mcp.json",
+        syntax: "json",
+        mcp: PI_DIALECT,
+        trustGated: true,
+      },
       { kind: "permissions", scope: "project", formatId: "json-generic", path: ".pi/settings.json" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".pi/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".pi/APPEND_SYSTEM.md" },
     ],
     // `plugin` STAYS not-applicable: pi has no plugin concept, and the cell
@@ -415,27 +460,37 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     // into pi's native skill and instruction locations", never a gap to be
     // closed by a copy. Conflating the two would make a not-applicable cell
     // start appearing in gap lists.
-    notApplicable: ["mcp-server", "plugin"],
+    notApplicable: ["plugin"],
     pluginInstall: { kind: "unpack" },
   },
   opencode: {
     label: "OpenCode",
     verifiedAt: "2026-12-07",
-    docs: ["https://opencode.ai/docs/mcp-servers"],
+    docs: ["https://opencode.ai/docs/mcp-servers", "https://opencode.ai/docs/config"],
     family: "opencode",
     priority: true,
     ambiguousDetect: ["AGENTS.md"],
     detect: [
       { scope: "project", path: "opencode.json" },
+      { scope: "project", path: "opencode.jsonc" },
       { scope: "project", path: ".opencode" },
       { scope: "user", path: ".config/opencode" },
     ],
     stores: [
-      { kind: "mcp-server", scope: "user", formatId: "json-opencode", path: ".config/opencode/opencode.json" },
+      // The codec picks V1 or V2 per file (C5); `mcp` records the V2 default.
+      { kind: "mcp-server", scope: "user", formatId: "json-opencode", path: ".config/opencode/opencode.json", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT },
+      // `.jsonc` is read for inventory; writes always go to `.json`, the
+      // first writable store, so one file per scope is ever created.
+      { kind: "mcp-server", scope: "user", formatId: "json-opencode", path: ".config/opencode/opencode.jsonc", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT, writable: false },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".config/opencode/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".claude/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".config/opencode/AGENTS.md" },
-      { kind: "mcp-server", scope: "project", formatId: "json-opencode", path: "opencode.json" },
+      { kind: "mcp-server", scope: "project", formatId: "json-opencode", path: "opencode.json", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT },
+      { kind: "mcp-server", scope: "project", formatId: "json-opencode", path: "opencode.jsonc", syntax: "jsonc", mcp: OPENCODE_V2_DIALECT, writable: false },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".opencode/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".claude/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
     ],
     notApplicable: [],
@@ -447,51 +502,96 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     label: "Devin",
     aliases: ["windsurf"],
     verifiedAt: "2026-12-07",
-    docs: ["https://docs.devin.ai/desktop/devin-desktop-faq"],
+    docs: [
+      "https://docs.devin.ai/cli/extensibility/mcp/configuration",
+      "https://docs.devin.ai/desktop/devin-desktop-faq",
+    ],
     family: "devin",
     priority: false,
+    // Legacy compile target values (Devin still reads .windsurf/skills),
+    // kept until a later task corrects them.
+    compileSkillsDir: ".windsurf/skills",
+    compileGlobalSkillsDir: ".windsurf/skills",
+    // Devin Desktop (`devin-desktop`, formerly Windsurf) and the Devin CLI
+    // (`devin`) read the same ~/.config/devin and .devin/ (C2).
+    requiredBinary: ["devin", "devin-desktop"],
+    appBundles: ["Devin.app", "Windsurf.app"],
+    mergedClients: ["devin-desktop", "devin-cli"],
     ambiguousDetect: ["AGENTS.md"],
-    detect: [{ scope: "project", path: ".windsurf" }],
+    detect: [
+      { scope: "project", path: ".devin" },
+      { scope: "project", path: ".windsurf" },
+      { scope: "user", path: ".config/devin" },
+    ],
     stores: [
+      // C10: vendor docs disagree on the user file; the Desktop's own "Open
+      // MCP config file" opens this one, so writes go here and the legacy
+      // ~/.codeium/windsurf file is read-only.
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".config/devin/mcp_config.json", syntax: "json", mcp: DEVIN_DIALECT },
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".codeium/windsurf/mcp_config.json", syntax: "json", mcp: DEVIN_DIALECT, writable: false },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".config/devin/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "instructions", scope: "user", formatId: "markdown-instructions", path: ".config/devin/AGENTS.md" },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".devin/mcp_config.json", syntax: "json", mcp: DEVIN_DIALECT },
+      // Personal, uncommitted override next to the shared file.
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".devin/mcp_config.local.json", syntax: "json", mcp: DEVIN_DIALECT, writable: false },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".devin/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".windsurf/skills" },
-      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".windsurf/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
-      // Windsurf MCP config is global-only (~/.codeium/windsurf/mcp_config.json);
-      // no project-level MCP store, matching target-metadata.ts.
+      // *.md rule files, one per instruction.
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".devin/rules", shape: { directory: true } },
     ],
     notApplicable: [],
   },
   gemini: {
-    label: "Gemini CLI",
+    label: "Gemini CLI (legacy)",
+    // Legacy compile target label.
+    compileLabel: "Gemini CLI",
     verifiedAt: "2026-12-07",
     docs: ["https://www.geminicli.com/docs/reference/configuration"],
     family: "gemini",
     priority: false,
     requiredBinary: "gemini",
     ambiguousDetect: ["AGENTS.md"],
-    detect: [{ scope: "project", path: ".gemini" }],
+    detect: [
+      { scope: "project", path: ".gemini" },
+      { scope: "user", path: ".gemini" },
+    ],
     stores: [
-      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".gemini/skills" },
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".gemini/settings.json", syntax: "jsonc", mcp: GEMINI_DIALECT },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".gemini/skills" },
+      { kind: "skill", scope: "user", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".gemini/settings.json", syntax: "jsonc", mcp: GEMINI_DIALECT },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".gemini/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
-      { kind: "mcp-server", scope: "project", formatId: "json-mcpservers", path: ".gemini/settings.json" },
     ],
     notApplicable: [],
   },
   junie: {
     label: "Junie",
     verifiedAt: "2026-12-07",
-    docs: ["https://junie.jetbrains.com/docs/"],
+    docs: [
+      "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html",
+      "https://junie.jetbrains.com/docs/agent-skills.html",
+    ],
     family: "junie",
     priority: false,
     requiredBinary: "junie",
     ambiguousDetect: ["AGENTS.md"],
-    detect: [{ scope: "project", path: ".junie" }],
+    detect: [
+      { scope: "project", path: ".junie" },
+      { scope: "user", path: ".junie" },
+    ],
     stores: [
-      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".junie/skills" },
+      { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".junie/mcp/mcp.json", syntax: "json", mcp: JUNIE_DIALECT },
       { kind: "skill", scope: "user", formatId: "skills-dir", path: ".junie/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".junie/skills" },
+      { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
-      { kind: "mcp-server", scope: "project", formatId: "json-mcpservers", path: ".junie/mcp/mcp.json" },
+      { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".junie/AGENTS.md" },
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".junie/mcp/mcp.json", syntax: "json", mcp: JUNIE_DIALECT },
     ],
     notApplicable: [],
   },

@@ -249,11 +249,20 @@ describe.sequential("machine inventory CLI", () => {
     });
 
     it("reports not-applicable cells without triggering exit 1", async () => {
-      // pi has no concept of mcp servers; a claude-code-only server must
-      // read as "not applicable on pi", not as a gap.
+      // pi has no concept of plugins; a claude-code-only plugin must read as
+      // "not applicable on pi", not as a gap. (pi has built-in MCP since
+      // 2026-12-07, so an MCP server is a real gap target there now.)
       await seedDuplicateMcpFixture();
+      await mkdir(join(home, ".claude", "plugins"), { recursive: true });
+      await writeFile(
+        join(home, ".claude", "plugins", "installed_plugins.json"),
+        JSON.stringify({
+          version: 1,
+          plugins: { "board@harness-kit": [{ scope: "user", installPath: join(home, ".claude", "plugins", "cache", "board"), version: "0.2.0" }] },
+        }),
+      );
 
-      await diffCommand(undefined, { from: "claude-code", to: "pi" });
+      await diffCommand(undefined, { from: "claude-code", to: "pi", only: "plugin" });
 
       expect(env.exitCode).toBeNull();
       expect(env.getLog()).toContain("not applicable on pi");

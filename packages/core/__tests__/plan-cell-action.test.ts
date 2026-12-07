@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planCellAction } from "../src/write/plan-cell-action.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
+import { registryWithoutMcp } from "./helpers/registry-variants.js";
 
 const OPTS = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
 
@@ -118,11 +119,12 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
   });
 
   it("reports unsupported when the target has no store for the kind", async () => {
-    // pi has no MCP concept at all.
+    // pi shipped no MCP concept until 2026-12-07; the registry variant keeps that case.
     const plan = await planCellAction(
       machine(),
       { kind: "mcp-server", name: "postgres", from: "claude-code", to: "pi", scope: "user" },
       OPTS,
+      registryWithoutMcp("pi", "not-applicable"),
     );
     expect(plan.supported).toBe(false);
   });

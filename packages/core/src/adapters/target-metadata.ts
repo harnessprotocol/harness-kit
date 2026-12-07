@@ -70,8 +70,16 @@ function compileMcpStore(
     const syntax = st.syntax ?? "json";
     if (syntax !== "json" && syntax !== "jsonc") return undefined;
     if (st.mcp.root.length !== 1) return undefined;
+    // The compiler writes Claude-shaped entries (a `type` field). A dialect
+    // that keys the transport as `transport` (Devin) would receive entries it
+    // does not read, so such a store is never a compile target.
+    if (st.mcp.transport.field === "transport") return undefined;
     if (st.mcp.envRef !== "plain" && st.mcp.envRef !== "vscode") return undefined;
-    return { rootKey: st.mcp.root[0], envRefDialect: st.mcp.envRef };
+    // Defaults stay absent, as for a `json-mcpservers` store.
+    return {
+      ...(st.mcp.root[0] !== "mcpServers" ? { rootKey: st.mcp.root[0] } : {}),
+      ...(st.mcp.envRef !== "plain" ? { envRefDialect: st.mcp.envRef } : {}),
+    };
   }
   return undefined;
 }

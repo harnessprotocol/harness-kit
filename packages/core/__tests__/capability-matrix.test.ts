@@ -59,7 +59,6 @@ describe("capability matrix re-keyed to surfaces (Task 11)", () => {
 
   it("marks kinds the harness has no concept of as not-applicable everywhere", () => {
     for (const [surface, kind] of [
-      ["pi", "mcp-server"],
       ["pi", "plugin"],
       ["claude-desktop", "plugin"],
       ["claude-desktop", "permissions"],

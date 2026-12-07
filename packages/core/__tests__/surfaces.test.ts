@@ -27,8 +27,9 @@ describe("surface registry", () => {
       expect(s.stores.length).toBeGreaterThan(0);
     }
   });
-  it("pi marks mcp-server as not applicable", () => {
-    expect(getSurface("pi").notApplicable).toContain("mcp-server");
+  it("pi has built-in MCP: mcp-server is managed, plugin stays not applicable", () => {
+    expect(getSurface("pi").notApplicable).not.toContain("mcp-server");
+    expect(getSurface("pi").notApplicable).toContain("plugin");
   });
   it("codex merges the ChatGPT app, CLI, and IDE extension", () => {
     expect(getSurface("codex").mergedClients).toEqual([

@@ -4,24 +4,16 @@ import { readJsonOrDefault } from "../../utils/read-json.js";
 import type { OpenCodeConfigFile, OpenCodeMcpEntry } from "./types.js";
 import { buildOpenCodePermission } from "./permissions.js";
 import { assertNoSecretPlaceholder } from "../../compile/mcp-servers.js";
+import { detectOpencodeShape } from "../../codecs/json-opencode.js";
+import { OPENCODE_V2_DIALECT, UnsupportedTransportError, toDialect } from "../../surfaces/mcp-dialects.js";
 
 const OPENCODE_CONFIG_FILE = "opencode.json";
 
-/** Portable McpServer -> OpenCode's native entry shape. Shared with the
- *  write path (write/write-store.ts) so both emit identical JSON. */
-export function translateServer(server: McpServer): OpenCodeMcpEntry {
-  if (server.transport === "stdio") {
-    return {
-      type: "local",
-      command: [server.command, ...(server.args ?? [])],
-      ...(server.env ? { environment: server.env } : {}),
-    };
-  }
-  return {
-    type: "remote",
-    url: server.url,
-    ...(server.headers ? { headers: server.headers } : {}),
-  };
+/** Portable McpServer -> OpenCode's native entry shape (identical in V1 and V2).
+ *  Shared with the write path (write/write-store.ts) so both emit identical
+ *  JSON. Throws UnsupportedTransportError for a transport OpenCode cannot run. */
+export function translateServer(server: McpServer, existing?: Record<string, unknown>): OpenCodeMcpEntry {
+  return toDialect(server, OPENCODE_V2_DIALECT, existing, "OpenCode") as unknown as OpenCodeMcpEntry;
 }
 
 /**
@@ -64,19 +56,31 @@ export async function compileOpenCodeConfigFile(
 
   let mcpCount = 0;
   if (mcpServers && Object.keys(mcpServers).length > 0) {
-    const existingMcp = existing.mcp ?? {};
-    const mergedMcp: Record<string, OpenCodeMcpEntry> = { ...existingMcp };
+    // C5: V2 (`mcp.servers`) unless the file already holds V1 entries.
+    const shape = detectOpencodeShape(existing);
+    const existingMcp = (existing.mcp ?? {}) as Record<string, unknown>;
+    const v1 = shape === "v1";
+    const existingServers = (v1 ? existingMcp : (existingMcp.servers ?? {})) as Record<string, unknown>;
+    const mergedServers: Record<string, unknown> = { ...existingServers };
     for (const [name, server] of Object.entries(mcpServers)) {
       assertNoSecretPlaceholder(name, server);
-      if (name in existingMcp) {
+      if (name in existingServers) {
         warnings.push(
           `${OPENCODE_CONFIG_FILE} already defines mcp server '${name}'. The reconciled harness definition will replace it.`,
         );
       }
-      mergedMcp[name] = translateServer(server);
+      try {
+        mergedServers[name] = translateServer(server);
+      } catch (error) {
+        if (error instanceof UnsupportedTransportError) {
+          warnings.push(`opencode: ${error.message} Server '${name}' was not exported.`);
+          continue;
+        }
+        throw error;
+      }
       mcpCount++;
     }
-    output.mcp = mergedMcp;
+    output.mcp = (v1 ? mergedServers : { ...existingMcp, servers: mergedServers }) as OpenCodeConfigFile["mcp"];
   }
 
   let bashCount = 0;

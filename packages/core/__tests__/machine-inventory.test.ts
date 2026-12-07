@@ -14,6 +14,7 @@ import type { SurfaceId, SurfaceScope } from "../src/surfaces/types.js";
 import { SURFACE_IDS } from "../src/surfaces/types.js";
 import { loadFixtureProject } from "./helpers/load-fixture-tree.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
+import { registryWithoutMcp } from "./helpers/registry-variants.js";
 
 const FIXTURES_DIR = resolve(import.meta.dirname, "..", "fixtures", "observe");
 const HOME = "/home/user";
@@ -90,18 +91,16 @@ describe("buildMachineInventory: surface summary (integration)", () => {
 });
 
 describe("gaps (AC-9)", () => {
-  it("github present on claude-code only → missing on detected kind-supporting surfaces, never on pi or undetected surfaces", async () => {
+  it("github present on claude-code only → missing on detected kind-supporting surfaces (pi included), never on undetected surfaces", async () => {
     const inventory = await machineInventory();
 
     const gap = inventory.gaps.find((g) => g.row === "mcp-server:github")!;
     expect(gap).toBeDefined();
     expect(gap.presentOn).toEqual(["claude-code"]);
-    // Detected + has an mcp-server store + absent: copilot-cli, codex, cursor.
-    expect(gap.missingOn).toEqual(["copilot-cli", "codex", "grok-build"]);
-
-    // pi has no MCP concept: not-applicable, never a gap target.
-    expect(gap.missingOn).not.toContain("pi");
-    expect(row(inventory, "mcp-server:github").cells.pi.status).toBe("not-applicable");
+    // Detected + has an mcp-server store + absent: copilot-cli, codex, cursor, pi
+    // (pi has built-in MCP since 2026-12-07).
+    expect(gap.missingOn).toEqual(["copilot-cli", "codex", "grok-build", "pi"]);
+    expect(row(inventory, "mcp-server:github").cells.pi.status).toBe("absent");
     // Undetected surfaces (claude-desktop, opencode, gemini, junie, …) are
     // never gaps — installing a tool is not a config gap.
     for (const id of SURFACE_IDS.filter((s) => !FIXTURE_DETECTED.includes(s))) {
@@ -110,6 +109,7 @@ describe("gaps (AC-9)", () => {
   });
 
   it("a detected surface WITHOUT a store for the kind is never in missingOn (devin mcp: unmanaged locally, not a gap)", () => {
+    // Devin gained MCP stores on 2026-12-07; the variant keeps the "concept, no managed store" case.
     const inventory = computeMachineInventory([
       obs("claude-code", [{ name: "gh", value: { command: "npx", args: ["gh-mcp"] } }]),
       // Cursor: detected, kind-supporting, absent → the row's one real gap target.
@@ -118,7 +118,7 @@ describe("gaps (AC-9)", () => {
       // stores in its descriptor — the concept exists, the config is just
       // not locally managed, so there is nothing the user could add here.
       obs("devin", [], true),
-    ]);
+    ], registryWithoutMcp("devin", "unmanaged"));
 
     const cell = row(inventory, "mcp-server:gh").cells.devin;
     // "unmanaged", not "absent": windsurf HAS an MCP concept but declares no

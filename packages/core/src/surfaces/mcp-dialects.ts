@@ -79,6 +79,85 @@ export const COPILOT_CLI_DIALECT: McpDialect = {
   transport: { field: "type", values: { stdio: "local", http: "http", sse: "sse" } },
 };
 
+/**
+ * OpenCode 1.x: server names sit directly under `mcp`; a local server is
+ * `type: "local"` with a `command` array, a remote one `type: "remote"`;
+ * `enabled: false` switches one off. OpenCode takes SSE through `remote` too.
+ * The dialect file holds both shapes because C5 picks one per file at write
+ * time (see `detectOpencodeShape`), which static store data cannot express.
+ */
+export const OPENCODE_V1_DIALECT: McpDialect = {
+  root: ["mcp"],
+  transport: { field: "type", values: { stdio: "local", http: "remote", sse: "remote" } },
+  urlField: "url",
+  command: "array",
+  envField: "environment",
+  envRef: "opencode",
+  disabled: { field: "enabled", invert: true },
+  supports: ["stdio", "http", "sse"],
+};
+
+/** OpenCode 2.x: the same entries under `mcp.servers`; `disabled: true` switches one off. */
+export const OPENCODE_V2_DIALECT: McpDialect = {
+  ...OPENCODE_V1_DIALECT,
+  root: ["mcp", "servers"],
+  disabled: { field: "disabled", invert: false },
+};
+
+/** pi's built-in MCP: `mcpServers`, no transport field, stdio and streamable HTTP only. */
+export const PI_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: null, values: {} },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "plain",
+  supports: ["stdio", "http"],
+};
+
+/** Gemini CLI `settings.json`: streamable HTTP is `httpUrl`, SSE is `url`; no transport field. */
+export const GEMINI_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: null, values: {} },
+  urlField: "httpUrl",
+  sseUrlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "plain",
+  supports: ["stdio", "http", "sse"],
+};
+
+/** Junie's `mcp.json`: `mcpServers` with the transport inferred from `command` or `url`. */
+export const JUNIE_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: null, values: {} },
+  urlField: "url",
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "plain",
+  supports: ["stdio", "http"],
+};
+
+/**
+ * Devin (Desktop and CLI): `mcpServers`; a remote entry names its transport in
+ * `transport` (http or sse, never `type`), stdio carries none. `serverUrl` is
+ * the legacy spelling of `url`: read, never written. `${env:NAME}` refs.
+ */
+export const DEVIN_DIALECT: McpDialect = {
+  root: ["mcpServers"],
+  transport: { field: "transport", values: { http: "http", sse: "sse" }, omitForStdio: true },
+  urlField: "url",
+  altUrlFields: ["serverUrl"],
+  command: "string+args",
+  commandField: "command",
+  envField: "env",
+  envRef: "vscode",
+  supports: ["stdio", "http", "sse"],
+};
+
 /** The dialect a legacy `shape: { rootKey, envRefDialect }` store described. */
 export function dialectFromShape(shape: { rootKey?: string; envRefDialect?: EnvRefDialect } | undefined): McpDialect {
   return {

@@ -57,7 +57,7 @@ describe("opencode adapter: exportConfig", () => {
     expect(agentsMd!.content).toContain("Operational instructions, exactly as compiled.");
   });
 
-  it("emits opencode.json with mcp servers in OpenCode's native local/remote shape", async () => {
+  it("emits opencode.json with mcp servers in OpenCode's native local/remote shape (V2: mcp.servers)", async () => {
     const fs = new MockFsProvider();
     const yaml = `
 version: "1"
@@ -84,12 +84,12 @@ mcp-servers:
     expect(configFile).toBeDefined();
     const parsed = JSON.parse(configFile!.content);
 
-    expect(parsed.mcp.postgres).toEqual({
+    expect(parsed.mcp.servers.postgres).toEqual({
       type: "local",
       command: ["uvx", "mcp-server-postgres"],
       environment: { DATABASE_URL: "postgres://localhost/acme" },
     });
-    expect(parsed.mcp["acme-api"]).toEqual({
+    expect(parsed.mcp.servers["acme-api"]).toEqual({
       type: "remote",
       url: "https://api.acme.example.com/mcp",
       headers: { Authorization: "Bearer sk-FAKE" },
@@ -146,7 +146,7 @@ permissions:
     const configFiles = plan.files.filter((f) => f.path === "opencode.json");
     expect(configFiles).toHaveLength(1);
     const parsed = JSON.parse(configFiles[0].content);
-    expect(parsed.mcp.postgres).toBeDefined();
+    expect(parsed.mcp.servers.postgres).toBeDefined();
     expect(parsed.permission.bash.Read).toBe("allow");
   });
 

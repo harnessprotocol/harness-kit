@@ -3,6 +3,7 @@ import { recommend } from "../src/observe/recommendations.js";
 import { computeMachineInventory } from "../src/observe/machine-inventory.js";
 import type { SurfaceObservation } from "../src/observe/observe-surface.js";
 import type { HarnessConfig } from "../src/types.js";
+import { registryWithoutMcp } from "./helpers/registry-variants.js";
 
 /**
  * Recommendations (AC-10). Two deterministic sources and no third: this is
@@ -50,10 +51,13 @@ describe("machine-gap recommendations", () => {
   it("never proposes what the grid itself calls unreachable", () => {
     // The engine's gap list already applies every reachability rule; reading
     // it rather than recomputing is what keeps the two from disagreeing.
-    const inventory = computeMachineInventory([
-      observation("claude-code", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
-      observation("pi", []), // pi has no MCP concept at all
-    ]);
+    const inventory = computeMachineInventory(
+      [
+        observation("claude-code", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
+        observation("pi", []), // a harness with no MCP concept at all
+      ],
+      registryWithoutMcp("pi", "not-applicable"),
+    );
     expect(recommend(inventory)).toEqual([]);
   });
 

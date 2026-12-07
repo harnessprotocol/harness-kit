@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildAgentPrompt } from "../src/write/agent-prompt.js";
 import { planCellAction } from "../src/write/plan-cell-action.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
+import { registryWithoutMcp } from "./helpers/registry-variants.js";
 
 const OPTS = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
 
@@ -91,6 +92,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       fs,
       { kind: "mcp-server", name: "postgres", from: "claude-code", to: "pi", scope: "user" },
       OPTS,
+      registryWithoutMcp("pi", "not-applicable"),
     );
     expect(plan.supported).toBe(false);
     const prompt = buildAgentPrompt(plan, {

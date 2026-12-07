@@ -1,4 +1,4 @@
-import { translateServer } from "../adapters/opencode/config-file.js";
+import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "../codecs/json-opencode.js";
 import { McpFileParseError, readMcpMap, writeMcpEntry } from "../codecs/mcp-file.js";
 import { UnsupportedTransportError, dialectFromShape, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
 import { writeCodexMcp } from "../codecs/toml-codex.js";
@@ -209,24 +209,38 @@ async function writeJsonOpencode(
   edit: StoreEdit,
 ): Promise<StoreWritePlan> {
   const before = await readBefore(fs, path);
-  let doc: unknown = {};
-  if (before !== null && before.trim().length > 0) {
+  const text = before ?? "";
+  const parsed = parseOpencodeDocument(text);
+  if (parsed.error !== undefined) {
+    return unsupported(`${path} is not valid JSON (${parsed.error}) — fix it before syncing into it.`);
+  }
+  if (!isRecord(parsed.doc)) return unsupported(`${path} is not a JSON object.`);
+
+  // C5: a file already holding V1 entries stays V1; anything else gets V2.
+  const dialect = opencodeDialectFor(detectOpencodeShape(parsed.doc));
+  const existing = readMcpMap(text, "jsonc", dialect.root).entries[edit.name];
+
+  let entry: Record<string, unknown> | null = null;
+  if (edit.value !== null) {
     try {
-      doc = JSON.parse(before);
-    } catch (error) {
-      return unsupported(
-        `${path} is not valid JSON (${error instanceof Error ? error.message : String(error)}) — fix it before syncing into it.`,
+      entry = toMcpDialect(
+        edit.value as McpServer,
+        dialect,
+        isRecord(existing) ? existing : undefined,
+        "OpenCode",
       );
+    } catch (error) {
+      if (error instanceof UnsupportedTransportError) return unsupported(error.message);
+      throw error;
     }
   }
-  if (!isRecord(doc)) return unsupported(`${path} is not a JSON object.`);
-
-  const existing = doc.mcp;
-  const mcp = isRecord(existing) ? { ...existing } : {};
-  if (edit.value === null) delete mcp[edit.name];
-  else mcp[edit.name] = translateServer(edit.value as McpServer);
-
-  return { supported: true, changes: [{ path, before, after: serializeJson({ ...doc, mcp }) }] };
+  try {
+    const after = writeMcpEntry(text, "jsonc", dialect.root, edit.name, entry);
+    return { supported: true, changes: after === text ? [] : [{ path, before, after }] };
+  } catch (error) {
+    if (error instanceof McpFileParseError) return unsupported(`${path}: ${error.message}`);
+    throw error;
+  }
 }
 
 // ── skills-dir ──────────────────────────────────────────────────
