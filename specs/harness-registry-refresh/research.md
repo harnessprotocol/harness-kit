@@ -76,6 +76,19 @@ no vendor source confirmed it. Re-check anything marked before shipping it.
 ### pi
 - MCP now built in: `~/.pi/agent/mcp.json`, `.pi/mcp.json` (trust-gated), `mcpServers`, streamable HTTP only, `${NAME}`. Instructions AGENTS.md, CLAUDE.md, APPEND_SYSTEM.md. Skills also `.agents/skills`, `~/.agents/skills`.
 
+### Vendor doc URLs for surfaces above (from the verification passes)
+- Claude Code: https://code.claude.com/docs/en/mcp, https://code.claude.com/docs/en/settings, https://code.claude.com/docs/en/plugins/cli-reference
+- Claude Desktop: https://modelcontextprotocol.io/docs/develop/connect-local-servers
+- Copilot CLI: https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference, https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers, https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference
+- Copilot VS Code: https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+- Codex: https://learn.chatgpt.com/docs/extend/mcp, https://learn.chatgpt.com/docs/config-file/config-reference
+- Gemini CLI: https://www.geminicli.com/docs/reference/configuration
+- OpenCode: https://opencode.ai/docs/mcp-servers, https://opencode.ai/docs/config
+- Junie: https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html, https://junie.jetbrains.com/docs/agent-skills.html
+- pi: https://github.com/earendil-works/pi (packages/coding-agent/docs)
+- Grok Build: https://docs.grok.com/build
+- Devin: https://docs.devin.ai/cli/extensibility/mcp/configuration, https://docs.devin.ai/desktop/devin-desktop-faq
+
 ## Candidate new harnesses (ranked)
 
 | # | Harness | MCP user / project | Root key, format | Notes |
