@@ -1,4 +1,6 @@
 import { translateServer } from "../adapters/opencode/config-file.js";
+import { McpFileParseError, readMcpMap, writeMcpEntry } from "../codecs/mcp-file.js";
+import { UnsupportedTransportError, dialectFromShape, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
 import { writeCodexMcp } from "../codecs/toml-codex.js";
 import type { CodexMcpValue } from "../codecs/toml-codex.js";
 import {
@@ -8,7 +10,7 @@ import {
   findMarkerBlock,
   syncedInstructionsContent,
 } from "../compile/markers.js";
-import { migrateLegacyMcpRoot, translateServer as translateMcpJson } from "../compile/mcp-servers.js";
+import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessResourceKind } from "../portability/types.js";
 import type { ConfigStore, StoreFormatId } from "../surfaces/types.js";
@@ -113,13 +115,66 @@ async function writeJsonMcpServers(
   if (edit.value === null) delete servers[edit.name];
   // The portable shape keys transport as `transport`; the native file keys it
   // as `type`. Writing the portable value verbatim would leak an internal
-  // field into the user's config.
-  else servers[edit.name] = translateMcpJson(edit.value as McpServer, store.shape?.envRefDialect);
+  // field into the user's config. The entry merges onto the one already there,
+  // so fields harness-kit does not model (oauth, tools, autoApprove) survive.
+  else {
+    const current = servers[edit.name];
+    try {
+      servers[edit.name] = toMcpDialect(
+        edit.value as McpServer,
+        dialectFromShape(store.shape),
+        isRecord(current) ? current : undefined,
+      );
+    } catch (error) {
+      if (error instanceof UnsupportedTransportError) return unsupported(error.message);
+      throw error;
+    }
+  }
 
   return {
     supported: true,
     changes: [{ path, before, after: serializeJson({ ...(doc as Record<string, unknown>), [rootKey]: servers }) }],
   };
+}
+
+// ── mcp-config ──────────────────────────────────────────────────
+
+async function writeMcpConfig(
+  fs: FsProvider,
+  store: ConfigStore,
+  path: string,
+  edit: StoreEdit,
+): Promise<StoreWritePlan> {
+  if (store.writable === false) {
+    return unsupported(`${path} is read-only in harness-kit (legacy location)`);
+  }
+  const dialect = store.mcp;
+  if (!dialect) return unsupported(`${path}: the store declares no mcp dialect.`);
+  const syntax = store.syntax ?? "json";
+  const before = await readBefore(fs, path);
+  const text = before ?? "";
+
+  let entry: Record<string, unknown> | null = null;
+  if (edit.value !== null) {
+    const { entries, error } = readMcpMap(text, syntax, dialect.root);
+    if (error !== undefined) {
+      return unsupported(`${path} is not valid ${syntax} (${error}) — fix it before syncing into it.`);
+    }
+    const current = entries[edit.name];
+    try {
+      entry = toMcpDialect(edit.value as McpServer, dialect, isRecord(current) ? current : undefined);
+    } catch (error) {
+      if (error instanceof UnsupportedTransportError) return unsupported(error.message);
+      throw error;
+    }
+  }
+  try {
+    const after = writeMcpEntry(text, syntax, dialect.root, edit.name, entry);
+    return { supported: true, changes: after === text ? [] : [{ path, before, after }] };
+  } catch (error) {
+    if (error instanceof McpFileParseError) return unsupported(`${path}: ${error.message}`);
+    throw error;
+  }
 }
 
 // ── toml-codex ──────────────────────────────────────────────────
@@ -293,6 +348,7 @@ type StoreWriter = (
  */
 const WRITERS: Record<StoreFormatId, StoreWriter | null> = {
   "json-mcpservers": writeJsonMcpServers,
+  "mcp-config": writeMcpConfig,
   "json-generic": null,
   "skills-dir": writeSkillsDir,
   "markdown-instructions": writeMarkdownInstructions,

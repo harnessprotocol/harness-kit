@@ -63,7 +63,21 @@ export { compile, computeSourceFingerprint } from "./compile/compile.js";
 export { compileInstructions, getAllInstructionFilePaths, getSlotMappings } from "./compile/instructions.js";
 export { renderArchitecturalConstraints } from "./compile/architectural-constraints.js";
 export { compileMcpServers } from "./compile/mcp-servers.js";
-export { toDialect, fromDialect, type EnvRefDialect } from "./compile/env-refs.js";
+export {
+  toDialect as toEnvRefDialect,
+  fromDialect as fromEnvRefDialect,
+  type EnvRefDialect,
+} from "./compile/env-refs.js";
+export type { McpDialect, McpTransport } from "./surfaces/mcp-dialects.js";
+export {
+  CLAUDE_DIALECT,
+  VSCODE_SERVERS_DIALECT,
+  UnsupportedTransportError,
+  dialectFromShape,
+  fromDialect,
+  isEntryDisabled,
+  toDialect,
+} from "./surfaces/mcp-dialects.js";
 export { compileSkills } from "./compile/skills.js";
 export { compilePermissions, buildPermissionsText } from "./compile/permissions.js";
 export { resolveExtends } from "./compile/extends.js";

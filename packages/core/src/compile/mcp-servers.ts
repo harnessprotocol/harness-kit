@@ -7,7 +7,8 @@ import type {
 } from "../types.js";
 import { readJsonOrDefault } from "../utils/read-json.js";
 import { getTarget } from "./targets.js";
-import { toDialect, type EnvRefDialect } from "./env-refs.js";
+import type { EnvRefDialect } from "./env-refs.js";
+import { CLAUDE_DIALECT, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
 import { SECRET_PLACEHOLDER } from "../observe/normalize.js";
 
 export interface McpJsonEntry {
@@ -27,25 +28,7 @@ export interface McpJsonEntry {
  * user's config.
  */
 export function translateServer(server: McpServer, dialect: EnvRefDialect = "plain"): McpJsonEntry {
-  const d = (v: string) => toDialect(v, dialect);
-  const dMap = (m: Record<string, string>) =>
-    Object.fromEntries(Object.entries(m).map(([k, v]) => [k, d(v)]));
-  if (server.transport === "stdio") {
-    const entry: McpJsonEntry = {
-      type: "stdio",
-      command: server.command,
-    };
-    if (server.args) entry.args = server.args.map(d);
-    if (server.env) entry.env = dMap(server.env);
-    return entry;
-  }
-  // Network transports (http, sse, ws)
-  const entry: McpJsonEntry = {
-    type: server.transport,
-    url: d(server.url),
-  };
-  if (server.headers) entry.headers = dMap(server.headers);
-  return entry;
+  return toMcpDialect(server, { ...CLAUDE_DIALECT, envRef: dialect }) as unknown as McpJsonEntry;
 }
 
 /**

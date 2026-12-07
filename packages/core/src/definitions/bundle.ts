@@ -14,6 +14,8 @@ import type { PluginSelector } from "../plugins/installer.js";
 import { HARNESS_RESOURCE_KINDS } from "../portability/types.js";
 import type { HarnessResourceKind } from "../portability/types.js";
 import { isRecord } from "../utils/is-record.js";
+import { dialectFromShape } from "../surfaces/mcp-dialects.js";
+import type { McpDialect, McpTransport } from "../surfaces/mcp-dialects.js";
 
 /**
  * Definitions bundle format v1 (design.md §7, D7 / ADR 0004).
@@ -202,6 +204,12 @@ function validateStore(value: unknown, path: string): ConfigStore {
     }
     store.shape = shape;
   }
+  if (value.mcp !== undefined) {
+    store.mcp = validateMcpDialect(value.mcp, `${path}.mcp`);
+  } else if (store.formatId === "mcp-config" && store.shape) {
+    // A bundle that still describes the entry shape the old way.
+    store.mcp = dialectFromShape(store.shape);
+  }
   if (value.enablement !== undefined) {
     if (!Array.isArray(value.enablement)) {
       fail(`${path}.enablement must be an array (got ${describe(value.enablement)})`);
@@ -258,6 +266,75 @@ function validateStore(value: unknown, path: string): ConfigStore {
     };
   }
   return store;
+}
+
+const MCP_TRANSPORTS: readonly McpTransport[] = ["stdio", "http", "sse", "ws"];
+const MCP_ENV_REFS = ["plain", "vscode", "opencode", "none"] as const;
+
+function requireOneOf<T extends string>(value: unknown, options: readonly T[], path: string): T {
+  if (typeof value !== "string" || !isOneOf(value, options)) {
+    fail(`${path} must be one of ${options.map((o) => JSON.stringify(o)).join(", ")} (got ${describe(value)})`);
+  }
+  return value;
+}
+
+/** Field-by-field `McpDialect` validation; unknown keys are dropped. */
+function validateMcpDialect(value: unknown, path: string): McpDialect {
+  if (!isRecord(value)) fail(`${path} must be an object (got ${describe(value)})`);
+  const root = validateStringArray(value.root, `${path}.root`);
+  if (root.length === 0) fail(`${path}.root must not be empty`);
+
+  const t = value.transport;
+  if (!isRecord(t)) fail(`${path}.transport must be an object (got ${describe(t)})`);
+  const field = t.field === null ? null : requireOneOf(t.field, ["type", "transport"] as const, `${path}.transport.field`);
+  if (!isRecord(t.values)) fail(`${path}.transport.values must be an object (got ${describe(t.values)})`);
+  const values: McpDialect["transport"]["values"] = {};
+  for (const [key, spelled] of Object.entries(t.values)) {
+    const transport = requireOneOf(key, MCP_TRANSPORTS, `${path}.transport.values key`);
+    values[transport] = requireString(spelled, `${path}.transport.values.${key}`);
+  }
+  const transport: McpDialect["transport"] = { field, values };
+  if (t.omitForStdio !== undefined) {
+    if (typeof t.omitForStdio !== "boolean") {
+      fail(`${path}.transport.omitForStdio must be a boolean (got ${describe(t.omitForStdio)})`);
+    }
+    transport.omitForStdio = t.omitForStdio;
+  }
+
+  const supports = validateStringArray(value.supports, `${path}.supports`).map((s, i) =>
+    requireOneOf(s, MCP_TRANSPORTS, `${path}.supports[${i}]`),
+  );
+
+  const dialect: McpDialect = {
+    root,
+    transport,
+    urlField: requireOneOf(value.urlField, ["url", "serverUrl", "httpUrl", "uri"] as const, `${path}.urlField`),
+    command: requireOneOf(value.command, ["string+args", "array"] as const, `${path}.command`),
+    envField: requireOneOf(value.envField, ["env", "environment", "envs"] as const, `${path}.envField`),
+    envRef: requireOneOf(value.envRef, MCP_ENV_REFS, `${path}.envRef`),
+    supports,
+  };
+  if (value.sseUrlField !== undefined) dialect.sseUrlField = requireString(value.sseUrlField, `${path}.sseUrlField`);
+  if (value.altUrlFields !== undefined) dialect.altUrlFields = validateStringArray(value.altUrlFields, `${path}.altUrlFields`);
+  if (value.commandField !== undefined) {
+    dialect.commandField = requireOneOf(value.commandField, ["command", "cmd"] as const, `${path}.commandField`);
+  }
+  if (value.disabled !== undefined) {
+    const at = `${path}.disabled`;
+    if (!isRecord(value.disabled)) fail(`${at} must be an object (got ${describe(value.disabled)})`);
+    if (typeof value.disabled.invert !== "boolean") {
+      fail(`${at}.invert must be a boolean (got ${describe(value.disabled.invert)})`);
+    }
+    dialect.disabled = {
+      field: requireOneOf(value.disabled.field, ["disabled", "enabled"] as const, `${at}.field`),
+      invert: value.disabled.invert,
+    };
+  }
+  if (value.extraFields !== undefined) {
+    if (!isRecord(value.extraFields)) fail(`${path}.extraFields must be an object (got ${describe(value.extraFields)})`);
+    dialect.extraFields = { ...value.extraFields };
+  }
+  return dialect;
 }
 
 function validateMarketplaceStore(value: unknown, path: string): MarketplaceStore {

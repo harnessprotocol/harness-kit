@@ -1,6 +1,7 @@
 import type { HarnessResourceKind } from "../portability/types.js";
 import type { EnvRefDialect } from "../compile/env-refs.js";
 import type { NativePluginInstaller } from "../plugins/installer.js";
+import type { McpDialect } from "./mcp-dialects.js";
 
 /**
  * Surface model (design.md §2, D1).
@@ -145,6 +146,7 @@ export type SurfaceScope = "user" | "project";
  */
 export type StoreFormatId =
   | "json-mcpservers"      // { mcpServers: {...} } and variants via shape.rootKey
+  | "mcp-config"           // any MCP map in json/jsonc/toml/yaml, entry shape described by ConfigStore.mcp
   | "json-generic"         // settings-style JSON
   | "toml-codex"           // code codec (read-only for now)
   | "json-opencode"        // code codec (merged opencode.json)
@@ -196,6 +198,8 @@ export interface ConfigStore {
   needsConfirmation?: boolean;
   /** File syntax when the formatId alone does not say (e.g. JSON with comments). */
   syntax?: "json" | "jsonc" | "toml" | "yaml";
+  /** Entry shape of an `mcp-config` store (replaces `shape.rootKey` / `shape.envRefDialect`). */
+  mcp?: McpDialect;
   /** `false`: HarnessKit reads this store but never writes it. */
   writable?: false;
   /**
