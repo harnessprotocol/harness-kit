@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { GitHubClient, RateLimited } from "../src/github.js";
+import { GitHubClient, RateLimited, ArchiveTooLarge } from "../src/github.js";
 
 type Call = { url: string; init: RequestInit };
 function stub(responses: Array<Response | (() => Response)>) {
@@ -77,5 +77,75 @@ describe("GitHubClient", () => {
     const err = await c.repoMeta("o/r").catch((e) => e);
     expect(err).toBeInstanceOf(Error);
     expect(String(err.message)).not.toContain("secret-xyz");
+  });
+
+  it("archive over the cap throws ArchiveTooLarge without reading the rest", async () => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        pulled++;
+        ctl.enqueue(new Uint8Array(1024));
+        if (pulled > 100000) ctl.close();
+      },
+    });
+    const s = stub([new Response(body)]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5, maxArchiveBytes: 4096 });
+    await expect(c.archive("o/r", "abc")).rejects.toBeInstanceOf(ArchiveTooLarge);
+    expect(pulled).toBeLessThan(20);
+  });
+
+  const hang = (() =>
+    ({ fetch: ((_u: string, init: RequestInit) =>
+      new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(init.signal!.reason)))) as unknown as typeof globalThis.fetch }));
+
+  it("a fetch that never resolves rejects within the timeout", async () => {
+    const c = new GitHubClient({ token: "t", fetch: hang().fetch, budget: 5, requestTimeoutMs: 30 });
+    await expect(c.repoMeta("o/r")).rejects.toBeDefined();
+  });
+
+  it("caller abort rejects", async () => {
+    const c = new GitHubClient({ token: "t", fetch: hang().fetch, budget: 5 });
+    const ac = new AbortController();
+    const p = c.archive("o/r", "abc", ac.signal);
+    ac.abort(new Error("deadline"));
+    await expect(p).rejects.toThrow("deadline");
+  });
+
+  it("403 with retry-after is RateLimited, resetAt = now + seconds", async () => {
+    const s = stub([new Response("{}", { status: 403, headers: { "retry-after": "120", "x-ratelimit-remaining": "50" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const t0 = Date.now();
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    const d = Date.parse(err.resetAt) - t0;
+    expect(d).toBeGreaterThanOrEqual(119_000);
+    expect(d).toBeLessThan(125_000);
+  });
+
+  it("403 secondary-rate-limit body without headers is RateLimited, +60s", async () => {
+    const s = stub([new Response(JSON.stringify({ message: "You have exceeded a Secondary Rate Limit." }), { status: 403, headers: { "x-ratelimit-remaining": "50" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const t0 = Date.now();
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    const d = Date.parse(err.resetAt) - t0;
+    expect(d).toBeGreaterThanOrEqual(59_000);
+    expect(d).toBeLessThan(65_000);
+  });
+
+  it("secondary limit uses x-ratelimit-reset when present; abuse detection matches", async () => {
+    const s = stub([new Response("abuse detection mechanism", { status: 403, headers: { "x-ratelimit-remaining": "9", "x-ratelimit-reset": "1700000000" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    expect(err.resetAt).toBe("2023-11-14T22:13:20.000Z");
+  });
+
+  it("plain 403 stays a generic error", async () => {
+    const s = stub([new Response("forbidden", { status: 403, headers: { "x-ratelimit-remaining": "50" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).not.toBeInstanceOf(RateLimited);
+    expect(err.message).toContain("403");
   });
 });
