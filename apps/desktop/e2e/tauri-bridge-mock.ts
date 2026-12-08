@@ -31,7 +31,7 @@ export const MOCK_RESPONSES: Record<string, unknown> = {
     { id: "gh-copilot", name: "GitHub Copilot", command: "copilot", available: true, authenticated: true, version: "1.0.0", mode: "supported", models: ["gpt-5.6"], defaultModel: "gpt-5.6" },
     { id: "grok-cli", name: "Grok Build CLI", command: "grok", available: false, authenticated: false, models: [] },
   ],
-  // Shape must match InstalledTools (commands/read_scope.rs).
+  // Shape must match InstalledTools (commands/installed_tools.rs).
   detect_installed_tools: { appBundles: [], binaries: [] },
   get_harness_recommendations: [],
   tag_comparison_task_type: null,

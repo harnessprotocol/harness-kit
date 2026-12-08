@@ -8,9 +8,9 @@ type Platform = keyof PlatformPathOverrides;
 
 /**
  * The home-relative paths observation reads, derived from the surface
- * registry. The desktop grants exactly these to its webview at startup (see
- * apps/desktop/scripts/generate-write-scope.mjs and src-tauri `read_scope.rs`),
- * so a new surface in the registry is visible in the Machine grid without a
+ * registry. The desktop emits exactly these as a generated Tauri capability
+ * scoped to its read commands only (apps/desktop/scripts/generate-write-scope.mjs
+ * writes src-tauri/capabilities/read-scope.json), so a new surface in the registry is visible in the Machine grid without a
  * hand-edited capability.
  *
  * Unlike the write scope, writability is not the gate: a read-only store
@@ -29,7 +29,8 @@ type Platform = keyof PlatformPathOverrides;
  * whose contents observation lists.
  *
  * App bundles and binaries are not paths under home and are not here: the
- * desktop asks a Rust command for them (`detectionTargets`).
+ * desktop asks a Rust command for them (`detectionTargets`, emitted to
+ * src-tauri/generated/detection.json).
  */
 export type HomeReadScope = HomeWriteScope;
 

@@ -26,7 +26,7 @@ pub mod comparator_panels;
 pub mod harnesses;
 pub mod feedback;
 pub mod fs_scope;
-pub mod read_scope;
+pub mod installed_tools;
 pub mod fs_guarded;
 pub mod plugin_installer;
 pub mod share;
