@@ -261,7 +261,7 @@ class Crawler {
       if (head.status === "unchanged") return;
       if (head.status === "gone") {
         for (const [loc, l] of Object.entries(state.locations)) {
-          if (l.item === loc) await markMissing(this.repo, loc, this.at());
+          if (l.item === loc) await this.primaryMissing(loc, this.at());
           else await removeSource(this.repo, l.item, loc);
         }
         // Keep the locations so a repo that comes back revives its items; drop the etag so it is re-checked in full.
@@ -286,33 +286,29 @@ class Crawler {
     const at = this.at();
     if (!fetched.ok) {
       this.count(reportKey(fetched.reason));
-      if (!fetched.reason.startsWith("error:")) {
-        for (const [loc, l] of Object.entries(state.locations)) {
-          if (l.item !== loc) continue;
-          await this.repo.addVersion({
-            itemId: loc,
-            digest: `skipped:${head.commit}`,
-            commit: head.commit,
-            installedDigest: "",
-            files: 0,
-            skipped: fetched.reason,
-            indexedAt: at,
-          });
-        }
+      if (fetched.retry) {
+        // Transient (timeout, GitHub error): nothing durable; the old etag makes the next run retry this commit.
+        await save(prev?.etag, state.locations);
+        return;
       }
-      // A transient failure keeps the old etag so the next run tries this commit again.
-      await save(fetched.retry ? prev?.etag : head.etag, state.locations);
+      // A deterministic cap: no version for this commit, the reason is kept on the item.
+      for (const [loc, l] of Object.entries(state.locations)) {
+        if (l.item !== loc) continue;
+        const item = await this.repo.getItem(loc);
+        if (item) await this.repo.upsertItem({ ...item, lastSkip: { reason: fetched.reason, commit: head.commit, at } });
+      }
+      await save(head.etag, state.locations);
       return;
     }
 
     for (const err of fetched.errors) this.count(reportKey(err));
-    for (const r of fetched.referencedRepos) await this.discover(r);
+    for (const r of fetched.referencedRepos) await this.addReferrer(r, name);
 
     if (fetched.noindex) {
       const kept: Record<string, Location> = {};
       for (const [loc, l] of Object.entries(state.locations)) {
         if (l.item === loc) {
-          await delist(this.repo, loc, NOINDEX, at);
+          if (await delist(this.repo, loc, NOINDEX, at)) await this.releaseCopies(loc);
           kept[loc] = l;
         } else {
           await removeSource(this.repo, l.item, loc);
@@ -322,19 +318,67 @@ class Crawler {
       return;
     }
 
+    const listedBy = ((await readJson<string[]>(this.repo, `referrers:${name.toLowerCase()}`)).value ?? []).map((m) => `listed-by:gh:${m}`);
     const locations: Record<string, Location> = {};
     for (const plan of fetched.plans) {
-      locations[plan.loc] = await this.recordItem(plan, state.locations[plan.loc], fetched.meta, name, head.commit, at);
+      locations[plan.loc] = await this.recordItem(plan, state.locations[plan.loc], fetched.meta, name, head.commit, at, listedBy);
     }
     for (const [loc, l] of Object.entries(state.locations)) {
       if (locations[loc]) continue;
-      if (l.item === loc) await markMissing(this.repo, loc, at);
+      if (l.item === loc) await this.primaryMissing(loc, at);
       else await removeSource(this.repo, l.item, loc);
     }
     await save(head.etag, locations);
   }
 
-  async recordItem(plan: PlannedItem, prevLoc: Location | undefined, meta: RepoMeta, repoName: string, commit: string, at: string): Promise<Location> {
+  async primaryMissing(id: string, at: string): Promise<void> {
+    if (await markMissing(this.repo, id, at)) await this.releaseCopies(id);
+  }
+
+  /**
+   * A primary left active: the other repos stored as sources on it must be judged
+   * on their own again. Clearing their etags makes the next run re-process them,
+   * and recordItem then makes each its own item.
+   */
+  async releaseCopies(id: string): Promise<void> {
+    const item = await this.repo.getItem(id);
+    if (!item) return;
+    for (const source of item.sources) {
+      if (source === id) continue;
+      const repoName = repoOfLocation(source);
+      if (repoName) await this.clearEtag(repoName);
+    }
+  }
+
+  async clearEtag(repoName: string): Promise<void> {
+    const key = `repo:${repoName.toLowerCase()}`;
+    const state = await this.repo.getCrawlState(key);
+    if (!state?.etag) return;
+    await writeState(this.repo, key, this.at(), state.cursor !== undefined ? { cursor: state.cursor } : {});
+  }
+
+  /** Records that marketplace `market` lists `target`, then queues `target`. A new listing makes `target` re-process once. */
+  async addReferrer(target: string, market: string): Promise<void> {
+    if (!REPO_RE.test(target)) return;
+    const key = `referrers:${target.toLowerCase()}`;
+    const list = (await readJson<string[]>(this.repo, key)).value ?? [];
+    if (!list.some((m) => m.toLowerCase() === market.toLowerCase())) {
+      list.push(market);
+      await writeState(this.repo, key, this.at(), { cursor: JSON.stringify(list) });
+      await this.clearEtag(target);
+    }
+    await this.discover(target);
+  }
+
+  async recordItem(
+    plan: PlannedItem,
+    prevLoc: Location | undefined,
+    meta: RepoMeta,
+    repoName: string,
+    commit: string,
+    at: string,
+    listedBy: string[],
+  ): Promise<Location> {
     const own = await this.repo.getItem(plan.loc);
     let canonical = plan.loc;
     if (!own) {
@@ -347,26 +391,17 @@ class Crawler {
       return { item: canonical };
     }
 
+    // Events are decided from repo state, which is saved only after every write for the repo,
+    // so a crash anywhere in between re-emits on the next run (at-least-once, never lost).
+    const pendingKey = `pending-new:${plan.loc}`;
+    const isNew = !own || (await this.repo.getCrawlState(pendingKey))?.cursor === "1";
+    if (!own) await writeState(this.repo, pendingKey, at, { cursor: "1" });
     const latest = await this.repo.latestVersion(plan.loc);
-    const lastInstalled = prevLoc?.installed ?? (latest && !latest.skipped ? latest.installedDigest : undefined);
-    let added = false;
-    if (latest?.digest !== plan.digest) {
-      const archiveKey = `archives/${plan.digest}.tgz`;
-      await this.deps.blobs.putImmutable(archiveKey, await packFiles(plan.files), "application/gzip");
-      added = await this.repo.addVersion({
-        itemId: plan.loc,
-        digest: plan.digest,
-        commit,
-        installedDigest: plan.installedDigest,
-        files: plan.files.length,
-        indexedAt: at,
-      });
-      if (added) {
-        this.report.versionsAdded++;
-        await this.repo.enqueueScan(plan.loc, plan.digest, archiveKey);
-      }
-    }
+    const lastInstalled = prevLoc?.item === plan.loc && prevLoc.installed !== undefined ? prevLoc.installed : latest?.installedDigest;
 
+    const sources = own ? [...own.sources] : [];
+    if (!sources.includes(plan.loc)) sources.unshift(plan.loc);
+    for (const s of listedBy) if (!sources.includes(s)) sources.push(s);
     const item: Item = {
       id: plan.loc,
       kind: plan.kind,
@@ -374,7 +409,7 @@ class Crawler {
       description: plan.description,
       repo: repoName,
       ...(plan.path !== "" ? { path: plan.path } : {}),
-      sources: own ? (own.sources.includes(plan.loc) ? own.sources : [plan.loc, ...own.sources]) : [plan.loc],
+      sources,
       ...(meta.license !== undefined ? { license: meta.license } : {}),
       stars: meta.stars,
       firstSeen: own?.firstSeen ?? at,
@@ -382,11 +417,31 @@ class Crawler {
       ...revivedStatus(own),
       ...(plan.excerpt !== undefined ? { excerpt: plan.excerpt } : {}),
     };
-    await this.repo.upsertItem(item);
 
-    if (!own) {
+    if (latest?.digest !== plan.digest) {
+      // Archive and scan job first: a version row never exists without both.
+      const archiveKey = `archives/${plan.digest}.tgz`;
+      await this.deps.blobs.putImmutable(archiveKey, await packFiles(plan.files), "application/gzip");
+      await this.repo.enqueueScan(plan.loc, plan.digest, archiveKey);
+      // The item row must exist before its version (versions.item_id references items).
+      await this.repo.upsertItem(item);
+      const added = await this.repo.addVersion({
+        itemId: plan.loc,
+        digest: plan.digest,
+        commit,
+        installedDigest: plan.installedDigest,
+        files: plan.files.length,
+        indexedAt: at,
+      });
+      if (added) this.report.versionsAdded++;
+    } else {
+      await this.repo.upsertItem(item);
+    }
+
+    if (isNew) {
       await this.repo.appendEvent({ at, type: "new-item", itemId: plan.loc, digest: plan.digest });
-    } else if (added && lastInstalled !== plan.installedDigest) {
+      await writeState(this.repo, pendingKey, at, {});
+    } else if (lastInstalled !== undefined && lastInstalled !== plan.installedDigest) {
       await this.repo.appendEvent({ at, type: "new-version", itemId: plan.loc, digest: plan.digest });
     }
     const indexKey = `digest:${plan.digest}`;
@@ -394,6 +449,14 @@ class Crawler {
 
     return { item: plan.loc, installed: plan.installedDigest };
   }
+}
+
+/** `gh:<owner>/<repo>[/<path>]` → `<owner>/<repo>`; other sources → undefined. */
+function repoOfLocation(source: string): string | undefined {
+  if (!source.startsWith("gh:")) return undefined;
+  const parts = source.slice(3).split("/");
+  const repo = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : "";
+  return REPO_RE.test(repo) ? repo : undefined;
 }
 
 /**

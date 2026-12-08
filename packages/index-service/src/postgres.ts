@@ -10,6 +10,7 @@ import type {
   IndexEventType,
   Item,
   ItemKind,
+  ItemSkip,
   ItemStatus,
   ScanJob,
   ScanRecord,
@@ -35,6 +36,7 @@ interface ItemRow {
   status: ItemStatus;
   delist_reason: string | null;
   excerpt: string | null;
+  last_skip: ItemSkip | null;
 }
 
 function itemFromRow(r: ItemRow): Item {
@@ -53,11 +55,12 @@ function itemFromRow(r: ItemRow): Item {
     status: r.status,
     ...(r.delist_reason !== null ? { delistReason: r.delist_reason } : {}),
     ...(r.excerpt !== null ? { excerpt: r.excerpt } : {}),
+    ...(r.last_skip !== null ? { lastSkip: r.last_skip } : {}),
   };
 }
 
 const ITEM_COLUMNS =
-  "id, kind, name, description, repo, path, sources, license, stars, first_seen, last_activity, status, delist_reason, excerpt";
+  "id, kind, name, description, repo, path, sources, license, stars, first_seen, last_activity, status, delist_reason, excerpt, last_skip";
 
 interface EventRow {
   seq: number;
@@ -103,16 +106,18 @@ export class PostgresIndexRepository implements IndexRepository {
   async upsertItem(item: Item): Promise<void> {
     await this.db.query(
       `INSERT INTO items (${ITEM_COLUMNS})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
        ON CONFLICT (id) DO UPDATE SET
          kind = EXCLUDED.kind, name = EXCLUDED.name, description = EXCLUDED.description,
          repo = EXCLUDED.repo, path = EXCLUDED.path, sources = EXCLUDED.sources,
          license = EXCLUDED.license, stars = EXCLUDED.stars, last_activity = EXCLUDED.last_activity,
-         status = EXCLUDED.status, delist_reason = EXCLUDED.delist_reason, excerpt = EXCLUDED.excerpt`,
+         status = EXCLUDED.status, delist_reason = EXCLUDED.delist_reason, excerpt = EXCLUDED.excerpt,
+         last_skip = EXCLUDED.last_skip`,
       [
         item.id, item.kind, item.name, item.description, item.repo ?? null, item.path ?? null,
         item.sources, item.license ?? null, item.stars ?? null, item.firstSeen,
         item.lastActivity ?? null, item.status, item.delistReason ?? null, item.excerpt ?? null,
+        item.lastSkip ? JSON.stringify(item.lastSkip) : null,
       ],
     );
   }
@@ -144,17 +149,17 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async addVersion(v: Version): Promise<boolean> {
     const result = await this.db.query(
-      `INSERT INTO versions (item_id, digest, commit, installed_digest, files, skipped, indexed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO versions (item_id, digest, commit, installed_digest, files, indexed_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (item_id, digest) DO NOTHING`,
-      [v.itemId, v.digest, v.commit ?? null, v.installedDigest, v.files, v.skipped ?? null, v.indexedAt],
+      [v.itemId, v.digest, v.commit ?? null, v.installedDigest, v.files, v.indexedAt],
     );
     return (result.rowCount ?? 0) > 0;
   }
 
   async latestVersion(itemId: string): Promise<Version | null> {
     const result = await this.db.query(
-      `SELECT item_id, digest, commit, installed_digest, files, skipped, indexed_at
+      `SELECT item_id, digest, commit, installed_digest, files, indexed_at
        FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1`,
       [itemId],
     );
@@ -166,7 +171,6 @@ export class PostgresIndexRepository implements IndexRepository {
       ...(r.commit !== null ? { commit: r.commit } : {}),
       installedDigest: r.installed_digest,
       files: r.files,
-      ...(r.skipped !== null ? { skipped: r.skipped } : {}),
       indexedAt: iso(r.indexed_at),
     };
   }

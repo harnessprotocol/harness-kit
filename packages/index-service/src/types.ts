@@ -19,6 +19,14 @@ export interface Item {
   status: ItemStatus;
   delistReason?: string;
   excerpt?: string;
+  /** The last crawl of this item hit a deterministic cap; no version was recorded for that commit. */
+  lastSkip?: ItemSkip;
+}
+
+export interface ItemSkip {
+  reason: string;
+  commit?: string;
+  at: string;
 }
 
 export interface Version {
@@ -29,7 +37,6 @@ export interface Version {
   /** Digest over installed files only: everything except top-level README*, CHANGELOG* and .github/. */
   installedDigest: string;
   files: number;
-  skipped?: string;
   indexedAt: string;
 }
 

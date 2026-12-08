@@ -143,7 +143,14 @@ for (const harness of harnesses) {
 
     it("round-trips items, including excerpt, and keeps firstSeen on update", async () => {
       await repo.upsertItem(
-        item("pdf", 10, { excerpt: "Reads PDFs", repo: "acme/pdf", license: "MIT", path: "skills/pdf", sources: ["topic", "list"] }),
+        item("pdf", 10, {
+          excerpt: "Reads PDFs",
+          repo: "acme/pdf",
+          license: "MIT",
+          path: "skills/pdf",
+          sources: ["topic", "list"],
+          lastSkip: { reason: "cap:maxFiles", commit: "c1", at: "2026-12-01T00:00:00.000Z" },
+        }),
       );
       const first = await repo.getItem("gh:acme/pdf");
       expect(first).toMatchObject({
@@ -153,12 +160,14 @@ for (const harness of harnesses) {
         path: "skills/pdf",
         sources: ["topic", "list"],
         stars: 10,
+        lastSkip: { reason: "cap:maxFiles", commit: "c1", at: "2026-12-01T00:00:00.000Z" },
       });
       await repo.upsertItem(item("pdf", 12, { firstSeen: "2026-12-05T00:00:00.000Z" }));
       const got = await repo.getItem("gh:acme/pdf");
       expect(got?.firstSeen).toBe("2026-12-01T00:00:00.000Z");
       expect(got?.stars).toBe(12);
       expect(got?.excerpt).toBeUndefined();
+      expect(got?.lastSkip).toBeUndefined();
     });
 
     it("stores flags, crawl state, blocklist entries and scans", async () => {

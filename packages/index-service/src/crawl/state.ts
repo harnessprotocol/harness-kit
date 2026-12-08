@@ -8,6 +8,8 @@ import type { IndexRepository } from "../repository.js";
  * - `search:<query>`: cursor = next code-search page (1-10)
  * - `digest:<digest>`: cursor = id of the item that first held this tree (dedupe)
  * - `mcp:ids`: cursor = JSON array of MCP item ids seen
+ * - `referrers:<owner/repo lowercased>`: cursor = JSON array of marketplace repos listing it
+ * - `pending-new:<item id>`: cursor "1" between writing a new item and its new-item event
  */
 export interface RepoState {
   /** Spelling used in item ids; the first one seen wins. */

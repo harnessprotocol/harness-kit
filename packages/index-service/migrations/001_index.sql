@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS items (
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'missing', 'delisted')),
   delist_reason text,
   excerpt       text,
+  last_skip     jsonb,
   search        tsvector GENERATED ALWAYS AS (
     setweight(to_tsvector('simple', name), 'A') || setweight(to_tsvector('simple', description), 'B')
   ) STORED
@@ -27,7 +28,6 @@ CREATE TABLE IF NOT EXISTS versions (
   commit           text,
   installed_digest text NOT NULL,
   files            integer NOT NULL,
-  skipped          text,
   indexed_at       timestamptz NOT NULL,
   UNIQUE (item_id, digest)
 );

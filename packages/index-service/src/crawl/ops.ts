@@ -17,19 +17,23 @@ function withStatus(item: Item, status: ItemStatus, delistReason?: string): Item
   return { ...rest, status, ...(delistReason !== undefined ? { delistReason } : {}) };
 }
 
-/** Active → missing, with one event. Already missing or delisted items are left alone. */
-export async function markMissing(repo: IndexRepository, id: string, at: string): Promise<void> {
+/** Active → missing, with one event. Already missing or delisted items are left alone. Returns true on a change. */
+export async function markMissing(repo: IndexRepository, id: string, at: string): Promise<boolean> {
   const item = await repo.getItem(id);
-  if (!item || item.status !== "active") return;
+  if (!item || item.status !== "active") return false;
   await repo.upsertItem(withStatus(item, "missing"));
   await repo.appendEvent({ at, type: "missing", itemId: id });
+  return true;
 }
 
-export async function delist(repo: IndexRepository, id: string, reason: string, at: string): Promise<void> {
+/** Returns true when the item was active and is now delisted. */
+export async function delist(repo: IndexRepository, id: string, reason: string, at: string): Promise<boolean> {
   const item = await repo.getItem(id);
-  if (!item || item.status === "delisted") return;
+  if (!item || item.status === "delisted") return false;
+  const wasActive = item.status === "active";
   await repo.upsertItem(withStatus(item, "delisted", reason));
   await repo.appendEvent({ at, type: "delisted", itemId: id, reason });
+  return wasActive;
 }
 
 export async function addSource(repo: IndexRepository, id: string, source: string): Promise<void> {
