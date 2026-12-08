@@ -18,11 +18,26 @@ function tokens(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 }
 
+export interface MemoryIndexOptions {
+  /** A claim older than this is handed out again. Default 15 minutes. */
+  staleClaimMs?: number;
+  /** Clock in epoch milliseconds, for tests. */
+  now?: () => number;
+}
+
 export class MemoryIndexRepository implements IndexRepository {
+  private readonly staleClaimMs: number;
+  private readonly now: () => number;
+
+  constructor(options: MemoryIndexOptions = {}) {
+    this.staleClaimMs = options.staleClaimMs ?? 900_000;
+    this.now = options.now ?? Date.now;
+  }
+
   private items = new Map<string, Item>();
   private versions = new Map<string, Version[]>();
   private scans = new Map<string, ScanRecord>();
-  private queue: Array<ScanJob & { claimed: boolean }> = [];
+  private queue: Array<ScanJob & { claimedAt: number | null }> = [];
   private events: IndexEvent[] = [];
   private blocks = new Map<string, BlockEntry>();
   private crawl = new Map<string, CrawlState>();
@@ -102,14 +117,19 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
     if (this.queue.some((j) => j.itemId === itemId && j.digest === digest)) return;
-    this.queue.push({ itemId, digest, archiveKey, claimed: false });
+    this.queue.push({ itemId, digest, archiveKey, claimedAt: null });
   }
 
   async claimScan(): Promise<ScanJob | null> {
-    const job = this.queue.find((j) => !j.claimed);
+    const now = this.now();
+    const job = this.queue.find((j) => j.claimedAt === null || now - j.claimedAt > this.staleClaimMs);
     if (!job) return null;
-    job.claimed = true;
+    job.claimedAt = now;
     return { itemId: job.itemId, digest: job.digest, archiveKey: job.archiveKey };
+  }
+
+  async completeScan(itemId: string, digest: string): Promise<void> {
+    this.queue = this.queue.filter((j) => !(j.itemId === itemId && j.digest === digest));
   }
 
   async block(entry: BlockEntry): Promise<void> {

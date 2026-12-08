@@ -9,6 +9,7 @@
     "build": "tsup",
     "migrate": "tsx src/bin/migrate.ts",
     "crawl": "tsx src/bin/crawl.ts",
+    "scan": "tsx src/bin/scan.ts",
     "test": "vitest run"
   },
   "dependencies": {

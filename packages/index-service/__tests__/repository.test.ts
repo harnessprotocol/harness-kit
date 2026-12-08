@@ -27,11 +27,23 @@ const DIGEST_A = "a".repeat(64);
 interface Harness {
   name: string;
   setup(): Promise<IndexRepository>;
+  /** Makes every current claim look `ms` older. */
+  ageClaims(ms: number): Promise<void>;
   teardown?(): Promise<void>;
 }
 
+let memoryClock = 0;
 const harnesses: Harness[] = [
-  { name: "memory", setup: async () => new MemoryIndexRepository() },
+  {
+    name: "memory",
+    setup: async () => {
+      memoryClock = 1_000_000;
+      return new MemoryIndexRepository({ now: () => memoryClock });
+    },
+    ageClaims: async (ms) => {
+      memoryClock += ms;
+    },
+  },
 ];
 
 if (databaseUrl) {
@@ -46,6 +58,9 @@ if (databaseUrl) {
       );
       await pg.pool.query("UPDATE event_counter SET n = 0");
       return pg;
+    },
+    async ageClaims(ms) {
+      await pg.pool.query("UPDATE scan_queue SET claimed_at = claimed_at - ($1 || ' milliseconds')::interval", [String(ms)]);
     },
     async teardown() {
       await pg?.pool.end();
@@ -141,6 +156,27 @@ for (const harness of harnesses) {
       expect(await repo.claimScan()).toBeNull();
     });
 
+    it("claimScan reclaims a claim older than the stale window, not a fresh one", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
+      await harness.ageClaims(899_000);
+      expect(await repo.claimScan()).toBeNull();
+      await harness.ageClaims(2_000);
+      expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
+      expect(await repo.claimScan()).toBeNull();
+    });
+
+    it("completeScan removes the job so it is never claimed again", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      await repo.enqueueScan("gh:acme/pdf", "b".repeat(64), "archives/pdf2");
+      const job = await repo.claimScan();
+      await repo.completeScan(job!.itemId, job!.digest);
+      await harness.ageClaims(2_000_000);
+      expect((await repo.claimScan())?.digest).toBe("b".repeat(64));
+      expect(await repo.claimScan()).toBeNull();
+      await repo.completeScan("gh:acme/pdf", "c".repeat(64));
+    });
+
     it("round-trips items, including excerpt, and keeps firstSeen on update", async () => {
       await repo.upsertItem(
         item("pdf", 10, {
@@ -225,6 +261,7 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
     await asRole("index_scanner", async (repo) => {
       expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
       await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: {} as never, label: "clean" });
+      await repo.completeScan("gh:acme/pdf", DIGEST_A);
     });
     await expect(asRole("index_scanner", (_repo, run) => run("SELECT * FROM items"))).rejects.toThrow(/permission denied/);
   });

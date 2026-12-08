@@ -12,3 +12,6 @@ export type { BlobStore } from "./blobs.js";
 export { crawl, SEARCH_QUERIES, MAX_SEARCH_PAGES, ITEM_TIMEOUT_MS } from "./crawl.js";
 export type { CrawlDeps, CrawlReport, StopReason } from "./crawl.js";
 export { licenseAllowsExcerpt } from "./licenses.js";
+export { runScanJob } from "./scan-job.js";
+export type { ScanJobDeps } from "./scan-job.js";
+export { ArchiveFs } from "./archive-fs.js";

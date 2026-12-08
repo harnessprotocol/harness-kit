@@ -25,8 +25,14 @@ export interface IndexRepository {
   putScan(scan: ScanRecord): Promise<void>;
   getScan(itemId: string, digest: string): Promise<ScanRecord | null>;
   enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void>;
-  /** Hands each queued job to exactly one caller, or returns null when none is waiting. */
+  /**
+   * Hands each queued job to exactly one caller, or returns null when none is waiting.
+   * A job whose claim is older than the stale window (default 15 minutes) counts as
+   * abandoned and is handed out again.
+   */
   claimScan(): Promise<ScanJob | null>;
+  /** Removes a finished job from the queue. A job that is not queued is ignored. */
+  completeScan(itemId: string, digest: string): Promise<void>;
   block(entry: BlockEntry): Promise<void>;
   blocklist(): Promise<BlockEntry[]>;
   getCrawlState(key: string): Promise<CrawlState | null>;

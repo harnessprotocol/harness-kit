@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: { index: "src/index.ts", migrate: "src/bin/migrate.ts", crawl: "src/bin/crawl.ts" },
+  entry: { index: "src/index.ts", migrate: "src/bin/migrate.ts", crawl: "src/bin/crawl.ts", scan: "src/bin/scan.ts" },
   dts: { entry: "src/index.ts" },
   format: ["esm"],
   target: "node22",

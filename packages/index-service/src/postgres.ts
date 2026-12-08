@@ -92,11 +92,15 @@ interface Queryable {
 }
 
 export class PostgresIndexRepository implements IndexRepository {
-  constructor(readonly pool: Pool, private readonly db: Queryable = pool) {}
+  constructor(
+    readonly pool: Pool,
+    private readonly db: Queryable = pool,
+    private readonly staleClaimMs: number = 900_000,
+  ) {}
 
   /** Runs every method on one client, e.g. inside a transaction after SET LOCAL ROLE. */
   onClient(client: PoolClient): PostgresIndexRepository {
-    return new PostgresIndexRepository(this.pool, client);
+    return new PostgresIndexRepository(this.pool, client, this.staleClaimMs);
   }
 
   static fromConnectionString(connectionString: string): PostgresIndexRepository {
@@ -230,12 +234,18 @@ export class PostgresIndexRepository implements IndexRepository {
       `UPDATE scan_queue SET claimed_at = now()
        WHERE (item_id, digest) = (
          SELECT item_id, digest FROM scan_queue
-         WHERE claimed_at IS NULL ORDER BY enqueued_at, item_id, digest
+         WHERE claimed_at IS NULL OR claimed_at < now() - ($1::bigint * interval '1 millisecond')
+         ORDER BY enqueued_at, item_id, digest
          FOR UPDATE SKIP LOCKED LIMIT 1)
        RETURNING item_id, digest, archive_key`,
+      [this.staleClaimMs],
     );
     const r = result.rows[0];
     return r ? { itemId: r.item_id, digest: r.digest, archiveKey: r.archive_key } : null;
+  }
+
+  async completeScan(itemId: string, digest: string): Promise<void> {
+    await this.db.query("DELETE FROM scan_queue WHERE item_id = $1 AND digest = $2", [itemId, digest]);
   }
 
   async block(entry: BlockEntry): Promise<void> {
