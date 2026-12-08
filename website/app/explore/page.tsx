@@ -65,7 +65,7 @@ const NAV_GROUPS: Group[] = [
       {
         id: 'comparator',
         title: 'Comparator',
-        description: 'Run the same prompt across Claude Code, Cursor, and Copilot side by side. Find what works.',
+        description: 'Run the same prompt across Claude Code, Cursor, and Copilot side by side. Off by default; turn it on in Settings › Labs.',
         href: '/docs/apps/comparator',
         accent: 'var(--cat-cyan)',
         icon: (
