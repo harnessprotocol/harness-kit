@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { detectionTargets, homeReadScope } from "@harness-kit/core";
+import { SURFACES, detectionTargets, homeReadScope, planUnpackAction } from "@harness-kit/core";
 
 /**
  * The webview's home read scope is a generated capability whose allow lists
@@ -84,14 +84,20 @@ describe("generated read-scope capability", () => {
     const all = [defaultCap(), ...generated()];
     const global = allowsOn(all, "fs:scope");
     const mkdir = [...global, ...allowsOn(all, "fs:allow-mkdir")];
-    // mkdir reaches no more than it did at the branch base.
-    for (const p of mkdir) expect(BASE_FS_SCOPE).toContain(p);
-    // No generated entry was copied into a global or mkdir list.
-    const readPaths = new Set(READ_COMMANDS.flatMap((id) => allowsOn(generated(), id)));
-    for (const p of mkdir) expect(readPaths.has(p) && !BASE_FS_SCOPE.includes(p)).toBe(false);
-    // The read-only Devin legacy store is readable but never mkdir-reachable.
-    for (const path of ["$HOME/.codeium/windsurf", "$HOME/.codeium/windsurf/mcp_config.json", "$HOME/.codeium/windsurf/new-dir"]) {
-      expect(matches(mkdir, path)).toBe(false);
+    // mkdir reaches no more than it did at the branch base: every entry is a
+    // base entry or lies inside one.
+    for (const p of mkdir) expect(matches(BASE_FS_SCOPE, p), p).toBe(true);
+    // Independent of the pinned base list: read-only stores are readable but
+    // never mkdir-reachable (Devin's legacy Windsurf store, Claude Code's
+    // .claude.json, the VS Code user settings that gate Copilot's .mcp.json).
+    for (const path of [
+      "$HOME/.codeium/windsurf",
+      "$HOME/.codeium/windsurf/mcp_config.json",
+      "$HOME/.codeium/windsurf/new-dir",
+      "$HOME/.claude.json",
+      "$HOME/Library/Application Support/Code/User/settings.json",
+    ]) {
+      expect(matches(mkdir, path), path).toBe(false);
     }
     expect(matches(allowsOn(generated(), "fs:allow-read-text-file"), "$HOME/.codeium/windsurf/mcp_config.json")).toBe(true);
   });
@@ -104,4 +110,26 @@ describe("generated read-scope capability", () => {
       expect(rest.startsWith("/") || rest.split("/").includes("..")).toBe(false);
     }
   });
+
+  it("keeps every user-scope unpack destination mkdir-reachable", () => {
+    // Unpack (OpenCode, pi) mkdirs `<skills dir>/<plugin>/<skill>` through the
+    // webview's fs plugin, which needs the static global scope. Derived from
+    // the planner unpack uses, so a new unpack surface cannot regress silently.
+    const mkdir = [...allowsOn([defaultCap()], "fs:scope"), ...allowsOn([defaultCap()], "fs:allow-mkdir")];
+    const unpackSurfaces = SURFACES.filter((s) => s.pluginInstall?.kind === "unpack");
+    expect(unpackSurfaces.length).toBeGreaterThan(0);
+    for (const surface of unpackSurfaces) {
+      const plan = planUnpackAction(surface, {
+        surface: surface.id,
+        identity: "demo@market",
+        scope: "user",
+        action: "install",
+      });
+      expect(plan.supported, surface.id).toBe(true);
+      if (!plan.supported) continue;
+      const dir = `$HOME/${plan.targetDirectory}`;
+      expect(matches(mkdir, `${dir}/demo/skill`), `${surface.id}: ${dir}`).toBe(true);
+    }
+  });
 });
+

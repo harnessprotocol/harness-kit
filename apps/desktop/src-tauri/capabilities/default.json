@@ -30,6 +30,8 @@
         { "path": "$HOME/.codex/**" },
         { "path": "$HOME/.opencode" },
         { "path": "$HOME/.opencode/**" },
+        { "path": "$HOME/.config/opencode/skills" },
+        { "path": "$HOME/.config/opencode/skills/**" },
         { "path": "$HOME/.windsurf" },
         { "path": "$HOME/.windsurf/**" },
         { "path": "$HOME/.gemini" },
