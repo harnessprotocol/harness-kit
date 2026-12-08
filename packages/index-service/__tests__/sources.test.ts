@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { findItemsInRepo } from "../src/sources/index.js";
 import { fetchMcpRegistry } from "../src/sources/mcp-registry.js";
 import { loadSeeds } from "../src/sources/seeds.js";
+import { REPO_RE } from "../src/sources/common.js";
 import type { ExtractedFile } from "../src/archive.js";
 
 const enc = new TextEncoder();
@@ -161,5 +162,12 @@ describe("fetchMcpRegistry", () => {
 describe("loadSeeds", () => {
   it("returns exactly the three starter repos", () => {
     expect(loadSeeds()).toEqual(["harnessprotocol/harness-kit", "anthropics/claude-plugins-official", "anthropics/skills"]);
+  });
+});
+
+describe("REPO_RE", () => {
+  it("accepts owner/repo and rejects dot names and .git suffixes", () => {
+    for (const ok of ["o/r", "o-1/r.js", "o/.github", "o/r_x-y.z"]) expect(REPO_RE.test(ok), ok).toBe(true);
+    for (const bad of ["o/.", "o/..", "o/r.git", "o/r.GIT", "o", "o/r/x"]) expect(REPO_RE.test(bad), bad).toBe(false);
   });
 });

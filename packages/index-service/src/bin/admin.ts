@@ -3,14 +3,14 @@
 // operator's DATABASE_URL, not a service account, and works without a crawl. It never signs
 // anything: the signer re-signs the blocklist on its next run. Output holds item ids, digests and
 // the operator's own reason text, never a connection string or a credential.
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { delist, releaseCopies } from "../crawl/ops.js";
 import { PostgresIndexRepository } from "../postgres.js";
 import type { IndexRepository } from "../repository.js";
 import type { FlagName } from "../types.js";
 import { isValidItemId, MAX_ID_LENGTH } from "../ids.js";
+import { createPool, SHORT_STATEMENT_MS } from "../db.js";
+import { isEntryScript } from "./util.js";
 
 const USAGE = `usage:
   admin delist <itemId> --reason <text>
@@ -188,8 +188,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env,
   let repo = options.repo;
   if (!repo) {
     if (!env.DATABASE_URL) throw new AdminError("DATABASE_URL is required");
-    pool = new Pool({ connectionString: env.DATABASE_URL, max: 1, statement_timeout: 15_000, connectionTimeoutMillis: 10_000 });
-    pool.on("error", () => console.error("database pool error"));
+    pool = createPool(env.DATABASE_URL, { statementTimeoutMs: SHORT_STATEMENT_MS, max: 1 });
     repo = new PostgresIndexRepository(pool);
   }
   try {
@@ -209,17 +208,7 @@ function describeFailure(error: unknown): string {
   return `admin failed: ${name}${typeof code === "string" ? ` (${code})` : ""}`;
 }
 
-function isEntryScript(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
-if (isEntryScript()) {
+if (isEntryScript(import.meta.url)) {
   main(process.argv.slice(2)).catch((error: unknown) => {
     console.error(describeFailure(error));
     process.exitCode = 1;

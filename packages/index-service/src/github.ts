@@ -93,6 +93,9 @@ export class GitHubClient implements GitHubApi {
         Authorization: `Bearer ${this.#token}`,
       },
     });
+    // A conditional request answered 304 does not count against GitHub's rate limit, so it
+    // does not count against the run's budget either.
+    if (res.status === 304) this.#used--;
     if (res.status === 403 || res.status === 429) {
       const retryAfter = res.headers.get("retry-after");
       const reset = res.headers.get("x-ratelimit-reset");
@@ -116,12 +119,23 @@ export class GitHubClient implements GitHubApi {
   }
 
   async headCommit(repo: string, etag?: string): Promise<HeadResult> {
-    const res = await this.#call(`/repos/${repo}/commits/HEAD`, etag ? { "If-None-Match": etag } : {});
+    // The sha media type returns the bare commit id (no patch bodies) and still honours ETags.
+    const res = await this.#call(`/repos/${repo}/commits/HEAD`, {
+      Accept: "application/vnd.github.sha",
+      ...(etag ? { "If-None-Match": etag } : {}),
+    });
     if (res.status === 304) return { status: "unchanged" };
-    if (res.status === 404 || res.status === 451) return { status: "gone" };
-    if (!res.ok) this.#fail("headCommit", res);
-    const body = (await res.json()) as { sha: string };
-    return { status: "changed", commit: body.sha, etag: res.headers.get("etag") ?? "" };
+    if (res.status === 404 || res.status === 451) {
+      await res.body?.cancel().catch(() => {});
+      return { status: "gone" };
+    }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      this.#fail("headCommit", res);
+    }
+    const sha = (await readCapped(res, 256)).trim();
+    if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) throw new Error("GitHub headCommit returned an unexpected body");
+    return { status: "changed", commit: sha, etag: res.headers.get("etag") ?? "" };
   }
 
   async repoMeta(repo: string): Promise<RepoMeta> {

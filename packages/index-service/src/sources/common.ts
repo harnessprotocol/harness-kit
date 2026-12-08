@@ -13,7 +13,8 @@ export type DiscoveredItem = {
   via: string;
 };
 
-export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+/** owner/repo as GitHub allows it; the repo part is never "." or "..", and never ends in ".git" (a clone URL, not a name). */
+export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/(?!\.\.?$)(?!.*\.[gG][iI][tT]$)[A-Za-z0-9._-]{1,100}$/;
 
 const decoder = new TextDecoder("utf-8");
 export function text(file: ExtractedFile): string {

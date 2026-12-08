@@ -90,8 +90,6 @@ export type FlagName = keyof Flags;
 export interface SearchQuery {
   q?: string;
   kind?: ItemKind;
-  /** Only items whose id starts with this prefix. */
-  idPrefix?: string;
   /** Only the item with this id and the items below it: id equals scope or starts with `scope/`. */
   idScope?: string;
   limit: number;

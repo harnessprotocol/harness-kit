@@ -1,19 +1,12 @@
 // Process entry point for the scan job. Importing this file runs nothing: the guard
 // below calls main() only when this file is the process's entry script. Runs as the
 // index_scanner database role and reads no source-host credential.
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { Storage } from "@google-cloud/storage";
-import { Pool } from "pg";
 import { GcsBlobStore } from "../blobs.js";
 import { PostgresIndexRepository } from "../postgres.js";
 import { runScanJob } from "../scan-job.js";
-
-function required(env: NodeJS.ProcessEnv, name: string): string {
-  const value = env[name];
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-}
+import { createPool, SHORT_STATEMENT_MS } from "../db.js";
+import { isEntryScript, required } from "./util.js";
 
 /** Env: DATABASE_URL, ARCHIVE_BUCKET; optional MAX_JOBS (default 200). */
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<{ scanned: number; failed: number }> {
@@ -23,7 +16,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<{ scan
   const maxJobs = rawMax === undefined || rawMax === "" ? 200 : Number(rawMax);
   if (!Number.isSafeInteger(maxJobs) || maxJobs <= 0) throw new Error("MAX_JOBS must be a positive integer");
 
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = createPool(databaseUrl, { statementTimeoutMs: SHORT_STATEMENT_MS });
   try {
     const result = await runScanJob({
       repo: new PostgresIndexRepository(pool),
@@ -38,17 +31,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<{ scan
   }
 }
 
-function isEntryScript(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
-if (isEntryScript()) {
+if (isEntryScript(import.meta.url)) {
   main().catch((error: unknown) => {
     console.error(error instanceof Error ? (error.stack ?? error.message) : "scan failed");
     process.exitCode = 1;

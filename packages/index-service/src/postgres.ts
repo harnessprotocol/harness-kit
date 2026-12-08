@@ -23,7 +23,6 @@ import type {
 } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
-const isoOpt = (value: Date | string | null): { v?: string } => (value ? { v: iso(value) } : {});
 
 const count = (v: string | null): number => (v === null ? Number.NaN : Number(v));
 
@@ -157,11 +156,10 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
     const text = q.q?.trim() ?? "";
-    const params: unknown[] = [text, q.kind ?? null, q.idPrefix ?? null, q.idScope ?? null];
+    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null];
     const where = `status = 'active'
       AND ($2::text IS NULL OR kind = $2)
-      AND ($3::text IS NULL OR starts_with(id, $3))
-      AND ($4::text IS NULL OR id = $4 OR starts_with(id, $4 || '/'))
+      AND ($3::text IS NULL OR id = $3 OR starts_with(id, $3 || '/'))
       AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))`;
     const total = await this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params);
     const rows = await this.db.query<ItemRow>(
@@ -171,7 +169,7 @@ export class PostgresIndexRepository implements IndexRepository {
                + ln(1 + coalesce(stars, 0))
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC,
                 id COLLATE "C"
-       LIMIT $5 OFFSET $6`,
+       LIMIT $4 OFFSET $5`,
       [...params, q.limit, q.offset],
     );
     return { items: rows.rows.map(itemFromRow), total: Number(total.rows[0]?.n ?? 0) };

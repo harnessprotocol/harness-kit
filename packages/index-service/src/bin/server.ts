@@ -1,16 +1,16 @@
 // Process entry point for the read API. Importing this file runs nothing: the guard below calls
 // main() only when this file is the process's entry script. Runs as the index_reader database
 // role, holds no signing or source-host credential, and never logs a query string.
-import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { pathToFileURL } from "node:url";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { createIndexHttpHandler } from "../http.js";
 import type { IndexLogEntry } from "../http.js";
 import { PostgresIndexRepository } from "../postgres.js";
 import type { IndexRepository } from "../repository.js";
+import { createPool, SHORT_STATEMENT_MS } from "../db.js";
+import { isEntryScript } from "./util.js";
 
 export interface ServerHandle {
   server: Server;
@@ -40,8 +40,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   let repo = options.repo;
   if (!repo) {
     if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-    pool = new Pool({ connectionString: env.DATABASE_URL, max: 10, statement_timeout: 10_000, connectionTimeoutMillis: 10_000 });
-    pool.on("error", () => console.error("database pool error"));
+    pool = createPool(env.DATABASE_URL, { statementTimeoutMs: SHORT_STATEMENT_MS, max: 10 });
     repo = new PostgresIndexRepository(pool);
   }
 
@@ -78,17 +77,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   return { server, port: (server.address() as AddressInfo).port, shutdown };
 }
 
-function isEntryScript(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
-if (isEntryScript()) {
+if (isEntryScript(import.meta.url)) {
   main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : "server failed to start");
     process.exitCode = 1;

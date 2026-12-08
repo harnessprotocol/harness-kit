@@ -139,16 +139,6 @@ for (const harness of harnesses) {
       expect(await repo.currentScanSummaries([])).toEqual([]);
     });
 
-    it("searchItems limits to an id prefix, with a matching total", async () => {
-      await repo.upsertItem(item("pdf", 1));
-      await repo.upsertItem({ ...item("pdf", 1), id: "gh:other/pdf" });
-      await repo.upsertItem({ ...item("pdf", 1), id: "gh:acme_x/pdf" });
-      const res = await repo.searchItems({ idPrefix: "gh:acme/", limit: 10, offset: 0 });
-      expect(res.items.map((i) => i.id)).toEqual(["gh:acme/pdf"]);
-      expect(res.total).toBe(1);
-      expect((await repo.searchItems({ idPrefix: "gh:", limit: 10, offset: 0 })).total).toBe(3);
-    });
-
     it("searchItems idScope matches the id itself and paths below it, not a longer sibling name", async () => {
       await repo.upsertItem({ ...item("kit", 1), id: "gh:acme/kit" });
       await repo.upsertItem({ ...item("sub", 1), id: "gh:acme/kit/skills/a" });
@@ -543,7 +533,7 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
     try {
       await asRole("index_reader", async (repo) => {
         expect((await repo.getFlags()).firstPartyOnly).toBe(true);
-        expect((await repo.searchItems({ q: "pdf", idPrefix: "gh:acme/", limit: 5, offset: 0 })).total).toBe(1);
+        expect((await repo.searchItems({ q: "pdf", idScope: "gh:acme/pdf", limit: 5, offset: 0 })).total).toBe(1);
         expect((await repo.getItem("gh:acme/pdf"))?.id).toBe("gh:acme/pdf");
         expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
         expect((await repo.getVersion("gh:acme/pdf", DIGEST_A))?.digest).toBe(DIGEST_A);

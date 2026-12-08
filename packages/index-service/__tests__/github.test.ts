@@ -22,12 +22,28 @@ describe("GitHubClient", () => {
     expect(await c.headCommit("o/r", 'W/"abc"')).toEqual({ status: "unchanged" });
     expect((s.calls[0].init.headers as Record<string, string>)["If-None-Match"]).toBe('W/"abc"');
     expect((s.calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+    expect((s.calls[0].init.headers as Record<string, string>).Accept).toBe("application/vnd.github.sha");
+    // A 304 does not spend the budget.
+    expect(c.callsUsed()).toBe(0);
+  });
+
+  it("304s never exhaust the budget", async () => {
+    const s = stub([() => new Response(null, { status: 304 })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 1 });
+    for (let i = 0; i < 5; i++) expect(await c.headCommit("o/r", "e")).toEqual({ status: "unchanged" });
+    expect(s.calls.length).toBe(5);
+  });
+
+  it("headCommit rejects a body that is not a commit id", async () => {
+    const s = stub([new Response("<html>", { status: 200 })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    await expect(c.headCommit("o/r")).rejects.toThrow("unexpected body");
   });
 
   it("headCommit returns changed with commit and etag", async () => {
-    const s = stub([json({ sha: "deadbeef" }, { headers: { etag: 'W/"e1"' } })]);
+    const s = stub([new Response("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", { status: 200, headers: { etag: 'W/"e1"' } })]);
     const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
-    expect(await c.headCommit("o/r")).toEqual({ status: "changed", commit: "deadbeef", etag: 'W/"e1"' });
+    expect(await c.headCommit("o/r")).toEqual({ status: "changed", commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", etag: 'W/"e1"' });
   });
 
   it("maps 404 and 451 to gone", async () => {
@@ -39,7 +55,7 @@ describe("GitHubClient", () => {
   });
 
   it("budget: third call throws RateLimited", async () => {
-    const s = stub([() => json({ sha: "a" }, { headers: { etag: "e" } })]);
+    const s = stub([() => new Response("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", { headers: { etag: "e" } })]);
     const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 2 });
     await c.headCommit("o/r");
     await c.headCommit("o/r");

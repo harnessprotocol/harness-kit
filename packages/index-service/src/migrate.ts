@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import type { Pool } from "pg";
-import { PostgresIndexRepository } from "./postgres.js";
+import { createPool, LONG_STATEMENT_MS } from "./db.js";
 
 async function migrationsDir(): Promise<string> {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -56,10 +56,10 @@ export async function applyMigrations(pool: Pool): Promise<string[]> {
 
 export async function migrate(connectionString = process.env.DATABASE_URL): Promise<string[]> {
   if (!connectionString) throw new Error("DATABASE_URL is required");
-  const repository = PostgresIndexRepository.fromConnectionString(connectionString);
+  const pool = createPool(connectionString, { statementTimeoutMs: LONG_STATEMENT_MS, max: 1 });
   try {
-    return await applyMigrations(repository.pool);
+    return await applyMigrations(pool);
   } finally {
-    await repository.pool.end();
+    await pool.end();
   }
 }

@@ -1,19 +1,12 @@
 // Process entry point for the crawl job. Importing this file runs nothing: the
 // guard below calls main() only when this file is the process's entry script.
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { Storage } from "@google-cloud/storage";
-import { Pool } from "pg";
 import { GcsBlobStore } from "../blobs.js";
 import { crawl, type CrawlReport } from "../crawl.js";
 import { GitHubClient } from "../github.js";
 import { PostgresIndexRepository } from "../postgres.js";
-
-function required(env: NodeJS.ProcessEnv, name: string): string {
-  const value = env[name];
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-}
+import { createPool, LONG_STATEMENT_MS } from "../db.js";
+import { isEntryScript, required } from "./util.js";
 
 function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const raw = env[name];
@@ -31,7 +24,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
   const budget = positiveInt(env, "GITHUB_CALL_BUDGET", 4000);
   const deadlineMs = positiveInt(env, "CRAWL_DEADLINE_MS", 50 * 60_000);
 
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = createPool(databaseUrl, { statementTimeoutMs: LONG_STATEMENT_MS });
   try {
     const report = await crawl({
       repo: new PostgresIndexRepository(pool),
@@ -48,17 +41,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
   }
 }
 
-function isEntryScript(): boolean {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
-if (isEntryScript()) {
+if (isEntryScript(import.meta.url)) {
   main().catch((error: unknown) => {
     console.error(error instanceof Error ? (error.stack ?? error.message) : "crawl failed");
     process.exitCode = 1;
