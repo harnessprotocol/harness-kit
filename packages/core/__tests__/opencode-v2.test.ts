@@ -11,7 +11,6 @@ import { planStoreWrite } from "../src/write/write-store.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
 
 const MCP = { transport: "stdio" as const, command: "pg-mcp", args: ["--local"] };
-const HOME = "/home/user";
 
 const V1_FILE = JSON.stringify({
   mcp: { railway: { type: "local", command: ["railway", "mcp"] } },
