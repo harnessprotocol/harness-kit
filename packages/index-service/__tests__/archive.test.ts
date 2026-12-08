@@ -141,6 +141,20 @@ describe("extractRepoArchive", () => {
     expect(r.large).toEqual([{ path: "c/demo.gif", size: big.length }]);
   });
 
+  it("stops keeping bytes past keepTotalBytes and records later files as large", async () => {
+    const r = await extractRepoArchive(
+      await build([
+        { name: "r-1/a/SKILL.md", body: "x".repeat(600) },
+        { name: "r-1/b/SKILL.md", body: "y".repeat(600) },
+      ]),
+      { ...DEFAULT_REPO_BOUNDS, keepTotalBytes: 1000 },
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.files.map((f) => f.path)).toEqual(["a/SKILL.md"]);
+    expect(r.large).toEqual([{ path: "b/SKILL.md", size: 600 }]);
+  });
+
   it("still rejects structural attacks", async () => {
     for (const name of ["r-1/../x", "/abs", "r-1/a\\b"]) {
       expect((await extractRepoArchive(await build([{ name, body: "x" }]))).ok).toBe(false);

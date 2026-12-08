@@ -29,6 +29,8 @@ export interface RepoBounds {
   maxDepth: number;
   /** Files above this size are recorded as present (path and size) without their bytes. */
   keepFileBytes: number;
+  /** Lenient only: once this many bytes are kept in memory, later files are recorded without bytes. */
+  keepTotalBytes: number;
 }
 
 export const DEFAULT_REPO_BOUNDS: RepoBounds = {
@@ -36,6 +38,7 @@ export const DEFAULT_REPO_BOUNDS: RepoBounds = {
   maxTotalBytes: 256 * 1024 * 1024,
   maxDepth: 30,
   keepFileBytes: DEFAULT_CAPS.maxFileBytes,
+  keepTotalBytes: 64 * 1024 * 1024,
 };
 
 export interface ExtractedFile {
@@ -67,6 +70,8 @@ interface WalkOptions {
   strict: boolean;
   /** Strict: largest file allowed. Lenient: largest file whose bytes are kept. */
   maxFileBytes: number;
+  /** Lenient: budget for bytes held in memory; beyond it files are recorded as large. */
+  keepTotalBytes?: number;
   reasons: { files: string; total: string; depth: string };
 }
 
@@ -78,6 +83,7 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
   let prefix: string | undefined;
   let entries = 0;
   let total = 0;
+  let kept = 0;
 
   // Bounds decompressed output including headers and padding (gzip bombs).
   const rawLimit = o.maxTotalBytes + (o.maxFiles + 2) * 2048;
@@ -146,7 +152,8 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
       }
 
       const size = header.size ?? 0;
-      if (size > o.maxFileBytes) {
+      const overBudget = o.keepTotalBytes !== undefined && kept + size > o.keepTotalBytes;
+      if (size > o.maxFileBytes || (overBudget && !o.strict)) {
         if (o.strict) throw new Reject("cap:maxFileBytes");
         // Present but not kept. Its bytes still count against the total.
         if (total + size > o.maxTotalBytes) throw new Reject(o.reasons.total);
@@ -165,6 +172,7 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
         chunks.push(chunk);
       }
       total += n;
+      kept += n;
       files.push({ path, bytes: new Uint8Array(Buffer.concat(chunks)) });
     }
     if (streamError) throw streamError;
@@ -204,6 +212,7 @@ export async function extractRepoArchive(tgz: Uint8Array, bounds: RepoBounds = D
     maxTotalBytes: bounds.maxTotalBytes,
     maxDepth: bounds.maxDepth,
     maxFileBytes: bounds.keepFileBytes,
+    keepTotalBytes: bounds.keepTotalBytes,
     strict: false,
     reasons: { files: "cap:repoFiles", total: "cap:repoBytes", depth: "cap:repoDepth" },
   });

@@ -455,7 +455,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await real.getItem("mcp:io.a/two")).not.toBeNull();
   });
 
-  it("indexes paths with spaces and Unicode; an id over 500 characters is kept with lastSkip unsupported-path", async () => {
+  it("indexes paths with spaces and Unicode; an id over 500 characters is not stored", async () => {
     const longDir = ["a", "b", "c"].map((c) => c.repeat(170)).join("/");
     const gh = new FakeGitHub({
       "o/a": {
@@ -472,8 +472,16 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.latestVersion("gh:o/a/skills/工具")).toMatchObject({ commit: "c1" });
     const longId = `gh:o/a/${longDir}`;
     expect(longId.length).toBeGreaterThan(500);
-    expect((await repo.getItem(longId))!.lastSkip).toMatchObject({ reason: "unsupported-path" });
+    expect(await repo.getItem(longId)).toBeNull();
     expect(await repo.latestVersion(longId)).toBeNull();
+  });
+
+  it("stores no row for an MCP name that is not a valid item id", async () => {
+    const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/../x", description: "bad" } }, { server: { name: "io.a/ok", description: "ok" } }] }]);
+    const report = await crawl(deps(new FakeGitHub({}), { fetch }));
+    expect(report.skipped["unsupported-id"]).toBe(1);
+    expect(await repo.getItem("mcp:io.a/../x")).toBeNull();
+    expect(await repo.getItem("mcp:io.a/ok")).not.toBeNull();
   });
 
   it("noindex delists with an event", async () => {

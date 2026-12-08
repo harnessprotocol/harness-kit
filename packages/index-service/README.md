@@ -43,6 +43,8 @@ One container image (`packages/index-service/Dockerfile`, built from the reposit
 | `node dist/migrate.js` | schema owner | job `index-migrate` |
 | `node dist/admin.js <command>` | operator | run by an operator, not deployed |
 
+Size `index-crawl` at 2 GiB of memory or more. A repo is held in memory while it is processed: up to 64 MiB of kept file bytes (`keepTotalBytes`; later files are recorded as large and disqualify any item that needs them), plus the compressed archive, the decompressed tar stream and the packed archives. Cloud Run's 512 MiB default is too small.
+
 Required env per bin is listed under "Environment per bin".
 
 Migrations are run manually via the `index-migrate` job. A deploy only swaps images on the service and the four jobs; it never executes a job. After a release that adds a migration, an operator runs `index-migrate` before the new code needs the schema.

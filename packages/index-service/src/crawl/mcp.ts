@@ -1,6 +1,7 @@
 import { fetchMcpRegistry, type McpServerRecord } from "../sources/mcp-registry.js";
 import type { IndexRepository } from "../repository.js";
 import type { Item } from "../types.js";
+import { isValidItemId } from "../ids.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
 import { readJson, writeState } from "./state.js";
@@ -62,6 +63,11 @@ export async function crawlMcp(opts: {
   }
 
   for (const s of seen.values()) {
+    if (!isValidItemId(s.id)) {
+      // An id the API and admin CLI cannot address is never stored.
+      opts.count("unsupported-id");
+      continue;
+    }
     try {
       const existing = await repo.getItem(s.id);
       const item: Item = {

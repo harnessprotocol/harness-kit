@@ -384,6 +384,11 @@ class Crawler {
     at: string,
     listedBy: string[],
   ): Promise<Location> {
+    if (plan.skip === "unsupported-path") {
+      // No row for an id the API and admin CLI cannot address: it could never be listed or delisted.
+      this.count(reportKey(plan.skip));
+      return prevLoc ?? { item: plan.loc };
+    }
     const own = await this.repo.getItem(plan.loc);
     let canonical = plan.loc;
     if (!own && plan.skip === undefined) {
