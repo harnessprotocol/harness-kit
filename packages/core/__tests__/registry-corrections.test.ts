@@ -96,6 +96,25 @@ describe("registry corrections (2026-12-07)", () => {
     expect(find(codex, "mcp-server", "user", ".codex/config.toml")!.trustGated).toBeUndefined();
   });
 
+  it("trust-gated project stores are exactly Codex, Copilot CLI, pi, Zed and Amp", () => {
+    const gated = (["codex", "copilot-cli", "pi", "zed", "amp"] as const).map((id) => id);
+    for (const id of gated) {
+      const projectGated = getSurface(id).stores.filter((s) => s.scope === "project" && s.trustGated);
+      expect(projectGated.length, id).toBeGreaterThan(0);
+    }
+    const zedUser = getSurface("zed").stores.filter((s) => s.scope === "user");
+    expect(zedUser.every((s) => !s.trustGated)).toBe(true);
+    const zedProject = find(getSurface("zed"), "mcp-server", "project", ".zed/settings.json");
+    expect(zedProject!.trustGated).toBe(true);
+    const others = [
+      "claude-code", "claude-desktop", "copilot-vscode", "grok-build", "opencode", "devin", "gemini",
+      "junie", "grok-cli", "antigravity", "cline", "goose", "kilo", "kiro", "qwen",
+    ] as const;
+    for (const id of others) {
+      expect(getSurface(id).stores.some((s) => s.trustGated), id).toBe(false);
+    }
+  });
+
   it("junie: user MCP is ~/.junie/mcp/mcp.json", () => {
     const s = find(getSurface("junie"), "mcp-server", "user", ".junie/mcp/mcp.json");
     expect(s).toBeDefined();

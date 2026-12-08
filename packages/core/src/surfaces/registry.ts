@@ -692,7 +692,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         syntax: "jsonc",
         mcp: ZED_DIALECT,
       },
-      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".zed/settings.json", syntax: "jsonc", mcp: ZED_DIALECT },
+      // Every worktree starts in Restricted Mode, which skips this file until the user trusts it.
+      { kind: "mcp-server", scope: "project", formatId: "mcp-config", path: ".zed/settings.json", syntax: "jsonc", mcp: ZED_DIALECT, trustGated: true },
     ],
     notApplicable: [],
   },

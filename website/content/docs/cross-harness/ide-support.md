@@ -71,7 +71,7 @@ Paths for the nine harnesses added in the registry refresh. Project paths are re
 
 Cursor's old stores now belong to Grok Build: `.cursor/mcp.json`, `.cursor/rules` and `.cursor/skills`. Windsurf's stores now belong to Devin: `~/.config/devin/mcp_config.json` and `.devin/mcp_config.json`. harness-kit still reads `~/.codeium/windsurf/mcp_config.json` but never writes it.
 
-Codex, Copilot CLI, pi and Amp load project-level MCP servers only after you approve or trust the project in that app. Until you do, a project config that harness-kit wrote has no effect.
+Codex, Copilot CLI, pi, Zed and Amp load project-level MCP servers only after you approve or trust the project in that app. In Zed, leave Restricted Mode by trusting the worktree. Until you do, a project config that harness-kit wrote has no effect.
 
 ## Checking Stale Definitions
 
