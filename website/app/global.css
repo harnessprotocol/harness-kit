@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'fumadocs-ui/style.css';
 @import './site-theme.css';
+@import './site-home.css';
 
 /* ── Font system: Instrument Sans for text, Fraunces for display, JetBrains Mono for code ── */
 body {

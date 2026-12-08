@@ -11,20 +11,20 @@ export const metadata = {
   metadataBase: new URL('https://harnesskit.ai'),
   title: {
     template: '%s | Harness Kit',
-    default: 'Harness Kit — Configure all your AI coding harnesses',
+    default: 'Harness Kit — One configuration for all your AI coding tools',
   },
-  description: 'A harness-agnostic framework for AI coding tools.',
+  description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
   openGraph: {
-    title: 'Harness Kit — Configure all your AI coding harnesses',
-    description: 'A harness-agnostic framework for AI coding tools.',
+    title: 'Harness Kit — One configuration for all your AI coding tools',
+    description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
     url: 'https://harnesskit.ai',
     siteName: 'Harness Kit',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Harness Kit — Configure all your AI coding harnesses',
-    description: 'A harness-agnostic framework for AI coding tools.',
+    title: 'Harness Kit — One configuration for all your AI coding tools',
+    description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
   },
 };
 
