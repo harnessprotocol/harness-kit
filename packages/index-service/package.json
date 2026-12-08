@@ -8,9 +8,12 @@
   "scripts": {
     "build": "tsup",
     "migrate": "tsx src/bin/migrate.ts",
+    "crawl": "tsx src/bin/crawl.ts",
     "test": "vitest run"
   },
   "dependencies": {
+    "@google-cloud/storage": "^9.0.0",
+    "@harness-kit/core": "workspace:*",
     "@harness-kit/shared": "workspace:*",
     "pg": "^8.23.1",
     "tar-stream": "^3.3.0",

@@ -7,3 +7,8 @@ export { GitHubClient, RateLimited, ArchiveTooLarge } from "./github.js";
 export type { GitHubApi, RepoMeta, HeadResult } from "./github.js";
 export { extractArchive, DEFAULT_CAPS } from "./archive.js";
 export type { Caps, ExtractedFile, ExtractResult } from "./archive.js";
+export { MemoryBlobStore, GcsBlobStore } from "./blobs.js";
+export type { BlobStore } from "./blobs.js";
+export { crawl, SEARCH_QUERIES, MAX_SEARCH_PAGES, ITEM_TIMEOUT_MS } from "./crawl.js";
+export type { CrawlDeps, CrawlReport, StopReason } from "./crawl.js";
+export { licenseAllowsExcerpt } from "./licenses.js";
