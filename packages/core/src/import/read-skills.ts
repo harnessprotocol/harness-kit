@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha256";
+import { bytesToHex } from "@noble/hashes/utils";
 import type { AdapterId } from "../adapters/adapter.js";
 import { computeFileHash } from "../compile/check.js";
 import { findSkillFiles } from "../compile/discovery.js";
@@ -56,10 +58,39 @@ function dirname(path: string): string {
   return parts.join("/");
 }
 
+function dedupe(files: Array<{ path: string; digest: string }>): Array<{ path: string; digest: string }> {
+  return [...new Map(files.map((file) => [`${file.path}\0${file.digest}`, file])).values()];
+}
+
+/** sha256 hex of raw bytes. Equals `computeFileHash` for UTF-8 text. */
+export function fileDigest(bytes: Uint8Array): string {
+  return bytesToHex(sha256(bytes));
+}
+
+/**
+ * Folder digest. Sorts by UTF-16 code unit order so the result does not depend
+ * on locale; the crawler and the Rust verifier reproduce this exactly
+ * (see __tests__/fixtures/digest-vectors.json).
+ */
 export function skillDirectoryDigest(files: Array<{ path: string; digest: string }>): string {
-  const normalized = [...new Map(files.map((file) => [`${file.path}\0${file.digest}`, file])).values()]
-    .sort((left, right) => left.path.localeCompare(right.path));
+  const normalized = dedupe(files).sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  );
   return computeFileHash(JSON.stringify(normalized));
+}
+
+/** The pre-1.0 digest, which sorted with `localeCompare`. For verifying old pins only. */
+export function legacySkillDirectoryDigest(files: Array<{ path: string; digest: string }>): string {
+  const normalized = dedupe(files).sort((left, right) => left.path.localeCompare(right.path));
+  return computeFileHash(JSON.stringify(normalized));
+}
+
+/** True if `expected` is the current digest or the legacy one. */
+export function matchesSkillDirectoryDigest(
+  files: Array<{ path: string; digest: string }>,
+  expected: string,
+): boolean {
+  return skillDirectoryDigest(files) === expected || legacySkillDirectoryDigest(files) === expected;
 }
 
 export async function readAdapterSkills(
