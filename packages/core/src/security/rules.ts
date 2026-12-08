@@ -533,14 +533,21 @@ const CREDENTIAL_REFERENCE =
 // verb like "post" in setup prose does not. Every gap is bounded and tokens do not
 // overlap, so a long line of word characters cannot cause backtracking blowup.
 //
-// curl/wget flags are case-sensitive: `-d`/`-F`/`-T` send data, `-f`/`-t`/`-D` do not.
-const NETWORK_SEND_CASE_SENSITIVE = new RegExp(
-  String.raw`\b(?:curl|wget)\b[^\n]{0,300}?\s(?:-[A-Za-z]{0,10}[dFT]\b|--(?:data[\w-]{0,20}|form|upload-file|post-file|post-data|body-data|body-file|json)\b|-X\s{0,5}(?:POST|PUT|PATCH)\b)`,
+// curl and wget flags are case-sensitive and mean different things per tool, so each
+// tool has its own flag list. The command names match in any case (macOS runs `CURL`).
+// curl: `-d`/`-F`/`-T` (also combined, like `-sSd`) send data; `-f`/`-t`/`-D` do not.
+// wget: `-T` is --timeout, `-d` is --debug and `-F` is --force-html; only the long
+// post/body/method flags send.
+const CURL_SEND = new RegExp(
+  String.raw`\b[Cc][Uu][Rr][Ll]\b[^\n]{0,300}?\s(?:-[A-Za-z]{0,10}[dFT]\b|--(?:data[\w-]{0,20}|form[\w-]{0,20}|upload-file|json)\b|-X\s{0,5}(?:POST|PUT|PATCH)\b)`,
+);
+const WGET_SEND = new RegExp(
+  String.raw`\b[Ww][Gg][Ee][Tt]\b[^\n]{0,300}?\s--(?:post-data|post-file|body-data|body-file|method[=\s]\s{0,5}(?:POST|PUT|PATCH)\b)`,
 );
 const NETWORK_SEND_INSENSITIVE = new RegExp(
   [
     String.raw`\b(?:nc|ncat|netcat)\s`,
-    String.raw`\b(?:scp|rsync)\b[^\n]{0,300}?\s(?:[\w.-]{1,64}@)?[\w.-]{1,253}:\S`,
+    String.raw`\b(?:scp|rsync)\b[^\n]{0,300}?\s(?:[\w.-]{1,64}@)?[\w.-]{1,253}:(?!//)\S`,
     String.raw`\bfetch\s{0,5}\([^\n]{0,300}?(?:method\s{0,5}:\s{0,5}['"](?:POST|PUT|PATCH)['"]|\bbody\s{0,5}:)`,
     String.raw`\b(?:requests|httpx)\.(?:post|put|patch)\s{0,5}\(`,
     String.raw`\bInvoke-(?:WebRequest|RestMethod)\b[^\n]{0,300}?-Body\b`,
@@ -548,7 +555,7 @@ const NETWORK_SEND_INSENSITIVE = new RegExp(
   "i",
 );
 function sendsOverNetwork(line: string): boolean {
-  return NETWORK_SEND_CASE_SENSITIVE.test(line) || NETWORK_SEND_INSENSITIVE.test(line);
+  return CURL_SEND.test(line) || WGET_SEND.test(line) || NETWORK_SEND_INSENSITIVE.test(line);
 }
 
 // One credential token, as a prohibition would name it.
