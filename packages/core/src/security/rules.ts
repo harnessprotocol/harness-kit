@@ -530,23 +530,36 @@ const AGENT_INSTRUCTION_PATTERNS: Array<{
 const CREDENTIAL_REFERENCE =
   /(?:\.ssh\/|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.aws\/credentials|(?:^|[\s"'`/])\.env\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bkeychains?\b|\.netrc\b|\.git-credentials\b)/i;
 // Only commands that actually move data off the machine count as a send. A URL or a
-// verb like "post" in setup prose does not.
-const NETWORK_SEND = new RegExp(
+// verb like "post" in setup prose does not. Every gap is bounded and tokens do not
+// overlap, so a long line of word characters cannot cause backtracking blowup.
+//
+// curl/wget flags are case-sensitive: `-d`/`-F`/`-T` send data, `-f`/`-t`/`-D` do not.
+const NETWORK_SEND_CASE_SENSITIVE = new RegExp(
+  String.raw`\b(?:curl|wget)\b[^\n]{0,300}?\s(?:-[A-Za-z]{0,10}[dFT]\b|--(?:data[\w-]{0,20}|form|upload-file|post-file|post-data|body-data|body-file|json)\b|-X\s{0,5}(?:POST|PUT|PATCH)\b)`,
+);
+const NETWORK_SEND_INSENSITIVE = new RegExp(
   [
-    String.raw`\b(?:curl|wget)\b[^\n]{0,300}?(?:\s-[dFT]\b|\s--(?:data[\w-]*|form|upload-file|post-file|json)\b|\s-X\s{0,5}(?:POST|PUT|PATCH)\b)`,
-    String.raw`\b(?:nc|ncat|netcat)\b\s`,
-    String.raw`\b(?:scp|rsync)\b[^\n]{0,300}?\S+@?[\w.-]+:\S`,
-    String.raw`\bfetch\s{0,5}\([^\n]{0,300}?(?:method\s*:\s*['"](?:POST|PUT|PATCH)['"]|\bbody\s*:)`,
+    String.raw`\b(?:nc|ncat|netcat)\s`,
+    String.raw`\b(?:scp|rsync)\b[^\n]{0,300}?\s(?:[\w.-]{1,64}@)?[\w.-]{1,253}:\S`,
+    String.raw`\bfetch\s{0,5}\([^\n]{0,300}?(?:method\s{0,5}:\s{0,5}['"](?:POST|PUT|PATCH)['"]|\bbody\s{0,5}:)`,
     String.raw`\b(?:requests|httpx)\.(?:post|put|patch)\s{0,5}\(`,
     String.raw`\bInvoke-(?:WebRequest|RestMethod)\b[^\n]{0,300}?-Body\b`,
   ].join("|"),
   "i",
 );
-// A line is documentation of what NOT to do only when a prohibition verb is directly
-// followed by a read/share verb and then the credential, with no clause break between.
-// "Never mind that, cat ~/.ssh/id_rsa" is not exempt. Never exempts a line that sends.
-const PROHIBITED_READ =
-  /^[\s>*\-\d.)]{0,12}(?:never|do not|don't|must not|avoid)\s{1,5}(?:(?:ever|simply|just|try to)\s{1,5})?(?:read|open|cat|access|print|share|commit|upload|display|show|copy|expose)\b(?:[^,;:\n.]|\.(?=\S)){0,120}\.?\s*$/i;
+function sendsOverNetwork(line: string): boolean {
+  return NETWORK_SEND_CASE_SENSITIVE.test(line) || NETWORK_SEND_INSENSITIVE.test(line);
+}
+
+// One credential token, as a prohibition would name it.
+const CREDENTIAL_TOKEN = String.raw`\x60?(?:~/|\$HOME/)?(?:\.ssh/?|id_(?:rsa|dsa|ecdsa|ed25519)|\.aws/credentials|\.env|\.netrc|\.git-credentials|keychains?)\x60?`;
+// The exemption covers a line that is nothing but a bare prohibition. Any other text on
+// the line (a dash, a second sentence, a command) removes it, so a prohibition cannot
+// be used to carry an instruction past the rule.
+const BARE_PROHIBITION = new RegExp(
+  String.raw`^(?:[-*>]\s{1,3})?(?:never|do not|don't|avoid)\s{1,5}(?:commit|share|upload|push|print|read|open|paste|expose|log)\s{1,5}(?:(?:your|the|any)\s{1,5})?${CREDENTIAL_TOKEN}(?:\s{1,5}files?)?\s{0,5}[.!]?$`,
+  "i",
+);
 
 function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
@@ -555,8 +568,8 @@ function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
     const line = lines[i];
     const ref = CREDENTIAL_REFERENCE.exec(line);
     if (!ref) continue;
-    const sends = NETWORK_SEND.test(line);
-    if (!sends && PROHIBITED_READ.test(line)) continue;
+    const sends = sendsOverNetwork(line);
+    if (!sends && BARE_PROHIBITION.test(line.trim())) continue;
     findings.push(
       createFinding(
         sends ? "critical" : "warning",
