@@ -97,6 +97,10 @@ describe("docs wording", () => {
     expect(DOCS).toContain("The CLI never sends in CI or test runs, and neither app sends in dev builds.");
     expect(DOCS).toContain("harness-kit's code does not store or log it");
     expect(DOCS).toContain("read in memory only to rate limit");
+    expect(DOCS).toContain("not retried until the next UTC day");
+    expect(DOCS).toContain("sent on the next run or launch after the notice");
+    expect(DOCS).toContain("Pages Functions cannot run a scheduled job");
+    expect(DOCS).not.toContain("tried again on the next run");
     expect(DOCS).not.toContain("Never in CI, in test runs, or in dev builds.");
   });
 });

@@ -44,7 +44,8 @@ The server stores one row per install, app and UTC day: the day, `id`, `app`, `v
 - Only after the first-run notice has been shown. The CLI prints the notice to stderr. The desktop app shows a banner.
 - The CLI never sends in CI or test runs, and neither app sends in dev builds. The desktop app cannot read environment variables, so it has no CI check.
 - The `harness-kit telemetry` commands do not send anything.
-- A failed send is dropped. It does not block the command for more than a moment, and it is tried again on the next run.
+- The first event is sent on the next run or launch after the notice, not on the one that shows it.
+- A failed send is dropped. It does not block the command for more than a moment, and it is not retried until the next UTC day.
 
 The CLI notice reads:
 
@@ -84,7 +85,7 @@ The CLI and the desktop app each generate their own ID, so they count as separat
 
 ## Retention
 
-Rows older than 400 days are deleted. Cloudflare Pages cannot run a scheduled job, so deletion is a script the maintainer runs by hand, about once a month: `scripts/telemetry-prune.mjs`. Between runs, rows can stay somewhat longer than 400 days.
+Rows older than 400 days are deleted. Pages Functions cannot run a scheduled job; a separate Worker could. For now deletion is a script the maintainer runs by hand, about once a month: `scripts/telemetry-prune.mjs`. Between runs, rows can stay somewhat longer than 400 days.
 
 ## Where the code lives
 
