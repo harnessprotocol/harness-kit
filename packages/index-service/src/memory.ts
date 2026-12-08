@@ -154,8 +154,13 @@ export class MemoryIndexRepository implements IndexRepository {
     this.crawl.set(state.key, { ...state });
   }
 
-  async putSignature(sig: StoredSignature): Promise<void> {
+  async putSignature(sig: StoredSignature): Promise<boolean> {
+    if (sig.kind === "version") {
+      const item = this.items.get(sig.subject.slice(0, sig.subject.lastIndexOf("|")));
+      if (!item || item.status === "delisted") return false;
+    }
     this.signatures.set(`${sig.kind}\n${sig.subject}\n${sig.keyId}`, structuredClone(sig));
+    return true;
   }
 
   async getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null> {
@@ -176,7 +181,11 @@ export class MemoryIndexRepository implements IndexRepository {
           item: { ...item },
           version: { ...version },
           scanLabel: scan.label,
+          scanStatus: scan.report.scan_status,
           criticalCount: scan.report.critical_count,
+          warningCount: scan.report.warning_count,
+          scannedFiles: scan.report.scanned_files,
+          totalFiles: scan.report.total_files,
         });
       }
     }

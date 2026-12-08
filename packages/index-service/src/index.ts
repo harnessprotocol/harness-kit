@@ -21,6 +21,7 @@ export {
   KmsSigner,
   LocalSigner,
   SIGNING_PREFIX,
+  crc32c,
   canonicalJson,
   runSignJob,
   signRecord,
@@ -34,5 +35,6 @@ export type {
   SignJobResult,
   SignedEnvelope,
   SignedVersionRecord,
+  ScanStatus,
   Signer,
 } from "./signing.js";

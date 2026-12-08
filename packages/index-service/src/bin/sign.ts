@@ -28,9 +28,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<SignJo
   try {
     const result = await runSignJob({
       repo: new PostgresIndexRepository(pool),
-      signer: new KmsSigner(keyVersion, new KeyManagementServiceClient()),
+      signer: await KmsSigner.create(keyVersion, new KeyManagementServiceClient()),
     });
-    // Exit code 0 even when versionsFailed > 0: the next run retries them.
     console.log(JSON.stringify(result));
     return result;
   } finally {
@@ -49,8 +48,13 @@ function isEntryScript(): boolean {
 }
 
 if (isEntryScript()) {
-  main().catch((error: unknown) => {
-    console.error(error instanceof Error ? (error.stack ?? error.message) : "sign failed");
-    process.exitCode = 1;
-  });
+  main()
+    .then((result) => {
+      // Fail the run so the scheduler alerts; the next run retries the failed versions.
+      if (result.versionsFailed > 0) process.exitCode = 1;
+    })
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? (error.stack ?? error.message) : "sign failed");
+      process.exitCode = 1;
+    });
 }

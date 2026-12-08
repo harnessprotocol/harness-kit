@@ -40,8 +40,11 @@ export interface IndexRepository {
   blocklist(): Promise<BlockEntry[]>;
   getCrawlState(key: string): Promise<CrawlState | null>;
   putCrawlState(state: CrawlState): Promise<void>;
-  /** Inserts or replaces the signature for (kind, subject, keyId). */
-  putSignature(sig: StoredSignature): Promise<void>;
+  /**
+   * Inserts or replaces the signature for (kind, subject, keyId). A version signature is stored
+   * only while its item exists and is not delisted: returns false, storing nothing, otherwise.
+   */
+  putSignature(sig: StoredSignature): Promise<boolean>;
   getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null>;
   /**
    * Versions that have a scan record, belong to an item that is not delisted, and have no

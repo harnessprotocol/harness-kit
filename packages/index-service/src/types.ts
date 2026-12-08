@@ -113,5 +113,10 @@ export interface SignableVersion {
   item: Item;
   version: Version;
   scanLabel: string;
+  /** The report's scan_status as stored: passed, warnings, failed or not_scanned. */
+  scanStatus: string;
   criticalCount: number;
+  warningCount: number;
+  scannedFiles: number;
+  totalFiles: number;
 }

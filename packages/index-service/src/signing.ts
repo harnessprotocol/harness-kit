@@ -15,20 +15,27 @@
  * signed; a verifier compares it with the key id it holds the public key for.
  *
  * canonicalJson(value):
- *   - objects: keys sorted by UTF-16 code unit order (plain `<` on strings), no whitespace,
- *     `{"k":v,...}`; plain objects only (prototype Object.prototype or null)
+ *   - objects: keys must be ASCII (U+0000-U+007F), so UTF-16 code unit order, UTF-8 byte
+ *     order and code point order all agree; keys sorted by that order, no whitespace,
+ *     `{"k":v,...}`; plain objects only (prototype Object.prototype or null). String values
+ *     may be any Unicode text.
  *   - arrays keep their order, `[v,...]`
  *   - strings: JSON.stringify escaping (`"` `\` and U+0000-U+001F escaped, the short forms
  *     \b \t \n \f \r where they exist, otherwise \u00xx lowercase hex; everything else,
  *     including U+007F, U+2028 and U+2029, is written as is, as UTF-8)
  *   - numbers: safe integers only, plain decimal, `-0` is written `0`
  *   - true, false, null as is
- *   - throws on undefined, NaN, Infinity, fractions, bigint, symbols, functions, class
+ *   - throws on non-ASCII keys, undefined, NaN, Infinity, fractions, bigint, symbols, functions, class
  *     instances (Date, Map, ...), sparse arrays, lone surrogates, a `__proto__` key,
  *     cycles and nesting deeper than 64
  *
  * A version record omits fields it does not have (repo, path, commit, license); it never
- * carries null or undefined for them.
+ * carries null or undefined for them. scanStatus is "no-findings" | "warnings" | "critical" |
+ * "not-scanned" (from the scan report's passed | warnings | failed | not_scanned). A client
+ * must treat "not-scanned" as unknown, not as clean: criticalCount is 0 for it.
+ *
+ * verifyRecord models the app: the caller looks the public key up by keyId in a pinned map,
+ * rejects unknown ids, and passes both; an envelope whose keyId differs fails.
  */
 import { createHash, createPrivateKey, createPublicKey, createSign, createVerify } from "node:crypto";
 import type { KeyObject } from "node:crypto";
@@ -45,6 +52,7 @@ export const BLOCKLIST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const BLOCKLIST_RESIGN_MS = 24 * 60 * 60 * 1000;
 
 const MAX_DEPTH = 64;
+const ASCII_KEY = /^[\u0000-\u007f]*$/;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
 export function canonicalJson(value: unknown): string {
@@ -82,11 +90,21 @@ function write(value: unknown, depth: number): string {
   const keys = Object.keys(value).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const parts: string[] = [];
   for (const key of keys) {
+    if (!ASCII_KEY.test(key)) throw new Error("canonicalJson: non-ASCII key");
     if (key === "__proto__") throw new Error("canonicalJson: __proto__ key");
     parts.push(`${write(key, depth + 1)}:${write((value as Record<string, unknown>)[key], depth + 1)}`);
   }
   return `{${parts.join(",")}}`;
 }
+
+export type ScanStatus = "no-findings" | "warnings" | "critical" | "not-scanned";
+
+const SCAN_STATUS: Record<string, ScanStatus> = {
+  passed: "no-findings",
+  warnings: "warnings",
+  failed: "critical",
+  not_scanned: "not-scanned",
+};
 
 export interface SignedVersionRecord {
   itemId: string;
@@ -96,7 +114,11 @@ export interface SignedVersionRecord {
   digest: string;
   installedDigest: string;
   scanLabel: string;
+  scanStatus: ScanStatus;
   criticalCount: number;
+  warningCount: number;
+  scannedFiles: number;
+  totalFiles: number;
   license?: string;
   signedAt: string;
 }
@@ -117,6 +139,8 @@ export interface SignedEnvelope<T> {
 
 export interface Signer {
   keyId: string;
+  /** SPKI PEM of the signing key; the job checks every signature against it before storing. */
+  publicKeyPem: string;
   /** Signs `bytes` with ECDSA P-256 / SHA-256 and returns the DER signature. */
   sign(bytes: Uint8Array): Promise<Uint8Array>;
 }
@@ -131,17 +155,18 @@ export async function signRecord<T>(kind: SignatureKind, record: T, signer: Sign
 }
 
 /**
- * Reference verifier. Returns false for any failure, including malformed input. When
- * `expectedKeyId` is given the envelope's keyId must match it. Does not check blocklist expiry.
+ * Reference verifier. Returns false for any failure, including malformed input and a key that
+ * is not ECDSA P-256. The
+ * the envelope's keyId must equal `expectedKeyId`. Does not check blocklist expiry.
  */
 export function verifyRecord<T>(
   kind: SignatureKind,
   envelope: SignedEnvelope<T>,
   publicKeyPem: string,
-  expectedKeyId?: string,
+  expectedKeyId: string,
 ): boolean {
   try {
-    if (expectedKeyId !== undefined && envelope.keyId !== expectedKeyId) return false;
+    if (envelope.keyId !== expectedKeyId) return false;
     const der = Buffer.from(envelope.signature, "base64");
     if (der.length === 0 || der.toString("base64") !== envelope.signature) return false;
     const key = createPublicKey(publicKeyPem);
@@ -157,6 +182,7 @@ export function verifyRecord<T>(
 /** Test signer. Production signing goes through KmsSigner. */
 export class LocalSigner implements Signer {
   private readonly key: KeyObject;
+  readonly publicKeyPem: string;
 
   constructor(
     privateKeyPem: string,
@@ -166,6 +192,7 @@ export class LocalSigner implements Signer {
     if (this.key.asymmetricKeyType !== "ec" || this.key.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
       throw new Error("LocalSigner needs an ECDSA P-256 private key");
     }
+    this.publicKeyPem = createPublicKey(this.key).export({ type: "spki", format: "pem" }).toString();
   }
 
   async sign(bytes: Uint8Array): Promise<Uint8Array> {
@@ -173,31 +200,101 @@ export class LocalSigner implements Signer {
   }
 }
 
+/** CRC32C (Castagnoli), the checksum Cloud KMS uses on request and response fields. */
+export function crc32c(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+const CRC_TABLE = (() => {
+  const table: number[] = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0x82f63b78 ^ (c >>> 1) : c >>> 1;
+    table.push(c >>> 0);
+  }
+  return table;
+})();
+
+type Int64Like = number | string | { value?: number | string | { toString(): string } | null } | null | undefined;
+
+function int64(x: Int64Like): number | undefined {
+  if (x === null || x === undefined) return undefined;
+  const v = typeof x === "object" ? x.value : x;
+  if (v === null || v === undefined) return undefined;
+  const n = Number(String(v));
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** The slice of the KMS client KmsSigner uses. */
 export interface KmsClientLike {
+  getPublicKey(request: { name: string }): Promise<
+    [{ pem?: string | null; algorithm?: string | number | null; name?: string | null; pemCrc32c?: Int64Like }, ...unknown[]]
+  >;
   asymmetricSign(request: {
     name: string;
     digest: { sha256: Uint8Array };
-  }): Promise<[{ signature?: Uint8Array | string | null }, ...unknown[]]>;
+    digestCrc32c: { value: number };
+  }): Promise<
+    [
+      {
+        signature?: Uint8Array | string | null;
+        name?: string | null;
+        verifiedDigestCrc32c?: boolean | null;
+        signatureCrc32c?: Int64Like;
+      },
+      ...unknown[],
+    ]
+  >;
 }
 
-/** Signs with a Cloud KMS EC_SIGN_P256_SHA256 key version, e.g. `projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1`. */
-export class KmsSigner implements Signer {
-  readonly keyId: string;
+const EC_SIGN_P256_SHA256 = 12;
 
-  constructor(
-    private readonly keyVersionName: string,
+/**
+ * Signs with a Cloud KMS EC_SIGN_P256_SHA256 key version, e.g.
+ * `projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1`. Build it with
+ * `KmsSigner.create`, which fetches the public key, rejects any other algorithm and checks the
+ * response checksums. Every signature response is checked against its CRC32C fields too.
+ */
+export class KmsSigner implements Signer {
+  private constructor(
+    readonly keyId: string,
+    readonly publicKeyPem: string,
     private readonly client: KmsClientLike,
-  ) {
-    this.keyId = keyVersionName;
+  ) {}
+
+  static async create(keyVersionName: string, client: KmsClientLike): Promise<KmsSigner> {
+    const [key] = await client.getPublicKey({ name: keyVersionName });
+    if (key.algorithm !== "EC_SIGN_P256_SHA256" && key.algorithm !== EC_SIGN_P256_SHA256) {
+      throw new Error(`KMS key is not EC_SIGN_P256_SHA256: ${String(key.algorithm)}`);
+    }
+    if (key.name !== keyVersionName) throw new Error("KMS public key response is for a different key");
+    if (!key.pem) throw new Error("KMS returned no public key");
+    if (int64(key.pemCrc32c) !== crc32c(new TextEncoder().encode(key.pem))) {
+      throw new Error("KMS public key checksum mismatch");
+    }
+    const parsed = createPublicKey(key.pem);
+    if (parsed.asymmetricKeyType !== "ec" || parsed.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+      throw new Error("KMS public key is not ECDSA P-256");
+    }
+    return new KmsSigner(keyVersionName, key.pem, client);
   }
 
   async sign(bytes: Uint8Array): Promise<Uint8Array> {
     const digest = createHash("sha256").update(bytes).digest();
-    const [response] = await this.client.asymmetricSign({ name: this.keyVersionName, digest: { sha256: digest } });
-    const signature = response.signature;
-    if (!signature || signature.length === 0) throw new Error("KMS returned no signature");
-    return typeof signature === "string" ? Buffer.from(signature, "base64") : signature;
+    const [response] = await this.client.asymmetricSign({
+      name: this.keyId,
+      digest: { sha256: digest },
+      digestCrc32c: { value: crc32c(digest) },
+    });
+    if (response.name !== this.keyId) throw new Error("KMS signature response is for a different key");
+    if (response.verifiedDigestCrc32c !== true) throw new Error("KMS did not confirm the digest checksum");
+    const raw = response.signature;
+    if (!raw || raw.length === 0) throw new Error("KMS returned no signature");
+    const signature = typeof raw === "string" ? Buffer.from(raw, "base64") : raw;
+    if (int64(response.signatureCrc32c) !== crc32c(signature)) throw new Error("KMS signature checksum mismatch");
+    return signature;
   }
 }
 
@@ -230,8 +327,14 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
   const now = deps.now ?? Date.now;
   const result: SignJobResult = { versionsSigned: 0, versionsFailed: 0, blocklistSigned: false };
 
-  for (const { item, version, scanLabel, criticalCount } of await repo.listUnsignedVersions(signer.keyId)) {
+  for (const unsigned of await repo.listUnsignedVersions(signer.keyId)) {
+    const { item, version, scanLabel } = unsigned;
     try {
+      const scanStatus = SCAN_STATUS[unsigned.scanStatus];
+      for (const n of [unsigned.criticalCount, unsigned.warningCount, unsigned.scannedFiles, unsigned.totalFiles]) {
+        if (!Number.isSafeInteger(n) || n < 0) throw new Error("stored scan report is missing counts");
+      }
+      if (!scanStatus) throw new Error("stored scan report has no known status");
       const record: SignedVersionRecord = {
         itemId: item.id,
         ...(item.repo !== undefined ? { repo: item.repo } : {}),
@@ -240,12 +343,19 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
         digest: version.digest,
         installedDigest: version.installedDigest,
         scanLabel,
-        criticalCount,
+        scanStatus,
+        criticalCount: unsigned.criticalCount,
+        warningCount: unsigned.warningCount,
+        scannedFiles: unsigned.scannedFiles,
+        totalFiles: unsigned.totalFiles,
         ...(item.license !== undefined ? { license: item.license } : {}),
         signedAt: new Date(now()).toISOString(),
       };
       const envelope = await signRecord("version", record, signer);
-      await repo.putSignature({
+      if (!verifyRecord("version", envelope, signer.publicKeyPem, signer.keyId)) {
+        throw new Error("signature does not verify against the signer's public key");
+      }
+      const stored = await repo.putSignature({
         kind: "version",
         subject: `${item.id}|${version.digest}`,
         keyId: envelope.keyId,
@@ -253,7 +363,8 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
         signature: envelope.signature,
         signedAt: record.signedAt,
       });
-      result.versionsSigned++;
+      // false: the item was delisted while the job ran, so nothing was stored.
+      if (stored) result.versionsSigned++;
     } catch {
       result.versionsFailed++;
     }
@@ -275,6 +386,9 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
       expiresAt: new Date(t + BLOCKLIST_TTL_MS).toISOString(),
     };
     const envelope = await signRecord("blocklist", payload, signer);
+    if (!verifyRecord("blocklist", envelope, signer.publicKeyPem, signer.keyId)) {
+      throw new Error("blocklist signature does not verify against the signer's public key");
+    }
     await repo.putSignature({
       kind: "blocklist",
       subject: "blocklist",

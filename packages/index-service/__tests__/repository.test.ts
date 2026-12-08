@@ -253,6 +253,7 @@ for (const harness of harnesses) {
 
       it("putSignature upserts per (kind, subject, key id) and getSignature reads it back", async () => {
         expect(await repo.getSignature("version", "gh:acme/pdf|x", "k1")).toBeNull();
+        await repo.upsertItem(item("pdf", 1));
         await repo.putSignature(sig("gh:acme/pdf|x", "k1"));
         await repo.putSignature(sig("gh:acme/pdf|x", "k2", "b3RoZXI="));
         expect((await repo.getSignature("version", "gh:acme/pdf|x", "k1"))?.signature).toBe("c2ln");
@@ -265,11 +266,21 @@ for (const harness of harnesses) {
         expect(await repo.getSignature("blocklist", "gh:acme/pdf|x", "k1")).toBeNull();
       });
 
+      it("putSignature refuses a version of a delisted or unknown item, but not the blocklist", async () => {
+        await repo.upsertItem(item("live", 1));
+        await repo.upsertItem(item("dead", 1, { status: "delisted" }));
+        expect(await repo.putSignature(sig(`gh:acme/live|${"1".repeat(64)}`, "k1"))).toBe(true);
+        expect(await repo.putSignature(sig(`gh:acme/dead|${"1".repeat(64)}`, "k1"))).toBe(false);
+        expect(await repo.putSignature(sig(`gh:acme/none|${"1".repeat(64)}`, "k1"))).toBe(false);
+        expect(await repo.getSignature("version", `gh:acme/dead|${"1".repeat(64)}`, "k1")).toBeNull();
+        expect(await repo.putSignature({ ...sig("blocklist", "k1"), kind: "blocklist" })).toBe(true);
+      });
+
       it("listUnsignedVersions returns scanned versions of non-delisted items lacking a signature for the key", async () => {
         const scanned = async (name: string, digest: string, label: string, status: Item["status"] = "active") => {
           await repo.upsertItem(item(name, 1, { status, license: "MIT", repo: `acme/${name}`, path: `skills/${name}` }));
           await repo.addVersion({ ...version(`gh:acme/${name}`, digest), commit: "c".repeat(40) });
-          await repo.putScan({ itemId: `gh:acme/${name}`, digest, report: { critical_count: 3 } as never, label });
+          await repo.putScan({ itemId: `gh:acme/${name}`, digest, report: { scan_status: "warnings", critical_count: 3, warning_count: 2, scanned_files: 5, total_files: 6 } as never, label });
         };
         await scanned("one", "1".repeat(64), "Clean");
         await scanned("two", "2".repeat(64), "Not scanned");
@@ -280,7 +291,7 @@ for (const harness of harnesses) {
         const all = await repo.listUnsignedVersions("k1");
         expect(all.map((s) => s.version.digest).sort()).toEqual(["1".repeat(64), "2".repeat(64)]);
         const one = all.find((s) => s.item.id === "gh:acme/one")!;
-        expect(one).toMatchObject({ scanLabel: "Clean", criticalCount: 3, item: { license: "MIT", repo: "acme/one", path: "skills/one" }, version: { commit: "c".repeat(40) } });
+        expect(one).toMatchObject({ scanLabel: "Clean", scanStatus: "warnings", criticalCount: 3, warningCount: 2, scannedFiles: 5, totalFiles: 6, item: { license: "MIT", repo: "acme/one", path: "skills/one" }, version: { commit: "c".repeat(40) } });
 
         await repo.putSignature(sig(`gh:acme/one|${"1".repeat(64)}`, "k1"));
         expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id)).toEqual(["gh:acme/two"]);
@@ -348,7 +359,7 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
     await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures CASCADE");
     await pg.upsertItem(item("pdf", 10));
     await pg.addVersion(version("gh:acme/pdf", DIGEST_A));
-    await pg.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: { critical_count: 0 } as never, label: "Clean" });
+    await pg.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 1, total_files: 1 } as never, label: "Clean" });
   });
   afterAll(async () => {
     await pg.pool.end();
@@ -390,6 +401,7 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
     await expect(asRole("index_signer", (_r, run) => run("DELETE FROM signatures"))).rejects.toThrow(/permission denied/);
     await expect(asRole("index_signer", (_r, run) => run("INSERT INTO scans (item_id, digest, report, label) VALUES ('x','y','{}','z')"))).rejects.toThrow(/permission denied/);
     await expect(asRole("index_signer", (_r, run) => run("SELECT * FROM scan_queue"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("SELECT * FROM crawl_state"))).rejects.toThrow(/permission denied/);
   });
 
   it("index_reader reads signatures and cannot write them", async () => {

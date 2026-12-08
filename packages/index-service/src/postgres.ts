@@ -24,6 +24,8 @@ import type {
 const iso = (value: Date | string): string => new Date(value).toISOString();
 const isoOpt = (value: Date | string | null): { v?: string } => (value ? { v: iso(value) } : {});
 
+const count = (v: string | null): number => (v === null ? Number.NaN : Number(v));
+
 interface ItemRow {
   id: string;
   kind: ItemKind;
@@ -294,14 +296,18 @@ export class PostgresIndexRepository implements IndexRepository {
     );
   }
 
-  async putSignature(sig: StoredSignature): Promise<void> {
-    await this.db.query(
+  async putSignature(sig: StoredSignature): Promise<boolean> {
+    // One statement: a version signature is written only while its item is not delisted.
+    const itemId = sig.subject.slice(0, sig.subject.lastIndexOf("|"));
+    const result = await this.db.query(
       `INSERT INTO signatures (kind, subject, key_id, payload, signature, signed_at)
-       VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+       SELECT $1, $2, $3, $4::jsonb, $5, $6
+       WHERE $1 <> 'version' OR EXISTS (SELECT 1 FROM items WHERE id = $7 AND status <> 'delisted')
        ON CONFLICT (kind, subject, key_id) DO UPDATE SET
          payload = EXCLUDED.payload, signature = EXCLUDED.signature, signed_at = EXCLUDED.signed_at`,
-      [sig.kind, sig.subject, sig.keyId, JSON.stringify(sig.payload), sig.signature, sig.signedAt],
+      [sig.kind, sig.subject, sig.keyId, JSON.stringify(sig.payload), sig.signature, sig.signedAt, itemId],
     );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null> {
@@ -319,7 +325,9 @@ export class PostgresIndexRepository implements IndexRepository {
     const itemColumns = ITEM_COLUMNS.split(", ").map((c) => `i.${c}`).join(", ");
     const result = await this.db.query(
       `SELECT ${itemColumns}, v.digest, v.commit, v.installed_digest, v.files, v.indexed_at,
-              s.label AS scan_label, s.report->>'critical_count' AS critical_count
+              s.label AS scan_label, s.report->>'scan_status' AS scan_status, s.report->>'critical_count' AS critical_count,
+              s.report->>'warning_count' AS warning_count, s.report->>'scanned_files' AS scanned_files,
+              s.report->>'total_files' AS total_files
        FROM versions v
        JOIN items i ON i.id = v.item_id
        JOIN scans s ON s.item_id = v.item_id AND s.digest = v.digest
@@ -342,7 +350,11 @@ export class PostgresIndexRepository implements IndexRepository {
       },
       scanLabel: r.scan_label,
       // NaN when the report has no count: the signer counts the version as failed.
-      criticalCount: r.critical_count === null ? Number.NaN : Number(r.critical_count),
+      scanStatus: r.scan_status ?? "",
+      criticalCount: count(r.critical_count),
+      warningCount: count(r.warning_count),
+      scannedFiles: count(r.scanned_files),
+      totalFiles: count(r.total_files),
     }));
   }
 
