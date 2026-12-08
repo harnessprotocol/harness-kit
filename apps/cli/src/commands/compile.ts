@@ -18,7 +18,7 @@ import { NodeFsProvider } from "@harness-kit/core/node";
 import type { OrphanedBlock, SurfaceId } from "@harness-kit/core";
 import { formatCompileReport, formatDryRunFile } from "../formatters/report.js";
 import { formatValidationResult } from "../formatters/validation.js";
-import { ALIAS_NAMES, legacyTargetHint } from "./portability-common.js";
+import { ALIAS_NAMES, currentPlatform, legacyTargetHint } from "./portability-common.js";
 
 interface CompileFlags {
   target?: string;
@@ -171,6 +171,7 @@ async function runCompileOnce(
       clean: flags.clean,
       verbose: flags.verbose,
       force: flags.force,
+      platform: currentPlatform(),
     });
   } finally {
     // Stage 11: Release lock
@@ -255,6 +256,7 @@ async function watchCompile(
         clean: flags.clean,
         verbose: flags.verbose,
         force: true, // Watch mode always recompiles on change, ignoring the fingerprint cache.
+        platform: currentPlatform(),
       });
 
       const currentFiles = new Map(

@@ -298,7 +298,7 @@ export interface CodexMcpWrite {
 }
 
 /** TOML basic-string escaping. */
-function tomlString(value: string): string {
+export function tomlString(value: string): string {
   const escaped = value
     .replace(/\\/g, "\\\\")
     .replace(/"/g, '\\"')
@@ -309,13 +309,18 @@ function tomlString(value: string): string {
 }
 
 /** A bare key where TOML allows one, else a quoted key. */
-function tomlKey(name: string): string {
+export function tomlKey(name: string): string {
   return /^[A-Za-z0-9_-]+$/.test(name) ? name : tomlString(name);
+}
+
+/** `[root.segments.NAME]`, each segment a literal key (quoted when it has dots). */
+export function tableHeader(root: string[], name: string): string {
+  return `[${[...root, name].map(tomlKey).join(".")}]`;
 }
 
 /** Render one `[mcp_servers.NAME]` table as a contiguous block of lines. */
 function renderTable(name: string, value: CodexMcpValue): string[] {
-  const lines = [`[mcp_servers.${tomlKey(name)}]`];
+  const lines = [tableHeader(["mcp_servers"], name)];
   if (value.transport === "stdio") {
     lines.push(`command = ${tomlString(value.command)}`);
     if (value.args && value.args.length > 0) {
@@ -424,6 +429,7 @@ function headerAt(lines: string[], index: number, insideString: Set<number>): st
  */
 function findRegions(
   lines: string[],
+  root: string[],
   name: string,
   insideString: Set<number>,
 ): Array<{ start: number; end: number; isParent: boolean }> {
@@ -437,8 +443,13 @@ function findRegions(
       regions.push({ ...current, end: index });
       current = null;
     }
-    if (segments.length >= 2 && segments[0] === "mcp_servers" && segments[1] === name) {
-      current = { start: index, isParent: segments.length === 2 };
+    const depth = root.length + 1;
+    if (
+      segments.length >= depth &&
+      root.every((segment, at) => segments[at] === segment) &&
+      segments[root.length] === name
+    ) {
+      current = { start: index, isParent: segments.length === depth };
     }
   }
   if (current) regions.push({ ...current, end: lines.length });
@@ -465,14 +476,21 @@ function trimTrailingPreamble(lines: string[], start: number, end: number): numb
 }
 
 /**
- * Apply one MCP edit to a Codex config, preserving everything outside the
- * managed table byte-for-byte.
+ * Splice one table (and its sub-tables) under `root` in a TOML document,
+ * preserving everything outside the managed region byte-for-byte.
+ * `rendered` is the replacement table lines, or null to remove.
  *
- * Throws rather than guessing when the file cannot be parsed, or when
- * `mcp_servers` is an inline table this line-based editor cannot splice
- * safely — writing garbage into a user's config is the worse failure.
+ * Throws rather than guessing when the file cannot be parsed, or when the
+ * root is an inline table this line-based editor cannot splice safely —
+ * writing garbage into a user's config is the worse failure.
  */
-export function writeCodexMcp(content: string, edit: CodexMcpWrite): string {
+export function writeTomlManagedTable(
+  content: string,
+  root: string[],
+  name: string,
+  rendered: string[] | null,
+  options: { dropSeparatorAtEof?: boolean } = {},
+): string {
   let doc: unknown;
   try {
     doc = parseToml(content);
@@ -481,52 +499,70 @@ export function writeCodexMcp(content: string, edit: CodexMcpWrite): string {
     throw new Error(`refusing to edit invalid TOML: ${message}`);
   }
 
-  const hasTables = isRecord(doc) && isRecord(doc.mcp_servers);
+  let rootTable: unknown = doc;
+  for (const segment of root) rootTable = isRecord(rootTable) ? rootTable[segment] : undefined;
+
   const lines = content.split("\n");
   const hasTrailingNewline = lines.length > 0 && lines.at(-1) === "";
   const body = hasTrailingNewline ? lines.slice(0, -1) : lines;
 
-  if (hasTables && Object.keys((doc as { mcp_servers: Record<string, unknown> }).mcp_servers).length > 0) {
-    // Values exist but no `[mcp_servers.*]` header does ⇒ inline form.
+  if (isRecord(rootTable) && Object.keys(rootTable).length > 0) {
+    // Values exist but no `[root.*]` header does ⇒ inline form.
     const stringLines = multilineStringLines(body);
-    const anyHeader = body.some(
-      (_line, index) => headerAt(body, index, stringLines)?.[0] === "mcp_servers",
-    );
+    const anyHeader = body.some((_line, index) => {
+      const segments = headerAt(body, index, stringLines);
+      return segments !== null && root.every((segment, at) => segments[at] === segment);
+    });
     if (!anyHeader) {
       throw new Error(
-        "refusing to edit an inline mcp_servers table — rewrite it as [mcp_servers.NAME] tables first",
+        `refusing to edit an inline ${root.join(".")} table — rewrite it as [${root.join(".")}.NAME] tables first`,
       );
     }
   }
 
-  const name = edit.upsert?.name ?? edit.remove;
-  if (name === undefined) throw new Error("writeCodexMcp requires an upsert or a remove");
-
   const insideString = multilineStringLines(body);
-  const regions = findRegions(body, name, insideString).map((region) => ({
+  const regions = findRegions(body, root, name, insideString).map((region) => ({
     ...region,
     end: trimTrailingPreamble(body, region.start, region.end),
   }));
 
   if (regions.length === 0) {
-    if (edit.remove !== undefined) return content;
-    const rendered = renderTable(edit.upsert!.name, edit.upsert!.value);
+    if (rendered === null) return content;
     const needsBlank = body.length > 0 && body.at(-1)?.trim() !== "";
     return `${[...body, ...(needsBlank ? [""] : []), ...rendered].join("\n")}\n`;
   }
 
   // Splice every region out, re-inserting the rendered table where the parent
   // table was, so a sub-table elsewhere in the file cannot survive its parent.
-  const rendered = edit.remove !== undefined ? [] : renderTable(edit.upsert!.name, edit.upsert!.value);
+  const replacement = rendered ?? [];
   const parentIndex = regions.findIndex((region) => region.isParent);
   const insertAt = parentIndex === -1 ? 0 : parentIndex;
   const next: string[] = [];
   let cursor = 0;
   for (const [index, region] of regions.entries()) {
     next.push(...body.slice(cursor, region.start));
-    if (index === insertAt) next.push(...rendered);
+    if (index === insertAt) next.push(...replacement);
     cursor = region.end;
   }
   next.push(...body.slice(cursor));
-  return `${next.join("\n")}${hasTrailingNewline ? "\n" : ""}`;
+  // Removing the last table in the file leaves the blank line that separated
+  // it from the one before; callers that want add-then-remove to round-trip
+  // opt in to dropping it. Codex does not, so its output bytes stay as they were.
+  if (
+    options.dropSeparatorAtEof &&
+    rendered === null &&
+    regions.at(-1)!.end === body.length
+  ) {
+    while (next.length > 0 && next.at(-1)!.trim() === "") next.pop();
+  }
+  return `${next.join("\n")}${hasTrailingNewline && (next.length > 0 || !options.dropSeparatorAtEof) ? "\n" : ""}`;
+}
+
+/** Apply one MCP edit to a Codex config (`[mcp_servers.NAME]` tables). */
+export function writeCodexMcp(content: string, edit: CodexMcpWrite): string {
+  const name = edit.upsert?.name ?? edit.remove;
+  if (name === undefined) throw new Error("writeCodexMcp requires an upsert or a remove");
+  const rendered =
+    edit.remove !== undefined ? null : renderTable(edit.upsert!.name, edit.upsert!.value);
+  return writeTomlManagedTable(content, ["mcp_servers"], name, rendered);
 }

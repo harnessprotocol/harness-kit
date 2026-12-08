@@ -8,25 +8,25 @@ import { collectCapsuleFiles } from "../portability/capsule.js";
 
 const PROJECT_SKILL_DIRS: Record<AdapterId, string[]> = {
   "claude-code": [".claude/skills"],
-  cursor: [".cursor/skills"],
+  "grok-build": [".cursor/skills"],
   copilot: [".github/skills"],
   opencode: [".opencode/skills"],
   pi: [".pi/skills"],
   "agents-md": [".agents/skills", ".opencode/skills", ".windsurf/skills", ".gemini/skills", ".junie/skills"],
 };
 
-function globalSkillDir(target: "claude-code" | "cursor" | "copilot-vscode" | "opencode"): string {
+function globalSkillDir(target: "claude-code" | "grok-build" | "copilot-vscode" | "opencode"): string {
   return TARGETS.find((candidate) => candidate.id === target)!.globalSkillsDir;
 }
 
 const GLOBAL_SKILL_DIRS: Record<AdapterId, string[]> = {
   "claude-code": [globalSkillDir("claude-code")],
-  cursor: [globalSkillDir("cursor")],
+  "grok-build": [globalSkillDir("grok-build")],
   copilot: [globalSkillDir("copilot-vscode")],
   opencode: [globalSkillDir("opencode")],
   pi: [".pi/skills"],
   "agents-md": TARGETS
-    .filter((target) => ["codex", "opencode", "windsurf", "gemini", "junie"].includes(target.id))
+    .filter((target) => ["codex", "opencode", "devin", "gemini", "junie"].includes(target.id))
     .map((target) => target.globalSkillsDir),
 };
 

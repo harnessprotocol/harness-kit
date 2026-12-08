@@ -117,8 +117,8 @@ describe("store write executors (AC-12, AC-13)", () => {
     if (!plan.supported) throw new Error("expected supported");
     const after = JSON.parse(plan.changes[0]!.after!);
     expect(after.theme).toBe("x");
-    // OpenCode's own shape, not the portable one.
-    expect(after.mcp.postgres).toMatchObject({ type: "local", command: ["pg-mcp", "--local"] });
+    // OpenCode's own shape, not the portable one; an empty file gets V2 (`mcp.servers`).
+    expect(after.mcp.servers.postgres).toMatchObject({ type: "local", command: ["pg-mcp", "--local"] });
   });
 
   it("writes a skill as SKILL.md under the skills directory", async () => {

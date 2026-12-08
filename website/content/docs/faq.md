@@ -9,13 +9,13 @@ title: FAQ
 
 Every AI setup starts from scratch. New machine, new project, new teammate — and you're rebuilding configuration you already built somewhere else.
 
-harness-kit is a harness-agnostic framework for AI coding tools. Your plugins, skills, MCP servers, hooks, and conventions all live in one portable config. It works with Claude Code today and is designed to travel across tools: Copilot, Cursor, Windsurf, whatever comes next.
+harness-kit is a harness-agnostic framework for AI coding tools. Your plugins, skills, MCP servers, hooks, and conventions all live in one portable config. It works with Claude Code today and is designed to travel across tools: Copilot, Grok Build, Devin, whatever comes next.
 
 Plugins are the entry point: installable slash commands that bundle complete workflows and follow you across every project. Export your full setup as a `harness.yaml`, share it with a teammate, and they're up and running. No rebuilding from scratch.
 
 ## What is a harness?
 
-Every AI coding tool has its own setup folder — Claude Code's `~/.claude`, Cursor's `.cursor`, Copilot's config, and whatever shows up next month. Different names, same shape, totally incompatible. A **harness** is that setup: the configuration that tells your AI how to work in a given session — files like `CLAUDE.md` and `AGENT.md`, plus installed plugins, MCP servers, hooks, and skills.
+Every AI coding tool has its own setup folder — Claude Code's `~/.claude`, Grok Build's `.cursor`, Copilot's config, and whatever shows up next month. Different names, same shape, totally incompatible. A **harness** is that setup: the configuration that tells your AI how to work in a given session — files like `CLAUDE.md` and `AGENT.md`, plus installed plugins, MCP servers, hooks, and skills.
 
 Note the plural: each AI coding tool has its own harness. **Harness Kit** is the app that operates all of them, collapsing the per-tool harnesses into one `harness.yaml` you carry with you.
 
@@ -35,7 +35,7 @@ A prompt tells Claude what to do. A SKILL.md specifies how: step ordering, input
 
 ## Does this only work with Claude Code?
 
-The install system targets Claude Code's plugin marketplace. But SKILL.md files follow the [Agent Skills](https://agentskills.io) format, a proposed cross-platform spec for skill portability currently in development. VS Code Copilot reads `CLAUDE.md` natively via `chat.useClaudeMdFile`. See the [Cross-Harness setup guide](/docs/cross-harness/setup-guide) for Cursor, Windsurf, and others.
+The install system targets Claude Code's plugin marketplace. But SKILL.md files follow the [Agent Skills](https://agentskills.io) format, a proposed cross-platform spec for skill portability currently in development. VS Code Copilot reads `CLAUDE.md` natively via `chat.useClaudeMdFile`. See the [Cross-Harness setup guide](/docs/cross-harness/setup-guide) for Grok Build (formerly Cursor), Devin (formerly Windsurf), and others.
 
 ## How many skills can I install?
 

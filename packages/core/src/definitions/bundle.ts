@@ -1,4 +1,4 @@
-import { PRODUCT_FAMILIES, SURFACE_IDS } from "../surfaces/types.js";
+import { PRODUCT_FAMILIES, SURFACE_IDS, resolveFamilyAlias, resolveRenamedSurfaceId } from "../surfaces/types.js";
 import type {
   ConfigStore,
   DetectProbe,
@@ -14,6 +14,8 @@ import type { PluginSelector } from "../plugins/installer.js";
 import { HARNESS_RESOURCE_KINDS } from "../portability/types.js";
 import type { HarnessResourceKind } from "../portability/types.js";
 import { isRecord } from "../utils/is-record.js";
+import { dialectFromShape } from "../surfaces/mcp-dialects.js";
+import type { McpDialect, McpTransport } from "../surfaces/mcp-dialects.js";
 
 /**
  * Definitions bundle format v1 (design.md §7, D7 / ADR 0004).
@@ -202,6 +204,12 @@ function validateStore(value: unknown, path: string): ConfigStore {
     }
     store.shape = shape;
   }
+  if (value.mcp !== undefined) {
+    store.mcp = validateMcpDialect(value.mcp, `${path}.mcp`);
+  } else if (store.formatId === "mcp-config" && store.shape) {
+    // A bundle that still describes the entry shape the old way.
+    store.mcp = dialectFromShape(store.shape);
+  }
   if (value.enablement !== undefined) {
     if (!Array.isArray(value.enablement)) {
       fail(`${path}.enablement must be an array (got ${describe(value.enablement)})`);
@@ -221,7 +229,128 @@ function validateStore(value: unknown, path: string): ConfigStore {
     }
     store.needsConfirmation = value.needsConfirmation;
   }
+  if (value.syntax !== undefined) {
+    const syntax = requireString(value.syntax, `${path}.syntax`);
+    if (syntax !== "json" && syntax !== "jsonc" && syntax !== "toml" && syntax !== "yaml") {
+      fail(`${path}.syntax must be "json", "jsonc", "toml" or "yaml" (got ${JSON.stringify(syntax)})`);
+    }
+    store.syntax = syntax;
+  }
+  if (value.platforms !== undefined) {
+    store.platforms = validateStringArray(value.platforms, `${path}.platforms`).map((p, i) =>
+      requireOneOf(p, ["darwin", "win32", "linux"] as const, `${path}.platforms[${i}]`),
+    );
+  }
+  if (value.siblingPaths !== undefined) {
+    store.siblingPaths = validateStringArray(value.siblingPaths, `${path}.siblingPaths`);
+  }
+  if (value.writable !== undefined) {
+    if (value.writable !== false) {
+      fail(`${path}.writable must be false when present (got ${describe(value.writable)})`);
+    }
+    store.writable = false;
+  }
+  if (value.trustGated !== undefined) {
+    if (value.trustGated !== true) {
+      fail(`${path}.trustGated must be true when present (got ${describe(value.trustGated)})`);
+    }
+    store.trustGated = true;
+  }
+  if (value.deprecatedAfter !== undefined) {
+    const month = requireString(value.deprecatedAfter, `${path}.deprecatedAfter`);
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      fail(`${path}.deprecatedAfter must be YYYY-MM (got ${JSON.stringify(month)})`);
+    }
+    store.deprecatedAfter = month;
+  }
+  if (value.writeWhen !== undefined) {
+    const at = `${path}.writeWhen`;
+    if (!isRecord(value.writeWhen)) fail(`${at} must be an object (got ${describe(value.writeWhen)})`);
+    const writeWhenPaths = validatePathOverrides(value.writeWhen.pathByPlatform, `${at}.pathByPlatform`);
+    store.writeWhen = {
+      file: requireString(value.writeWhen.file, `${at}.file`),
+      ...(writeWhenPaths !== undefined ? { pathByPlatform: writeWhenPaths } : {}),
+      scope: requireScope(value.writeWhen.scope, `${at}.scope`),
+      jsonPath: validateStringArray(value.writeWhen.jsonPath, `${at}.jsonPath`),
+      equals: value.writeWhen.equals,
+    };
+  }
   return store;
+}
+
+const MCP_TRANSPORTS: readonly McpTransport[] = ["stdio", "http", "sse", "ws"];
+const MCP_ENV_REFS = ["plain", "vscode", "opencode", "none"] as const;
+
+function requireOneOf<T extends string>(value: unknown, options: readonly T[], path: string): T {
+  if (typeof value !== "string" || !isOneOf(value, options)) {
+    fail(`${path} must be one of ${options.map((o) => JSON.stringify(o)).join(", ")} (got ${describe(value)})`);
+  }
+  return value;
+}
+
+/** Field-by-field `McpDialect` validation; unknown keys are dropped. */
+function validateMcpDialect(value: unknown, path: string): McpDialect {
+  if (!isRecord(value)) fail(`${path} must be an object (got ${describe(value)})`);
+  const root = validateStringArray(value.root, `${path}.root`);
+  if (root.length === 0) fail(`${path}.root must not be empty`);
+
+  const t = value.transport;
+  if (!isRecord(t)) fail(`${path}.transport must be an object (got ${describe(t)})`);
+  const field = t.field === null ? null : requireOneOf(t.field, ["type", "transport"] as const, `${path}.transport.field`);
+  if (!isRecord(t.values)) fail(`${path}.transport.values must be an object (got ${describe(t.values)})`);
+  const values: McpDialect["transport"]["values"] = {};
+  for (const [key, spelled] of Object.entries(t.values)) {
+    const transport = requireOneOf(key, MCP_TRANSPORTS, `${path}.transport.values key`);
+    values[transport] = requireString(spelled, `${path}.transport.values.${key}`);
+  }
+  const transport: McpDialect["transport"] = { field, values };
+  if (t.omitForStdio !== undefined) {
+    if (typeof t.omitForStdio !== "boolean") {
+      fail(`${path}.transport.omitForStdio must be a boolean (got ${describe(t.omitForStdio)})`);
+    }
+    transport.omitForStdio = t.omitForStdio;
+  }
+
+  const supports = validateStringArray(value.supports, `${path}.supports`).map((s, i) =>
+    requireOneOf(s, MCP_TRANSPORTS, `${path}.supports[${i}]`),
+  );
+
+  const dialect: McpDialect = {
+    root,
+    transport,
+    urlField: requireOneOf(value.urlField, ["url", "serverUrl", "httpUrl", "uri"] as const, `${path}.urlField`),
+    command: requireOneOf(value.command, ["string+args", "array"] as const, `${path}.command`),
+    envField: requireOneOf(value.envField, ["env", "environment", "envs"] as const, `${path}.envField`),
+    envRef: requireOneOf(value.envRef, MCP_ENV_REFS, `${path}.envRef`),
+    supports,
+  };
+  if (value.sseUrlField !== undefined) dialect.sseUrlField = requireString(value.sseUrlField, `${path}.sseUrlField`);
+  if (value.altUrlFields !== undefined) dialect.altUrlFields = validateStringArray(value.altUrlFields, `${path}.altUrlFields`);
+  if (value.commandField !== undefined) {
+    dialect.commandField = requireOneOf(value.commandField, ["command", "cmd"] as const, `${path}.commandField`);
+  }
+  if (value.disabled !== undefined) {
+    const at = `${path}.disabled`;
+    if (!isRecord(value.disabled)) fail(`${at} must be an object (got ${describe(value.disabled)})`);
+    if (typeof value.disabled.invert !== "boolean") {
+      fail(`${at}.invert must be a boolean (got ${describe(value.disabled.invert)})`);
+    }
+    dialect.disabled = {
+      field: requireOneOf(value.disabled.field, ["disabled", "enabled"] as const, `${at}.field`),
+      invert: value.disabled.invert,
+    };
+  }
+  if (value.extraFields !== undefined) {
+    if (!isRecord(value.extraFields)) fail(`${path}.extraFields must be an object (got ${describe(value.extraFields)})`);
+    dialect.extraFields = { ...value.extraFields };
+  }
+  if (value.nonServerTypes !== undefined) {
+    dialect.nonServerTypes = validateStringArray(value.nonServerTypes, `${path}.nonServerTypes`);
+  }
+  if (value.nameField !== undefined) {
+    dialect.nameField = requireOneOf(value.nameField, ["name"] as const, `${path}.nameField`);
+  }
+  return dialect;
 }
 
 function validateMarketplaceStore(value: unknown, path: string): MarketplaceStore {
@@ -325,14 +454,14 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
   if (!isRecord(value)) {
     fail(`${path} must be an object (got ${describe(value)})`);
   }
-  const id = requireString(value.id, `${path}.id`);
+  const id = resolveRenamedSurfaceId(requireString(value.id, `${path}.id`));
   if (!isOneOf(id, SURFACE_IDS)) {
     fail(
       `${path}.id "${id}" is not a known surface id. Known ids: ${SURFACE_IDS.join(", ")}. ` +
         `(Surfaces beyond this build's compiled set are not supported until M4.)`,
     );
   }
-  const family = requireString(value.family, `${path}.family`);
+  const family = resolveFamilyAlias(requireString(value.family, `${path}.family`));
   if (!isOneOf(family, PRODUCT_FAMILIES)) {
     fail(
       `${path}.family "${family}" is not a known product family. ` +
@@ -351,9 +480,17 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
   if (!Array.isArray(value.notApplicable)) {
     fail(`${path}.notApplicable must be an array (got ${describe(value.notApplicable)})`);
   }
+  const verifiedAt = requireString(value.verifiedAt, `${path}.verifiedAt`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(verifiedAt)) {
+    fail(`${path}.verifiedAt must be an ISO date YYYY-MM-DD (got ${JSON.stringify(verifiedAt)})`);
+  }
+  const docs = validateStringArray(value.docs, `${path}.docs`);
+  if (docs.length === 0) fail(`${path}.docs must list at least one URL`);
   const surface: SurfaceDescriptor = {
     id,
     label: requireString(value.label, `${path}.label`),
+    verifiedAt,
+    docs,
     family,
     priority: value.priority,
     detect: value.detect.map((probe, i) => validateProbe(probe, `${path}.detect[${i}]`)),
@@ -364,7 +501,46 @@ function validateSurface(value: unknown, path: string): SurfaceDescriptor {
     ),
   };
   if (value.requiredBinary !== undefined) {
-    surface.requiredBinary = requireString(value.requiredBinary, `${path}.requiredBinary`);
+    surface.requiredBinary = Array.isArray(value.requiredBinary)
+      ? validateStringArray(value.requiredBinary, `${path}.requiredBinary`)
+      : requireString(value.requiredBinary, `${path}.requiredBinary`);
+  }
+  if (value.aliases !== undefined) {
+    surface.aliases = validateStringArray(value.aliases, `${path}.aliases`);
+  }
+  if (value.appBundles !== undefined) {
+    surface.appBundles = validateStringArray(value.appBundles, `${path}.appBundles`);
+  }
+  if (value.ambiguousDetect !== undefined) {
+    surface.ambiguousDetect = validateStringArray(value.ambiguousDetect, `${path}.ambiguousDetect`);
+  }
+  if (value.skillsLayout !== undefined) {
+    if (value.skillsLayout !== "nested") {
+      fail(`${path}.skillsLayout must be "nested" when present (got ${describe(value.skillsLayout)})`);
+    }
+    surface.skillsLayout = "nested";
+  }
+  if (value.skillsReadDirect !== undefined) {
+    if (value.skillsReadDirect !== true) {
+      fail(`${path}.skillsReadDirect must be true when present (got ${describe(value.skillsReadDirect)})`);
+    }
+    surface.skillsReadDirect = true;
+  }
+  if (value.compileInstructionFile !== undefined) {
+    surface.compileInstructionFile = requireString(value.compileInstructionFile, `${path}.compileInstructionFile`);
+  }
+  if (value.compileLabel !== undefined) {
+    surface.compileLabel = requireString(value.compileLabel, `${path}.compileLabel`);
+  }
+  if (value.compileRequiredBinary !== undefined) {
+    surface.compileRequiredBinary = requireString(value.compileRequiredBinary, `${path}.compileRequiredBinary`);
+  }
+  if (value.compileSkillsDir !== undefined) {
+    surface.compileSkillsDir =
+      value.compileSkillsDir === null ? null : requireString(value.compileSkillsDir, `${path}.compileSkillsDir`);
+  }
+  if (value.compileGlobalSkillsDir !== undefined) {
+    surface.compileGlobalSkillsDir = requireString(value.compileGlobalSkillsDir, `${path}.compileGlobalSkillsDir`);
   }
   if (value.pluginInstall !== undefined) {
     surface.pluginInstall = validatePluginInstall(value.pluginInstall, `${path}.pluginInstall`);

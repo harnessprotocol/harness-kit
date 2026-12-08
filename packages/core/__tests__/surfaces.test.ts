@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toBundle, fromBundle } from "../src/definitions/bundle.js";
 import { SURFACES, getSurface, PRIORITY_SURFACES } from "../src/surfaces/registry.js";
 import { SURFACE_IDS, TARGET_ALIASES, resolveTargetAlias } from "../src/surfaces/types.js";
 import type { StoreFormatId, SurfaceId } from "../src/surfaces/types.js";
@@ -8,16 +9,23 @@ describe("surface registry", () => {
   it("declares exactly the supported surfaces, in SURFACE_IDS order", () => {
     expect(SURFACES.map((s) => s.id)).toEqual([...SURFACE_IDS]);
   });
-  it("flags exactly the 8 priority surfaces", () => {
+  it("flags exactly the 15 priority surfaces", () => {
     expect([...PRIORITY_SURFACES].sort()).toEqual([
+      "antigravity",
       "claude-code",
       "claude-desktop",
+      "cline",
       "codex",
       "copilot-cli",
       "copilot-vscode",
-      "cursor",
+      "goose",
+      "grok-build",
+      "grok-cli",
+      "kilo",
+      "kiro",
       "opencode",
       "pi",
+      "zed",
     ]);
   });
   it("every surface has a product family and at least one config store", () => {
@@ -26,8 +34,9 @@ describe("surface registry", () => {
       expect(s.stores.length).toBeGreaterThan(0);
     }
   });
-  it("pi marks mcp-server as not applicable", () => {
-    expect(getSurface("pi").notApplicable).toContain("mcp-server");
+  it("pi has built-in MCP: mcp-server is managed, plugin stays not applicable", () => {
+    expect(getSurface("pi").notApplicable).not.toContain("mcp-server");
+    expect(getSurface("pi").notApplicable).toContain("plugin");
   });
   it("codex merges the ChatGPT app, CLI, and IDE extension", () => {
     expect(getSurface("codex").mergedClients).toEqual([
@@ -36,7 +45,7 @@ describe("surface registry", () => {
   });
   it("copilot-vscode workspace MCP store uses the 'servers' root key", () => {
     const store = getSurface("copilot-vscode").stores.find(
-      (st) => st.kind === "mcp-server" && st.scope === "project",
+      (st) => st.kind === "mcp-server" && st.scope === "project" && st.path === ".vscode/mcp.json",
     );
     expect(store?.shape?.rootKey).toBe("servers");
   });
@@ -48,9 +57,9 @@ describe("surface registry", () => {
     const ALLOWED: Partial<Record<HarnessResourceKind, StoreFormatId[]>> = {
       skill: ["skills-dir"],
       instructions: ["markdown-instructions"],
-      "mcp-server": ["json-mcpservers", "toml-codex", "json-opencode"],
+      "mcp-server": ["json-mcpservers", "mcp-config", "toml-codex", "json-opencode"],
       permissions: ["json-generic"],
-      plugin: ["json-claude-plugins", "toml-codex-plugins"],
+      plugin: ["json-claude-plugins", "toml-codex-plugins", "dir-copilot-plugins"],
     };
     for (const s of SURFACES) {
       for (const store of s.stores) {
@@ -99,8 +108,59 @@ describe("target aliases", () => {
     for (const id of SURFACE_IDS) expect(resolveTargetAlias(id)).toBe(id);
     expect(resolveTargetAlias("bogus")).toBe("bogus");
   });
-  it("agents-md is an alias, not a surface", () => {
+  it("aliases are not surfaces", () => {
     expect((SURFACE_IDS as readonly string[]).includes("agents-md")).toBe(false);
-    expect(TARGET_ALIASES).toEqual({ "agents-md": "codex" });
+    expect(TARGET_ALIASES).toEqual({ cursor: "grok-build", windsurf: "devin", "agents-md": "codex" });
+  });
+});
+
+describe("surface verification and detection metadata", () => {
+  it("every surface has verifiedAt and docs", () => {
+    for (const s of SURFACES) {
+      expect(s.verifiedAt, s.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(s.docs.length, s.id).toBeGreaterThanOrEqual(1);
+      for (const url of s.docs) expect(url, s.id).toMatch(/^https:\/\//);
+    }
+  });
+
+  it("fromBundle keeps verifiedAt, docs, aliases, appBundles and detection hints", () => {
+    const base = getSurface("claude-code");
+    const surface = {
+      ...base,
+      aliases: ["cc"],
+      appBundles: ["Claude.app"],
+      requiredBinary: ["claude", "claude-code"],
+      ambiguousDetect: ["AGENTS.md"],
+      stores: [
+        {
+          ...base.stores[0],
+          syntax: "jsonc" as const,
+          writable: false as const,
+          trustGated: true as const,
+          deprecatedAfter: "2027-02",
+          writeWhen: {
+            file: ".vscode/settings.json",
+            pathByPlatform: { linux: ".config/Code/User/settings.json" },
+            scope: "project" as const,
+            jsonPath: ["chat", "enabled"],
+            equals: true,
+          },
+        },
+      ],
+    };
+    const bundle = toBundle({ surfaces: [surface], capabilityMatrix: [], bundleNumber: 1 });
+    const revived = fromBundle(JSON.parse(JSON.stringify(bundle)));
+    expect(revived.surfaces[0]).toEqual(surface);
+  });
+
+  it("fromBundle rejects a surface without verifiedAt or docs", () => {
+    const raw = JSON.parse(
+      JSON.stringify(toBundle({ surfaces: [getSurface("pi")], capabilityMatrix: [], bundleNumber: 1 })),
+    );
+    delete raw.surfaces[0].verifiedAt;
+    expect(() => fromBundle(raw)).toThrow(/verifiedAt/);
+    raw.surfaces[0].verifiedAt = "2026-12-07";
+    raw.surfaces[0].docs = [];
+    expect(() => fromBundle(raw)).toThrow(/docs/);
   });
 });

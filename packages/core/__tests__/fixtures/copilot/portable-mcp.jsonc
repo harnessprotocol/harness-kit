@@ -1,0 +1,16 @@
+// Adapted from the VS Code MCP configuration reference (portable workspace file .mcp.json):
+// https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+{
+  "mcpServers": {
+    "memory": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"]
+    },
+    "docs": {
+      "type": "sse",
+      "url": "https://docs.example.com/sse",
+      "headers": { "X-Team": "${TEAM_ID:-platform}" }
+    }
+  }
+}

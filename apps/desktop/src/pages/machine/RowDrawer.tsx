@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, ErrorNotice } from "@harness-kit/ui";
 import { ArrowRight, X } from "lucide-react";
+import { open as openExternal } from "@tauri-apps/plugin-shell";
 import type { GridRow, MachineDiff, MachineGap, SurfaceId } from "@harness-kit/core";
+import { getSurface } from "@harness-kit/core";
 import { surfaceLabel } from "../../lib/surface-labels";
 import { errorDetails } from "../../lib/error-details";
 import { useToast } from "../../components/ToastProvider";
@@ -17,6 +19,7 @@ import {
 import type { CellActionView } from "./cell-actions";
 import { rowBaselineSource } from "./cell-state";
 import { baselineCompileCommand } from "./team-baseline";
+import { deprecatedAfterFor, docLabels, formatVerifiedDate, writesToTrustGatedStore } from "./surface-facts";
 
 /**
  * Side drawer for one grid row: per-surface entries (scope + provenance),
@@ -235,8 +238,30 @@ export function RowDrawer({
                   <span className="hk-table-mono" style={{ color: "var(--fg-subtle)", fontSize: 9.5 }}>
                     {shortDigest(entry.digest)}
                   </span>
+                  {(() => {
+                    const removed = deprecatedAfterFor(
+                      surfaceId as SurfaceId,
+                      entry.scope,
+                      entry.provenance.file,
+                    );
+                    return removed ? (
+                      <span
+                        style={{
+                          padding: "1px 6px",
+                          borderRadius: 4,
+                          fontSize: 9.5,
+                          fontWeight: 600,
+                          background: "var(--warning-light)",
+                          color: "color-mix(in srgb, var(--warning) 50%, var(--fg-base))",
+                        }}
+                      >
+                        Deprecated format, removed {removed}
+                      </span>
+                    ) : null;
+                  })()}
                 </div>
               ))}
+              <SurfaceVerification surfaceId={surfaceId as SurfaceId} />
             </div>
           ))}
         </div>
@@ -309,6 +334,40 @@ export function RowDrawer({
         />
       )}
     </aside>
+  );
+}
+
+/** "Verified <date>" and the vendor docs it was checked against, opened outside the app. */
+function SurfaceVerification({ surfaceId }: { surfaceId: SurfaceId }) {
+  const { verifiedAt, docs } = getSurface(surfaceId);
+  const labels = docLabels(docs);
+  return (
+    <div
+      style={{
+        marginTop: 6,
+        fontSize: 10,
+        color: "var(--fg-subtle)",
+        display: "flex",
+        gap: 8,
+        alignItems: "baseline",
+        flexWrap: "wrap",
+      }}
+    >
+      <span>Verified {formatVerifiedDate(verifiedAt)}</span>
+      {docs.map((url, index) => (
+        <a
+          key={url}
+          href={url}
+          onClick={(event) => {
+            event.preventDefault();
+            void openExternal(url);
+          }}
+          style={{ color: "var(--accent-text)", textDecoration: "underline", textUnderlineOffset: 2 }}
+        >
+          {labels[index]}
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -435,6 +494,10 @@ function RowActions({
   const [busy, setBusy] = useState(false);
   const [confirmedLoss, setConfirmedLoss] = useState(false);
   const [spent, setSpent] = useState(false);
+  // The surface a trust-gated write landed on; set by a successful apply and
+  // kept through the rescan that follows it. Cleared when the user picks a
+  // different source or target.
+  const [trustNote, setTrustNote] = useState<SurfaceId | null>(null);
 
   useEffect(() => {
     setConfirmedLoss(false);
@@ -498,6 +561,14 @@ function RowActions({
       // the rescan fails and the row never changes.
       setSpent(true);
       setConfirmedLoss(false);
+      if (writesToTrustGatedStore(
+          view.request.to,
+          view.request.kind,
+          view.request.scope,
+          view.plan.changes.map((change) => change.path),
+        )) {
+        setTrustNote(view.request.to);
+      }
       onApplied?.();
     } catch (error) {
       setStatus(null);
@@ -565,7 +636,10 @@ function RowActions({
           <select
             id={sourceId}
             value={source}
-            onChange={(event) => setSource(event.target.value as SurfaceId)}
+            onChange={(event) => {
+              setTrustNote(null);
+              setSource(event.target.value as SurfaceId);
+            }}
             disabled={sources.length < 2}
             className="hk-select"
             style={selectStyle}
@@ -590,7 +664,10 @@ function RowActions({
           <select
             id={targetId}
             value={target}
-            onChange={(event) => setTarget(event.target.value as SurfaceId)}
+            onChange={(event) => {
+              setTrustNote(null);
+              setTarget(event.target.value as SurfaceId);
+            }}
             disabled={targets.length === 0}
             className="hk-select"
             style={selectStyle}
@@ -720,6 +797,12 @@ function RowActions({
       {status && (
         <p style={{ fontSize: 12, margin: 0 }} role="status">
           {status}
+        </p>
+      )}
+
+      {trustNote && (
+        <p style={{ fontSize: 12, margin: 0, color: "var(--fg-muted)" }}>
+          Project file loads only after you trust the folder in {surfaceLabel(trustNote)}
         </p>
       )}
     </div>

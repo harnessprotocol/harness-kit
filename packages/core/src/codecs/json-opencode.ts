@@ -1,18 +1,65 @@
+import { parse as parseJsonc, printParseErrorCode } from "jsonc-parser";
+import type { ParseError } from "jsonc-parser";
 import type { McpServer } from "../types.js";
 import { isRecord } from "../utils/is-record.js";
-import { reverseTranslateServer } from "../adapters/opencode/mcp.js";
-import type { OpenCodeMcpEntry } from "../adapters/opencode/types.js";
+import {
+  OPENCODE_V1_DIALECT,
+  OPENCODE_V2_DIALECT,
+  fromDialect,
+  isEntryDisabled,
+} from "../surfaces/mcp-dialects.js";
+import type { McpDialect } from "../surfaces/mcp-dialects.js";
 
 /**
- * READ-ONLY codec for OpenCode's merged `opencode.json` `mcp` key
- * (design.md §3, D2 — `json-opencode` is an irregular format handled by
- * code). Thin wrapper: entry translation delegates to the existing OpenCode
- * reverse translator in adapters/opencode/mcp.ts so both paths map
- * `{type:"local",command:[...]}` / `{type:"remote",url}` identically. Pure
- * string → data: file IO and provenance stamping live in
- * observe/read-store.ts (readOpenCodeMcp in the adapter stays the
- * import-side entry point, hardwired to cwd/opencode.json).
+ * Codec for OpenCode's merged `opencode.json` / `opencode.jsonc` `mcp` key
+ * (design.md §3, D2 and C5 — `json-opencode` is an irregular format handled by
+ * code). OpenCode 2 nests servers under `mcp.servers`; 1.x put the names
+ * directly under `mcp`. Which one a FILE uses is decided from the file itself
+ * (`detectOpencodeShape`), which static dialect data cannot express, so this
+ * format stays code while the entry shapes are `OPENCODE_V1_DIALECT` /
+ * `OPENCODE_V2_DIALECT`. Pure string → data: file IO and provenance stamping
+ * live in observe/read-store.ts and write/write-store.ts. Files are read as
+ * JSONC (comments and trailing commas), which OpenCode accepts in both names.
  */
+
+/** `empty`: no server entries yet, so a write picks V2. */
+export type OpencodeShape = "v1" | "v2" | "empty";
+
+function isOpencodeEntry(value: unknown): boolean {
+  return isRecord(value) && (value.type === "local" || value.type === "remote");
+}
+
+/**
+ * Which `mcp` shape a parsed document holds. `v2` when `mcp.servers` is an
+ * object of servers; `v1` when `mcp` itself holds an entry with `type`
+ * local/remote (a V1 server may be named "servers", so an object whose own
+ * `type` is local/remote is a V1 entry, not the V2 map); otherwise `empty`.
+ */
+export function detectOpencodeShape(doc: unknown): OpencodeShape {
+  const mcp = isRecord(doc) ? doc.mcp : undefined;
+  if (!isRecord(mcp)) return "empty";
+  const servers = mcp.servers;
+  if (isRecord(servers) && !isOpencodeEntry(servers)) return "v2";
+  if (Object.values(mcp).some(isOpencodeEntry)) return "v1";
+  return "empty";
+}
+
+/** The dialect a write targets for a detected shape: V1 stays V1, everything else is V2. */
+export function opencodeDialectFor(shape: OpencodeShape): McpDialect {
+  return shape === "v1" ? OPENCODE_V1_DIALECT : OPENCODE_V2_DIALECT;
+}
+
+/** Parse JSONC text; the error text, or the document. */
+export function parseOpencodeDocument(text: string): { doc: unknown; error?: string } {
+  if (text.trim() === "") return { doc: {} };
+  const errors: ParseError[] = [];
+  const doc = parseJsonc(text, errors, { allowTrailingComma: true });
+  if (errors.length > 0) {
+    const first = errors[0]!;
+    return { doc: undefined, error: `${printParseErrorCode(first.error)} at offset ${first.offset}` };
+  }
+  return { doc };
+}
 
 /**
  * MCP value read from an opencode.json entry. Pinned behavior: a server with
@@ -32,13 +79,11 @@ export interface OpenCodeMcpReadResult {
  * and untranslatable entries become skipped-with-reason.
  */
 export function readOpenCodeMcpConfig(content: string): OpenCodeMcpReadResult {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(content);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { entries: [], skipped: [{ reason: `invalid JSON: ${message}` }] };
+  const parsed = parseOpencodeDocument(content);
+  if (parsed.error !== undefined) {
+    return { entries: [], skipped: [{ reason: `invalid JSON: ${parsed.error}` }] };
   }
+  const doc = parsed.doc;
 
   const entries: OpenCodeMcpReadResult["entries"] = [];
   const skipped: OpenCodeMcpReadResult["skipped"] = [];
@@ -58,22 +103,24 @@ export function readOpenCodeMcpConfig(content: string): OpenCodeMcpReadResult {
     return { entries, skipped };
   }
 
-  for (const [name, raw] of Object.entries(mcp)) {
+  const dialect = detectOpencodeShape(doc) === "v2" ? OPENCODE_V2_DIALECT : OPENCODE_V1_DIALECT;
+  const map = dialect === OPENCODE_V2_DIALECT ? (mcp.servers as Record<string, unknown>) : mcp;
+
+  for (const [name, raw] of Object.entries(map)) {
     if (!isRecord(raw)) {
       skipped.push({ reason: `mcp server '${name}' is not an object — skipped, not observed.` });
       continue;
     }
-    const entry = raw as unknown as OpenCodeMcpEntry;
-    const reversed = reverseTranslateServer(entry);
+    const reversed = fromDialect(raw, dialect);
     if (!reversed) {
       skipped.push({
-        reason: `mcp server '${name}' has an unrecognized or incomplete shape (type: ${String(entry.type)}) — skipped, not observed.`,
+        reason: `mcp server '${name}' has an unrecognized or incomplete shape (type: ${String(raw.type)}) — skipped, not observed.`,
       });
       continue;
     }
     entries.push({
       name,
-      value: { ...reversed, ...(entry.enabled === false ? { enabled: false as const } : {}) },
+      value: { ...reversed, ...(isEntryDisabled(raw, dialect) ? { enabled: false as const } : {}) },
     });
   }
 

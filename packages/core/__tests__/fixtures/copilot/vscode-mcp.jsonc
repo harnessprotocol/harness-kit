@@ -1,0 +1,18 @@
+// Adapted from the VS Code MCP configuration reference (deprecated "Local harness" file):
+// https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+{
+  "servers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    // stdio server with an env reference
+    "perplexity": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@perplexity-ai/mcp-server"],
+      "env": { "PERPLEXITY_API_KEY": "${env:PERPLEXITY_API_KEY}" }
+    }
+  },
+  "inputs": []
+}

@@ -134,6 +134,28 @@ fn granted_plugin_calls_are_not_refused_by_the_acl() {
     }
 }
 
+/// The generated read-scope capability (capabilities/read-scope.json) reaches a
+/// new surface's store through the read commands. `exists` only reads, so this
+/// touches nothing on disk. (mkdir reach is checked statically by the desktop
+/// vitest read-scope-generated.test.ts; a runtime mkdir probe would create a
+/// directory if the scope were wrong.)
+#[cfg(target_os = "macos")]
+#[test]
+fn generated_read_scope_lets_exists_reach_a_new_surface_store() {
+    let app = app();
+    let home = dirs::home_dir().expect("home dir");
+    for relative in [".config/zed/settings.json", ".codeium/windsurf/mcp_config.json"] {
+        let path = home.join(relative);
+        if let Err(e) = call(&app, "plugin:fs|exists", serde_json::json!({ "path": path }), "tauri://localhost") {
+            panic!("exists on {relative} must be in the generated read scope: {e}");
+        }
+    }
+    let outside = home.join(".ssh/harness-kit-scope-probe");
+    let err = call(&app, "plugin:fs|exists", serde_json::json!({ "path": outside }), "tauri://localhost")
+        .expect_err("a path outside every scope must be refused");
+    assert!(err.to_string().contains("forbidden path"), "refused for another reason: {err}");
+}
+
 #[test]
 fn ungranted_plugin_calls_are_refused_by_the_acl() {
     let app = app();

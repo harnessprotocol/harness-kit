@@ -1,21 +1,23 @@
 # harness-sync
 
-Syncs AI tool configurations bidirectionally across all 8 supported targets: Claude Code, Cursor, GitHub Copilot, Codex, OpenCode, Windsurf, Gemini CLI, and Junie. Inventories installed skills, instruction blocks, and MCP server configs on each detected platform, reports what's out of sync, and lets you push or pull changes.
+Syncs AI tool configurations bidirectionally across all 17 supported targets: Claude Code, Grok Build, GitHub Copilot, Codex, OpenCode, Devin, Gemini CLI, Junie, Grok Build CLI, Antigravity, Zed, Cline, Goose, Kilo Code, Kiro, Qwen Code and Amp. Inventories installed skills, instruction blocks, and MCP server configs on each detected platform, reports what's out of sync, and lets you push or pull changes.
 
 ## Usage
 
 ```
 /harness-sync
-/harness-sync --target cursor
-/harness-sync --target windsurf
+/harness-sync --target grok-build
+/harness-sync --target devin
 ```
+
+Cursor is now Grok Build and Windsurf is now Devin. The old ids `cursor` and `windsurf` still work.
 
 Without a flag, detects all platforms present in the project and compares them.
 
 ## What It Does
 
-1. Detects which AI tools are configured in the project (any of the 8 supported targets)
-2. Inventories skills, MCP configs, and harness instruction blocks on each platform — Codex, OpenCode, Windsurf, Gemini CLI, and Junie share one `AGENTS.md`, inventoried once
+1. Detects which AI tools are configured in the project (any of the 17 supported targets)
+2. Inventories skills, MCP configs, and harness instruction blocks on each platform — every target except Claude Code, Grok Build and Copilot shares one `AGENTS.md`, inventoried once
 3. Reports divergence — what's missing, what differs, what's in sync
 4. Asks which sync direction you want (push or pull)
 5. Detects and surfaces conflicts — shows both versions side by side, never overwrites silently
@@ -26,7 +28,7 @@ Without a flag, detects all platforms present in the project and compares them.
 
 | Flag | Description |
 |------|-------------|
-| `--target <tool>` | Restrict scope to one platform: `claude-code`, `cursor`, `copilot`, `codex`, `opencode`, `windsurf`, `gemini`, or `junie`. Useful when you only want to push from one platform to another specific one, ignoring unrelated platforms. All platforms are still inventoried for the divergence report. |
+| `--target <tool>` | Restrict scope to one platform: any of the 17 target ids (`claude-code`, `grok-build`, `copilot`, `codex`, `opencode`, `devin`, `gemini`, `junie`, `grok-cli`, `antigravity`, `zed`, `cline`, `goose`, `kilo`, `kiro`, `qwen`, `amp`). Useful when you only want to push from one platform to another specific one, ignoring unrelated platforms. All platforms are still inventoried for the divergence report. |
 
 ## Divergence Report
 
@@ -38,10 +40,10 @@ Divergence detected:
 Skills:
   ✓ research  — all platforms
   ✓ explain   — all platforms
-  ✗ orient    — Claude Code only (missing from Cursor, Copilot)
+  ✗ orient    — Claude Code only (missing from Grok Build, Copilot)
 
 MCP:
-  △ postgres  — Claude Code, Cursor (missing from Copilot)
+  △ postgres  — Claude Code, Grok Build (missing from Copilot)
   ✗ filesystem — Claude Code only
 
 Instructions:
@@ -52,7 +54,7 @@ Instructions:
 
 **Push** — pick any detected platform as the source of truth, write its content to the others. Uses harness-compile logic for consistent output (marker blocks, frontmatter, MCP merging).
 
-**Pull** — read native changes from any non-Claude-Code platform's config files (Cursor, Copilot, or the shared `AGENTS.md` for Codex/OpenCode/Windsurf/Gemini CLI/Junie), merge them back into `harness.yaml`, then recompile everything. This modifies your `harness.yaml` source of truth — you'll be asked to confirm before any changes are written.
+**Pull** — read native changes from any non-Claude-Code platform's config files (Grok Build, Copilot, or the shared `AGENTS.md` for every other target), merge them back into `harness.yaml`, then recompile everything. This modifies your `harness.yaml` source of truth — you'll be asked to confirm before any changes are written.
 
 ## Conflict Handling
 
@@ -64,12 +66,12 @@ Conflict: my-harness:operational
 Claude Code (CLAUDE.md):
   [content A]
 
-Cursor (.cursor/rules/harness.mdc):
+Grok Build (.cursor/rules/harness.mdc):
   [content B]
 
 How would you like to resolve this?
-1. Use Claude Code version (overwrite Cursor)
-2. Use Cursor version (overwrite Claude Code)
+1. Use Claude Code version (overwrite Grok Build)
+2. Use Grok Build version (overwrite Claude Code)
 3. Edit manually first, then re-run /harness-sync
 4. Skip this conflict for now
 ```
@@ -83,14 +85,15 @@ Skills are tracked by install location and labelled accordingly:
 | Location | Tag | Notes |
 |----------|-----|-------|
 | `~/.claude/skills/` | `(global)` | Claude Code global install via plugin marketplace |
-| `.cursor/skills/` | `(local)` | Cursor project-local skill file |
-| `~/.cursor/skills/` | `(global)` | Cursor global skills (if directory exists) |
+| `.cursor/skills/` | `(local)` | Grok Build project-local skill file |
+| `~/.cursor/skills/` | `(global)` | Grok Build global skills (if directory exists) |
 | `.github/skills/` | `(local)` | Copilot project-local skill file |
-| `.agents/skills/` | `(shared)` | Codex's skill directory, also the agentskills.io shared location |
+| `.agents/skills/` | `(shared)` | agentskills.io shared location: Codex, Grok Build CLI, Antigravity, Zed, Cline, Goose, Kilo Code, Kiro, Qwen Code, Amp |
 | `.opencode/skills/` | `(local)` | OpenCode project-local skill file |
-| `.windsurf/skills/` | `(local)` | Windsurf project-local skill file |
+| `.windsurf/skills/`, `.devin/skills/` | `(local)` | Devin project-local skill file |
 | `.gemini/skills/` | `(local)` | Gemini CLI project-local skill file |
 | `.junie/skills/` | `(local)` | Junie project-local skill file |
+| `.grok/skills/`, `.kiro/skills/`, `.qwen/skills/` | `(local)` | Grok Build CLI, Kiro and Qwen Code project-local skill files |
 
 Global and project-local installs are not interchangeable — the sync report distinguishes them.
 

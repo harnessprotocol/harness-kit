@@ -3,7 +3,8 @@ import type { AdapterId } from "../adapters/adapter.js";
 import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import { getTarget } from "../compile/targets.js";
 import type { McpServer, SurfaceId } from "../types.js";
-import { fromDialect, type EnvRefDialect } from "../compile/env-refs.js";
+import type { EnvRefDialect } from "../compile/env-refs.js";
+import { CLAUDE_DIALECT, fromDialect as fromMcpDialect } from "../surfaces/mcp-dialects.js";
 import { readJsonOrDefault } from "../utils/read-json.js";
 import type { ImportedMcpServers, Provenance } from "./types.js";
 
@@ -16,52 +17,20 @@ export interface McpJsonEntry {
   headers?: Record<string, string>;
 }
 
-const NETWORK_TRANSPORTS = new Set(["http", "sse", "ws"]);
-
 /**
  * Reverses `translateServer()` in compile/mcp-servers.ts. Returns null for an
  * entry that doesn't have enough structure to be a valid McpServer (missing
  * command for stdio, missing url for network) — callers record these as
  * skipped-with-reason rather than silently dropping them.
  *
- * Exported for reuse by the read-side store executors (observe/read-store.ts)
- * so both paths translate the common shapes identically.
+ * A thin wrapper over `fromDialect` with the Claude dialect; exported for
+ * the read-side store executors (observe/read-store.ts).
  */
 export function reverseTranslateServer(
   entry: McpJsonEntry,
   dialect: EnvRefDialect = "plain",
 ): McpServer | null {
-  const d = (v: string) => (dialect === "vscode" ? fromDialect(v) : v);
-  const dMap = (m: Record<string, string>) =>
-    Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "string" ? d(v) : v]));
-  // Precedence: an explicit `type` wins. With no `type`, `command` means
-  // stdio and a `url` without a `command` means a remote (http) server —
-  // Cursor and Claude Code both write url entries with no `type`.
-  const type = entry.type ?? (entry.url && !entry.command ? "http" : "stdio");
-
-  if (type === "stdio") {
-    if (!entry.command) return null;
-    const server: McpServer = {
-      transport: "stdio",
-      command: entry.command,
-      ...(entry.args ? { args: entry.args.map((a) => (typeof a === "string" ? d(a) : a)) } : {}),
-      ...(entry.env ? { env: dMap(entry.env) } : {}),
-    };
-    return server;
-  }
-
-  // Any non-stdio type that carries a url is remote. Known transports keep
-  // their name; spellings like "streamable-http" read as http.
-  if (entry.url) {
-    const server: McpServer = {
-      transport: NETWORK_TRANSPORTS.has(type) ? (type as "http" | "sse" | "ws") : "http",
-      url: d(entry.url),
-      ...(entry.headers ? { headers: dMap(entry.headers) } : {}),
-    };
-    return server;
-  }
-
-  return null;
+  return fromMcpDialect(entry as Record<string, unknown>, { ...CLAUDE_DIALECT, envRef: dialect });
 }
 
 /** Root key and env-ref dialect for a compile target's MCP file, from target metadata. */

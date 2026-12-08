@@ -1,4 +1,6 @@
-import { translateServer } from "../adapters/opencode/config-file.js";
+import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "../codecs/json-opencode.js";
+import { McpFileParseError, readMcpMap, writeMcpEntry } from "../codecs/mcp-file.js";
+import { UnsupportedTransportError, dialectFromShape, isNonServerEntry, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
 import { writeCodexMcp } from "../codecs/toml-codex.js";
 import type { CodexMcpValue } from "../codecs/toml-codex.js";
 import {
@@ -8,10 +10,12 @@ import {
   findMarkerBlock,
   syncedInstructionsContent,
 } from "../compile/markers.js";
-import { migrateLegacyMcpRoot, translateServer as translateMcpJson } from "../compile/mcp-servers.js";
+import { parse as parseJsonc } from "jsonc-parser";
+import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessResourceKind } from "../portability/types.js";
-import type { ConfigStore, StoreFormatId } from "../surfaces/types.js";
+import { storeAppliesOn } from "../surfaces/types.js";
+import type { ConfigStore, StoreFormatId, SurfaceDescriptor, SurfaceScope } from "../surfaces/types.js";
 import type { McpServer } from "../types.js";
 import { isRecord } from "../utils/is-record.js";
 import type { InstructionsStoreValue, SkillStoreValue } from "../observe/read-store.js";
@@ -113,13 +117,121 @@ async function writeJsonMcpServers(
   if (edit.value === null) delete servers[edit.name];
   // The portable shape keys transport as `transport`; the native file keys it
   // as `type`. Writing the portable value verbatim would leak an internal
-  // field into the user's config.
-  else servers[edit.name] = translateMcpJson(edit.value as McpServer, store.shape?.envRefDialect);
+  // field into the user's config. The entry merges onto the one already there,
+  // so fields harness-kit does not model (oauth, tools, autoApprove) survive.
+  else {
+    const current = servers[edit.name];
+    try {
+      servers[edit.name] = toMcpDialect(
+        edit.value as McpServer,
+        dialectFromShape(store.shape),
+        isRecord(current) ? current : undefined,
+      );
+    } catch (error) {
+      if (error instanceof UnsupportedTransportError) return unsupported(error.message);
+      throw error;
+    }
+  }
 
   return {
     supported: true,
     changes: [{ path, before, after: serializeJson({ ...(doc as Record<string, unknown>), [rootKey]: servers }) }],
   };
+}
+
+/**
+ * Of several files a harness reads as one config, the one an edit belongs in:
+ * the only one that exists, `candidates[0]` when none does. `conflict` lists
+ * the files when more than one exists, because an edit would land in an
+ * arbitrary one. Shared by OpenCode and every store with `siblingPaths`.
+ */
+async function pickExistingConfig(
+  fs: FsProvider,
+  candidates: string[],
+): Promise<{ path: string } | { conflict: string[] }> {
+  const present: string[] = [];
+  for (const candidate of candidates) if (await fs.exists(candidate)) present.push(candidate);
+  if (present.length > 1) return { conflict: present };
+  return { path: present[0] ?? candidates[0]! };
+}
+
+// ── mcp-config ──────────────────────────────────────────────────
+
+const ENV_REFERENCE = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/;
+
+/** The first field of `server` holding a `${NAME}` reference (e.g. "env.API_KEY", "url"), or null. */
+function findEnvReference(server: McpServer): string | null {
+  const holds = (v: unknown): boolean => typeof v === "string" && ENV_REFERENCE.test(v);
+  if (server.transport === "stdio") {
+    if (holds(server.command)) return "command";
+    const arg = (server.args ?? []).findIndex(holds);
+    if (arg !== -1) return `args[${arg}]`;
+    for (const [k, v] of Object.entries(server.env ?? {})) if (holds(v)) return `env.${k}`;
+    return null;
+  }
+  if (holds(server.url)) return "url";
+  for (const [k, v] of Object.entries(server.headers ?? {})) if (holds(v)) return `headers.${k}`;
+  return null;
+}
+
+async function writeMcpConfig(
+  fs: FsProvider,
+  store: ConfigStore,
+  requestedPath: string,
+  edit: StoreEdit,
+): Promise<StoreWritePlan> {
+  let path = requestedPath;
+  if (store.writable === false) {
+    return unsupported(`${path} is read-only in harness-kit (legacy location)`);
+  }
+  if (store.siblingPaths && requestedPath.endsWith(store.path)) {
+    const root = requestedPath.slice(0, requestedPath.length - store.path.length);
+    const picked = await pickExistingConfig(fs, [requestedPath, ...store.siblingPaths.map((s) => `${root}${s}`)]);
+    if ("conflict" in picked) {
+      return unsupported(
+        `both ${picked.conflict.join(" and ")} exist — the harness reads them as one config, so harness-kit will not guess which to edit. Remove or merge one.`,
+      );
+    }
+    path = picked.path;
+  }
+  const dialect = store.mcp;
+  if (!dialect) return unsupported(`${path}: the store declares no mcp dialect.`);
+  const syntax = store.syntax ?? "json";
+  const before = await readBefore(fs, path);
+  const text = before ?? "";
+
+  let entry: Record<string, unknown> | null = null;
+  if (edit.value !== null) {
+    const { entries, error } = readMcpMap(text, syntax, dialect.root);
+    if (error !== undefined) {
+      return unsupported(`${path} is not valid ${syntax} (${error}) — fix it before syncing into it.`);
+    }
+    const current = entries[edit.name];
+    if (isRecord(current) && isNonServerEntry(current, dialect)) {
+      return unsupported(`${path}: '${edit.name}' is a built-in extension, not an MCP server — harness-kit will not replace it.`);
+    }
+    if (dialect.envRef === "none") {
+      const at = findEnvReference(edit.value as McpServer);
+      if (at !== null) {
+        return unsupported(
+          `${path}: this harness expands no environment references, and '${at}' holds a \${NAME} reference that would be written literally — set a literal value or remove the reference.`,
+        );
+      }
+    }
+    try {
+      entry = toMcpDialect(edit.value as McpServer, dialect, isRecord(current) ? current : undefined, undefined, edit.name);
+    } catch (error) {
+      if (error instanceof UnsupportedTransportError) return unsupported(error.message);
+      throw error;
+    }
+  }
+  try {
+    const after = writeMcpEntry(text, syntax, dialect.root, edit.name, entry);
+    return { supported: true, changes: after === text ? [] : [{ path, before, after }] };
+  } catch (error) {
+    if (error instanceof McpFileParseError) return unsupported(`${path}: ${error.message}`);
+    throw error;
+  }
 }
 
 // ── toml-codex ──────────────────────────────────────────────────
@@ -149,28 +261,58 @@ async function writeTomlCodex(
 async function writeJsonOpencode(
   fs: FsProvider,
   _store: ConfigStore,
-  path: string,
+  requestedPath: string,
   edit: StoreEdit,
 ): Promise<StoreWritePlan> {
-  const before = await readBefore(fs, path);
-  let doc: unknown = {};
-  if (before !== null && before.trim().length > 0) {
-    try {
-      doc = JSON.parse(before);
-    } catch (error) {
+  let path = requestedPath;
+  // OpenCode reads `opencode.json` or `opencode.jsonc`. Write the one that
+  // exists; with both present the edit would land in an arbitrary one, so refuse.
+  const names = ["opencode.json", "opencode.jsonc"];
+  const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const dir = path.slice(0, slash + 1);
+  if (names.includes(path.slice(slash + 1))) {
+    const [jsonPath, jsoncPath] = names.map((n) => `${dir}${n}`) as [string, string];
+    const picked = await pickExistingConfig(fs, [path, ...[jsonPath, jsoncPath].filter((p) => p !== path)]);
+    if ("conflict" in picked) {
       return unsupported(
-        `${path} is not valid JSON (${error instanceof Error ? error.message : String(error)}) — fix it before syncing into it.`,
+        `both ${jsonPath} and ${jsoncPath} exist — OpenCode merges them, so harness-kit will not guess which to edit. Remove or merge one.`,
       );
     }
+    path = picked.path;
   }
-  if (!isRecord(doc)) return unsupported(`${path} is not a JSON object.`);
+  const before = await readBefore(fs, path);
+  const text = before ?? "";
+  const parsed = parseOpencodeDocument(text);
+  if (parsed.error !== undefined) {
+    return unsupported(`${path} is not valid JSON (${parsed.error}) — fix it before syncing into it.`);
+  }
+  if (!isRecord(parsed.doc)) return unsupported(`${path} is not a JSON object.`);
 
-  const existing = doc.mcp;
-  const mcp = isRecord(existing) ? { ...existing } : {};
-  if (edit.value === null) delete mcp[edit.name];
-  else mcp[edit.name] = translateServer(edit.value as McpServer);
+  // C5: a file already holding V1 entries stays V1; anything else gets V2.
+  const dialect = opencodeDialectFor(detectOpencodeShape(parsed.doc));
+  const existing = readMcpMap(text, "jsonc", dialect.root).entries[edit.name];
 
-  return { supported: true, changes: [{ path, before, after: serializeJson({ ...doc, mcp }) }] };
+  let entry: Record<string, unknown> | null = null;
+  if (edit.value !== null) {
+    try {
+      entry = toMcpDialect(
+        edit.value as McpServer,
+        dialect,
+        isRecord(existing) ? existing : undefined,
+        "OpenCode",
+      );
+    } catch (error) {
+      if (error instanceof UnsupportedTransportError) return unsupported(error.message);
+      throw error;
+    }
+  }
+  try {
+    const after = writeMcpEntry(text, "jsonc", dialect.root, edit.name, entry);
+    return { supported: true, changes: after === text ? [] : [{ path, before, after }] };
+  } catch (error) {
+    if (error instanceof McpFileParseError) return unsupported(`${path}: ${error.message}`);
+    throw error;
+  }
 }
 
 // ── skills-dir ──────────────────────────────────────────────────
@@ -293,6 +435,7 @@ type StoreWriter = (
  */
 const WRITERS: Record<StoreFormatId, StoreWriter | null> = {
   "json-mcpservers": writeJsonMcpServers,
+  "mcp-config": writeMcpConfig,
   "json-generic": null,
   "skills-dir": writeSkillsDir,
   "markdown-instructions": writeMarkdownInstructions,
@@ -300,6 +443,7 @@ const WRITERS: Record<StoreFormatId, StoreWriter | null> = {
   "json-opencode": writeJsonOpencode,
   "json-claude-plugins": null,
   "toml-codex-plugins": null,
+  "dir-copilot-plugins": null,
 };
 
 /**
@@ -339,6 +483,15 @@ export function isWritableFormat(formatId: StoreFormatId): boolean {
 }
 
 /**
+ * Whether harness-kit may write this store: its format has a writer and the
+ * descriptor has not declared it read-only (`writable: false`, e.g. Copilot
+ * CLI's shared MCP file seen from the VS Code surface).
+ */
+export function isWritableStore(store: ConfigStore): boolean {
+  return store.writable !== false && isWritableFormat(store.formatId);
+}
+
+/**
  * Resolve a format's writer, or null when this build has none.
  *
  * `hasOwnProperty` rather than a bare index: an unknown formatId must fail
@@ -369,6 +522,9 @@ export async function planStoreWrite(
 ): Promise<StoreWritePlan> {
   const kindReason = unsupportedKindReason(edit.kind);
   if (kindReason !== null) return unsupported(kindReason);
+  if (store.writable === false && store.formatId !== "mcp-config") {
+    return unsupported(`${absolutePath} is read-only in harness-kit`);
+  }
   const writer = lookupWriter(store.formatId);
   if (!writer) {
     return unsupported(
@@ -376,4 +532,56 @@ export async function planStoreWrite(
     );
   }
   return writer(fs, store, absolutePath, edit);
+}
+
+/**
+ * Whether a store's `writeWhen` condition holds. A store without one always
+ * qualifies. The condition file is read as JSONC (VS Code settings allow
+ * comments and trailing commas); a missing, unreadable or unparseable file,
+ * or a missing key, means the condition does not hold. Only user-scope
+ * condition files are supported: the signature carries no project root.
+ */
+async function writeWhenHolds(
+  store: ConfigStore,
+  fs: FsProvider,
+  homeRoot: string,
+  platform: "darwin" | "win32" | "linux",
+): Promise<boolean> {
+  const when = store.writeWhen;
+  if (when === undefined) return true;
+  if (when.scope !== "user") return false;
+  const path = fs.joinPath(homeRoot, when.pathByPlatform?.[platform] ?? when.file);
+  const text = await readBefore(fs, path);
+  if (text === null) return false;
+  const doc = parseJsonc(text, [], { allowTrailingComma: true });
+  let node: unknown = doc;
+  for (const segment of when.jsonPath) {
+    if (!isRecord(node)) return false;
+    node = node[segment];
+  }
+  return node === when.equals;
+}
+
+/**
+ * The single place that picks a write target for (surface, kind, scope):
+ * among the surface's writable stores of that kind and scope, in declaration
+ * order, the first whose `writeWhen` is absent or satisfied. Null when none
+ * qualifies. `platform` selects `pathByPlatform` entries (default darwin;
+ * core never reads the host platform).
+ */
+export async function resolveWriteStore(
+  surface: SurfaceDescriptor,
+  kind: HarnessResourceKind,
+  scope: SurfaceScope,
+  fs: FsProvider,
+  homeRoot: string,
+  platform: "darwin" | "win32" | "linux" = "darwin",
+): Promise<ConfigStore | null> {
+  for (const store of surface.stores) {
+    if (store.kind !== kind || store.scope !== scope) continue;
+    if (!isWritableStore(store)) continue;
+    if (!storeAppliesOn(store, platform)) continue;
+    if (await writeWhenHolds(store, fs, homeRoot, platform)) return store;
+  }
+  return null;
 }

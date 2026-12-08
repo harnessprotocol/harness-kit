@@ -159,7 +159,7 @@ describe("compiling architectural-constraints", () => {
   // five of eight targets, and constraints reaching three of eight is worse than none.
   it("reaches every target platform", async () => {
     const fs = new MockFsProvider();
-    const targets = ["claude-code", "cursor", "copilot-vscode", "codex"] as const;
+    const targets = ["claude-code", "grok-build", "copilot-vscode", "codex"] as const;
     const result = await compile(HEADER + CONSTRAINTS, [...targets], fs, {
       dryRun: true,
     });
@@ -178,7 +178,7 @@ describe("compiling architectural-constraints", () => {
   // needs its own when it is the only thing in the file.
   it("gives cursor frontmatter when constraints stands alone", async () => {
     const fs = new MockFsProvider();
-    const result = await compile(HEADER + CONSTRAINTS, ["cursor"], fs, { dryRun: true });
+    const result = await compile(HEADER + CONSTRAINTS, ["grok-build"], fs, { dryRun: true });
     const mdc = result.files.find((f) => f.path === ".cursor/rules/harness.mdc")!;
     expect(mdc.content.startsWith("---\n")).toBe(true);
     expect(mdc.content).toContain("alwaysApply: true");

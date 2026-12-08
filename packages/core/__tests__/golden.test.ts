@@ -23,11 +23,11 @@ const GOLDEN_DIR = resolve(import.meta.dirname, "..", "fixtures", "golden");
 
 const ALL_TARGETS: SurfaceId[] = [
   "claude-code",
-  "cursor",
+  "grok-build",
   "copilot-vscode",
   "codex",
   "opencode",
-  "windsurf",
+  "devin",
   "gemini",
   "junie",
 ];

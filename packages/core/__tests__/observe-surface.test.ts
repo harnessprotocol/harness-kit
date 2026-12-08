@@ -108,7 +108,7 @@ describe("observeSurface: scope attribution", () => {
   });
 
   it("cursor yields the same-named server at both scopes — two resources, no dedup", async () => {
-    const observation = await observeSurface(machineFs(), getSurface("cursor"), OPTS);
+    const observation = await observeSurface(machineFs(), getSurface("grok-build"), OPTS);
 
     const postgres = observation.resources.filter(
       (r) => r.kind === "mcp-server" && r.name === "postgres",
@@ -161,11 +161,12 @@ describe("observeSurface: machine-only mode (projectRoot null)", () => {
     // With no project root there is nothing project paths could resolve
     // against — every probed/read path must live under the home root.
     for (const path of fs.existsCalls) {
-      expect(path.startsWith(`${HOME}/`)).toBe(true);
+      // .app bundle probes are the one absolute, machine-wide location.
+      expect(path.startsWith(`${HOME}/`) || path.startsWith("/Applications/")).toBe(true);
     }
 
     // Surfaces detectable only via project probes are undetected.
-    const windsurf = observations.find((o) => o.surface === "windsurf")!;
+    const windsurf = observations.find((o) => o.surface === "devin")!;
     expect(windsurf.detected).toBe(false);
   });
 });
@@ -201,13 +202,35 @@ describe("observeSurface: platform path resolution", () => {
     expect(observation.resources[0].provenance.file).toBe(macPath);
   });
 
+  it("claude-desktop on linux resolves the .config/Claude path", async () => {
+    const linuxPath = `${HOME}/.config/Claude/claude_desktop_config.json`;
+    const fs = new MockFsProvider({ [linuxPath]: config }, PROJECT, HOME);
+
+    const observation = await observeSurface(fs, getSurface("claude-desktop"), {
+      projectRoot: PROJECT,
+      homeRoot: HOME,
+      platform: "linux",
+    });
+
+    expect(observation.resources[0]?.provenance.file).toBe(linuxPath);
+  });
+
   it("a platform with no override falls back to the default path (linux → Library default)", async () => {
-    // claude-desktop declares only darwin/win32 overrides; linux falls back
+    // A descriptor that declares only darwin/win32 overrides: linux falls back
     // to `path` (the darwin/default value) per the registry contract.
+    const base = getSurface("claude-desktop");
+    const darwinWinOnly = {
+      ...base,
+      detect: base.detect.map((p) => ({ ...p, pathByPlatform: { darwin: p.pathByPlatform?.darwin, win32: p.pathByPlatform?.win32 } })),
+      stores: base.stores.map((st) => ({
+        ...st,
+        pathByPlatform: { darwin: st.pathByPlatform?.darwin, win32: st.pathByPlatform?.win32 },
+      })),
+    } as typeof base;
     const macPath = `${HOME}/Library/Application Support/Claude/claude_desktop_config.json`;
     const fs = new MockFsProvider({ [macPath]: config }, PROJECT, HOME);
 
-    const observation = await observeSurface(fs, getSurface("claude-desktop"), {
+    const observation = await observeSurface(fs, darwinWinOnly, {
       projectRoot: PROJECT,
       homeRoot: HOME,
       platform: "linux",
@@ -281,12 +304,13 @@ describe("observeAllSurfaces", () => {
     const claudeCode = observations.find((o) => o.surface === "claude-code")!;
     expect(claudeCode.skipped.map((s) => s.file)).toEqual([blocked]);
 
-    const cursor = observations.find((o) => o.surface === "cursor")!;
+    const cursor = observations.find((o) => o.surface === "grok-build")!;
     expect(cursor.skipped).toEqual([]);
     expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
 
     const copilotCli = observations.find((o) => o.surface === "copilot-cli")!;
-    expect(copilotCli.resources.map((r) => r.name)).toEqual(["playwright"]);
+    // Copilot CLI also reads the project's .mcp.json and .claude/skills.
+    expect(copilotCli.resources.map((r) => r.name)).toEqual(["playwright", "project-db", "local-skill"]);
 
     const codex = observations.find((o) => o.surface === "codex")!;
     expect(codex.resources.map((r) => `${r.scope}:${r.name}`)).toEqual(["user:context7"]);
@@ -321,7 +345,7 @@ describe("observeAllSurfaces", () => {
     // The other 10 surfaces observe normally.
     const claudeCode = observations.find((o) => o.surface === "claude-code")!;
     expect(claudeCode.resources.length).toBeGreaterThan(0);
-    const cursor = observations.find((o) => o.surface === "cursor")!;
+    const cursor = observations.find((o) => o.surface === "grok-build")!;
     expect(cursor.resources.filter((r) => r.name === "postgres")).toHaveLength(2);
     for (const o of observations) {
       if (o.surface === "codex") continue;

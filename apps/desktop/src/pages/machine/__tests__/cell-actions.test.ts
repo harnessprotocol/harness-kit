@@ -37,7 +37,7 @@ function view(changePath = "/home/user/.cursor/mcp.json") {
       kind: "mcp-server" as const,
       name: "Postgres",
       from: "claude-code" as const,
-      to: "cursor" as const,
+      to: "grok-build" as const,
       scope: "user" as const,
     },
     plan: {
@@ -84,7 +84,7 @@ describe("applyCellActionViaTauri records a rollback point", () => {
       { root: "home", path: ".cursor/mcp.json", before: "{}", after: '{"a":1}' },
     ]);
     expect(input.manifestRoot).toBe("/home/user");
-    expect(input.surfaces).toEqual(["cursor"]);
+    expect(input.surfaces).toEqual(["grok-build"]);
     expect(input.identityKeys).toEqual(["mcp-server:postgres"]);
   });
 
@@ -134,7 +134,7 @@ describe("divergentTargets (AC-11 diff case)", () => {
     name: "postgres",
     cells: {
       "claude-code": cell("present", "sha256:aaa"),
-      cursor: cell("present", "sha256:bbb"),
+      "grok-build": cell("present", "sha256:bbb"),
       codex: cell("present", "sha256:aaa"),
       "copilot-cli": cell("absent"),
       pi: cell("not-applicable"),
@@ -142,7 +142,7 @@ describe("divergentTargets (AC-11 diff case)", () => {
   } as never;
 
   it("lists surfaces that HAVE the row with different content", () => {
-    expect(divergentTargets(row, "claude-code")).toEqual(["cursor"]);
+    expect(divergentTargets(row, "claude-code")).toEqual(["grok-build"]);
   });
 
   it("excludes surfaces holding identical content", () => {

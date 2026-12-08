@@ -29,9 +29,9 @@ vi.mock("../../../lib/tauri", () => ({
 }));
 
 vi.mock("@harness-kit/core", () => ({
-  COMPILE_SURFACE_IDS: ["claude-code", "cursor", "copilot-vscode", "codex", "opencode", "windsurf", "gemini", "junie"],
+  COMPILE_SURFACE_IDS: ["claude-code", "grok-build", "copilot-vscode", "codex", "opencode", "devin", "gemini", "junie"],
   isCompileSurface: (id: string) =>
-    ["claude-code", "cursor", "copilot-vscode", "codex", "opencode", "windsurf", "gemini", "junie"].includes(id),
+    ["claude-code", "grok-build", "copilot-vscode", "codex", "opencode", "devin", "gemini", "junie"].includes(id),
   getSurface: vi.fn((id: string) => ({ id, label: id })),
   compile: vi.fn(() => Promise.resolve({ outputs: {} })),
   detectPlatforms: vi.fn(() => Promise.resolve([])),
@@ -160,11 +160,11 @@ describe("SyncPage", () => {
     mockSyncFileExists.mockResolvedValue(true);
     vi.mocked(detectPlatforms).mockResolvedValueOnce([
       { platform: "pi", indicators: [".pi"], needsConfirmation: false },
-      { platform: "cursor", indicators: [".cursor"], needsConfirmation: false },
+      { platform: "grok-build", indicators: [".cursor"], needsConfirmation: false },
     ]);
     vi.mocked(compile).mockResolvedValueOnce({
       harnessName: "default",
-      targets: ["cursor"],
+      targets: ["grok-build"],
       files: [],
       warnings: [],
     } as never);
@@ -182,7 +182,7 @@ describe("SyncPage", () => {
       expect(compile).toHaveBeenCalledTimes(1);
     });
     const targets = vi.mocked(compile).mock.calls[0][1] as string[];
-    expect(targets).toContain("cursor");
+    expect(targets).toContain("grok-build");
     expect(targets).not.toContain("pi");
   });
 
@@ -190,12 +190,12 @@ describe("SyncPage", () => {
     mockReadHarnessFile.mockResolvedValue({ found: true, content: 'version: "1"', path: "/home/user/.harness/harness.yaml" });
     mockSyncFileExists.mockResolvedValue(true);
     vi.mocked(detectPlatforms).mockResolvedValueOnce([
-      { platform: "cursor", indicators: [".cursor"], needsConfirmation: false },
+      { platform: "grok-build", indicators: [".cursor"], needsConfirmation: false },
     ]);
     vi.mocked(compile).mockResolvedValueOnce({
       harnessName: "default",
-      targets: ["cursor"],
-      files: [{ platform: "cursor", path: ".cursor/mcp.json", action: "create", content: "{}" }],
+      targets: ["grok-build"],
+      files: [{ platform: "grok-build", path: ".cursor/mcp.json", action: "create", content: "{}" }],
       warnings: [],
     } as never);
     setCurrentProjectDir("/repo/palette");
@@ -225,12 +225,12 @@ describe("SyncPage", () => {
     mockReadHarnessFile.mockResolvedValue({ found: true, content: 'version: "1"', path: "/home/user/.harness/harness.yaml" });
     mockSyncFileExists.mockResolvedValue(true);
     vi.mocked(detectPlatforms).mockResolvedValueOnce([
-      { platform: "cursor", indicators: [".cursor"], needsConfirmation: false },
+      { platform: "grok-build", indicators: [".cursor"], needsConfirmation: false },
     ]);
     const raw = "EACCES: permission denied, open '/repo/failing/.cursor/mcp.json'";
     vi.mocked(compile)
       .mockRejectedValueOnce(new Error(raw))
-      .mockResolvedValueOnce({ harnessName: "default", targets: ["cursor"], files: [], warnings: [] } as never);
+      .mockResolvedValueOnce({ harnessName: "default", targets: ["grok-build"], files: [], warnings: [] } as never);
     setCurrentProjectDir("/repo/failing");
     renderPage();
     await screen.findByText(/Directory found/i);
@@ -257,22 +257,22 @@ describe("SyncPage", () => {
     it("toggling a surface drops the preview, and a fresh preview applies the new set with a matching backup", async () => {
       vi.mocked(detectPlatforms).mockResolvedValueOnce([
         { platform: "claude-code", indicators: [".claude"], needsConfirmation: false },
-        { platform: "cursor", indicators: [".cursor"], needsConfirmation: false },
+        { platform: "grok-build", indicators: [".cursor"], needsConfirmation: false },
       ]);
       vi.mocked(compile)
         .mockResolvedValueOnce({
           harnessName: "default",
-          targets: ["claude-code", "cursor"],
+          targets: ["claude-code", "grok-build"],
           files: [
             { platform: "claude-code", path: ".mcp.json", action: "update", content: "{\"a\":1}" },
-            { platform: "cursor", path: ".cursor/mcp.json", action: "create", content: "{}" },
+            { platform: "grok-build", path: ".cursor/mcp.json", action: "create", content: "{}" },
           ],
           warnings: [],
         } as never)
         .mockResolvedValueOnce({
           harnessName: "default",
-          targets: ["cursor"],
-          files: [{ platform: "cursor", path: ".cursor/mcp.json", action: "create", content: "{}" }],
+          targets: ["grok-build"],
+          files: [{ platform: "grok-build", path: ".cursor/mcp.json", action: "create", content: "{}" }],
           warnings: [],
         } as never);
       setCurrentProjectDir("/repo/stale");
@@ -300,18 +300,18 @@ describe("SyncPage", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Preview Changes" }));
       await waitFor(() => expect(compile).toHaveBeenCalledTimes(2));
-      expect(vi.mocked(compile).mock.calls[1][1]).toEqual(["cursor"]);
+      expect(vi.mocked(compile).mock.calls[1][1]).toEqual(["grok-build"]);
       fireEvent.click(await screen.findByRole("button", { name: "Apply 1 file" }));
 
       await screen.findByText("Compile complete");
       expect(syncCreateBackup).toHaveBeenCalledTimes(1);
-      expect(syncCreateBackup).toHaveBeenCalledWith("/repo/stale", "default", ["cursor"], []);
+      expect(syncCreateBackup).toHaveBeenCalledWith("/repo/stale", "default", ["grok-build"], []);
       expect(syncWriteFiles).toHaveBeenCalledTimes(1);
       expect(syncWriteFiles).toHaveBeenCalledWith("/repo/stale", [{ relativePath: ".cursor/mcp.json", content: "{}" }]);
     });
 
     it("drops a preview that finishes after the project changed", async () => {
-      const cursorOnly = [{ platform: "cursor" as const, indicators: [".cursor"], needsConfirmation: false }];
+      const cursorOnly = [{ platform: "grok-build" as const, indicators: [".cursor"], needsConfirmation: false }];
       vi.mocked(detectPlatforms).mockResolvedValueOnce(cursorOnly).mockResolvedValueOnce(cursorOnly);
       let finish: (value: unknown) => void = () => {};
       vi.mocked(compile).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }) as never);
@@ -328,8 +328,8 @@ describe("SyncPage", () => {
       await act(async () => {
         finish({
           harnessName: "default",
-          targets: ["cursor"],
-          files: [{ platform: "cursor", path: ".cursor/mcp.json", action: "create", content: "{}" }],
+          targets: ["grok-build"],
+          files: [{ platform: "grok-build", path: ".cursor/mcp.json", action: "create", content: "{}" }],
           warnings: [],
         });
       });
@@ -341,12 +341,12 @@ describe("SyncPage", () => {
     /** Previews and starts an Apply on /repo/first whose writes stay in
      *  flight, then moves the title bar to /repo/second. */
     async function applyThenSwitchProject() {
-      const cursorOnly = [{ platform: "cursor" as const, indicators: [".cursor"], needsConfirmation: false }];
+      const cursorOnly = [{ platform: "grok-build" as const, indicators: [".cursor"], needsConfirmation: false }];
       vi.mocked(detectPlatforms).mockResolvedValueOnce(cursorOnly).mockResolvedValueOnce(cursorOnly);
       vi.mocked(compile).mockResolvedValueOnce({
         harnessName: "default",
-        targets: ["cursor"],
-        files: [{ platform: "cursor", path: ".cursor/mcp.json", action: "create", content: "{}" }],
+        targets: ["grok-build"],
+        files: [{ platform: "grok-build", path: ".cursor/mcp.json", action: "create", content: "{}" }],
         warnings: [],
       } as never);
       let settle: { resolve: () => void; reject: (e: Error) => void } = { resolve: () => {}, reject: () => {} };
@@ -406,9 +406,9 @@ describe("SyncPage", () => {
       projectHarness = 'version: "1"\nmetadata:\n  name: team\n';
       mockReadHarnessFile.mockResolvedValue({ found: true, content: "personal", path: "/home/user/.harness/harness.yaml" });
       vi.mocked(detectPlatforms).mockResolvedValueOnce([
-        { platform: "cursor", indicators: [".cursor"], needsConfirmation: false },
+        { platform: "grok-build", indicators: [".cursor"], needsConfirmation: false },
       ]);
-      vi.mocked(compile).mockResolvedValueOnce({ harnessName: "team", targets: ["cursor"], files: [], warnings: [] } as never);
+      vi.mocked(compile).mockResolvedValueOnce({ harnessName: "team", targets: ["grok-build"], files: [], warnings: [] } as never);
       setCurrentProjectDir("/work/acme");
       renderPage();
 
@@ -428,9 +428,9 @@ describe("SyncPage", () => {
       projectHarness = null;
       mockReadHarnessFile.mockResolvedValue({ found: true, content: "personal", path: "/home/user/.harness/harness.yaml" });
       vi.mocked(detectPlatforms).mockResolvedValueOnce([
-        { platform: "cursor", indicators: [".cursor"], needsConfirmation: false },
+        { platform: "grok-build", indicators: [".cursor"], needsConfirmation: false },
       ]);
-      vi.mocked(compile).mockResolvedValueOnce({ harnessName: "default", targets: ["cursor"], files: [], warnings: [] } as never);
+      vi.mocked(compile).mockResolvedValueOnce({ harnessName: "default", targets: ["grok-build"], files: [], warnings: [] } as never);
       setCurrentProjectDir("/work/acme");
       renderPage();
 

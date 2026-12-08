@@ -183,6 +183,7 @@ pub fn run() {
             commands::sync::sync_restore_backup,
             // Harness detection (used by Comparator's setup)
             commands::harnesses::detect_harnesses,
+            commands::installed_tools::detect_installed_tools,
             // Runtime FS scope grants (used by the project scope of Machine, Drift and Compile)
             commands::fs_scope::grant_project_scope,
             commands::fs_scope::choose_project_dir,

@@ -9,6 +9,7 @@ import {
   validateHarness,
   detectDrift,
   getCheckableTargets,
+  resolveSurfaceAlias,
   resolveTargetAlias,
   isProtocolV2,
   buildMachineInventory,
@@ -27,7 +28,7 @@ import type {
 import {
   ALIAS_NAMES,
   buildReconciliationContext,
-  currentPlatform,
+  cliObserveOptions,
   legacyTargetHint,
   summarizePlan,
 } from "./portability-common.js";
@@ -113,6 +114,7 @@ function parseSurfaceFlag(value: string | undefined, flag: string): SurfaceId {
     console.error(`Cross-surface diff requires both --from and --to (missing ${flag}).`);
     process.exit(1);
   }
+  value = resolveSurfaceAlias(value);
   if (!(SURFACE_IDS as readonly string[]).includes(value)) {
     console.error(
       `Unknown surface: ${value}${legacyTargetHint(value)}. Valid surfaces: ${SURFACE_IDS.join(", ")}`,
@@ -160,11 +162,7 @@ async function crossSurfaceDiff(flags: DiffFlags): Promise<void> {
   const to = parseSurfaceFlag(flags.to, "--to");
 
   const fs = new NodeFsProvider();
-  const observeOpts: ObserveOptions = {
-    projectRoot: fs.cwd(),
-    homeRoot: homedir(),
-    platform: currentPlatform(),
-  };
+  const observeOpts: ObserveOptions = cliObserveOptions(fs.cwd(), homedir());
   // AC-26: the registry may come from a verified definitions bundle, so a
   // moved config path is picked up without a release.
   //

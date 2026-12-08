@@ -30,13 +30,22 @@ export interface NativeExtensionBlock {
 // entry here fails to compile.
 const RESOURCE_DIRECTORIES: Record<CompileSurfaceId, string[]> = {
   "claude-code": [".claude/agents", ".claude/commands", ".claude/hooks"],
-  cursor: [".cursor/agents", ".cursor/commands", ".cursor/hooks"],
+  "grok-build": [".cursor/agents", ".cursor/commands", ".cursor/hooks"],
   "copilot-vscode": [".github/agents", ".github/prompts"],
   codex: [".codex/agents", ".codex/commands", ".codex/config.toml"],
   opencode: [".opencode/agent", ".opencode/command", ".opencode/plugin"],
-  windsurf: [".windsurf/agents", ".windsurf/workflows", ".windsurf/hooks"],
+  devin: [".windsurf/agents", ".windsurf/workflows", ".windsurf/hooks"],
   gemini: [".gemini/agents", ".gemini/commands"],
   junie: [".junie/agents", ".junie/commands"],
+  "grok-cli": [],
+  antigravity: [],
+  zed: [],
+  cline: [],
+  goose: [],
+  kilo: [],
+  kiro: [],
+  qwen: [],
+  amp: [],
 };
 
 const EXTRA_SETTING_FILES: Partial<Record<SurfaceId, Array<{ path: string; omit: string[] }>>> = {
@@ -44,7 +53,7 @@ const EXTRA_SETTING_FILES: Partial<Record<SurfaceId, Array<{ path: string; omit:
   opencode: [{ path: "opencode.json", omit: ["$schema", "mcp", "permission"] }],
 };
 
-const NORMALIZED_MCP_TARGETS = new Set<SurfaceId>(["claude-code", "cursor", "copilot-vscode", "gemini", "junie"]);
+const NORMALIZED_MCP_TARGETS = new Set<SurfaceId>(["claude-code", "grok-build", "copilot-vscode", "gemini", "junie"]);
 
 const CREDENTIAL_ASSIGNMENT = /(?:^|[\s,{])["']?(?:authorization|token|auth[-_]?token|api[-_]?key|access[-_]?token|access[-_]?key|client[-_]?secret|password|passwd|private[-_]?key|secret|cookie)["']?\s*[:=]\s*([^\n,}]+)/gim;
 

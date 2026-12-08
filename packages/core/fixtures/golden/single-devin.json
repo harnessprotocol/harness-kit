@@ -1,12 +1,11 @@
 {
   "fixture": "valid-harness.yaml",
   "targets": [
-    "windsurf"
+    "devin"
   ],
   "harnessName": "my-harness",
   "warnings": [
-    "Windsurf: MCP config is global-only, skipping project-level write",
-    "permissions.tools.deny is not machine-enforceable for target 'windsurf'.\n  Denied tools: mcp__postgres__drop_table\n  Instructions have been updated to describe the intended permissions,\n  but manual tool configuration is required."
+    "permissions.tools.deny is not machine-enforceable for target 'devin'.\n  Denied tools: mcp__postgres__drop_table\n  Instructions have been updated to describe the intended permissions,\n  but manual tool configuration is required."
   ],
   "skippedPlugins": [
     "explain: skipped (no SKILL.md found — checked inline declaration, source dir, and legacy paths)",
@@ -14,8 +13,15 @@
   ],
   "files": [
     {
+      "path": ".devin/mcp_config.json",
+      "platform": "devin",
+      "slot": "mcp-servers",
+      "action": "create",
+      "content": "{\n  \"mcpServers\": {\n    \"postgres\": {\n      \"command\": \"uvx\",\n      \"args\": [\n        \"mcp-server-postgres\",\n        \"${env:DB_CONNECTION_STRING}\"\n      ]\n    }\n  }\n}\n"
+    },
+    {
       "path": "AGENTS.md",
-      "platform": "windsurf",
+      "platform": "devin",
       "slot": "operational",
       "action": "create",
       "content": "<!-- BEGIN harness:my-harness:operational -->\n## Commands\n- Build: `pnpm build`\n- Test: `pnpm test`\n\n\n## Tool Permissions\n\nThis harness specifies the following tool permissions:\n- **Allowed**: Read, Glob, Grep, Write, Edit\n- **Denied**: mcp__postgres__drop_table\n\nPlease configure your tool's permission settings to match these constraints.\n<!-- END harness:my-harness:operational -->\n"

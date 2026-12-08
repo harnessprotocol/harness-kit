@@ -51,7 +51,7 @@ describe("normalizeResource — mcp-server", () => {
         env: { DATABASE_URL: "postgres://localhost/db" },
       },
       {
-        surface: "cursor",
+        surface: "grok-build",
         provenance: { file: "/project/.cursor/mcp.json", formatId: "json-mcpservers" },
       },
     );
@@ -392,7 +392,7 @@ describe("normalizeResource — instructions", () => {
       provenance: { file: "/project/CLAUDE.md", formatId: "markdown-instructions" },
     });
     const b = normalizeResource({
-      surface: "cursor",
+      surface: "grok-build",
       kind: "instructions",
       scope: "project",
       name: "CLAUDE.md",

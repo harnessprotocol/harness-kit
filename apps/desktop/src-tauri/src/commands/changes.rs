@@ -343,23 +343,62 @@ fn is_surface_id(text: &str) -> bool {
 /// The surface registry's ids (`SURFACE_IDS` in packages/core/src/surfaces/
 /// types.ts). Rust cannot read the TypeScript registry, so a vitest test
 /// (`surface-ids-rust.test.ts`) fails if this list drifts from it.
-pub(crate) const SURFACE_IDS: [&str; 11] = [
+pub(crate) const SURFACE_IDS: [&str; 20] = [
     "claude-code",
     "claude-desktop",
     "copilot-vscode",
     "copilot-cli",
     "codex",
-    "cursor",
+    "grok-build",
     "pi",
     "opencode",
-    "windsurf",
+    "devin",
     "gemini",
     "junie",
+    "grok-cli",
+    "antigravity",
+    "zed",
+    "cline",
+    "goose",
+    "kilo",
+    "kiro",
+    "qwen",
+    "amp",
 ];
 
-/// Every surface a webview-supplied record names must be a registry id.
+/// Legacy surface ids and the surfaces they were renamed to (`SURFACE_ALIASES`
+/// in packages/core/src/surfaces/types.ts, minus the CLI-only `agents-md`).
+/// Rows already in the state database keep their old ids; readers resolve them
+/// here instead of rewriting the rows.
+pub(crate) const SURFACE_ALIASES: [(&str, &str); 2] =
+    [("cursor", "grok-build"), ("windsurf", "devin")];
+
+/// The canonical id for `id`; any name that is not a legacy alias passes through.
+pub(crate) fn resolve_surface_alias(id: &str) -> &str {
+    SURFACE_ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == id)
+        .map_or(id, |(_, canonical)| canonical)
+}
+
+/// Every spelling a stored row may carry for `id`: canonical first, then the
+/// legacy aliases that resolve to it.
+pub(crate) fn surface_spellings(id: &str) -> Vec<&str> {
+    let canonical = resolve_surface_alias(id);
+    let mut spellings = vec![canonical];
+    spellings.extend(
+        SURFACE_ALIASES
+            .iter()
+            .filter(|(_, to)| *to == canonical)
+            .map(|(alias, _)| *alias),
+    );
+    spellings
+}
+
+/// Every surface a webview-supplied record names must be a registry id, or a
+/// legacy alias of one.
 pub(crate) fn check_surfaces(record: &TransactionRecord) -> Result<(), String> {
-    let known = |id: &str| SURFACE_IDS.contains(&id);
+    let known = |id: &str| SURFACE_IDS.contains(&resolve_surface_alias(id));
     if let Some(from) = &record.copied_from {
         if !known(from) {
             return Err("copiedFrom is not a surface the registry declares".to_string());
@@ -404,7 +443,11 @@ fn describe(record: &TransactionRecord) -> String {
 }
 
 fn targets(record: &TransactionRecord) -> String {
-    let surfaces: Vec<String> = record.surfaces.iter().map(|s| clean(s)).collect();
+    let surfaces: Vec<String> = record
+        .surfaces
+        .iter()
+        .map(|s| clean(resolve_surface_alias(s)))
+        .collect();
     surfaces.join(", ")
 }
 
@@ -421,13 +464,15 @@ pub(crate) fn copy_audit_entry(record: &TransactionRecord) -> Result<Option<Audi
     if record.surfaces.is_empty() {
         return Err("a copy must name the surface it went to".to_string());
     }
+    let from = resolve_surface_alias(from);
     let to = targets(record);
+    let to_ids: Vec<&str> = record.surfaces.iter().map(|s| resolve_surface_alias(s)).collect();
     Ok(Some(AuditDraft {
         summary: format!("Copied {} from {} to {}", describe(record), from, to),
         details: serde_json::json!({
             "transactionId": record.transaction_id,
             "from": from,
-            "to": record.surfaces,
+            "to": to_ids,
             "kinds": record.kinds,
             "identityKeys": record.identity_keys,
             "appliedAt": record.applied_at,
@@ -853,6 +898,42 @@ mod tests {
         let mut plain = record(&f, "c1", "2026-11-03T09:00:00.000Z");
         plain.surfaces = vec!["evil".to_string()];
         assert_refused_and_unlogged(&f, plain);
+    }
+
+    #[test]
+    fn accepts_alias_surface_ids() {
+        let f = fixture();
+        let mut row = record(&f, "alias", "2026-11-03T09:00:00.000Z");
+        row.surfaces = vec!["cursor".to_string(), "windsurf".to_string()];
+        row.copied_from = Some("cursor".to_string());
+        assert!(check_surfaces(&row).is_ok());
+        row.surfaces = vec!["nonsense".to_string()];
+        assert!(check_surfaces(&row).is_err());
+    }
+
+    #[test]
+    fn aliases_resolve_to_the_renamed_surfaces_and_nothing_else() {
+        assert_eq!(resolve_surface_alias("cursor"), "grok-build");
+        assert_eq!(resolve_surface_alias("windsurf"), "devin");
+        assert_eq!(resolve_surface_alias("codex"), "codex");
+        assert_eq!(resolve_surface_alias("nonsense"), "nonsense");
+        for (_, canonical) in SURFACE_ALIASES {
+            assert!(SURFACE_IDS.contains(&canonical));
+        }
+        for (alias, _) in SURFACE_ALIASES {
+            assert!(!SURFACE_IDS.contains(&alias));
+        }
+    }
+
+    #[test]
+    fn a_legacy_source_surface_is_audited_under_its_canonical_id() {
+        let f = fixture();
+        write_manifest(&f, "c1", "committed");
+        let mut row = copy_row(&f, "c1");
+        row.copied_from = Some("cursor".to_string());
+        row.surfaces = vec!["windsurf".to_string()];
+        let draft = copy_audit_entry(&row).unwrap().unwrap();
+        assert!(draft.summary.contains("from grok-build to devin"), "{}", draft.summary);
     }
 
     #[test]

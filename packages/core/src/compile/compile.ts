@@ -15,6 +15,8 @@ import { groupSurfacesByAdapter } from "../adapters/registry.js";
 import { domainHasContent } from "../adapters/domain-content.js";
 import { domainSkippedWarning, type AdapterContext, type HarnessDomain } from "../adapters/adapter.js";
 import { verifyHarnessIntegrity } from "./integrity.js";
+import { planningOverlay, resolveProjectMcpStore } from "./mcp-servers.js";
+import { getSurface } from "../surfaces/registry.js";
 
 const ALL_DOMAINS: HarnessDomain[] = [
   "instructions",
@@ -31,9 +33,12 @@ const ALL_DOMAINS: HarnessDomain[] = [
 export function computeSourceFingerprint(
   yamlContent: string,
   config: HarnessConfig,
+  /** Where each target's project MCP file resolved to (settings can move it). */
+  mcpTargets: string[] = [],
 ): string {
   const hash = sha256.create();
   hash.update(new TextEncoder().encode(yamlContent));
+  for (const entry of mcpTargets) hash.update(new TextEncoder().encode(`mcp-target:${entry}`));
   for (const plugin of config.plugins ?? []) {
     hash.update(
       new TextEncoder().encode(
@@ -127,7 +132,16 @@ export async function compile(
   const harnessName = resolvedConfig.metadata?.name ?? "default";
 
   // Stage 3: Compute source fingerprint
-  const fingerprint = computeSourceFingerprint(yamlString, resolvedConfig);
+  // A gated store (Copilot's workspace .mcp.json) moves the MCP target when
+  // the user flips a setting the YAML never mentions; hash where it resolved.
+  const home = await fs.homedir();
+  const mcpTargets: string[] = [];
+  for (const target of targets) {
+    if (!getSurface(target).stores.some((s) => s.kind === "mcp-server" && s.writeWhen !== undefined)) continue;
+    const store = await resolveProjectMcpStore(target, fs, home, options.platform);
+    mcpTargets.push(`${target}=${store?.path ?? ""}`);
+  }
+  const fingerprint = computeSourceFingerprint(yamlString, resolvedConfig, mcpTargets.sort());
   const targetKey = [...targets].sort().join(",");
 
   // Stage 4: Skip if unchanged (bypass with --force or dry-run)
@@ -161,13 +175,36 @@ export async function compile(
   const ctx: AdapterContext = {
     fs,
     projectRoot: cwd,
-    homeRoot: await fs.homedir(),
+    homeRoot: home,
+    ...(options.platform !== undefined ? { platform: options.platform } : {}),
   };
 
+  // Two surfaces can share one MCP file (claude-code and copilot-vscode both
+  // `.mcp.json`). Later groups plan against what earlier groups already
+  // produced, so the file ends up holding every surface's entries.
+  const pendingMcp = new Map<string, string>();
+
   for (const { adapter, legacyTargets } of adapterGroups) {
-    const groupCtx: AdapterContext = { ...ctx, legacyTargets };
+    const groupCtx: AdapterContext = {
+      ...ctx,
+      fs: pendingMcp.size > 0 ? planningOverlay(fs, pendingMcp) : fs,
+      legacyTargets,
+    };
     const plan = await adapter.exportConfig(resolvedConfig, groupCtx);
-    allFiles.push(...plan.files);
+    for (const file of plan.files) {
+      if (file.slot !== "mcp-servers") {
+        allFiles.push(file);
+        continue;
+      }
+      pendingMcp.set(fs.joinPath(cwd, file.path), file.content);
+      const earlier = allFiles.findIndex((f) => f.slot === "mcp-servers" && f.path === file.path);
+      if (earlier === -1) {
+        allFiles.push(file);
+      } else {
+        // One action per path: the later plan holds both surfaces' entries.
+        allFiles[earlier] = { ...file, action: allFiles[earlier]!.action };
+      }
+    }
     allWarnings.push(...plan.warnings);
     allSkipped.push(...plan.skippedPlugins);
 

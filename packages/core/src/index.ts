@@ -63,7 +63,23 @@ export { compile, computeSourceFingerprint } from "./compile/compile.js";
 export { compileInstructions, getAllInstructionFilePaths, getSlotMappings } from "./compile/instructions.js";
 export { renderArchitecturalConstraints } from "./compile/architectural-constraints.js";
 export { compileMcpServers } from "./compile/mcp-servers.js";
-export { toDialect, fromDialect, type EnvRefDialect } from "./compile/env-refs.js";
+export {
+  toDialect as toEnvRefDialect,
+  fromDialect as fromEnvRefDialect,
+  type EnvRefDialect,
+} from "./compile/env-refs.js";
+export type { McpDialect, McpTransport } from "./surfaces/mcp-dialects.js";
+export {
+  CLAUDE_DIALECT,
+  COPILOT_CLI_DIALECT,
+  COPILOT_PORTABLE_DIALECT,
+  VSCODE_SERVERS_DIALECT,
+  UnsupportedTransportError,
+  dialectFromShape,
+  fromDialect,
+  isEntryDisabled,
+  toDialect,
+} from "./surfaces/mcp-dialects.js";
 export { compileSkills } from "./compile/skills.js";
 export { compilePermissions, buildPermissionsText } from "./compile/permissions.js";
 export { resolveExtends } from "./compile/extends.js";
@@ -341,7 +357,7 @@ export { recordAppliedTransaction } from "./state/ledger.js";
 export type { LedgerEntryInput, LedgerOutcome } from "./state/ledger.js";
 export type { CodexMcpValue, CodexMcpReadResult, CodexMcpWrite } from "./codecs/toml-codex.js";
 export { writeCodexMcp } from "./codecs/toml-codex.js";
-export { planStoreWrite, unsupportedKindReason } from "./write/write-store.js";
+export { isWritableStore, planStoreWrite, resolveWriteStore, unsupportedKindReason } from "./write/write-store.js";
 export { planCellAction, syncCliCommand } from "./write/plan-cell-action.js";
 export { applyCellAction, applyPluginCellAction, CellActionError } from "./write/apply-cell-action.js";
 export { buildAgentPrompt } from "./write/agent-prompt.js";
@@ -439,9 +455,9 @@ export type {
   DetectProbe,
   SurfaceDescriptor,
 } from "./surfaces/types.js";
-export { SURFACE_IDS, COMPILE_SURFACE_IDS, PRODUCT_FAMILIES, isCompileSurface, TARGET_ALIASES, resolveTargetAlias } from "./surfaces/types.js";
+export { SURFACE_IDS, COMPILE_SURFACE_IDS, PRODUCT_FAMILIES, isCompileSurface, TARGET_ALIASES, resolveTargetAlias, SURFACE_ALIASES, resolveSurfaceAlias, RENAMED_SURFACE_IDS, resolveRenamedSurfaceId, surfaceSpellings, FAMILY_ALIASES, resolveFamilyAlias } from "./surfaces/types.js";
 export { SURFACES, PRIORITY_SURFACES, getSurface } from "./surfaces/registry.js";
-export { resolveSurfaces, getSurfaceFrom } from "./surfaces/resolve.js";
+export { resolveSurfaces, getSurfaceFrom, staleSurfaces } from "./surfaces/resolve.js";
 export { PUBLISHER_KEYS, releaseSnapshot } from "./definitions/publisher-keys.js";
 export { HttpsFetcher } from "./definitions/fetcher.js";
 export { resolveDefinitions, DEFAULT_TTL_MS } from "./definitions/resolve.js";
@@ -533,6 +549,7 @@ export {
 export type { MigrationPreview } from "./portability/resource-model.js";
 export {
   LEGACY_SURFACE_RENAMES,
+  canonicalizeVendorKeys,
   migrateHarnessV2ToV21,
   migrateToCurrent,
 } from "./portability/migrate-v21.js";
@@ -556,6 +573,8 @@ export {
   isWritableHomePath,
 } from "./surfaces/write-scope.js";
 export type { HomeWriteScope } from "./surfaces/write-scope.js";
+export { homeReadScope, isReadableHomePath, detectionTargets } from "./surfaces/read-scope.js";
+export type { HomeReadScope } from "./surfaces/read-scope.js";
 export {
   EMPTY_PORTABILITY_STATE,
   readPortabilityState,

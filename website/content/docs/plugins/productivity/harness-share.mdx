@@ -6,7 +6,7 @@ title: harness-share
 
 # harness-share
 
-Compile, export, import, and sync harness configurations across 8 AI coding tools: Claude Code, Cursor, GitHub Copilot, Codex, OpenCode, Windsurf, Gemini CLI, and JetBrains Junie.
+Compile, export, import, and sync harness configurations across 17 AI coding tools: Claude Code, Grok Build (formerly Cursor), GitHub Copilot, Codex, OpenCode, Devin (formerly Windsurf), Gemini CLI (legacy), JetBrains Junie, Grok Build CLI, Antigravity, Zed, Cline, Goose, Kilo Code, Kiro, Qwen Code, and Amp.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ harness-share is a multi-skill plugin that manages your AI tool configuration as
 |-------|-------------|
 | `/harness-export` | Captures installed plugins into a shareable `harness.yaml` |
 | `/harness-import` | Installs plugins from a shared `harness.yaml` config |
-| `/harness-compile` | Compiles `harness.yaml` into native configs for all 8 supported targets, plus the `agents-md` alias |
+| `/harness-compile` | Compiles `harness.yaml` into native configs for all 17 supported targets, plus the `agents-md` alias |
 | `/harness-sync` | Bidirectional sync of skills, MCP configs, and instructions across platforms |
 | `/harness-validate` | Validates a `harness.yaml` before compiling or sharing |
 
@@ -49,24 +49,24 @@ Scans all AI tool directories, deduplicates installed plugins, and writes a `har
 /harness-import path/to/harness.yaml
 ```
 
-Presents plugins interactively — install all or pick a subset. Detects and sets up whichever of the 8 supported targets are present (`agents-md` is an alias for `codex`).
+Presents plugins interactively — install all or pick a subset. Detects and sets up whichever of the 17 supported targets are present (`agents-md` is an alias for `codex`).
 
 ### Compile to native formats
 
 ```
 /harness-compile
-/harness-compile --target cursor,windsurf
+/harness-compile --target grok-build,devin
 /harness-compile --target agents-md
 /harness-compile --dry-run
 ```
 
-One `harness.yaml` produces native config files for all 8 supported targets: `claude-code`, `cursor`, `copilot`, `codex`, `opencode`, `windsurf`, `gemini`, `junie`. The last five share a single `AGENTS.md` file, written once regardless of how many of them are active. `agents-md` is an alias, not a ninth target: it compiles for any tool that reads AGENTS.md (same output as `codex`). Generated content is wrapped in section markers so re-compilation only updates harness-managed sections.
+One `harness.yaml` produces native config files for all 17 supported targets: `claude-code`, `grok-build`, `copilot-vscode`, `codex`, `opencode`, `devin`, `gemini`, `junie`, `grok-cli`, `antigravity`, `zed`, `cline`, `goose`, `kilo`, `kiro`, `qwen`, `amp`. `claude-code`, `grok-build` and `copilot-vscode` write their own files; the other 14 share a single `AGENTS.md` file, written once regardless of how many of them are active. The old ids `cursor` and `windsurf` still work as input and resolve to `grok-build` and `devin`. `agents-md` is an alias, not an eighteenth target: it compiles for any tool that reads AGENTS.md (same output as `codex`). Generated content is wrapped in section markers so re-compilation only updates harness-managed sections.
 
 ### Sync across platforms
 
 ```
 /harness-sync
-/harness-sync --target cursor
+/harness-sync --target grok-build
 ```
 
 Inventories skills, MCP configs, and instruction blocks on each platform, reports divergence, and lets you push or pull changes.

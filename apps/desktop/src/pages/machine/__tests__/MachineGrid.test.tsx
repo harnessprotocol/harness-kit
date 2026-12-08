@@ -34,7 +34,7 @@ describe("MachineGrid cell chips (AC-13)", () => {
 
   it("labels present cells by winning scope", () => {
     renderGrid();
-    expectChip("cell-mcp-server:github-cursor", "present-project", "project");
+    expectChip("cell-mcp-server:github-grok-build", "present-project", "project");
     expectChip("cell-mcp-server:github-claude-code", "present-user", "user");
   });
 

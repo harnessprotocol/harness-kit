@@ -4,6 +4,7 @@ import { planCellAction } from "../src/write/plan-cell-action.js";
 import { buildMachineInventory } from "../src/observe/machine-inventory.js";
 import { createHomeTransactionRoot } from "../src/surfaces/write-scope.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
+import { registryWithoutMcp } from "./helpers/registry-variants.js";
 
 const OPTS = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
 
@@ -23,11 +24,13 @@ const context = (fs: MockFsProvider, timestamp = "apply") => ({
   roots: { home: createHomeTransactionRoot("/home/user", "darwin" as const) },
 });
 
-async function plan(fs: MockFsProvider, to: "cursor" | "pi" = "cursor") {
+async function plan(fs: MockFsProvider, to: "grok-build" | "pi" = "grok-build") {
   return planCellAction(
     fs,
     { kind: "mcp-server", name: "postgres", from: "claude-code", to, scope: "user" },
     OPTS,
+    // pi has no MCP concept in this variant (it has built-in MCP since 2026-12-07).
+    to === "pi" ? registryWithoutMcp("pi", "not-applicable") : undefined,
   );
 }
 
@@ -41,7 +44,7 @@ describe("cell action apply gate (AC-34, AC-17)", () => {
 
   it("reports loss on the plan when the target cannot fully express the resource", async () => {
     const lossy = await plan(machine(), "pi");
-    // pi has no MCP concept — the plan must say so rather than pretending.
+    // A harness with no MCP concept — the plan must say so rather than pretending.
     expect(lossy.supported).toBe(false);
     expect(lossy.loss?.losses.length ?? 0).toBeGreaterThan(0);
   });

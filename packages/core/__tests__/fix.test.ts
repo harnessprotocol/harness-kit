@@ -137,7 +137,7 @@ describe("adapter.diff() wiring", () => {
     // Every adapter's file is absent — all report "missing".
     const adapters = new Set(report.items.map((i) => i.adapter));
     expect(adapters.has("claude-code")).toBe(true);
-    expect(adapters.has("cursor")).toBe(true);
+    expect(adapters.has("grok-build")).toBe(true);
     expect(adapters.has("copilot")).toBe(true);
     expect(adapters.has("agents-md")).toBe(true);
   });

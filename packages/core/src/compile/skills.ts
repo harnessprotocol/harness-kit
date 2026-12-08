@@ -18,13 +18,23 @@ import { collectCapsuleFiles } from "../portability/capsule.js";
 // entry here fails to compile.
 const SKILL_TARGET_DIR: Record<CompileSurfaceId, string | null> = {
   "claude-code": null,
-  cursor: ".cursor/skills",
+  "grok-build": ".cursor/skills",
   "copilot-vscode": ".github/skills",
   codex: ".agents/skills",
   opencode: ".opencode/skills",
-  windsurf: ".windsurf/skills",
+  devin: ".windsurf/skills",
   gemini: ".gemini/skills",
   junie: ".junie/skills",
+  // The AGENTS.md family: one shared skills directory, written once (D6).
+  "grok-cli": ".agents/skills",
+  antigravity: ".agents/skills",
+  zed: ".agents/skills",
+  cline: ".agents/skills",
+  goose: ".agents/skills",
+  kilo: ".agents/skills",
+  kiro: ".agents/skills",
+  qwen: ".agents/skills",
+  amp: ".agents/skills",
 };
 
 // Legacy deployed-location search paths — kept until harness install provides a populated cache.

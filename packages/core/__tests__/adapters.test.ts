@@ -21,12 +21,12 @@ import type { HarnessConfig } from "../src/types.js";
 describe("adapter registry", () => {
   it("registers exactly the six adapters with real exportConfig (WP-2.1 through WP-2.5)", () => {
     const ids = ADAPTERS.map((a) => a.id).sort();
-    expect(ids).toEqual(["agents-md", "claude-code", "copilot", "cursor", "opencode", "pi"]);
+    expect(ids).toEqual(["agents-md", "claude-code", "copilot", "grok-build", "opencode", "pi"]);
   });
 
   it("getAdapter resolves each registered id", () => {
     expect(getAdapter("claude-code")).toBe(claudeCodeAdapter);
-    expect(getAdapter("cursor")).toBe(cursorAdapter);
+    expect(getAdapter("grok-build")).toBe(cursorAdapter);
     expect(getAdapter("copilot")).toBe(copilotAdapter);
     expect(getAdapter("agents-md")).toBe(agentsMdAdapter);
     expect(getAdapter("opencode")).toBe(opencodeAdapter);
@@ -44,18 +44,18 @@ describe("adapter registry", () => {
 
   it("maps every compile-target surface to an adapter", () => {
     expect(adapterIdForTarget("claude-code")).toBe("claude-code");
-    expect(adapterIdForTarget("cursor")).toBe("cursor");
+    expect(adapterIdForTarget("grok-build")).toBe("grok-build");
     expect(adapterIdForTarget("copilot-vscode")).toBe("copilot");
     expect(adapterIdForTarget("codex")).toBe("agents-md");
     expect(adapterIdForTarget("opencode")).toBe("opencode");
-    expect(adapterIdForTarget("windsurf")).toBe("agents-md");
+    expect(adapterIdForTarget("devin")).toBe("agents-md");
     expect(adapterIdForTarget("gemini")).toBe("agents-md");
     expect(adapterIdForTarget("junie")).toBe("agents-md");
   });
 
   it("groups a mixed target list by adapter, preserving first-seen order", () => {
-    const groups = groupSurfacesByAdapter(["cursor", "codex", "claude-code", "gemini"]);
-    expect(groups.map((g) => g.adapter.id)).toEqual(["cursor", "agents-md", "claude-code"]);
+    const groups = groupSurfacesByAdapter(["grok-build", "codex", "claude-code", "gemini"]);
+    expect(groups.map((g) => g.adapter.id)).toEqual(["grok-build", "agents-md", "claude-code"]);
     expect(groups.find((g) => g.adapter.id === "agents-md")!.legacyTargets).toEqual([
       "codex",
       "gemini",

@@ -1,0 +1,15 @@
+// Adapted from https://antigravity.google/docs/mcp (stdio fields command/args/env; remote serverUrl/headers, streamable HTTP only).
+{
+  "mcpServers": {
+    "local-server": {
+      "command": "npx",
+      "args": ["-y", "@acme/mcp-server"],
+      "env": { "REGION": "us-east-1" }
+    },
+    "remote-server": {
+      "serverUrl": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer example-token" },
+      "disabled": false
+    }
+  }
+}

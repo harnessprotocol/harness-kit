@@ -15,7 +15,7 @@ Portable configuration for AI coding tools.
 [![Plugins](https://img.shields.io/badge/plugins-17-8A2BE2?style=flat-square)](.claude-plugin/marketplace.json)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
 
-Works with [Claude Code](https://claude.ai/claude-code) · [Cursor](https://cursor.com) · [GitHub Copilot](https://github.com/features/copilot) · [Codex](https://openai.com/codex) · [OpenCode](https://opencode.ai) · [Windsurf](https://windsurf.com) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Junie](https://www.jetbrains.com/junie/)
+Works with [Claude Code](https://claude.ai/claude-code) · [Grok Build](https://docs.grok.com/build) · [GitHub Copilot](https://github.com/features/copilot) · [Codex](https://openai.com/codex) · [OpenCode](https://opencode.ai) · [Devin](https://docs.devin.ai) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Junie](https://www.jetbrains.com/junie/) · Antigravity · Zed · Cline · Goose · Kilo Code · Kiro · Qwen Code · Amp
 
 </div>
 
@@ -25,7 +25,7 @@ Every AI coding tool keeps its MCP servers, skills, instructions and permissions
 
 - **See it all in one place.** The desktop app shows every server, skill, plugin and instruction file across your tools in one grid, with the gaps and differences marked.
 - **Copy what's missing.** Copy a server or skill from one tool to another, with a preview before anything is written.
-- **One file, eight tools.** Compile `harness.yaml` into native config for Claude Code, Cursor, Copilot, Codex, OpenCode, Windsurf, Gemini CLI and Junie.
+- **One file, 17 tools.** Compile `harness.yaml` into native config for Claude Code, Grok Build (formerly Cursor), Copilot, Codex, OpenCode, Devin (formerly Windsurf), Gemini CLI, Junie and nine more.
 - **Catch drift.** See which deployed files no longer match `harness.yaml`, fix them, or fail a pull request in CI.
 - **Port a whole setup.** Capture the config you already have and apply it to another tool or machine, with rollback.
 - **17 plugins.** Skills for code explanation, review, research and more, installed from the harness-kit marketplace for Claude Code.
@@ -150,7 +150,7 @@ The existing plugin-oriented workflows remain available:
 |---------|-------------|
 | `/harness-export` | Write `harness.yaml` from your current setup |
 | `/harness-import harness.yaml` | Interactive wizard — pick what to install |
-| `/harness-compile` | Compile to native configs for all eight supported targets |
+| `/harness-compile` | Compile to native configs for all 17 supported targets |
 | `/harness-sync` | Keep supported tool configs aligned |
 | `/harness-validate` | Validate a Harness Protocol profile |
 
@@ -178,7 +178,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: harnessprotocol/harness-kit@v0.13.1
         with:
-          target: claude-code,cursor,agents-md
+          target: claude-code,grok-build,agents-md
 ```
 
 The step exits 1 on drift and writes a table of the drifted files to the job summary. Run `harness compile` locally and commit the result to fix it.
@@ -227,7 +227,7 @@ To build or run it, see [CONTRIBUTING.md](CONTRIBUTING.md) (`pnpm dev:desktop`).
 ## 🌐 Cross-Platform
 
 - **Claude Code** — native plugin marketplace support
-- **Cursor** — SKILL.md files work as prompt instructions; `/harness-compile` generates native config
+- **Grok Build** (formerly Cursor) — SKILL.md files work as prompt instructions; `/harness-compile` generates native config
 - **GitHub Copilot** — reads `CLAUDE.md` natively via `chat.useClaudeMdFile`
 
 See the [Harness Protocol spec](https://harnessprotocol.ai) for the full cross-platform target mapping.

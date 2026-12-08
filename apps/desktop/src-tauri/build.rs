@@ -108,6 +108,7 @@ fn main() {
                 "write_harness_file",
                 // Harness detection (used by Fleet)
                 "detect_harnesses",
+                "detect_installed_tools",
                 // Runtime FS scope grants (used by Fleet/Drift's project scope)
                 "grant_project_scope",
                 "choose_project_dir",

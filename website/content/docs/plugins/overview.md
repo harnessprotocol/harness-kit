@@ -23,7 +23,7 @@ harness-kit ships 17 plugins across 7 categories. Each packages a proven workflo
 | [merge-pr](devops/merge-pr) | Merge a ready PR: verify CI, sync base, squash merge, clean up | `gh` CLI |
 | [pr-sweep](devops/pr-sweep) | Cross-repo PR sweep: triage, review, merge, fix CI | `gh` CLI |
 | [dependabot-sweep](devops/dependabot-sweep) | End-to-end Dependabot remediation: fetch alerts, fix per ecosystem, verify, open/merge a PR | `gh` CLI, `GH_TOKEN` |
-| [harness-share](productivity/harness-share) | Compile, export, import, and sync harness configs across 8 AI coding tools | None |
+| [harness-share](productivity/harness-share) | Compile, export, import, and sync harness configs across 17 AI coding tools | None |
 | [stats](productivity/stats) | Interactive HTML dashboard for Claude Code token and session usage | Python 3.10+ |
 | [iterm-notify](productivity/iterm-notify) | macOS desktop notifications and iTerm2 badge management for Claude Code events | macOS, iTerm2, terminal-notifier, jq |
 | [frontend-design](design/frontend-design) | Production-grade frontend design rules: OKLCH color, typography, motion, accessibility | None |

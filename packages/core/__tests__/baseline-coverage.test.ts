@@ -48,7 +48,7 @@ describe("baseline coverage (UX AC-26)", () => {
   it("marks a declared resource the machine has as present and joins it to its row", () => {
     const inventory = computeMachineInventory([
       observation("claude-code", [{ kind: "mcp-server", name: "postgres", value: mcp("pg") }]),
-      observation("cursor", []),
+      observation("grok-build", []),
     ]);
     const entry = baselineCoverage(inventory, baseline).find((e) => e.identityKey === "mcp-server:postgres")!;
     expect(entry.status).toBe("present");
@@ -56,7 +56,7 @@ describe("baseline coverage (UX AC-26)", () => {
   });
 
   it("marks a declared resource the machine has nowhere as missing, with no row and its candidate surfaces", () => {
-    const inventory = computeMachineInventory([observation("claude-code", []), observation("cursor", [])]);
+    const inventory = computeMachineInventory([observation("claude-code", []), observation("grok-build", [])]);
     const entry = baselineCoverage(inventory, baseline).find((e) => e.identityKey === "skill:reviewer")!;
     expect(entry.status).toBe("missing");
     expect(entry.rowKeys).toEqual([]);
@@ -92,7 +92,7 @@ describe("baseline coverage (UX AC-26)", () => {
         { kind: "mcp-server", name: "postgres", value: mcp("pg") },
         { kind: "plugin", name: "research@harness-kit", value: {} },
       ]),
-      observation("cursor", []),
+      observation("grok-build", []),
     ]);
     const missing = baselineCoverage(inventory, baseline)
       .filter((e) => e.status === "missing")

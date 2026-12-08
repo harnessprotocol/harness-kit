@@ -1,0 +1,27 @@
+# Adapted from https://goose-docs.ai/docs/guides/config-files and
+# https://goose-docs.ai/docs/getting-started/using-extensions (stdio: cmd/args/envs; streamable_http: uri/headers).
+GOOSE_PROVIDER: anthropic
+extensions:
+  developer:
+    type: builtin
+    name: developer
+    enabled: true
+    bundled: true
+    timeout: 300
+  local-server:
+    type: stdio
+    name: local-server
+    enabled: true
+    cmd: npx
+    args: ["-y", "@acme/mcp-server"]
+    envs:
+      REGION: us-east-1
+    timeout: 300
+  remote-server:
+    type: streamable_http
+    name: remote-server
+    enabled: true
+    uri: https://example.com/mcp
+    headers:
+      Authorization: Bearer example-token
+    timeout: 300

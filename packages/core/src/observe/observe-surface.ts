@@ -10,6 +10,7 @@ import type {
   SurfaceScope,
 } from "../surfaces/types.js";
 import { SURFACES } from "../surfaces/registry.js";
+import { storeAppliesOn } from "../surfaces/types.js";
 import { readMarketplaceStore, readStore } from "./read-store.js";
 import type { MarketplaceEntry, SkippedEntry } from "./read-store.js";
 
@@ -34,6 +35,18 @@ export interface ObserveOptions {
   homeRoot: string;
   /** Injected platform — core NEVER reads process.platform. */
   platform: "darwin" | "win32" | "linux";
+  /**
+   * PATH lookup (`ProcessRunner.which` fits) used to detect a surface by its
+   * `requiredBinary`. Optional: without it detection uses paths and app
+   * bundles only, and core still never reads the environment itself.
+   */
+  which?: (command: string) => Promise<string | null>;
+  /**
+   * macOS `.app` bundle lookup by name. When given, it replaces probing
+   * `/Applications` and `~/Applications` through the FsProvider: the desktop
+   * webview's fs scope does not cover those folders, so it asks Rust.
+   */
+  hasAppBundle?: (bundle: string) => Promise<boolean>;
 }
 
 /** One raw resource observed from a surface's config store. */
@@ -86,10 +99,50 @@ function resolveStorePath(
   item: ConfigStore | DetectProbe | MarketplaceStore,
   opts: ObserveOptions,
 ): string | null {
+  if ("kind" in item && !storeAppliesOn(item, opts.platform)) return null;
   const relativePath = item.pathByPlatform?.[opts.platform] ?? item.path;
   if (item.scope === "user") return fs.joinPath(opts.homeRoot, relativePath);
   if (opts.projectRoot === null) return null;
   return fs.joinPath(opts.projectRoot, relativePath);
+}
+
+/**
+ * Detection beyond config paths: a `.app` bundle in /Applications or
+ * ~/Applications (macOS only), or any one of the descriptor's
+ * `requiredBinary` names on PATH (AC-5, AC-15). A failing lookup means
+ * "not found", never an error.
+ */
+async function detectByAppOrBinary(
+  fs: FsProvider,
+  descriptor: SurfaceDescriptor,
+  opts: ObserveOptions,
+): Promise<boolean> {
+  if (opts.platform === "darwin") {
+    for (const bundle of descriptor.appBundles ?? []) {
+      if (opts.hasAppBundle) {
+        try {
+          if (await opts.hasAppBundle(bundle)) return true;
+        } catch {
+          // Treat a failed lookup as absent.
+        }
+        continue;
+      }
+      for (const root of ["/Applications", fs.joinPath(opts.homeRoot, "Applications")]) {
+        if (await fs.exists(`${root}/${bundle}`)) return true;
+      }
+    }
+  }
+  const binaries = [descriptor.requiredBinary ?? []].flat();
+  if (opts.which) {
+    for (const binary of binaries) {
+      try {
+        if ((await opts.which(binary)) !== null) return true;
+      } catch {
+        // Treat a failed lookup as absent.
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -112,6 +165,8 @@ export async function observeSurface(
       break;
     }
   }
+
+  if (!detected) detected = await detectByAppOrBinary(fs, descriptor, opts);
 
   const resources: ObservedResource[] = [];
   const skipped: SkippedEntry[] = [];

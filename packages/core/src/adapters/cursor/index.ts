@@ -10,7 +10,7 @@ import { readInstructionFileAsOpaqueBlock } from "../../import/read-instructions
 import { mcpReadOptions, readMcpConfigFile } from "../../import/read-mcp.js";
 import { detectInstructionDrift, toDriftReport } from "../../fix/detect.js";
 
-const TARGET = "cursor" as const;
+const TARGET = "grok-build" as const;
 
 // Declared honestly from exportConfig below: instructions (harness.mdc +
 // behavioral.mdc) and mcp (.cursor/mcp.json) are emitted — full. Skills are
@@ -96,7 +96,7 @@ async function exportConfig(
     }
   }
 
-  const mcpResult = await compileMcpServers(config, [TARGET], ctx.fs);
+  const mcpResult = await compileMcpServers(config, [TARGET], ctx.fs, ctx.platform);
   files.push(...mcpResult.files);
   warnings.push(...mcpResult.warnings);
 
@@ -157,7 +157,7 @@ async function importConfig(ctx: AdapterContext): Promise<ImportedFragment[]> {
         ctx.fs,
         relPath,
         slotForRuleFile(entry),
-        "cursor",
+        "grok-build",
         { stripFrontmatter: true },
       );
       if (block) {
@@ -184,7 +184,7 @@ async function importConfig(ctx: AdapterContext): Promise<ImportedFragment[]> {
   const { imported: mcpServers, skipped: mcpSkipped } = await readMcpConfigFile(
     ctx.fs,
     ".cursor/mcp.json",
-    "cursor",
+    "grok-build",
     mcpReadOptions(TARGET),
   );
   if (mcpServers) {
@@ -207,12 +207,12 @@ async function importConfig(ctx: AdapterContext): Promise<ImportedFragment[]> {
  * merges into wholesale, not marker-based).
  */
 async function diff(config: HarnessConfig, ctx: AdapterContext): Promise<DriftReport> {
-  const items = await detectInstructionDrift(ctx.fs, config, [TARGET], "cursor");
+  const items = await detectInstructionDrift(ctx.fs, config, [TARGET], "grok-build");
   return toDriftReport(items);
 }
 
 export const cursorAdapter: HarnessAdapter = {
-  id: "cursor",
+  id: "grok-build",
   capabilities,
   detect,
   exportConfig,

@@ -1,6 +1,7 @@
 import type { HarnessResourceKind } from "../portability/types.js";
 import type { EnvRefDialect } from "../compile/env-refs.js";
 import type { NativePluginInstaller } from "../plugins/installer.js";
+import type { McpDialect } from "./mcp-dialects.js";
 
 /**
  * Surface model (design.md §2, D1).
@@ -17,12 +18,21 @@ export const SURFACE_IDS = [
   "copilot-vscode",
   "copilot-cli",
   "codex",
-  "cursor",
+  "grok-build",
   "pi",
   "opencode",
-  "windsurf",
+  "devin",
   "gemini",
   "junie",
+  "grok-cli",
+  "antigravity",
+  "zed",
+  "cline",
+  "goose",
+  "kilo",
+  "kiro",
+  "qwen",
+  "amp",
 ] as const;
 
 export type SurfaceId = (typeof SURFACE_IDS)[number];
@@ -36,13 +46,22 @@ export type SurfaceId = (typeof SURFACE_IDS)[number];
  */
 export const COMPILE_SURFACE_IDS = [
   "claude-code",
-  "cursor",
+  "grok-build",
   "copilot-vscode",
   "codex",
   "opencode",
-  "windsurf",
+  "devin",
   "gemini",
   "junie",
+  "grok-cli",
+  "antigravity",
+  "zed",
+  "cline",
+  "goose",
+  "kilo",
+  "kiro",
+  "qwen",
+  "amp",
 ] as const;
 
 export type CompileSurfaceId = (typeof COMPILE_SURFACE_IDS)[number];
@@ -53,30 +72,93 @@ export function isCompileSurface(id: SurfaceId): id is CompileSurfaceId {
 }
 
 /**
- * Target names accepted on the command line that are not surfaces of their
- * own. `agents-md` means "write AGENTS.md for any AGENTS.md-reading tool"; it
- * resolves to the codex surface (AGENTS.md + `.agents/skills`, no MCP file),
- * the most generic member of the AGENTS.md family.
+ * Surface ids that were renamed (cursor, windsurf) and their current ids.
+ * Use this, not {@link SURFACE_ALIASES}, wherever a field holds adapter or
+ * harness ids: `agents-md` is a real adapter id there and must not become
+ * `codex`.
  */
-export const TARGET_ALIASES: Readonly<Record<string, CompileSurfaceId>> = {
+export const RENAMED_SURFACE_IDS: Readonly<Record<string, SurfaceId>> = {
+  cursor: "grok-build",
+  windsurf: "devin",
+};
+
+/** Resolve a renamed id to its current id; every other name (agents-md included) passes through. */
+export function resolveRenamedSurfaceId(name: string): string {
+  return Object.prototype.hasOwnProperty.call(RENAMED_SURFACE_IDS, name)
+    ? RENAMED_SURFACE_IDS[name]
+    : name;
+}
+
+/**
+ * Names accepted at every input boundary (harness.yaml `targets`, CLI flags,
+ * bundles, persisted state) that are not canonical surface ids. Legacy ids
+ * `cursor` and `windsurf` resolve to their renamed surfaces; `agents-md`
+ * means "write AGENTS.md for any AGENTS.md-reading tool" and resolves to the
+ * codex surface (AGENTS.md + `.agents/skills`, no MCP file), the most generic
+ * member of the AGENTS.md family. Writers always emit canonical ids.
+ *
+ * The `cursor`/`windsurf` entries mirror `aliases` on the registry
+ * descriptors; a test keeps the two in step.
+ */
+export const SURFACE_ALIASES: Readonly<Record<string, SurfaceId>> = {
+  ...RENAMED_SURFACE_IDS,
   "agents-md": "codex",
 };
 
-/** Resolve a target alias to its surface id; any other name passes through. */
-export function resolveTargetAlias<T extends string>(name: T): T | CompileSurfaceId {
-  return Object.prototype.hasOwnProperty.call(TARGET_ALIASES, name)
-    ? TARGET_ALIASES[name]
+/** Resolve an alias to its canonical surface id; any other name passes through. */
+export function resolveSurfaceAlias(name: string): string {
+  return Object.prototype.hasOwnProperty.call(SURFACE_ALIASES, name)
+    ? SURFACE_ALIASES[name]
     : name;
+}
+
+/**
+ * Every spelling a persisted row may carry for `id`: the canonical id first,
+ * then legacy aliases that resolve to it. Readers of stored surface ids query
+ * with these instead of rewriting rows in place.
+ */
+export function surfaceSpellings(id: string): string[] {
+  const canonical = resolveRenamedSurfaceId(id);
+  return [
+    canonical,
+    ...Object.keys(RENAMED_SURFACE_IDS).filter((alias) => RENAMED_SURFACE_IDS[alias] === canonical),
+  ];
+}
+
+/** Product-family renames, same rule as {@link SURFACE_ALIASES}. */
+export const FAMILY_ALIASES: Readonly<Record<string, string>> = {
+  cursor: "grok",
+  windsurf: "devin",
+};
+
+/** Resolve a legacy product-family name; any other name passes through. */
+export function resolveFamilyAlias(name: string): string {
+  return Object.prototype.hasOwnProperty.call(FAMILY_ALIASES, name)
+    ? FAMILY_ALIASES[name]
+    : name;
+}
+
+/** @deprecated Use {@link SURFACE_ALIASES}. */
+export const TARGET_ALIASES = SURFACE_ALIASES;
+
+/** @deprecated Use {@link resolveSurfaceAlias}. */
+export function resolveTargetAlias<T extends string>(name: T): T | SurfaceId {
+  return resolveSurfaceAlias(name) as T | SurfaceId;
 }
 
 /** The harness products surfaces belong to (multiple surfaces may share one). */
 export const PRODUCT_FAMILIES = [
-  "claude", "copilot", "codex", "cursor", "pi", "opencode",
-  "windsurf", "gemini", "junie",
+  "claude", "copilot", "codex", "grok", "pi", "opencode",
+  "devin", "gemini", "junie", "antigravity", "zed", "cline", "goose", "kilo", "kiro", "qwen", "amp",
 ] as const;
 
 /** The harness product a surface belongs to (multiple surfaces may share one). */
 export type ProductFamily = (typeof PRODUCT_FAMILIES)[number];
+
+/** Whether a store applies on `platform` (see {@link ConfigStore.platforms}). */
+export function storeAppliesOn(store: ConfigStore, platform: "darwin" | "win32" | "linux"): boolean {
+  return store.platforms === undefined || store.platforms.includes(platform);
+}
 
 /** Note: "user" corresponds to "personal" in the portability layer vocabulary (HarnessScope). */
 export type SurfaceScope = "user" | "project";
@@ -87,13 +169,15 @@ export type SurfaceScope = "user" | "project";
  */
 export type StoreFormatId =
   | "json-mcpservers"      // { mcpServers: {...} } and variants via shape.rootKey
+  | "mcp-config"           // any MCP map in json/jsonc/toml/yaml, entry shape described by ConfigStore.mcp
   | "json-generic"         // settings-style JSON
   | "toml-codex"           // code codec (read-only for now)
   | "json-opencode"        // code codec (merged opencode.json)
   | "skills-dir"           // SKILL.md tree
   | "markdown-instructions" // one markdown file; with shape.directory, every *.md/*.mdc in the dir
   | "json-claude-plugins"  // code codec (Claude Code installed_plugins.json)
-  | "toml-codex-plugins";  // code codec ([plugins."name@marketplace"] in config.toml)
+  | "toml-codex-plugins"  // code codec ([plugins."name@marketplace"] in config.toml)
+  | "dir-copilot-plugins"; // code codec (installed-plugins/{marketplace}/{plugin}/ directory tree, read-only)
 
 /**
  * Per-OS path overrides. The entry for the current platform wins; a missing
@@ -136,6 +220,42 @@ export interface ConfigStore {
   enablement?: Array<{ scope: SurfaceScope; path: string }>;
   /** Inventory from this store may be incomplete or ambiguous (e.g. VS Code profile dirs). */
   needsConfirmation?: boolean;
+  /** File syntax when the formatId alone does not say (e.g. JSON with comments). */
+  syntax?: "json" | "jsonc" | "toml" | "yaml";
+  /** Entry shape of an `mcp-config` store (replaces `shape.rootKey` / `shape.envRefDialect`). */
+  mcp?: McpDialect;
+  /** `false`: HarnessKit reads this store but never writes it. */
+  writable?: false;
+  /**
+   * The only operating systems the vendor documents this store for. Absent =
+   * every OS. On another OS the store does not exist for HarnessKit: it is
+   * neither read nor written, and the write allowlist omits it.
+   */
+  platforms?: Array<"darwin" | "win32" | "linux">;
+  /**
+   * Other project-relative paths at the same scope that hold the same config
+   * (Kilo's `kilo.jsonc` and `.kilo/kilo.jsonc`). A write goes to the one
+   * that exists, and is refused when more than one does.
+   */
+  siblingPaths?: string[];
+  /**
+   * The store only takes effect while another file holds a given value
+   * (e.g. an experimental flag in a settings file). `jsonPath` addresses the
+   * value inside `file`, read at `scope`.
+   */
+  writeWhen?: {
+    /** Path of the file to read, relative to `scope`'s root; JSONC. */
+    file: string;
+    /** Per-OS overrides of `file`: the current platform's entry wins. */
+    pathByPlatform?: PlatformPathOverrides;
+    scope: SurfaceScope;
+    jsonPath: string[];
+    equals: unknown;
+  };
+  /** The harness asks the user to trust the project before it reads this store. */
+  trustGated?: true;
+  /** The vendor deprecates this store after this month (YYYY-MM). */
+  deprecatedAfter?: string;
 }
 
 /**
@@ -199,10 +319,42 @@ export interface SurfaceDescriptor {
   label: string;
   family: ProductFamily;
   priority: boolean;
-  /** CLI binary probed for tool availability (used by `harness doctor`). */
-  requiredBinary?: string;
+  /** CLI binary (or binaries; any one suffices) probed for tool availability (used by `harness doctor`). */
+  requiredBinary?: string | string[];
   /** Detection probes: any listed path existing ⇒ surface detected. */
   detect: DetectProbe[];
+  /** ISO date (YYYY-MM-DD) the descriptor's paths and formats were last checked against vendor docs. */
+  verifiedAt: string;
+  /** Vendor documentation URLs the descriptor was verified against; never empty. */
+  docs: string[];
+  /** Other names users and tools call this surface (e.g. a former product name). */
+  aliases?: string[];
+  /** macOS `.app` bundle names looked up under `/Applications` and `~/Applications`. */
+  appBundles?: string[];
+  /**
+   * Project-relative paths that only suggest this surface, because other
+   * harnesses read them too (e.g. `AGENTS.md`). They never detect it alone.
+   */
+  ambiguousDetect?: string[];
+  /** Skills directory layout for compile output: flat = skills/name/, nested = skills/owner/repo/name/. Absent = flat. */
+  skillsLayout?: "nested";
+  /** The tool reads its project skills directory natively; no deploy step beyond writing the files. */
+  skillsReadDirect?: true;
+  /**
+   * Compile-target overrides. The compile target (`getTarget`) is derived
+   * from the stores above; these fields exist only where that derivation
+   * cannot reproduce the value the compiler writes today.
+   */
+  /** Instruction file the compiler writes when it differs from the project instructions store (e.g. one `.mdc` inside Cursor's rules directory). */
+  compileInstructionFile?: string;
+  /** Compile-target label when it differs from `label`. */
+  compileLabel?: string;
+  /** Compile-target binary when it differs from `requiredBinary`. */
+  compileRequiredBinary?: string;
+  /** Compile-target project skills dir when it differs from the first project skills store; `null` = installed through the plugin system. */
+  compileSkillsDir?: string | null;
+  /** Compile-target personal skills dir when it differs from the first user skills store. */
+  compileGlobalSkillsDir?: string;
   stores: ConfigStore[];
   /**
    * Resource kinds this harness has no concept of. Three-state semantics per

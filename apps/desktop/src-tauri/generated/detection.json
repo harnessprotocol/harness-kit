@@ -1,0 +1,29 @@
+{
+  "appBundles": [
+    "Cursor.app",
+    "Devin.app",
+    "Grok Build.app",
+    "Windsurf.app",
+    "Zed.app"
+  ],
+  "binaries": [
+    "agy",
+    "amp",
+    "claude",
+    "cline",
+    "code",
+    "codex",
+    "copilot",
+    "cursor",
+    "devin",
+    "devin-desktop",
+    "gemini",
+    "grok",
+    "grok-build",
+    "junie",
+    "kilo",
+    "kiro-cli",
+    "pi",
+    "qwen"
+  ]
+}

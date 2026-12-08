@@ -18,16 +18,17 @@ This file follows the **Harness Protocol v1 format** — the open spec at harnes
 
 ### Step 1: Detect installed skills
 
-Scan every skill directory across all 8 supported targets. Each subdirectory inside these directories is an installed skill:
+Scan every skill directory the 17 supported targets use. Each subdirectory inside these directories is an installed skill. Cursor is now Grok Build and Windsurf is now Devin; their directories keep the old names.
 
 - `~/.claude/skills/` — Claude Code global skills
-- `.cursor/skills/` — Cursor project-local skills
+- `.cursor/skills/` — Grok Build project-local skills
 - `.github/skills/` — Copilot project-local skills
-- `.agents/skills/` — Codex, and the agentskills.io standard shared location
+- `.agents/skills/` — the agentskills.io shared location: Codex, Grok Build CLI, Antigravity, Zed, Cline, Goose, Kilo Code, Kiro, Qwen Code and Amp
 - `.opencode/skills/` — OpenCode project-local skills
-- `.windsurf/skills/` — Windsurf project-local skills
+- `.windsurf/skills/` and `.devin/skills/` — Devin project-local skills
 - `.gemini/skills/` — Gemini CLI project-local skills
 - `.junie/skills/` — Junie project-local skills
+- `.grok/skills/`, `.kiro/skills/`, `.qwen/skills/` — Grok Build CLI, Kiro and Qwen Code project-local skills
 
 ```bash
 ls ~/.claude/skills/ 2>/dev/null
@@ -35,9 +36,10 @@ ls .cursor/skills/ 2>/dev/null
 ls .github/skills/ 2>/dev/null
 ls .agents/skills/ 2>/dev/null
 ls .opencode/skills/ 2>/dev/null
-ls .windsurf/skills/ 2>/dev/null
+ls .windsurf/skills/ .devin/skills/ 2>/dev/null
 ls .gemini/skills/ 2>/dev/null
 ls .junie/skills/ 2>/dev/null
+ls .grok/skills/ .kiro/skills/ .qwen/skills/ 2>/dev/null
 ```
 
 Collect the directory names from each location. Deduplicate by skill name across locations — if the same skill name appears in multiple directories, count it once. Track which platforms each skill was found in.
@@ -48,11 +50,11 @@ Show the user the combined result:
 Found skills across AI tools:
 
   Claude Code (~/.claude/skills/):  research, explain, orient
-  Cursor (.cursor/skills/):         research, explain
+  Grok Build (.cursor/skills/):     research, explain
   Copilot (.github/skills/):        research
-  Codex (.agents/skills/):          (none)
+  Shared (.agents/skills/):         (none)
   OpenCode (.opencode/skills/):     (none)
-  Windsurf (.windsurf/skills/):     research
+  Devin (.windsurf/skills/):        research
   Gemini CLI (.gemini/skills/):     (none)
   Junie (.junie/skills/):           (none)
 
@@ -61,7 +63,7 @@ Found skills across AI tools:
 
 Use this deduplicated list as your list of installed plugin names for the steps that follow.
 
-If all eight directories are empty or missing, tell the user: "No installed skills found in any supported location. Nothing to export." and stop.
+If every directory is empty or missing, tell the user: "No installed skills found in any supported location. Nothing to export." and stop.
 
 ---
 
@@ -91,7 +93,7 @@ Check whether any cross-platform instruction files exist and contain harness-gen
 grep -l "<!-- BEGIN harness:" .cursor/rules/harness.mdc .github/copilot-instructions.md AGENTS.md 2>/dev/null
 ```
 
-Claude Code instruction files (CLAUDE.md, AGENT.md, SOUL.md) are intentionally excluded — they are managed by the user directly and are not cross-platform sources for export. `AGENTS.md` is the shared operational-instructions file for Codex, OpenCode, Windsurf, Gemini CLI, and Junie — one file covers all five, so a single match there represents that whole family, not five separate sources.
+Claude Code instruction files (CLAUDE.md, AGENT.md, SOUL.md) are intentionally excluded — they are managed by the user directly and are not cross-platform sources for export. `AGENTS.md` is the shared operational-instructions file for every target except Claude Code, Grok Build and Copilot — one file covers that whole family, so a single match there is one source, not one per tool.
 
 If any matching files are found, tell the user what was found and ask. List all slots found in each file — a file may contain multiple harness marker blocks:
 
@@ -124,14 +126,19 @@ Scan these project-level MCP config files:
 cat .mcp.json 2>/dev/null
 cat .cursor/mcp.json 2>/dev/null
 cat .vscode/mcp.json 2>/dev/null
-cat opencode.json 2>/dev/null
+cat opencode.json opencode.jsonc 2>/dev/null
+cat .devin/mcp_config.json 2>/dev/null
 cat .gemini/settings.json 2>/dev/null
 cat .junie/mcp/mcp.json 2>/dev/null
+cat .agents/mcp_config.json 2>/dev/null
+cat .kiro/settings/mcp.json 2>/dev/null
+cat .qwen/settings.json 2>/dev/null
+cat .grok/config.toml .zed/settings.json kilo.jsonc .kilo/kilo.jsonc .amp/settings.json 2>/dev/null
 ```
 
-Codex and Windsurf are intentionally excluded — neither has a project-level MCP config file (Codex uses `~/.codex/config.toml`, Windsurf uses a global `~/.codeium/windsurf/mcp_config.json`), so there's nothing project-local to scan for either.
+Codex, Cline and Goose are intentionally excluded — none has a project-level MCP file harness-kit writes (Codex's `.codex/config.toml` is trust-gated; Cline and Goose keep MCP at user scope).
 
-Each file uses the same JSON structure with a top-level `mcpServers` key. Merge all `mcpServers` entries across all files found. Deduplicate by server name:
+Most of these files keep servers under a top-level `mcpServers` key. The exceptions: `.vscode/mcp.json` uses `servers`, OpenCode uses `mcp.servers` (1.x: names directly under `mcp`), Kilo uses `mcp`, Zed uses `context_servers`, Amp uses `amp.mcpServers`, and `.grok/config.toml` uses TOML `[mcp_servers.<name>]` tables. `opencode.json(c)`, `kilo.jsonc` and `.zed/settings.json` may hold comments. Read each file's servers from its own key, then merge them. Deduplicate by server name:
 
 - If the same server name appears in multiple files with the **same config**, note that it is shared and count it once.
 - If the same server name appears in multiple files with **different configs**, show the user both configs and ask which to keep.
@@ -170,8 +177,8 @@ For each installed skill, determine its source repo:
 | harness-export | Export your installed plugins to a shareable harness.yaml |
 | harness-import | Import a harness.yaml and interactively select plugins to install |
 | harness-validate | Validate a harness.yaml file against the Harness Protocol v1 JSON Schema |
-| harness-compile | Compile harness.yaml to native config files for Claude Code, Cursor, Copilot, Codex, OpenCode, Windsurf, Gemini CLI, and Junie |
-| harness-sync | Sync AI tool configuration across all 8 supported targets |
+| harness-compile | Compile harness.yaml to native config files for all 17 supported targets |
+| harness-sync | Sync AI tool configuration across all 17 supported targets |
 | open-pr | Pre-flight checks and PR creation: run tests, open a PR, code review, and check CI |
 | merge-pr | PR merge workflow: verify CI and review status, sync with base, confirm, squash merge, and clean up |
 | pr-sweep | Cross-repo PR sweep: triage all open PRs, run code reviews, merge what's ready, fix quick CI blockers, and report |
@@ -244,7 +251,7 @@ Rules:
 
 Tell the user where the file was written:
 
-> "Saved to `harness.yaml`. To compile it to your other tools' config files, run `/harness-compile --target <tools>` (or `--target all` for every supported tool: Claude Code, Cursor, Copilot, Codex, OpenCode, Windsurf, Gemini CLI, Junie).
+> "Saved to `harness.yaml`. To compile it to your other tools' config files, run `/harness-compile --target <tools>` (or `--target all` for all 17 supported tools).
 >
 > To share with teammates: commit it to your dotfiles repo. They can import it with `/harness-import` inside Claude Code, or with the shell fallback:
 >
@@ -263,5 +270,6 @@ Tell the user where the file was written:
 | Including `harness-export` and `harness-import` in the output | Only include plugins the user actually uses |
 | Writing to a path without confirming | Write to `./harness.yaml` by default. If user specified a path in the invocation, use that |
 | Adding `mcp-servers:` / `env:` / `instructions:` as empty sections | Only include these sections when the user has actual content to put in them |
-| Treating one `AGENTS.md` match as five separate instruction sources | It's one shared file for the Codex/OpenCode/Windsurf/Gemini/Junie family — extract it once |
-| Scanning `opencode.json`/`.gemini/settings.json`/`.junie/mcp/mcp.json` for Codex or Windsurf | Neither has a project-level MCP file at all — don't invent one to scan |
+| Treating one `AGENTS.md` match as several instruction sources | It's one shared file for the whole AGENTS.md family — extract it once |
+| Inventing a project MCP file for Codex, Cline or Goose | None has a project-level MCP file harness-kit writes — don't scan one |
+| Reading every MCP file as `mcpServers` | OpenCode, Kilo, Zed, Amp, Grok Build CLI and `.vscode/mcp.json` use their own keys |

@@ -1,3 +1,5 @@
+import { parse as parseJsonc, printParseErrorCode } from "jsonc-parser";
+import type { ParseError } from "jsonc-parser";
 import type { FsProvider } from "../fs-provider.js";
 import type {
   ConfigStore,
@@ -10,8 +12,11 @@ import type { HarnessResourceKind } from "../portability/types.js";
 import { isRecord } from "../utils/is-record.js";
 import { migrateLegacyMcpRoot } from "../compile/mcp-servers.js";
 import { reverseTranslateServer, type McpJsonEntry } from "../import/read-mcp.js";
+import { readMcpMap } from "../codecs/mcp-file.js";
+import { fromDialect as fromMcpDialect, isNonServerEntry } from "../surfaces/mcp-dialects.js";
 import { frontmatterName, frontmatterDescription } from "../import/read-skills.js";
 import { readCodexMarketplaces, readCodexMcp, readCodexPlugins } from "../codecs/toml-codex.js";
+import { readCopilotPlugins } from "../codecs/dir-copilot-plugins.js";
 import { readOpenCodeMcpConfig } from "../codecs/json-opencode.js";
 import {
   readClaudeEnabledPlugins,
@@ -194,6 +199,7 @@ type StoreExecutor = (
  */
 const EXECUTORS: Record<StoreFormatId, StoreExecutor> = {
   "json-mcpservers": readJsonMcpServersStore,
+  "mcp-config": readMcpConfigStore,
   "json-generic": readJsonGenericStore,
   "skills-dir": readSkillsDirStore,
   "markdown-instructions": readMarkdownInstructionsStore,
@@ -201,6 +207,7 @@ const EXECUTORS: Record<StoreFormatId, StoreExecutor> = {
   "json-opencode": readJsonOpencodeStore,
   "json-claude-plugins": readClaudePluginsStore,
   "toml-codex-plugins": readCodexPluginsStore,
+  "dir-copilot-plugins": readCopilotPluginsStore,
 };
 
 /**
@@ -239,6 +246,20 @@ function looksMcpShaped(value: unknown): boolean {
   return isRecord(value) && ("command" in value || "url" in value || "type" in value);
 }
 
+/**
+ * Parse JSON that may carry comments and trailing commas (VS Code's mcp.json
+ * does). Throws on anything still malformed, so the caller's "invalid JSON"
+ * diagnostic is unchanged for genuinely broken files.
+ */
+function parseJsoncStrict(text: string): unknown {
+  const errors: ParseError[] = [];
+  const value = parseJsonc(text, errors, { allowTrailingComma: true });
+  if (errors.length > 0) {
+    throw new Error(`${printParseErrorCode(errors[0]!.error)} at offset ${errors[0]!.offset}`);
+  }
+  return value;
+}
+
 async function readJsonMcpServersStore(
   fs: FsProvider,
   store: ConfigStore,
@@ -252,7 +273,7 @@ async function readJsonMcpServersStore(
 
   let doc: unknown;
   try {
-    doc = JSON.parse(read.content);
+    doc = parseJsoncStrict(read.content);
   } catch (error) {
     return {
       entries: [],
@@ -335,6 +356,62 @@ async function readJsonMcpServersStore(
       kind: store.kind,
       name,
       value: reversed,
+      provenance: { file: absolutePath, formatId: store.formatId },
+    });
+  }
+  return { entries, skipped };
+}
+
+// ── mcp-config ──────────────────────────────────────────────────
+
+async function readMcpConfigStore(
+  fs: FsProvider,
+  store: ConfigStore,
+  absolutePath: string,
+): Promise<StoreReadResult> {
+  const dialect = store.mcp;
+  if (!dialect) {
+    return {
+      entries: [],
+      skipped: [{ file: absolutePath, reason: "mcp-config store has no mcp dialect — skipped." }],
+    };
+  }
+  const read = await readText(fs, absolutePath);
+  if (read.status === "missing") return empty();
+  if (read.status === "unreadable") {
+    return { entries: [], skipped: [{ file: absolutePath, reason: read.reason }] };
+  }
+
+  const syntax = store.syntax ?? "json";
+  const { entries: map, error } = readMcpMap(read.content, syntax, dialect.root);
+  if (error !== undefined) {
+    return { entries: [], skipped: [{ file: absolutePath, reason: `invalid ${syntax}: ${error}` }] };
+  }
+
+  const entries: StoreEntry[] = [];
+  const skipped: SkippedEntry[] = [];
+  for (const [name, entry] of Object.entries(map)) {
+    if (!isRecord(entry)) {
+      skipped.push({
+        file: absolutePath,
+        reason: `mcp server '${name}' is not an object (got ${describeValue(entry)}) — skipped, not observed.`,
+      });
+      continue;
+    }
+    // A documented non-MCP entry type (goose `builtin`) is not a server and not a problem.
+    if (isNonServerEntry(entry, dialect)) continue;
+    const server = fromMcpDialect(entry, dialect);
+    if (!server) {
+      skipped.push({
+        file: absolutePath,
+        reason: `mcp server '${name}' has an unrecognized or incomplete shape — skipped, not observed.`,
+      });
+      continue;
+    }
+    entries.push({
+      kind: store.kind,
+      name,
+      value: server,
       provenance: { file: absolutePath, formatId: store.formatId },
     });
   }
@@ -669,6 +746,23 @@ async function readCodexPluginsStore(
     return { entries: [], skipped: [{ file: absolutePath, reason: read.reason }] };
   }
   return stampCodecResult(readCodexPlugins(read.content), store, absolutePath);
+}
+
+async function readCopilotPluginsStore(
+  fs: FsProvider,
+  store: ConfigStore,
+  absolutePath: string,
+): Promise<StoreReadResult> {
+  const result = await readCopilotPlugins(fs, absolutePath);
+  return {
+    entries: result.entries.map(({ name, value }) => ({
+      kind: store.kind,
+      name,
+      value,
+      provenance: { file: fs.joinPath(absolutePath, value.marketplace === "" ? "_direct" : value.marketplace, value.name), formatId: store.formatId },
+    })),
+    skipped: result.skipped,
+  };
 }
 
 /**

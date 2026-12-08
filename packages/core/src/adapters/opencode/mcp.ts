@@ -1,8 +1,8 @@
 import type { FsProvider } from "../../fs-provider.js";
 import type { McpServer } from "../../types.js";
-import { readJsonOrDefault } from "../../utils/read-json.js";
+import { readOpenCodeMcpConfig } from "../../codecs/json-opencode.js";
 import type { ImportedMcpServers, Provenance } from "../../import/types.js";
-import type { OpenCodeConfigFile, OpenCodeMcpEntry } from "./types.js";
+import type { OpenCodeMcpEntry } from "./types.js";
 
 export type { OpenCodeConfigFile, OpenCodeMcpEntry, OpenCodeLocalMcpEntry, OpenCodeRemoteMcpEntry } from "./types.js";
 
@@ -39,40 +39,41 @@ export function reverseTranslateServer(entry: OpenCodeMcpEntry): McpServer | nul
   return null;
 }
 
-const OPENCODE_CONFIG_FILE = "opencode.json";
+const OPENCODE_CONFIG_FILES = ["opencode.json", "opencode.jsonc"];
 
 /**
- * Reverse: opencode.json's `mcp` key → ImportedMcpServers. Mirrors
- * readMcpConfigFile()'s contract exactly but against the OpenCode-native
- * shape (translate/reverse pair with ./config-file.ts's emit side), not the
- * generic mcpServers shape.
+ * Reverse: opencode.json's (or opencode.jsonc's) `mcp` key, V1 or V2 shape →
+ * ImportedMcpServers. Mirrors readMcpConfigFile()'s contract exactly but
+ * against the OpenCode-native shape (translate/reverse pair with
+ * ./config-file.ts's emit side), not the generic mcpServers shape.
  */
 export async function readOpenCodeMcp(
   fs: FsProvider,
   adapter: "opencode",
 ): Promise<{ imported: ImportedMcpServers | null; skipped: Array<{ file: string; reason: string }> }> {
   const cwd = fs.cwd();
-  const fullPath = fs.joinPath(cwd, OPENCODE_CONFIG_FILE);
-  const { data, existed } = await readJsonOrDefault<OpenCodeConfigFile>(fs, fullPath, {});
   const skipped: Array<{ file: string; reason: string }> = [];
 
-  if (!existed) return { imported: null, skipped };
+  let file: string | null = null;
+  let content = "";
+  for (const candidate of OPENCODE_CONFIG_FILES) {
+    const fullPath = fs.joinPath(cwd, candidate);
+    if (await fs.exists(fullPath)) {
+      file = candidate;
+      content = await fs.readFile(fullPath);
+      break;
+    }
+  }
+  if (file === null) return { imported: null, skipped };
 
-  const mcp = data.mcp;
-  if (!mcp || Object.keys(mcp).length === 0) return { imported: null, skipped };
+  const result = readOpenCodeMcpConfig(content);
+  for (const { reason } of result.skipped) skipped.push({ file, reason });
 
   const servers: Record<string, Provenance<McpServer>> = {};
-
-  for (const [name, entry] of Object.entries(mcp)) {
-    const reversed = reverseTranslateServer(entry);
-    if (!reversed) {
-      skipped.push({
-        file: OPENCODE_CONFIG_FILE,
-        reason: `mcp server '${name}' has an unrecognized or incomplete shape (type: ${entry.type}) — skipped, not imported.`,
-      });
-      continue;
-    }
-    servers[name] = { value: reversed, source: { adapter, file: OPENCODE_CONFIG_FILE } };
+  for (const { name, value } of result.entries) {
+    // `enabled: false` is observation metadata, not part of the portable server.
+    const { enabled: _enabled, ...server } = value;
+    servers[name] = { value: server, source: { adapter, file } };
   }
 
   if (Object.keys(servers).length === 0) return { imported: null, skipped };
