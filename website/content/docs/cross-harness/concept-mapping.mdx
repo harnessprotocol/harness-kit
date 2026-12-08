@@ -9,7 +9,7 @@ Every AI coding tool has converged on the same five configuration primitives —
 
 ## The Five Primitives
 
-| Primitive | Claude Code | Copilot (VS Code) | Cursor |
+| Primitive | Claude Code | Copilot (VS Code) | Grok Build (formerly Cursor) |
 |-----------|-------------|-------------------|--------|
 | **Instructions** | `CLAUDE.md`, `.claude/rules/*.md` | `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md` | `.cursor/rules/*.mdc` |
 | **Prompt Templates** | Skills (`SKILL.md` in `.claude/skills/`) | `.github/prompts/*.prompt.md` | Rule files with glob scope |
@@ -25,16 +25,16 @@ Instruction files inject persistent context into the AI's working memory for a s
 
 - Claude Code: `CLAUDE.md` (repo root), `.claude/rules/*.md`
 - Copilot: `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`
-- Cursor: `.cursor/rules/*.mdc`
+- Grok Build: `.cursor/rules/*.mdc`
 
 **Scoping model:**
 
-`CLAUDE.md` is always repo-wide. Claude Code uses `include` directives to pull in additional rule files. Copilot and Cursor both support path-scoped instructions via frontmatter, letting you attach different context to different parts of the codebase.
+`CLAUDE.md` is always repo-wide. Claude Code uses `include` directives to pull in additional rule files. Copilot and Grok Build both support path-scoped instructions via frontmatter, letting you attach different context to different parts of the codebase.
 
 **How globs work:**
 
 - Copilot (`.github/instructions/`): `applyTo` frontmatter field — a glob pattern that activates the instruction file when the referenced file is in context
-- Cursor (`.mdc` files): `globs:` frontmatter field — same idea, different key
+- Grok Build (`.mdc` files): `globs:` frontmatter field — same idea, different key
 - Claude Code: no per-file scoping at the instruction level; use `include` rules in `CLAUDE.md` to compose multiple files
 
 **Path-scoped instruction example:**
@@ -48,7 +48,7 @@ applyTo: "src/routes/**"
 All route handlers must validate request bodies with zod. Return 422 on validation failure.
 ```
 
-Cursor (`.cursor/rules/api-routes.mdc`):
+Grok Build (`.cursor/rules/api-routes.mdc`):
 ```markdown
 ---
 globs: src/routes/**
@@ -63,11 +63,11 @@ Claude Code does not have a direct equivalent — repo-wide instructions in `CLA
 
 Harness Protocol resolves four ordered layers: organization → personal → project → session. The nearest resource definition wins, while organization policy remains a ceiling that lower layers cannot widen. Native tools expose different subsets of these scopes, so unsupported scope operations remain source-only or blocked rather than being presented as native.
 
-| Tier | Claude Code | Copilot | Cursor |
+| Tier | Claude Code | Copilot | Grok Build |
 |------|-------------|---------|--------|
 | **Personal** | `~/.claude/CLAUDE.md` | VS Code user settings | `~/.cursor/rules/` |
 | **Project** | `CLAUDE.md` / `.claude/` | `.github/` | `.cursor/` |
-| **Organization** | Enterprise policy | GitHub Copilot policies | Cursor Business |
+| **Organization** | Enterprise policy | GitHub Copilot policies | Grok Build business plan |
 | **Session** | Ephemeral session overlay | Ephemeral session overlay | Ephemeral session overlay |
 
 Harness Kit reconciles all four layers. Session overlays remain ephemeral unless explicitly captured or promoted. Personal and device reconciliation state stays local; organization profiles and policy can be distributed through the optional registry service.
@@ -104,7 +104,7 @@ tools:
 Review the diff and produce structured feedback...
 ```
 
-**Cursor**: Not yet supported. Watch the Cursor roadmap.
+**Grok Build**: Not yet supported. Watch the Grok Build roadmap.
 
 ## Convergence Note
 

@@ -162,7 +162,7 @@ Environment variables work the same across all tools in your harness:
 
 - **Claude Code** — reads your shell environment directly
 - **VS Code Copilot** — reads the environment of the shell that launched VS Code
-- **Cursor** — same as Copilot
+- **Grok Build (formerly Cursor)** — same as Copilot
 - **MCP servers** — servers listed in `.mcp.json` also read env vars; the same `GH_TOKEN` you set for plugins is available to any MCP server that needs it
 
 Set the variable once in your shell profile and it's available everywhere.
