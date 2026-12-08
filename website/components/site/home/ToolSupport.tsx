@@ -4,7 +4,7 @@ const DOMAINS = ['instructions', 'skill', 'mcp-server', 'permissions', 'plugin']
 const LABEL: Record<string, string> = {
   native: 'Native',
   translated: 'Translated',
-  'source-only': 'Read only',
+  'source-only': 'harness.yaml only',
   unsupported: 'No',
   'not-applicable': 'n/a',
 };
@@ -25,7 +25,7 @@ export function ToolSupport() {
       <h2>What each tool can actually take</h2>
       <p>
         Generated from harness-kit&apos;s own code, so it cannot claim more than is built. Native means harness-kit writes the
-        tool&apos;s own format. Translated means it converts to it. Read only means harness-kit reads it but does not write it.
+        tool&apos;s own format. Translated means it converts to it. harness.yaml only means it stays in harness.yaml and is not written to the tool.
       </p>
       <div className="home-mx" role="table" aria-label="Write support by tool">
         <div className="home-mx-r home-mx-h" role="row">

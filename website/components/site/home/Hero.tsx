@@ -13,13 +13,13 @@ export function Hero() {
         from it.
       </p>
       <div className="home-cta">
-        <CommandBox command="brew install --cask harness-kit" />
+        <CommandBox command="brew install --cask harnessprotocol/tap/harness-kit" />
         <Link href="/docs/getting-started/installation">Read the docs</Link>
       </div>
       <details className="home-more">
         <summary>Other ways to install</summary>
         <div>
-          <span>CLI: <code>brew install harness-kit</code></span>
+          <span>CLI: <code>brew install harnessprotocol/tap/harness-kit</code></span>
           <span>Claude Code plugins: <code>/plugin marketplace add harnessprotocol/harness-kit</code></span>
         </div>
       </details>
