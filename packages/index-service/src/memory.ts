@@ -12,6 +12,8 @@ import type {
   Version,
 } from "./types.js";
 
+const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "missing"]);
+
 function tokens(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 }
@@ -37,26 +39,27 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
-    const query = q.q?.trim() ?? "";
+    const query = (q.q?.trim() ?? "").toLowerCase();
     const queryTokens = tokens(query);
-    const scored: Array<{ item: Item; exact: number; score: number }> = [];
+    const recentCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const scored: Array<{ item: Item; score: number }> = [];
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
       if (q.kind && item.kind !== q.kind) continue;
-      let text = 0;
       if (queryTokens.length > 0) {
-        const nameTokens = new Set(tokens(item.name));
-        const all = new Set([...nameTokens, ...tokens(item.description)]);
+        const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
-        text = queryTokens.every((t) => nameTokens.has(t)) ? 1 : 0.2;
       }
-      scored.push({
-        item,
-        exact: query && item.name.toLowerCase() === query.toLowerCase() ? 1 : 0,
-        score: text + Math.log(1 + (item.stars ?? 0)),
-      });
+      const name = item.name.toLowerCase();
+      const score =
+        (query && name === query ? 1000 : 0) +
+        (query && name.includes(query) ? 100 : 0) +
+        Math.log(1 + (item.stars ?? 0)) +
+        (item.lastActivity && Date.parse(item.lastActivity) > recentCutoff ? 1 : 0);
+      scored.push({ item, score });
     }
-    scored.sort((a, b) => b.exact - a.exact || b.score - a.score || a.item.id.localeCompare(b.item.id));
+    // Ties break by id in code-unit order, matching COLLATE "C" in Postgres.
+    scored.sort((a, b) => b.score - a.score || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0));
     return {
       items: scored.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
       total: scored.length,
@@ -78,6 +81,7 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent> {
+    if (!EVENT_TYPES.has(e.type)) throw new Error(`invalid event type: ${String(e.type)}`);
     const event: IndexEvent = { ...e, seq: this.events.length + 1 };
     this.events.push(event);
     return { ...event };

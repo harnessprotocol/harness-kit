@@ -50,8 +50,16 @@ CREATE TABLE IF NOT EXISTS scan_queue (
   PRIMARY KEY (item_id, digest)
 );
 
+-- Single-row counter: seq is allocated in the same statement as the event insert, so a failed
+-- insert rolls the counter back and seq stays gap-free and strictly increasing.
+CREATE TABLE IF NOT EXISTS event_counter (
+  only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+  n        bigint NOT NULL
+);
+INSERT INTO event_counter (only_row, n) VALUES (true, 0) ON CONFLICT DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS events (
-  seq     bigserial PRIMARY KEY,
+  seq     bigint PRIMARY KEY,
   at      timestamptz NOT NULL,
   type    text NOT NULL CHECK (type IN ('new-item', 'new-version', 'delisted', 'blocked', 'missing')),
   item_id text NOT NULL,

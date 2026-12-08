@@ -44,6 +44,7 @@ if (databaseUrl) {
       await pg.pool.query(
         "TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags RESTART IDENTITY CASCADE",
       );
+      await pg.pool.query("UPDATE event_counter SET n = 0");
       return pg;
     },
     async teardown() {
@@ -81,6 +82,40 @@ for (const harness of harnesses) {
       expect((await repo.eventsSince(1, 10)).map((e) => e.seq)).toEqual([2, 3]);
     });
 
+    it("a failed append burns no seq", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      expect((await repo.appendEvent({ at, type: "new-item", itemId: "gh:acme/pdf" })).seq).toBe(1);
+      await expect(repo.appendEvent({ at, type: "bogus" as never, itemId: "gh:acme/pdf" })).rejects.toThrow();
+      expect((await repo.appendEvent({ at, type: "missing", itemId: "gh:acme/pdf" })).seq).toBe(2);
+      expect((await repo.eventsSince(0, 10)).map((e) => e.seq)).toEqual([1, 2]);
+    });
+
+    it("name match with 10 stars beats description-only match with 20 stars", async () => {
+      await repo.upsertItem(item("reader", 20, { description: "extracts pdf text" }));
+      await repo.upsertItem(item("pdf-tool", 10));
+      const { items } = await repo.searchItems({ q: "pdf", limit: 10, offset: 0 });
+      expect(items.map((i) => i.name)).toEqual(["pdf-tool", "reader"]);
+    });
+
+    it("recent activity adds a boost, and ties break by id in code-unit order", async () => {
+      const recent = new Date().toISOString();
+      await repo.upsertItem(item("a-pdf", 5, { lastActivity: "2020-01-01T00:00:00.000Z" }));
+      await repo.upsertItem(item("b-pdf", 5, { lastActivity: recent }));
+      expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).items.map((i) => i.name)).toEqual([
+        "b-pdf",
+        "a-pdf",
+      ]);
+      await repo.upsertItem(item("a-pdf", 5));
+      await repo.upsertItem(item("b-pdf", 5));
+      await repo.upsertItem(item("Z-pdf", 5));
+      // "gh:acme/Z-pdf" sorts before "gh:acme/a-pdf" in code-unit order.
+      expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).items.map((i) => i.name)).toEqual([
+        "Z-pdf",
+        "a-pdf",
+        "b-pdf",
+      ]);
+    });
+
     it("search ranks exact name first, then stars", async () => {
       await repo.upsertItem(item("forms-pdf-tool", 50));
       await repo.upsertItem(item("pdf-forms", 500));
@@ -107,7 +142,18 @@ for (const harness of harnesses) {
     });
 
     it("round-trips items, including excerpt, and keeps firstSeen on update", async () => {
-      await repo.upsertItem(item("pdf", 10, { excerpt: "Reads PDFs", repo: "acme/pdf", license: "MIT" }));
+      await repo.upsertItem(
+        item("pdf", 10, { excerpt: "Reads PDFs", repo: "acme/pdf", license: "MIT", path: "skills/pdf", sources: ["topic", "list"] }),
+      );
+      const first = await repo.getItem("gh:acme/pdf");
+      expect(first).toMatchObject({
+        excerpt: "Reads PDFs",
+        repo: "acme/pdf",
+        license: "MIT",
+        path: "skills/pdf",
+        sources: ["topic", "list"],
+        stars: 10,
+      });
       await repo.upsertItem(item("pdf", 12, { firstSeen: "2026-12-05T00:00:00.000Z" }));
       const got = await repo.getItem("gh:acme/pdf");
       expect(got?.firstSeen).toBe("2026-12-01T00:00:00.000Z");
@@ -132,11 +178,61 @@ for (const harness of harnesses) {
       const report = { plugin_name: "pdf", scanned_files: 1, total_files: 1, permissions_known: false } as never;
       await repo.upsertItem(item("pdf", 1));
       await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "clean" });
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "second write" });
       expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("clean");
       expect(await repo.getScan("gh:acme/pdf", "b".repeat(64))).toBeNull();
     });
   });
 }
+
+describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
+  let pg: PostgresIndexRepository;
+  beforeAll(async () => {
+    pg = PostgresIndexRepository.fromConnectionString(databaseUrl!);
+    await applyMigrations(pg.pool);
+    await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags CASCADE");
+    await pg.upsertItem(item("pdf", 10));
+    await pg.putCrawlState({ key: "topic", updatedAt: "2026-12-01T00:00:00.000Z" });
+  });
+  afterAll(async () => {
+    await pg.pool.end();
+  });
+
+  /** Runs fn on one client in a transaction under `role`, then rolls back. */
+  async function asRole<T>(role: string, fn: (repo: PostgresIndexRepository, run: (sql: string) => Promise<unknown>) => Promise<T>): Promise<T> {
+    const client = await pg.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL ROLE ${role}`);
+      return await fn(pg.onClient(client), (sql) => client.query(sql));
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  }
+
+  it("index_scanner can claim and put scans but cannot read items", async () => {
+    await pg.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+    await asRole("index_scanner", async (repo) => {
+      expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: {} as never, label: "clean" });
+    });
+    await expect(asRole("index_scanner", (_repo, run) => run("SELECT * FROM items"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("index_reader can search but cannot read scan_queue or crawl_state, or write", async () => {
+    await asRole("index_reader", async (repo) => {
+      expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).total).toBe(1);
+    });
+    await expect(asRole("index_reader", (_r, run) => run("SELECT * FROM scan_queue"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_reader", (_r, run) => run("SELECT * FROM crawl_state"))).rejects.toThrow(/permission denied/);
+    await expect(
+      asRole("index_reader", (_r, run) =>
+        run("INSERT INTO items (id, kind, name, first_seen) VALUES ('x', 'skill', 'x', now())"),
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
+});
 
 describe("migrate", () => {
   it.skipIf(!databaseUrl)("is idempotent and creates the roles", async () => {

@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import type {
   BlockEntry,
@@ -83,15 +84,24 @@ const FLAG_KEYS: Record<FlagName, string> = {
   firstPartyOnly: "first_party_only",
 };
 
+interface Queryable {
+  query<R extends QueryResultRow = any>(text: string, values?: unknown[]): Promise<QueryResult<R>>;
+}
+
 export class PostgresIndexRepository implements IndexRepository {
-  constructor(readonly pool: Pool) {}
+  constructor(readonly pool: Pool, private readonly db: Queryable = pool) {}
+
+  /** Runs every method on one client, e.g. inside a transaction after SET LOCAL ROLE. */
+  onClient(client: PoolClient): PostgresIndexRepository {
+    return new PostgresIndexRepository(this.pool, client);
+  }
 
   static fromConnectionString(connectionString: string): PostgresIndexRepository {
     return new PostgresIndexRepository(new Pool({ connectionString }));
   }
 
   async upsertItem(item: Item): Promise<void> {
-    await this.pool.query(
+    await this.db.query(
       `INSERT INTO items (${ITEM_COLUMNS})
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (id) DO UPDATE SET
@@ -108,7 +118,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async getItem(id: string): Promise<Item | null> {
-    const result = await this.pool.query<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = $1`, [id]);
+    const result = await this.db.query<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = $1`, [id]);
     return result.rows[0] ? itemFromRow(result.rows[0]) : null;
   }
 
@@ -118,13 +128,14 @@ export class PostgresIndexRepository implements IndexRepository {
     const where = `status = 'active'
       AND ($2::text IS NULL OR kind = $2)
       AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))`;
-    const total = await this.pool.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params);
-    const rows = await this.pool.query<ItemRow>(
+    const total = await this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params);
+    const rows = await this.db.query<ItemRow>(
       `SELECT ${ITEM_COLUMNS} FROM items WHERE ${where}
-       ORDER BY ($1 <> '' AND lower(name) = lower($1)) DESC,
-                (CASE WHEN $1 = '' THEN 0 ELSE ts_rank(search, plainto_tsquery('simple', $1)) END
-                 + ln(1 + coalesce(stars, 0))) DESC,
-                id
+       ORDER BY (CASE WHEN $1 <> '' AND lower(name) = lower($1) THEN 1000 ELSE 0 END
+               + CASE WHEN $1 <> '' AND position(lower($1) in lower(name)) > 0 THEN 100 ELSE 0 END
+               + ln(1 + coalesce(stars, 0))
+               + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC,
+                id COLLATE "C"
        LIMIT $3 OFFSET $4`,
       [...params, q.limit, q.offset],
     );
@@ -132,7 +143,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async addVersion(v: Version): Promise<boolean> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       `INSERT INTO versions (item_id, digest, commit, installed_digest, files, skipped, indexed_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (item_id, digest) DO NOTHING`,
@@ -142,7 +153,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async latestVersion(itemId: string): Promise<Version | null> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       `SELECT item_id, digest, commit, installed_digest, files, skipped, indexed_at
        FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1`,
       [itemId],
@@ -161,8 +172,11 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent> {
-    const result = await this.pool.query<EventRow>(
-      `INSERT INTO events (at, type, item_id, digest, reason) VALUES ($1, $2, $3, $4, $5)
+    // One statement: the counter bump and the insert commit or roll back together.
+    const result = await this.db.query<EventRow>(
+      `WITH next AS (UPDATE event_counter SET n = n + 1 RETURNING n)
+       INSERT INTO events (seq, at, type, item_id, digest, reason)
+       SELECT n, $1, $2, $3, $4, $5 FROM next
        RETURNING seq, at, type, item_id, digest, reason`,
       [e.at, e.type, e.itemId, e.digest ?? null, e.reason ?? null],
     );
@@ -170,7 +184,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async eventsSince(seq: number, limit: number): Promise<IndexEvent[]> {
-    const result = await this.pool.query<EventRow>(
+    const result = await this.db.query<EventRow>(
       "SELECT seq, at, type, item_id, digest, reason FROM events WHERE seq > $1 ORDER BY seq LIMIT $2",
       [seq, limit],
     );
@@ -178,15 +192,20 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async putScan(scan: ScanRecord): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO scans (item_id, digest, report, label) VALUES ($1, $2, $3::jsonb, $4)
-       ON CONFLICT (item_id, digest) DO NOTHING`,
-      [scan.itemId, scan.digest, JSON.stringify(scan.report), scan.label],
-    );
+    // Plain INSERT: index_scanner has no SELECT on scans, so ON CONFLICT is unavailable.
+    // A duplicate is first-write-wins, not an error.
+    try {
+      await this.db.query(
+        "INSERT INTO scans (item_id, digest, report, label) VALUES ($1, $2, $3::jsonb, $4)",
+        [scan.itemId, scan.digest, JSON.stringify(scan.report), scan.label],
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code !== "23505") throw error;
+    }
   }
 
   async getScan(itemId: string, digest: string): Promise<ScanRecord | null> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       "SELECT item_id, digest, report, label FROM scans WHERE item_id = $1 AND digest = $2",
       [itemId, digest],
     );
@@ -195,7 +214,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
-    await this.pool.query(
+    await this.db.query(
       `INSERT INTO scan_queue (item_id, digest, archive_key) VALUES ($1, $2, $3)
        ON CONFLICT (item_id, digest) DO NOTHING`,
       [itemId, digest, archiveKey],
@@ -203,7 +222,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async claimScan(): Promise<ScanJob | null> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       `UPDATE scan_queue SET claimed_at = now()
        WHERE (item_id, digest) = (
          SELECT item_id, digest FROM scan_queue
@@ -216,7 +235,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async block(entry: BlockEntry): Promise<void> {
-    await this.pool.query(
+    await this.db.query(
       `INSERT INTO blocklist (item_id, digest, reason, at) VALUES ($1, $2, $3, $4)
        ON CONFLICT (item_id, coalesce(digest, '')) DO UPDATE SET reason = EXCLUDED.reason, at = EXCLUDED.at`,
       [entry.itemId, entry.digest ?? null, entry.reason, entry.at],
@@ -224,7 +243,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async blocklist(): Promise<BlockEntry[]> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       "SELECT item_id, digest, reason, at FROM blocklist ORDER BY at, item_id, digest",
     );
     return result.rows.map((r) => ({
@@ -236,7 +255,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async getCrawlState(key: string): Promise<CrawlState | null> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       "SELECT key, etag, cursor, updated_at FROM crawl_state WHERE key = $1",
       [key],
     );
@@ -251,7 +270,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async putCrawlState(state: CrawlState): Promise<void> {
-    await this.pool.query(
+    await this.db.query(
       `INSERT INTO crawl_state (key, etag, cursor, updated_at) VALUES ($1, $2, $3, $4)
        ON CONFLICT (key) DO UPDATE SET etag = EXCLUDED.etag, cursor = EXCLUDED.cursor, updated_at = EXCLUDED.updated_at`,
       [state.key, state.etag ?? null, state.cursor ?? null, state.updatedAt],
@@ -259,7 +278,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async getFlags(): Promise<Flags> {
-    const result = await this.pool.query<{ key: string; value: boolean }>("SELECT key, value FROM flags");
+    const result = await this.db.query<{ key: string; value: boolean }>("SELECT key, value FROM flags");
     const byKey = new Map(result.rows.map((r) => [r.key, r.value]));
     return {
       crawlPaused: byKey.get(FLAG_KEYS.crawlPaused) ?? false,
@@ -268,7 +287,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async setFlag(name: FlagName, value: boolean): Promise<void> {
-    await this.pool.query(
+    await this.db.query(
       "INSERT INTO flags (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
       [FLAG_KEYS[name], value],
     );
