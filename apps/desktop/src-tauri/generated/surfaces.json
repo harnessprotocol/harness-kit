@@ -1,0 +1,28 @@
+{
+  "ids": [
+    "amp",
+    "antigravity",
+    "claude-code",
+    "claude-desktop",
+    "cline",
+    "codex",
+    "copilot-cli",
+    "copilot-vscode",
+    "devin",
+    "gemini",
+    "goose",
+    "grok-build",
+    "grok-cli",
+    "junie",
+    "kilo",
+    "kiro",
+    "opencode",
+    "pi",
+    "qwen",
+    "zed"
+  ],
+  "renamed": {
+    "cursor": "grok-build",
+    "windsurf": "devin"
+  }
+}
