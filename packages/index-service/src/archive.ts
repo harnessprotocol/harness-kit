@@ -29,7 +29,7 @@ export interface RepoBounds {
   maxDepth: number;
   /** Files above this size are recorded as present (path and size) without their bytes. */
   keepFileBytes: number;
-  /** Lenient only: once this many bytes are kept in memory, later files are recorded without bytes. */
+  /** Lenient only: a repo whose kept file bytes would exceed this is rejected (`cap:repoKeptBytes`), bounding memory. */
   keepTotalBytes: number;
 }
 
@@ -70,7 +70,7 @@ interface WalkOptions {
   strict: boolean;
   /** Strict: largest file allowed. Lenient: largest file whose bytes are kept. */
   maxFileBytes: number;
-  /** Lenient: budget for bytes held in memory; beyond it files are recorded as large. */
+  /** Lenient: most bytes held in memory; beyond it the repo is rejected. */
   keepTotalBytes?: number;
   reasons: { files: string; total: string; depth: string };
 }
@@ -152,8 +152,9 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
       }
 
       const size = header.size ?? 0;
-      const overBudget = o.keepTotalBytes !== undefined && kept + size > o.keepTotalBytes;
-      if (size > o.maxFileBytes || (overBudget && !o.strict)) {
+      // Dropping a kept file silently would hide items and mark indexed ones missing, so the repo is rejected.
+      if (o.keepTotalBytes !== undefined && kept + size > o.keepTotalBytes && size <= o.maxFileBytes) throw new Reject("cap:repoKeptBytes");
+      if (size > o.maxFileBytes) {
         if (o.strict) throw new Reject("cap:maxFileBytes");
         // Present but not kept. Its bytes still count against the total.
         if (total + size > o.maxTotalBytes) throw new Reject(o.reasons.total);

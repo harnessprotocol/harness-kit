@@ -141,7 +141,7 @@ describe("extractRepoArchive", () => {
     expect(r.large).toEqual([{ path: "c/demo.gif", size: big.length }]);
   });
 
-  it("stops keeping bytes past keepTotalBytes and records later files as large", async () => {
+  it("rejects a repo whose kept bytes exceed keepTotalBytes", async () => {
     const r = await extractRepoArchive(
       await build([
         { name: "r-1/a/SKILL.md", body: "x".repeat(600) },
@@ -149,10 +149,7 @@ describe("extractRepoArchive", () => {
       ]),
       { ...DEFAULT_REPO_BOUNDS, keepTotalBytes: 1000 },
     );
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.files.map((f) => f.path)).toEqual(["a/SKILL.md"]);
-    expect(r.large).toEqual([{ path: "b/SKILL.md", size: 600 }]);
+    expect(r).toEqual({ ok: false, reason: "cap:repoKeptBytes" });
   });
 
   it("still rejects structural attacks", async () => {
