@@ -37,8 +37,17 @@ import {
   offerCommand,
   acceptCommand,
 } from "./commands/exchange.js";
+import {
+  attachTelemetryHook,
+  defaultStatePath,
+  isReleaseBuild,
+  maybeSendTelemetry,
+  telemetryCommand,
+  TELEMETRY_TIMEOUT_MS,
+} from "./commands/telemetry.js";
 
 declare const __CLI_VERSION__: string;
+declare const __CLI_RELEASE__: boolean | undefined;
 
 // NO_COLOR / dumb terminal support (https://no-color.org)
 if (process.env.NO_COLOR !== undefined || process.env.TERM === "dumb") {
@@ -46,6 +55,7 @@ if (process.env.NO_COLOR !== undefined || process.env.TERM === "dumb") {
 }
 
 const program = new Command();
+let pendingTelemetry: Promise<void> | undefined;
 
 program
   .name("harness-kit")
@@ -57,6 +67,20 @@ program
       chalk.level = 0;
     }
   });
+
+const releaseBuild = isReleaseBuild(typeof __CLI_RELEASE__ === "undefined" ? false : __CLI_RELEASE__);
+
+attachTelemetryHook(program, () => {
+  pendingTelemetry = maybeSendTelemetry({
+    env: process.env,
+    statePath: defaultStatePath(),
+    version: typeof __CLI_VERSION__ === "string" ? __CLI_VERSION__ : "0.0.0",
+    releaseBuild,
+    fetchFn: fetch,
+    now: new Date(),
+    stderr: (s) => process.stderr.write(s),
+  });
+});
 
 program
   .command("validate")
@@ -567,7 +591,39 @@ exchangeCommand
     await acceptCommand(offer, flags);
   });
 
+const telemetryGroup = program
+  .command("telemetry")
+  .description("Show or change anonymous usage telemetry (https://harnesskit.ai/docs/telemetry)");
+
+for (const [name, description] of [
+  ["status", "Show whether telemetry is on, why, the install ID and the fields sent"],
+  ["on", "Turn telemetry on"],
+  ["off", "Turn telemetry off"],
+  ["reset", "Generate a new install ID and keep the on/off choice"],
+] as const) {
+  telemetryGroup
+    .command(name)
+    .description(description)
+    .action(() => {
+      telemetryCommand(name, { releaseBuild });
+    });
+}
+
 program.addHelpText('after', '\nDocs: https://harnesskit.ai/docs\n');
+
+/** Wait for the telemetry send, never longer than the cap. maybeSendTelemetry cannot reject. */
+async function waitForTelemetry(): Promise<void> {
+  if (!pendingTelemetry) return;
+  let timer: NodeJS.Timeout | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, TELEMETRY_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([pendingTelemetry, cap]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Async command actions reject into an unhandled rejection, which Node prints
@@ -578,6 +634,7 @@ program.addHelpText('after', '\nDocs: https://harnesskit.ai/docs\n');
 async function main(): Promise<void> {
   try {
     await program.parseAsync();
+    await waitForTelemetry();
   } catch (error) {
     if (error instanceof CommanderError) throw error;
     const message = error instanceof Error ? error.message : String(error);

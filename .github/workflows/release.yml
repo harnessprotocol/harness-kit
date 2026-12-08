@@ -115,6 +115,7 @@ jobs:
         run: pnpm run build:cli-npm
         env:
           HK_NPM_VERSION: ${{ needs.prepare.outputs.version }}
+          HARNESS_RELEASE: "1"
 
       # The trusted publisher allows staging only: a release goes live after a
       # maintainer approves it on npmjs.com (or `npm stage approve <id>`) with 2FA.
@@ -163,6 +164,8 @@ jobs:
       - name: Build standalone bundle
         working-directory: apps/cli
         run: pnpm tsup --config tsup.config.standalone.ts
+        env:
+          HARNESS_RELEASE: "1"
 
       - name: Create Node SEA blob
         working-directory: apps/cli
