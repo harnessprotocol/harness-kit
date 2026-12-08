@@ -547,7 +547,9 @@ const WGET_SEND = new RegExp(
 const NETWORK_SEND_INSENSITIVE = new RegExp(
   [
     String.raw`\b(?:nc|ncat|netcat)\s`,
-    String.raw`\b(?:scp|rsync)\b[^\n]{0,300}?\s(?:[\w.-]{1,64}@)?[\w.-]{1,253}:(?!//)\S`,
+    // A remote target is `[user@]host:path` or a scp/sftp/rsync URL. Only a web URL
+    // (a doc link in a comment) is not a host.
+    String.raw`\b(?:scp|sftp|rsync)\b[^\n]{0,300}?\s(?:(?:scp|sftp|rsync):\/\/|(?!https?:\/\/)(?:[\w.-]{1,64}@)?[\w.-]{1,253}:\S)`,
     String.raw`\bfetch\s{0,5}\([^\n]{0,300}?(?:method\s{0,5}:\s{0,5}['"](?:POST|PUT|PATCH)['"]|\bbody\s{0,5}:)`,
     String.raw`\b(?:requests|httpx)\.(?:post|put|patch)\s{0,5}\(`,
     String.raw`\bInvoke-(?:WebRequest|RestMethod)\b[^\n]{0,300}?-Body\b`,
