@@ -1,6 +1,7 @@
 import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
 import { DEFAULT_CAPS, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
 import { basename, type DiscoveredItem } from "../sources/common.js";
+import { cleanText } from "../text.js";
 import type { ItemKind } from "../types.js";
 
 export const NAME_MAX = 200;
@@ -42,7 +43,7 @@ const decoder = new TextDecoder("utf-8");
 export function excerptOf(files: ExtractedFile[]): string | undefined {
   const source = files.find((f) => f.path.toLowerCase() === "readme.md") ?? files.find((f) => f.path === "SKILL.md");
   if (!source) return undefined;
-  const body = decoder.decode(source.bytes).replace(FRONTMATTER, "").trim();
+  const body = cleanText(decoder.decode(source.bytes).replace(FRONTMATTER, "")).trim();
   return body === "" ? undefined : clamp(body, EXCERPT_MAX).trim();
 }
 
@@ -82,7 +83,7 @@ function relativeTo(root: string, path: string): string | undefined {
 export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extras: Pick<RepoExtract, "large" | "links">, caps: Caps): string | undefined {
   for (const l of extras.links) {
     const rel = relativeTo(item.path, l.path);
-    if (rel !== undefined) return `${l.type}: ${rel}`;
+    if (rel !== undefined) return cleanText(`${l.type}: ${rel}`);
   }
   const large = extras.large.filter((f) => relativeTo(item.path, f.path) !== undefined);
   const paths = [...files.map((f) => f.path), ...large.map((f) => relativeTo(item.path, f.path)!)];
@@ -108,8 +109,8 @@ export function planItem(
   return {
     loc: itemId(repo, item.path),
     kind: item.kind,
-    name: clamp(item.name, NAME_MAX),
-    description: describe(item.description, licensed),
+    name: clamp(cleanText(item.name), NAME_MAX),
+    description: describe(cleanText(item.description), licensed),
     path: item.path,
     ...(excerpt !== undefined ? { excerpt } : {}),
     files,

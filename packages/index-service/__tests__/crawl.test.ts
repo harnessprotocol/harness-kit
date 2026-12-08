@@ -340,7 +340,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const id = "gh:o/a/skills/pdf";
 
     // Crash after the item row is written, before its version.
-    await expect(crawl(deps(gh, { repo: crashOn("addVersion") }))).rejects.toThrow("crash");
+    expect((await crawl(deps(gh, { repo: crashOn("addVersion") }))).skipped["error:db"]).toBe(1);
     expect(await real.getItem(id)).not.toBeNull();
     await crawl(deps(gh));
     expect((await events()).map((e) => e.type)).toEqual(["new-item"]);
@@ -349,7 +349,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     // Crash after a changed version is written, before its new-version event.
     gh.repos["o/a"] = { commit: "c2", files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "v2") } };
-    await expect(crawl(deps(gh, { repo: crashOn("appendEvent") }))).rejects.toThrow("crash");
+    expect((await crawl(deps(gh, { repo: crashOn("appendEvent") }))).skipped["error:db"]).toBe(1);
     expect(await real.latestVersion(id)).toMatchObject({ commit: "c2" });
     await crawl(deps(gh));
     expect((await events()).map((e) => e.type)).toEqual(["new-item", "new-version"]);
@@ -357,11 +357,87 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     // Crash while queueing the scan: no version may exist without a scan job.
     gh.repos["o/a"] = { commit: "c3", files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "v3") } };
-    await expect(crawl(deps(gh, { repo: crashOn("enqueueScan") }))).rejects.toThrow("crash");
+    expect((await crawl(deps(gh, { repo: crashOn("enqueueScan") }))).skipped["error:db"]).toBe(1);
     await crawl(deps(gh));
     const v3 = (await real.latestVersion(id))!;
     expect(v3).toMatchObject({ commit: "c3" });
     expect(await real.claimScan()).toMatchObject({ itemId: id, digest: v3.digest });
+  });
+
+  it("NUL and control characters in untrusted strings are stripped, and one bad repo never stalls the crawl", async () => {
+    const market = JSON.stringify({
+      name: "m",
+      plugins: [{ name: "plu\u0000gin\u0007", description: "de\u0000sc\r\nline two\tok", source: "./plugins/p" }],
+    });
+    const gh = new FakeGitHub({
+      "o/nul": {
+        commit: "c1",
+        files: {
+          ".claude-plugin/marketplace.json": market,
+          "plugins/p/.claude-plugin/plugin.json": "{}",
+          "plugins/p/README.md": "read\u0000me\u0001 body",
+          "skills/s/SKILL.md": '---\nname: "sk\\0ill"\ndescription: "a\\0b"\n---\nbo\u0000dy\n',
+        },
+      },
+      "o/after": { commit: "c1", files: { "SKILL.md": skill("after", "After") } },
+    });
+    const fetch = mcpFetch([{ servers: [{ server: { name: "io.n/u\u0000l", description: "m\u0000cp" } }] }]);
+    const report = await crawl(deps(gh, { fetch }));
+    expect(report.skipped["error:db"]).toBeUndefined();
+    expect(await repo.getItem("gh:o/nul/plugins/p")).toMatchObject({ name: "plugin", description: "desc\nline two\tok", excerpt: "readme body" });
+    expect(await repo.getItem("gh:o/nul/skills/s")).toMatchObject({ name: "skill", description: "ab", excerpt: "body" });
+    expect(await repo.getItem("gh:o/after")).not.toBeNull();
+    expect(await repo.getItem("mcp:io.n/ul")).toMatchObject({ name: "io.n/ul", description: "mcp" });
+  });
+
+  it("a repo whose writes fail is counted and retried, and the crawl moves on", async () => {
+    const real = repo;
+    let failing = true;
+    const flaky = new Proxy(real, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (prop === "upsertItem") {
+          return async (item: { id: string }) => {
+            if (failing && item.id.startsWith("gh:o/bad")) throw new Error("22021");
+            return (value as Function).call(target, item);
+          };
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const gh = new FakeGitHub({
+      "o/bad": { commit: "c1", files: { "skills/pdf/SKILL.md": skill("pdf", "Other") } },
+      "o/good": { commit: "c1", files: PDF },
+    });
+    const report = await crawl(deps(gh, { repo: flaky }));
+    expect(report.stoppedEarly).toBeUndefined();
+    expect(report.skipped["error:db"]).toBe(1);
+    expect(await real.getItem("gh:o/good/skills/pdf")).not.toBeNull();
+    // The failed repo's etag was not advanced: the next run fetches it again.
+    failing = false;
+    gh.calls = [];
+    await crawl(deps(gh, { repo: flaky }));
+    expect(gh.calls).toContain("archive o/bad");
+    expect(await real.getItem("gh:o/bad/skills/pdf")).not.toBeNull();
+
+    // The same holds for MCP Registry entries.
+    failing = true;
+    const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }, { server: { name: "io.a/two", description: "2" } }] }]);
+    const flakyMcp = new Proxy(real, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (prop === "upsertItem") {
+          return async (item: { id: string }) => {
+            if (failing && item.id === "mcp:io.a/one") throw new Error("22021");
+            return (value as Function).call(target, item);
+          };
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const mcpReport = await crawl(deps(new FakeGitHub({}), { repo: flakyMcp, fetch }));
+    expect(mcpReport.skipped["error:db"]).toBe(1);
+    expect(await real.getItem("mcp:io.a/two")).not.toBeNull();
   });
 
   it("noindex delists with an event", async () => {

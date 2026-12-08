@@ -1,4 +1,5 @@
 import { REPO_RE } from "./common.js";
+import { cleanText } from "../text.js";
 
 // Confirmed against https://registry.modelcontextprotocol.io/openapi.yaml (GET /v0/servers):
 // query: cursor, limit (max 100), version=latest; response: { servers: [{ server, _meta }], metadata: { count, nextCursor? } }.
@@ -65,16 +66,17 @@ export async function fetchMcpRegistry(
   for (const entry of list) {
     const s = entry && typeof entry === "object" ? (entry as Record<string, unknown>).server : undefined;
     const r = s && typeof s === "object" ? (s as Record<string, unknown>) : undefined;
-    if (!r || typeof r.name !== "string" || r.name === "" || typeof r.description !== "string" || seen.has(r.name)) {
+    const name = r && typeof r.name === "string" ? cleanText(r.name).trim() : "";
+    if (!r || name === "" || typeof r.description !== "string" || seen.has(name)) {
       skipped++;
       continue;
     }
-    seen.add(r.name);
+    seen.add(name);
     const repo = githubRepo(r.repository);
     servers.push({
-      id: `mcp:${r.name}`,
-      name: r.name,
-      description: r.description,
+      id: `mcp:${name}`,
+      name,
+      description: cleanText(r.description),
       ...(repo ? { repo } : {}),
       packages: r.packages ?? null,
     });

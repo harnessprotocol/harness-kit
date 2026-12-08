@@ -34,6 +34,17 @@ describe("runScanJob", () => {
     expect(await repo.claimScan()).toBeNull();
   });
 
+  it("strips NUL and control characters from the stored report", async () => {
+    const { repo, blobs } = await queue([
+      { path: ".claude-plugin/plugin.json", text: JSON.stringify({ name: "p\u0000lug\u0001in", version: "1" }) },
+      { path: "SKILL.md", text: "x" },
+    ]);
+    await runScanJob({ repo, blobs, maxJobs: 5 });
+    const scan = await repo.getScan("gh:acme/pdf", DIGEST);
+    expect(scan?.report.plugin_name).toBe("plugin");
+    expect(JSON.stringify(scan?.report)).not.toMatch(/\\u000[01]/);
+  });
+
   it("scans an archive with a plugin manifest as a plugin", async () => {
     const { repo, blobs } = await queue([
       { path: ".claude-plugin/plugin.json", text: JSON.stringify({ name: "pdf-plugin", version: "1.2.3" }) },

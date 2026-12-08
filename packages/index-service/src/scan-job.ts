@@ -5,6 +5,7 @@ import { DEFAULT_CAPS, extractArchive } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
 import type { IndexRepository } from "./repository.js";
 import type { ScanJob } from "./types.js";
+import { cleanDeep, cleanText } from "./text.js";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 const MAX_ERROR_CHARS = 500;
@@ -19,7 +20,7 @@ export interface ScanJobDeps {
 
 function errorText(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  return text.slice(0, MAX_ERROR_CHARS);
+  return cleanText(text).slice(0, MAX_ERROR_CHARS);
 }
 
 function notScanned(error: string): SecurityReport {
@@ -111,7 +112,9 @@ export async function runScanJob(deps: ScanJobDeps): Promise<{ scanned: number; 
           failed++;
         }
       }
-      await deps.repo.putScan({ itemId: job.itemId, digest: job.digest, report, label: scanLabel(report) });
+      // Findings quote untrusted file content and paths; jsonb rejects NUL.
+      const stored = cleanDeep(report);
+      await deps.repo.putScan({ itemId: job.itemId, digest: job.digest, report: stored, label: scanLabel(stored) });
       await deps.repo.completeScan(job.itemId, job.digest);
     } catch (error) {
       const code = (error as { code?: unknown })?.code;

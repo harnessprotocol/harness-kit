@@ -4,6 +4,7 @@ import { ArchiveTooLarge, RateLimited, type GitHubApi, type RepoMeta } from "./g
 import { licenseAllowsExcerpt } from "./licenses.js";
 import type { IndexRepository } from "./repository.js";
 import { REPO_RE } from "./sources/common.js";
+import { cleanText } from "./text.js";
 import { findItemsInRepo, loadSeeds } from "./sources/index.js";
 import type { Item } from "./types.js";
 import { planItem, type PlannedItem } from "./crawl/items.js";
@@ -162,8 +163,13 @@ class Crawler {
         if (this.deadlineHit()) throw new Stop("deadline");
         await this.processRepo(name);
       } catch (e) {
-        if (e instanceof Stop) await this.savePosition(name);
-        throw e;
+        if (e instanceof Stop) {
+          await this.savePosition(name);
+          throw e;
+        }
+        // One repo's failure (a rejected write, a bug on hostile input) must not stall the crawl:
+        // its etag was not advanced, so the next run retries it. Only a Stop ends the run.
+        this.count("error:db");
       }
       this.next++;
     }
@@ -300,12 +306,12 @@ class Crawler {
       // A deterministic repo-level failure: no version for this commit. The reason is kept on the
       // repo (durable even for a repo with no items yet) and on each of its items.
       await writeState(this.repo, `repo-skip:${name.toLowerCase()}`, at, {
-        cursor: JSON.stringify({ reason: fetched.reason, commit: head.commit, at }),
+        cursor: JSON.stringify({ reason: cleanText(fetched.reason), commit: head.commit, at }),
       });
       for (const [loc, l] of Object.entries(state.locations)) {
         if (l.item !== loc) continue;
         const item = await this.repo.getItem(loc);
-        if (item) await this.repo.upsertItem({ ...item, lastSkip: { reason: fetched.reason, commit: head.commit, at } });
+        if (item) await this.repo.upsertItem({ ...item, lastSkip: { reason: cleanText(fetched.reason), commit: head.commit, at } });
       }
       await save(head.etag, state.locations);
       return;
@@ -409,7 +415,7 @@ class Crawler {
       repo: repoName,
       ...(plan.path !== "" ? { path: plan.path } : {}),
       sources,
-      ...(meta.license !== undefined ? { license: meta.license } : {}),
+      ...(meta.license !== undefined ? { license: cleanText(meta.license) } : {}),
       stars: meta.stars,
       firstSeen: own?.firstSeen ?? at,
       lastActivity: meta.pushedAt,

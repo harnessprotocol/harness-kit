@@ -1,5 +1,6 @@
 import type { ExtractedFile } from "../archive.js";
 import type { ItemKind } from "../types.js";
+import { cleanText } from "../text.js";
 
 export type DiscoveredItem = {
   kind: ItemKind;
@@ -36,6 +37,9 @@ export function filesUnder(files: ExtractedFile[], dir: string): ExtractedFile[]
   return files.filter((f) => isUnder(f.path, dir));
 }
 
+/** A non-empty, trimmed string with control characters stripped (see cleanText), else undefined. */
 export function str(v: unknown): string | undefined {
-  return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+  if (typeof v !== "string") return undefined;
+  const t = cleanText(v).trim();
+  return t !== "" ? t : undefined;
 }

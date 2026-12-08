@@ -62,19 +62,24 @@ export async function crawlMcp(opts: {
   }
 
   for (const s of seen.values()) {
-    const existing = await repo.getItem(s.id);
-    const item: Item = {
-      id: s.id,
-      kind: "mcp-server",
-      name: clamp(s.name, NAME_MAX),
-      description: clamp(s.description.trim(), DESCRIPTION_MAX),
-      ...(s.repo ? { repo: s.repo } : {}),
-      sources: existing ? (existing.sources.includes(MCP_SOURCE) ? existing.sources : [...existing.sources, MCP_SOURCE]) : [MCP_SOURCE],
-      firstSeen: existing?.firstSeen ?? at,
-      ...revivedStatus(existing),
-    };
-    await repo.upsertItem(item);
-    if (!existing) await repo.appendEvent({ at, type: "new-item", itemId: s.id });
+    try {
+      const existing = await repo.getItem(s.id);
+      const item: Item = {
+        id: s.id,
+        kind: "mcp-server",
+        name: clamp(s.name, NAME_MAX),
+        description: clamp(s.description.trim(), DESCRIPTION_MAX),
+        ...(s.repo ? { repo: s.repo } : {}),
+        sources: existing ? (existing.sources.includes(MCP_SOURCE) ? existing.sources : [...existing.sources, MCP_SOURCE]) : [MCP_SOURCE],
+        firstSeen: existing?.firstSeen ?? at,
+        ...revivedStatus(existing),
+      };
+      await repo.upsertItem(item);
+      if (!existing) await repo.appendEvent({ at, type: "new-item", itemId: s.id });
+    } catch {
+      // One bad entry must not stop the rest; it is retried next run.
+      opts.count("error:db");
+    }
   }
 
   const finished = complete && clean;
