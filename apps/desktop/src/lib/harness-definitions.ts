@@ -70,11 +70,14 @@ export const BUILTIN_HARNESSES: HarnessDefinition[] = [
     },
   },
   {
-    id: "grok-build",
+    // The Grok Build CLI (`grok` TUI), surface id `grok-cli`. The Grok Build
+    // desktop app (surface `grok-build`) has no headless binary, so it is not
+    // a comparator harness. Never the generic `agent` name: other tools use it.
+    id: "grok-cli",
     name: "Grok Build CLI",
-    command: "agent",
+    command: "grok",
     buildCommand: (prompt, model) => {
-      const parts = ["agent", shellQuote(prompt)];
+      const parts = ["grok", shellQuote(prompt)];
       if (model) parts.push("--model", shellQuote(model));
       return parts.join(" ");
     },
@@ -171,12 +174,15 @@ export const BUILTIN_HARNESSES: HarnessDefinition[] = [
 const harnessMap = new Map(BUILTIN_HARNESSES.map((h) => [h.id, h]));
 
 /**
- * Harness ids that were renamed. Saved comparator sessions, staged agents and
- * per-harness permission overrides may still carry the old id; every reader of
- * a stored harness id resolves it here (the stored value is left as is).
+ * Harness ids that were renamed. Staged agents and per-harness permission
+ * overrides may still carry an old id; their readers resolve it here (the
+ * stored value is left as is). Comparator history in SQLite keeps the raw id,
+ * so its stats show old and new ids apart.
  */
 export const LEGACY_HARNESS_IDS: Readonly<Record<string, string>> = {
-  "cursor-agent": "grok-build",
+  "cursor-agent": "grok-cli",
+  // The CLI briefly used the desktop app's surface id.
+  "grok-build": "grok-cli",
 };
 
 /** The current id for a harness id read from storage; unknown ids pass through. */

@@ -281,11 +281,11 @@ describe("initPreferences", () => {
 describe("harness permission overrides saved under a renamed harness id", () => {
   const KEY = "harness-kit-harness-permission-overrides";
 
-  it("reads a cursor-agent override as grok-build and leaves the stored value alone", () => {
+  it("reads a cursor-agent override as grok-cli and leaves the stored value alone", () => {
     const stored = JSON.stringify({ "cursor-agent": { mode: "auto" }, claude: { mode: "skip" } });
     localStorage.setItem(KEY, stored);
     expect(getHarnessPermissionOverrides()).toEqual({
-      "grok-build": { mode: "auto" },
+      "grok-cli": { mode: "auto" },
       claude: { mode: "skip" },
     });
     expect(localStorage.getItem(KEY)).toBe(stored);
@@ -294,14 +294,14 @@ describe("harness permission overrides saved under a renamed harness id", () => 
   it("prefers an override already saved under the current id", () => {
     localStorage.setItem(
       KEY,
-      JSON.stringify({ "cursor-agent": { mode: "auto" }, "grok-build": { mode: "skip" } }),
+      JSON.stringify({ "cursor-agent": { mode: "auto" }, "grok-cli": { mode: "skip" } }),
     );
-    expect(getHarnessPermissionOverrides()).toEqual({ "grok-build": { mode: "skip" } });
+    expect(getHarnessPermissionOverrides()).toEqual({ "grok-cli": { mode: "skip" } });
   });
 
   it("saves under the current id", () => {
     localStorage.setItem(KEY, JSON.stringify({ "cursor-agent": { mode: "auto" } }));
     setHarnessPermissionOverrides(getHarnessPermissionOverrides());
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ "grok-build": { mode: "auto" } });
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ "grok-cli": { mode: "auto" } });
   });
 });

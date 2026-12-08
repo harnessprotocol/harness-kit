@@ -30,9 +30,11 @@ struct HarnessDefinition {
     default_models: &'static [&'static str],
 }
 
-/// Grok Build's CLI has shipped as `grok`, `agent`, and (under the old Cursor
-/// name) `cursor-agent`; probe all three, newest first.
-const GROK_BUILD_BINARIES: &[&str] = &["grok", "agent", "cursor-agent"];
+/// The Grok Build CLI (surface `grok-cli`) is the `grok` binary. It also links
+/// `agent` and `cursor-agent` when those names are free, but `agent` is a
+/// generic name other tools use, so it is never probed. The Grok Build desktop
+/// app has no headless binary and is not listed here.
+const GROK_CLI_BINARIES: &[&str] = &["grok"];
 
 // Model lists reflect the Claude 5 / GPT-5.6 generation, current as of
 // July 2026. These pickers age fast by nature — re-verify against each
@@ -48,9 +50,9 @@ fn harness_definitions() -> Vec<HarnessDefinition> {
             ],
         },
         HarnessDefinition {
-            id: "grok-build",
+            id: "grok-cli",
             name: "Grok Build CLI",
-            binaries: GROK_BUILD_BINARIES,
+            binaries: GROK_CLI_BINARIES,
             default_models: &[],
         },
         HarnessDefinition {
@@ -76,7 +78,7 @@ fn harness_definitions() -> Vec<HarnessDefinition> {
     ]
 }
 
-/// Detect available CLI harnesses (claude, copilot, grok build, codex).
+/// Detect available CLI harnesses (claude, grok-cli, copilot, codex, opencode).
 #[tauri::command]
 pub async fn detect_harnesses(app: AppHandle) -> Result<Vec<HarnessInfo>, String> {
     use tauri_plugin_shell::ShellExt;
@@ -136,16 +138,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn grok_build_probes_grok_then_agent_then_cursor_agent() {
+    fn grok_cli_probes_only_grok() {
         let defs = harness_definitions();
-        let grok = defs.iter().find(|d| d.id == "grok-build").expect("grok-build entry");
+        let grok = defs.iter().find(|d| d.id == "grok-cli").expect("grok-cli entry");
         assert_eq!(grok.name, "Grok Build CLI");
-        assert_eq!(grok.binaries, &["grok", "agent", "cursor-agent"]);
+        assert_eq!(grok.binaries, &["grok"]);
     }
 
     #[test]
-    fn no_harness_reports_the_old_cursor_agent_id() {
-        assert!(harness_definitions().iter().all(|d| d.id != "cursor-agent"));
+    fn no_harness_probes_the_generic_agent_binary() {
+        assert!(harness_definitions().iter().all(|d| !d.binaries.contains(&"agent")));
+    }
+
+    #[test]
+    fn no_harness_reports_the_old_or_desktop_ids() {
+        assert!(harness_definitions().iter().all(|d| d.id != "cursor-agent" && d.id != "grok-build"));
     }
 
     #[test]

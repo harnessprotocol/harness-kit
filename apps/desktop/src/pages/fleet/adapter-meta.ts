@@ -21,12 +21,14 @@ export interface AdapterMeta {
 
 export const ADAPTER_META: Record<AdapterId, AdapterMeta> & Partial<Record<SurfaceId, AdapterMeta>> = {
   "claude-code": { name: "Claude Code", monogram: "CC", harnessInfoId: "claude" },
-  "grok-build": { name: "Grok Build", monogram: "GB", harnessInfoId: "grok-build" },
+  // The desktop app has no headless CLI to probe, so no version. Its CLI is
+  // the separate `grok-cli` row below.
+  "grok-build": { name: "Grok Build", monogram: "GB" },
   copilot: { name: "GitHub Copilot", monogram: "GH", harnessInfoId: "copilot" },
   opencode: { name: "OpenCode", monogram: "OC", harnessInfoId: "opencode" },
   pi: { name: "Pi", monogram: "PI" },
   "agents-md": { name: "AGENTS.md tools", monogram: "AM" },
-  "grok-cli": { name: "Grok Build CLI", monogram: "GC" },
+  "grok-cli": { name: "Grok Build CLI", monogram: "GC", harnessInfoId: "grok-cli" },
   antigravity: { name: "Antigravity", monogram: "AG" },
   zed: { name: "Zed", monogram: "ZD" },
   cline: { name: "Cline", monogram: "CL" },
@@ -38,9 +40,9 @@ export const ADAPTER_META: Record<AdapterId, AdapterMeta> & Partial<Record<Surfa
 };
 
 /** Look up a version string for `adapterId` from the detectHarnesses() result set. */
-export function versionForAdapter(adapterId: AdapterId, harnesses: HarnessInfo[]): string | undefined {
-  const meta = ADAPTER_META[adapterId];
-  if (!meta.harnessInfoId) return undefined;
+export function versionForAdapter(adapterId: AdapterId | SurfaceId, harnesses: HarnessInfo[]): string | undefined {
+  const meta = (ADAPTER_META as Partial<Record<string, AdapterMeta>>)[adapterId];
+  if (!meta?.harnessInfoId) return undefined;
   return harnesses.find((h) => h.id === meta.harnessInfoId)?.version;
 }
 

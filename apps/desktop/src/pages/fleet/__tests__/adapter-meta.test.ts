@@ -8,8 +8,10 @@ describe("adapter meta", () => {
   });
 
   it("reads a CLI version through the id detect_harnesses reports", () => {
-    const harnesses = [{ id: "grok-build", version: "1.2.3" }] as Parameters<typeof versionForAdapter>[1];
-    expect(versionForAdapter("grok-build", harnesses)).toBe("1.2.3");
+    const harnesses = [{ id: "grok-cli", version: "1.2.3" }] as Parameters<typeof versionForAdapter>[1];
+    // The CLI's version belongs on the Grok Build CLI row, never the desktop app's.
+    expect(versionForAdapter("grok-cli", harnesses)).toBe("1.2.3");
+    expect(versionForAdapter("grok-build", harnesses)).toBeUndefined();
   });
 
   it("resolves a legacy harness= param to the canonical adapter id", () => {

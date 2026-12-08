@@ -234,7 +234,7 @@ export function getHarnessPermissionOverrides(): Record<string, HarnessPermissio
   try {
     const parsed = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return {};
-    // Overrides saved under a since-renamed harness id (cursor-agent) are read
+    // Overrides saved under a since-renamed harness id (cursor-agent, grok-build) are read
     // under the current id; the stored value is rewritten on the next save.
     const out: Record<string, HarnessPermissionOverride> = {};
     for (const [id, override] of Object.entries(parsed as Record<string, HarnessPermissionOverride>)) {
