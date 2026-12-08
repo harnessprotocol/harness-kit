@@ -26,7 +26,7 @@ export function findFragments(repo: string, files: ExtractedFile[]): { items: Di
     const b = basename(file.path);
     items.push({
       kind: "workflow",
-      name: str(meta.name) ?? b.replace(/\.?harness\.yaml$/, "") ?? b,
+      name: str(meta.name) ?? b.replace(/\.?harness\.yaml$/, "") || b,
       description: str(meta.description) ?? "",
       repo,
       path: file.path,
