@@ -77,7 +77,7 @@ cat plugins/research/skills/research/SKILL.md >> AGENTS.md
 
 Presence indicators, if you're detecting which one is actually in use: Codex (`.codex/`), OpenCode (`opencode.json` or `.opencode/`), Devin (`.devin/`), Gemini CLI (`.gemini/`), Junie (`.junie/`), Grok Build CLI (`.grok/`), Antigravity (`.agents/mcp_config.json`), Zed (`.zed/`), Cline (`~/.cline`), Goose (`~/.config/goose`), Kilo Code (`kilo.jsonc` or `.kilo/`), Kiro (`.kiro/`), Qwen Code (`.qwen/`), Amp (`.amp/`). A bare `AGENTS.md` alone is ambiguous across all of them — ask rather than assume.
 
-**MCP servers:** Codex supports MCP via the `--mcp` flag (`codex --mcp .mcp.json`) or a global `~/.codex/config.toml`; OpenCode via `opencode.json`; Gemini CLI via `.gemini/settings.json`; Junie via `.junie/mcp/mcp.json`. Devin reads `.devin/mcp_config.json` in the project and `~/.config/devin/mcp_config.json` for the user. The table below lists the file for every other harness.
+**MCP servers:** Codex supports MCP via the `--mcp` flag (`codex --mcp .mcp.json`), a global `~/.codex/config.toml`, or a project `.codex/config.toml` once you trust the project; OpenCode via `opencode.json`; Gemini CLI (legacy) via `.gemini/settings.json`; Junie via `.junie/mcp/mcp.json`. Devin reads `.devin/mcp_config.json` in the project and `~/.config/devin/mcp_config.json` for the user. The table below lists the file for every other harness.
 
 Plugins that depend on MCP (`orient`, `capture`, `membrain`) work with any of these once the server is wired up.
 
@@ -91,9 +91,9 @@ MCP has the broadest cross-platform support of any harness-kit feature. The wiri
 | Copilot (VS Code) | `.vscode/mcp.json` |
 | Grok Build (formerly Cursor) | `.cursor/mcp.json` |
 | OpenCode | `opencode.json` |
-| Gemini CLI | `.gemini/settings.json` |
+| Gemini CLI (legacy) | `.gemini/settings.json` |
 | Junie | `.junie/mcp/mcp.json` |
-| Codex | Global only (`~/.codex/config.toml`) |
+| Codex | `.codex/config.toml` (trusted projects), `~/.codex/config.toml` |
 | Devin (formerly Windsurf) | `.devin/mcp_config.json`, `~/.config/devin/mcp_config.json` |
 | Grok Build CLI | `.grok/config.toml`, `~/.grok/config.toml` |
 | Antigravity | `.agents/mcp_config.json`, `~/.gemini/config/mcp_config.json` |
@@ -111,10 +111,10 @@ Codex, Copilot CLI, pi, Zed and Amp load project-level MCP servers only after yo
 
 ## What You Lose
 
-| Feature | Claude Code | Copilot CLI | Grok Build | Codex / OpenCode / Devin / Gemini CLI / Junie and the newer harnesses |
+| Feature | Claude Code | Copilot CLI | Grok Build | Codex / OpenCode / Devin / Gemini CLI (legacy) / Junie and the newer harnesses |
 |---------|-------------|-------------|--------|-------|
 | Marketplace install/update | ✅ One command | ✅ One command | ❌ Manual | ❌ Manual (or via `/harness-compile`) |
 | Hooks | ✅ Auto-triggered | ❌ | ❌ | ❌ |
 | Auto-execution scripts | ✅ Bundled | ❌ Run manually | ❌ Run manually | ❌ Run manually |
 | SKILL.md workflows | ✅ | ✅ | ✅ | ✅ |
-| MCP server support | ✅ | ✅ | ✅ | ✅ (Codex, Cline and Goose: global config only) |
+| MCP server support | ✅ | ✅ | ✅ | ✅ (Cline and Goose: global config only) |

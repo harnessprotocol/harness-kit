@@ -97,8 +97,7 @@ describe("registry corrections (2026-12-07)", () => {
   });
 
   it("trust-gated project stores are exactly Codex, Copilot CLI, pi, Zed and Amp", () => {
-    const gated = (["codex", "copilot-cli", "pi", "zed", "amp"] as const).map((id) => id);
-    for (const id of gated) {
+    for (const id of ["codex", "copilot-cli", "pi", "zed", "amp"] as const) {
       const projectGated = getSurface(id).stores.filter((s) => s.scope === "project" && s.trustGated);
       expect(projectGated.length, id).toBeGreaterThan(0);
     }

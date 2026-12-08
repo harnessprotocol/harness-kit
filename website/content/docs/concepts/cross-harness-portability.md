@@ -33,12 +33,12 @@ Agents, hooks, commands, models, and unmatched native settings that do not have 
 
 ## Current status
 
-The local capture, preview, reconciliation, apply, drift, and rollback engine is implemented across all eight targets. Organization publication, policy, rollout, audit, and redacted-inventory workflows are a release preview until the service contract suite passes against both managed and documented self-hosted deployments.
+The local capture, preview, reconciliation, apply, drift, and rollback engine is implemented across all 17 targets. Organization publication, policy, rollout, audit, and redacted-inventory workflows are a release preview until the service contract suite passes against both managed and documented self-hosted deployments.
 
 Use `harness capture` and `harness reconcile` to inspect the exact plan before writing. `/harness-compile` remains available for the existing plugin workflow.
 
 ## See Also
 
-- [Using with Other Tools](/docs/cross-harness/setup-guide) — Step-by-step for all 8 targets
+- [Using with Other Tools](/docs/cross-harness/setup-guide) — Step-by-step for all 17 targets
 - [Configuration Primitives](/docs/cross-harness/concept-mapping) — How concepts map across Claude Code, Copilot, and Grok Build
 - [IDE Support Matrix](/docs/cross-harness/ide-support) — Feature support by editor

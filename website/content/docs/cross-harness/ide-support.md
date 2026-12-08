@@ -29,7 +29,7 @@ Quick reference for feature support by editor — useful when deciding where to 
 
 Cursor is now Grok Build (id `grok-build`) and Windsurf is now Devin (id `devin`). The old ids `cursor` and `windsurf` still work as input everywhere; output writes the new ids.
 
-| Plugin | Claude Code | Copilot CLI | VS Code (Copilot) | Grok Build | Codex / OpenCode / Devin / Gemini CLI / Junie / Grok Build CLI / Antigravity / Zed / Cline / Goose / Kilo / Kiro / Qwen Code / Amp |
+| Plugin | Claude Code | Copilot CLI | VS Code (Copilot) | Grok Build | Codex / OpenCode / Devin / Gemini CLI (legacy) / Junie / Grok Build CLI / Antigravity / Zed / Cline / Goose / Kilo / Kiro / Qwen Code / Amp |
 |---|---|---|---|---|---|
 | explain | ✅ native | ✅ native | ✅ copy SKILL.md | ✅ copy SKILL.md | ✅ copy SKILL.md |
 | review | ✅ native | ✅ native | ✅ copy SKILL.md | ✅ copy SKILL.md | ✅ copy SKILL.md |
@@ -49,7 +49,7 @@ Cursor is now Grok Build (id `grok-build`) and Windsurf is now Devin (id `devin`
 | iterm-notify | ✅ native | ❌ hooks only | ❌ hooks only | ❌ hooks only | ❌ hooks only |
 | frontend-design | ✅ native | ✅ native | ✅ copy SKILL.md | ✅ copy SKILL.md | ✅ copy SKILL.md |
 
-> MCP-required plugins work in tools that support MCP servers. Codex supports MCP via `--mcp` flag or a global `~/.codex/config.toml`; OpenCode via `opencode.json`; Gemini CLI via `.gemini/settings.json`; Junie via `.junie/mcp/mcp.json`; Devin via `.devin/mcp_config.json` or `~/.config/devin/mcp_config.json`. The full list of MCP files for every harness is in the table below.
+> MCP-required plugins work in tools that support MCP servers. Codex supports MCP via the `--mcp` flag, a global `~/.codex/config.toml`, or a trusted project's `.codex/config.toml`; OpenCode via `opencode.json`; legacy Gemini CLI via `.gemini/settings.json`; Junie via `.junie/mcp/mcp.json`; Devin via `.devin/mcp_config.json` or `~/.config/devin/mcp_config.json`. The full list of MCP files for every harness is in the table below.
 
 ## Harness Config Stores
 
@@ -57,7 +57,7 @@ Paths for the nine harnesses added in the registry refresh. Project paths are re
 
 | Harness | Id | MCP servers | Skills | Instructions |
 |---|---|---|---|---|
-| Grok Build CLI | `grok-cli` | `~/.grok/config.toml`, `.grok/config.toml` | `~/.grok/skills`, `.grok/skills` | `AGENTS.md`, `.grok/rules` |
+| Grok Build CLI | `grok-cli` | `~/.grok/config.toml`, `.grok/config.toml` | `~/.grok/skills`, `~/.agents/skills`, `.grok/skills` | `AGENTS.md`, `.grok/rules` |
 | Antigravity | `antigravity` | `~/.gemini/config/mcp_config.json`, `.agents/mcp_config.json` | `~/.gemini/config/skills`, `.agents/skills` | `AGENTS.md`, `.agents/rules` |
 | Zed | `zed` | `~/.config/zed/settings.json` (macOS and Linux), `.zed/settings.json` | not modelled | not modelled |
 | Cline | `cline` | `~/.cline/data/settings/cline_mcp_settings.json` | not modelled | not modelled |
@@ -65,7 +65,7 @@ Paths for the nine harnesses added in the registry refresh. Project paths are re
 | Kilo Code | `kilo` | `~/.config/kilo/kilo.jsonc`, `kilo.jsonc` or `.kilo/kilo.jsonc` | not modelled | not modelled |
 | Kiro | `kiro` | `~/.kiro/settings/mcp.json`, `.kiro/settings/mcp.json` | `~/.kiro/skills`, `.kiro/skills` | not modelled |
 | Qwen Code | `qwen` | `~/.qwen/settings.json`, `.qwen/settings.json` | `.qwen/skills` | `AGENTS.md` |
-| Amp | `amp` | `~/.config/amp/settings.json`, `.amp/settings.json` | `~/.config/amp/skills`, `.agents/skills` | `~/.config/amp/AGENTS.md`, `AGENTS.md` |
+| Amp | `amp` | `~/.config/amp/settings.json`, `.amp/settings.json` | `~/.config/amp/skills`, `~/.agents/skills`, `.agents/skills` | `~/.config/amp/AGENTS.md`, `AGENTS.md` |
 
 "Not modelled" means no vendor page documents the path, so harness-kit shows the cell as unmanaged locally instead of guessing. Zed's user path is not modelled on Windows for the same reason.
 

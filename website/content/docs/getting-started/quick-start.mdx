@@ -36,14 +36,14 @@ Findings:
   ✓ claude-code    3 files
       .claude/settings.json — permissions, MCP servers
       CLAUDE.md — operational instructions
-  ✓ cursor         1 file
+  ✓ grok-build     1 file
       .cursor/rules — instructions
   ✗ copilot-vscode not detected
 
 1 conflict(s) recorded under x-harness-import:
   instructions.operational:
       claude-code (CLAUDE.md): "Always create a feature branch..."
-      cursor (.cursor/rules): "Create a branch before committing..."
+      grok-build (.cursor/rules): "Create a branch before committing..."
 ```
 
 Conflicts aren't hidden — they're recorded in the synthesized YAML under `x-harness-import` so you can resolve them deliberately instead of silently picking one tool's version.
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: harnessprotocol/harness-kit@v0.13.1
         with:
-          target: claude-code,cursor,agents-md
+          target: claude-code,grok-build,agents-md
 ```
 
 The step exits 1 on drift and writes a table of the drifted files to the job summary. Run `harness compile` locally and commit the result to fix it.
