@@ -300,6 +300,18 @@ export class PostgresIndexRepository implements IndexRepository {
     );
   }
 
+  async unblock(itemId: string, digest?: string): Promise<boolean> {
+    const result = await this.db.query("DELETE FROM blocklist WHERE item_id = $1 AND coalesce(digest, '') = $2", [itemId, digest ?? ""]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async countItemsByStatus(): Promise<Record<ItemStatus, number>> {
+    const result = await this.db.query<{ status: ItemStatus; n: string }>("SELECT status, count(*) AS n FROM items GROUP BY status");
+    const counts: Record<ItemStatus, number> = { active: 0, missing: 0, delisted: 0 };
+    for (const r of result.rows) if (r.status in counts) counts[r.status] = Number(r.n);
+    return counts;
+  }
+
   async blocklist(): Promise<BlockEntry[]> {
     const result = await this.db.query(
       "SELECT item_id, digest, reason, at FROM blocklist ORDER BY at, item_id, digest",

@@ -62,7 +62,7 @@ INSERT INTO event_counter (only_row, n) VALUES (true, 0) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS events (
   seq     bigint PRIMARY KEY,
   at      timestamptz NOT NULL,
-  type    text NOT NULL CHECK (type IN ('new-item', 'new-version', 'delisted', 'blocked', 'missing')),
+  type    text NOT NULL CHECK (type IN ('new-item', 'new-version', 'delisted', 'blocked', 'unblocked', 'missing')),
   item_id text NOT NULL,
   digest  text,
   reason  text

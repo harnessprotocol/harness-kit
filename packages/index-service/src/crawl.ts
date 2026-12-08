@@ -8,7 +8,7 @@ import { findItemsInRepo, loadSeeds } from "./sources/index.js";
 import type { Item } from "./types.js";
 import { planItem, type PlannedItem } from "./crawl/items.js";
 import { crawlMcp } from "./crawl/mcp.js";
-import { addSource, delist, markMissing, NOINDEX, removeSource, revivedStatus } from "./crawl/ops.js";
+import { addSource, clearEtag, delist, markMissing, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
 import { packFiles } from "./crawl/pack.js";
 import { readJson, writeState, type Location, type RepoState } from "./crawl/state.js";
 
@@ -335,26 +335,12 @@ class Crawler {
     if (await markMissing(this.repo, id, at)) await this.releaseCopies(id);
   }
 
-  /**
-   * A primary left active: the other repos stored as sources on it must be judged
-   * on their own again. Clearing their etags makes the next run re-process them,
-   * and recordItem then makes each its own item.
-   */
   async releaseCopies(id: string): Promise<void> {
-    const item = await this.repo.getItem(id);
-    if (!item) return;
-    for (const source of item.sources) {
-      if (source === id) continue;
-      const repoName = repoOfLocation(source);
-      if (repoName) await this.clearEtag(repoName);
-    }
+    await releaseCopies(this.repo, id, this.at());
   }
 
   async clearEtag(repoName: string): Promise<void> {
-    const key = `repo:${repoName.toLowerCase()}`;
-    const state = await this.repo.getCrawlState(key);
-    if (!state?.etag) return;
-    await writeState(this.repo, key, this.at(), state.cursor !== undefined ? { cursor: state.cursor } : {});
+    await clearEtag(this.repo, repoName, this.at());
   }
 
   /** Records that marketplace `market` lists `target`, then queues `target`. A new listing makes `target` re-process once. */
@@ -449,14 +435,6 @@ class Crawler {
 
     return { item: plan.loc, installed: plan.installedDigest };
   }
-}
-
-/** `gh:<owner>/<repo>[/<path>]` → `<owner>/<repo>`; other sources → undefined. */
-function repoOfLocation(source: string): string | undefined {
-  if (!source.startsWith("gh:")) return undefined;
-  const parts = source.slice(3).split("/");
-  const repo = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : "";
-  return REPO_RE.test(repo) ? repo : undefined;
 }
 
 /**

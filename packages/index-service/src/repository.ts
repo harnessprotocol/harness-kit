@@ -5,6 +5,7 @@ import type {
   Flags,
   IndexEvent,
   Item,
+  ItemStatus,
   ScanJob,
   ScanRecord,
   ScanSummary,
@@ -49,7 +50,11 @@ export interface IndexRepository {
   /** Removes a finished job from the queue. A job that is not queued is ignored. */
   completeScan(itemId: string, digest: string): Promise<void>;
   block(entry: BlockEntry): Promise<void>;
+  /** Removes the entry for (itemId, digest-or-none). Returns false when there was none. */
+  unblock(itemId: string, digest?: string): Promise<boolean>;
   blocklist(): Promise<BlockEntry[]>;
+  /** Item counts by status, with every status present. */
+  countItemsByStatus(): Promise<Record<ItemStatus, number>>;
   getCrawlState(key: string): Promise<CrawlState | null>;
   putCrawlState(state: CrawlState): Promise<void>;
   /**

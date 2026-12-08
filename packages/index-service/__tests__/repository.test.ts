@@ -302,6 +302,28 @@ for (const harness of harnesses) {
       expect(await repo.getScan("gh:acme/pdf", "b".repeat(64))).toBeNull();
     });
 
+    it("unblock removes only the matching entry and reports whether one existed", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      await repo.block({ itemId: "gh:acme/pdf", reason: "all", at });
+      await repo.block({ itemId: "gh:acme/pdf", digest: DIGEST_A, reason: "one", at });
+      expect(await repo.unblock("gh:acme/pdf", DIGEST_B)).toBe(false);
+      expect(await repo.unblock("gh:acme/pdf", DIGEST_A)).toBe(true);
+      expect((await repo.blocklist()).map((b) => b.digest)).toEqual([undefined]);
+      expect(await repo.unblock("gh:acme/pdf")).toBe(true);
+      expect(await repo.unblock("gh:acme/pdf")).toBe(false);
+      expect(await repo.blocklist()).toEqual([]);
+    });
+
+    it("accepts the unblocked event type and counts items by status", async () => {
+      const event = await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type: "unblocked", itemId: "gh:acme/pdf", reason: "r" });
+      expect(event.type).toBe("unblocked");
+      expect(await repo.countItemsByStatus()).toEqual({ active: 0, missing: 0, delisted: 0 });
+      await repo.upsertItem(item("a", 1));
+      await repo.upsertItem(item("b", 1, { status: "delisted" }));
+      await repo.upsertItem(item("c", 1, { status: "delisted" }));
+      expect(await repo.countItemsByStatus()).toEqual({ active: 1, missing: 0, delisted: 2 });
+    });
+
     describe("signatures", () => {
       const sig = (subject: string, keyId: string, signature = "c2ln") => ({
         kind: "version" as const,

@@ -1,5 +1,7 @@
 import type { IndexRepository } from "../repository.js";
+import { REPO_RE } from "../sources/common.js";
 import type { Item, ItemStatus } from "../types.js";
+import { writeState } from "./state.js";
 
 export const NOINDEX = "noindex";
 
@@ -46,4 +48,35 @@ export async function removeSource(repo: IndexRepository, id: string, source: st
   const item = await repo.getItem(id);
   if (!item || !item.sources.includes(source)) return;
   await repo.upsertItem({ ...item, sources: item.sources.filter((s) => s !== source) });
+}
+
+/** `gh:<owner>/<repo>[/<path>]` → `<owner>/<repo>`; other sources → undefined. */
+export function repoOfLocation(source: string): string | undefined {
+  if (!source.startsWith("gh:")) return undefined;
+  const parts = source.slice(3).split("/");
+  const repo = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : "";
+  return REPO_RE.test(repo) ? repo : undefined;
+}
+
+/** Forgets the stored etag of a repo, so the next crawl re-processes it. */
+export async function clearEtag(repo: IndexRepository, repoName: string, at: string): Promise<void> {
+  const key = `repo:${repoName.toLowerCase()}`;
+  const state = await repo.getCrawlState(key);
+  if (!state?.etag) return;
+  await writeState(repo, key, at, state.cursor !== undefined ? { cursor: state.cursor } : {});
+}
+
+/**
+ * A primary left active: the other repos stored as sources on it must be judged
+ * on their own again. Clearing their etags makes the next run re-process them,
+ * and recordItem then makes each its own item.
+ */
+export async function releaseCopies(repo: IndexRepository, id: string, at: string): Promise<void> {
+  const item = await repo.getItem(id);
+  if (!item) return;
+  for (const source of item.sources) {
+    if (source === id) continue;
+    const repoName = repoOfLocation(source);
+    if (repoName) await clearEtag(repo, repoName, at);
+  }
 }

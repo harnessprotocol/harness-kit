@@ -6,6 +6,7 @@ import type {
   Flags,
   IndexEvent,
   Item,
+  ItemStatus,
   ScanJob,
   ScanRecord,
   ScanSummary,
@@ -16,7 +17,7 @@ import type {
   Version,
 } from "./types.js";
 
-const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "missing"]);
+const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
 function tokens(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -168,7 +169,18 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async block(entry: BlockEntry): Promise<void> {
-    this.blocks.set(`${entry.itemId}\n${entry.digest ?? ""}`, { ...entry });
+    const { digest, ...rest } = entry;
+    this.blocks.set(`${entry.itemId}\n${digest ?? ""}`, { ...rest, ...(digest !== undefined ? { digest } : {}) });
+  }
+
+  async unblock(itemId: string, digest?: string): Promise<boolean> {
+    return this.blocks.delete(`${itemId}\n${digest ?? ""}`);
+  }
+
+  async countItemsByStatus(): Promise<Record<ItemStatus, number>> {
+    const counts: Record<ItemStatus, number> = { active: 0, missing: 0, delisted: 0 };
+    for (const item of this.items.values()) counts[item.status]++;
+    return counts;
   }
 
   async blocklist(): Promise<BlockEntry[]> {

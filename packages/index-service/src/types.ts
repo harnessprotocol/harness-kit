@@ -55,7 +55,7 @@ export interface ScanJob {
   attempts: number;
 }
 
-export type IndexEventType = "new-item" | "new-version" | "delisted" | "blocked" | "missing";
+export type IndexEventType = "new-item" | "new-version" | "delisted" | "blocked" | "unblocked" | "missing";
 
 export interface IndexEvent {
   seq: number;
