@@ -140,7 +140,7 @@ describe("CORS for the desktop webview", () => {
   });
 
   it("answers OPTIONS with 204 and the preflight headers", async () => {
-    const res = await (onRequestOptions as any)({ request: new Request("https://example.test/t", { method: "OPTIONS" }) });
+    const res = await (onRequestOptions as any)();
     expect(res.status).toBe(204);
     expect(res.headers.get(ACAO)).toBe("*");
     expect(res.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
