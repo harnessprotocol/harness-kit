@@ -114,7 +114,7 @@ The read API follows HEP-8's shapes where they overlap (`/api/v1/plugins`, `/ver
 2. Check the signed blocklist. A blocked item does not install.
 3. Download the archive for the recorded commit from GitHub directly, check caps, reject symlinks, compute the digest, compare to the signed hash. Mismatch aborts.
 4. Show the native confirm dialog: `owner/repo`, path, commit, first seen, repo age, license, the `harness.yaml` entry it will add, which harnesses it reaches, scan summary with "M of N files scanned", and every critical finding in full. Any critical finding needs a second confirmation. Descriptions from the index are shown as quoted, untrusted text.
-5. Write the verified folder once into a content-addressed store, `~/.harness/store/<sha256>/`.
+5. Write the verified folder once into a content-addressed store, `~/.harness/cache/resources/<sha256>/content`.
 6. Add the entry to the personal profile `~/.harness/harness.yaml` (or the project's `harness.yaml` for project scope) through the existing guarded write path: `name`, `source: owner/repo/path@commit`, `integrity.sha256`. Then run compile, which resolves the source from the store and verifies the pin before writing any target.
 
 ```yaml
