@@ -256,7 +256,8 @@ Tell the user where the file was written:
 > To share with teammates: commit it to your dotfiles repo. They can import it with `/harness-import` inside Claude Code, or with the shell fallback:
 >
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
+> curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh -o harness-restore.sh
+> bash harness-restore.sh harness.yaml
 > ```"
 
 ---

@@ -246,7 +246,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const method = request.method ?? "GET";
     const ctx = { route: "(unmatched)" };
-    let status = 500;
+    let status: number;
     let failure: { errorClass?: string; errorCode?: string } = {};
     try {
       if (method !== "GET" && method !== "HEAD") {

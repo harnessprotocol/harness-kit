@@ -50,7 +50,8 @@ Cross-platform setup complete:
 If you don't have Claude Code, use `harness-restore.sh` instead:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
+curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh -o harness-restore.sh
+bash harness-restore.sh harness.yaml
 ```
 
 This downloads skill files directly (skills only — no scripts or hooks).

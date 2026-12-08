@@ -303,7 +303,8 @@ After all the above, add:
 
 > "If you'd rather install without Claude Code, use the shell script:
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
+> curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh -o harness-restore.sh
+> bash harness-restore.sh harness.yaml
 > ```
 > This installs skill files directly (no scripts or hooks — those require the marketplace install)."
 
