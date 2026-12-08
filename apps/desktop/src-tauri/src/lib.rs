@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod surfaces;
 
 use tauri::{LogicalSize, Manager};
 

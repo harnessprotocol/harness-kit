@@ -340,65 +340,23 @@ fn is_surface_id(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
 }
 
-/// The surface registry's ids (`SURFACE_IDS` in packages/core/src/surfaces/
-/// types.ts). Rust cannot read the TypeScript registry, so a vitest test
-/// (`surface-ids-rust.test.ts`) fails if this list drifts from it.
-pub(crate) const SURFACE_IDS: [&str; 20] = [
-    "claude-code",
-    "claude-desktop",
-    "copilot-vscode",
-    "copilot-cli",
-    "codex",
-    "grok-build",
-    "pi",
-    "opencode",
-    "devin",
-    "gemini",
-    "junie",
-    "grok-cli",
-    "antigravity",
-    "zed",
-    "cline",
-    "goose",
-    "kilo",
-    "kiro",
-    "qwen",
-    "amp",
-];
-
-/// Legacy surface ids and the surfaces they were renamed to (`SURFACE_ALIASES`
-/// in packages/core/src/surfaces/types.ts, minus the CLI-only `agents-md`).
-/// Rows already in the state database keep their old ids; readers resolve them
-/// here instead of rewriting the rows.
-pub(crate) const SURFACE_ALIASES: [(&str, &str); 2] =
-    [("cursor", "grok-build"), ("windsurf", "devin")];
-
-/// The canonical id for `id`; any name that is not a legacy alias passes through.
+/// The canonical id for `id`; any name that is not a legacy alias passes
+/// through. Ids and aliases come from the generated registry data
+/// (`crate::surfaces`), never a list kept here.
 pub(crate) fn resolve_surface_alias(id: &str) -> &str {
-    SURFACE_ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == id)
-        .map_or(id, |(_, canonical)| canonical)
+    crate::surfaces::resolve(id)
 }
 
 /// Every spelling a stored row may carry for `id`: canonical first, then the
 /// legacy aliases that resolve to it.
 pub(crate) fn surface_spellings(id: &str) -> Vec<&str> {
-    let canonical = resolve_surface_alias(id);
-    let mut spellings = vec![canonical];
-    spellings.extend(
-        SURFACE_ALIASES
-            .iter()
-            .filter(|(_, to)| *to == canonical)
-            .map(|(alias, _)| *alias),
-    );
-    spellings
+    crate::surfaces::spellings(id)
 }
 
 /// Every surface a webview-supplied record names must be a registry id, or a
 /// legacy alias of one.
 pub(crate) fn check_surfaces(record: &TransactionRecord) -> Result<(), String> {
-    let known = |id: &str| SURFACE_IDS.contains(&resolve_surface_alias(id));
+    let known = crate::surfaces::is_known;
     if let Some(from) = &record.copied_from {
         if !known(from) {
             return Err("copiedFrom is not a surface the registry declares".to_string());
@@ -917,12 +875,6 @@ mod tests {
         assert_eq!(resolve_surface_alias("windsurf"), "devin");
         assert_eq!(resolve_surface_alias("codex"), "codex");
         assert_eq!(resolve_surface_alias("nonsense"), "nonsense");
-        for (_, canonical) in SURFACE_ALIASES {
-            assert!(SURFACE_IDS.contains(&canonical));
-        }
-        for (alias, _) in SURFACE_ALIASES {
-            assert!(!SURFACE_IDS.contains(&alias));
-        }
     }
 
     #[test]
@@ -940,7 +892,7 @@ mod tests {
     fn a_record_naming_more_surfaces_than_exist_is_refused() {
         let f = fixture();
         let mut row = record(&f, "many", "2026-11-03T09:00:00.000Z");
-        row.surfaces = vec!["codex".to_string(); 33];
+        row.surfaces = vec!["codex".to_string(); crate::surfaces::ids().len() * 2 + 1];
         assert_refused_and_unlogged(&f, row);
     }
 
@@ -950,7 +902,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let db = crate::db::init(data.path()).unwrap();
         let mut row = record(&f, "all", "2026-11-03T09:00:00.000Z");
-        row.surfaces = SURFACE_IDS.iter().map(|s| s.to_string()).collect();
+        row.surfaces = crate::surfaces::ids().to_vec();
         audited(&db, &f, row).unwrap();
     }
 

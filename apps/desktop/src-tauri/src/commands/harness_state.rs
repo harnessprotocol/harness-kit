@@ -240,8 +240,11 @@ fn migrate_locked(conn: &Connection) -> Result<(), String> {
 const MAX_FIELD_BYTES: usize = 4096;
 /// Most entries accepted in any one list field.
 const MAX_LIST_ENTRIES: usize = 256;
-/// Most surfaces one record may name.
-const MAX_SURFACES: usize = 32;
+/// Most surfaces one record may name: each registry surface under its current
+/// id and one legacy alias. Derived, so a new surface raises it by itself.
+fn max_surfaces() -> usize {
+    crate::surfaces::ids().len() * 2
+}
 
 /// Bound what a webview can put in the ledger.
 ///
@@ -265,11 +268,10 @@ fn validate_record(record: &TransactionRecord) -> Result<(), String> {
     if record.transaction_id.trim().is_empty() {
         return Err("transactionId must not be empty".to_string());
     }
-    // The registry holds 11 surfaces and a record names each at most once, so
-    // 32 leaves room for growth while refusing a padded list. The generic
-    // 256-entry cap above already bounds identityKeys.
-    if record.surfaces.len() > MAX_SURFACES {
-        return Err(format!("surfaces exceeds {} entries", MAX_SURFACES));
+    // A record names each registry surface at most once, and the bound refuses
+    // a padded list. The generic 256-entry cap above already bounds identityKeys.
+    if record.surfaces.len() > max_surfaces() {
+        return Err(format!("surfaces exceeds {} entries", max_surfaces()));
     }
     for (name, list) in [
         ("roots", &record.roots),

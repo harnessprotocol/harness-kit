@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Emit the Rust side's user-scope write allowlist, and the webview's home
- * read scope, from the surface registry.
+ * Emit the Rust side's user-scope write allowlist, the webview's home read
+ * scope, detection targets and surface ids from the surface registry.
  *
  * The registry is TypeScript, but the Tauri command that performs a
  * user-scope write must validate paths itself — trusting the webview to pass
@@ -12,7 +12,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { detectionTargets, homeReadScope, homeWriteScope, projectWriteScope } from "@harness-kit/core";
+import { RENAMED_SURFACE_IDS, SURFACE_IDS, detectionTargets, homeReadScope, homeWriteScope, projectWriteScope } from "@harness-kit/core";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "..", "src-tauri", "generated", "write-scope.json");
@@ -68,3 +68,14 @@ console.log(`wrote ${capOut}`);
 // App bundle and binary names `detect_installed_tools` checks in Rust.
 writeFileSync(detectOut, `${JSON.stringify(detectionTargets(), null, 2)}\n`);
 console.log(`wrote ${detectOut}`);
+
+// Surface ids and renamed-id aliases the ledger validates in Rust
+// (src/surfaces.rs). `agents-md` is a CLI target alias, not a surface a row
+// may name, so only RENAMED_SURFACE_IDS goes in.
+const idsOut = join(here, "..", "src-tauri", "generated", "surfaces.json");
+const surfaces = {
+  ids: [...SURFACE_IDS].sort(),
+  renamed: Object.fromEntries(Object.entries(RENAMED_SURFACE_IDS).sort(([a], [b]) => a.localeCompare(b))),
+};
+writeFileSync(idsOut, `${JSON.stringify(surfaces, null, 2)}\n`);
+console.log(`wrote ${idsOut}`);

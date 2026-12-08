@@ -165,6 +165,10 @@ The personal profile lives at `~/.harness/harness.yaml` (`PERSONAL_PROFILE_PATH`
 
 Cursor and VS Code get `${env:NAME}`; harness.yaml and every other target keep `${NAME}`. The dialect is surface/target metadata (`envRefDialect`); VS Code predefined variables like `${workspaceFolder}` are never rewritten.
 
+## Desktop generated registry data
+
+`apps/desktop/src-tauri/generated/` (write scope, detection targets, `surfaces.json`) and `capabilities/read-scope.json` come from the surface registry. After editing `packages/core/src/surfaces/`, run `pnpm --filter harness-kit-desktop generate:registry` and commit the output; the desktop vitest suite fails on a stale file. Rust reads surface ids and renamed ids from `surfaces.json` (`src/surfaces.rs`); never list them by hand there.
+
 ## Desktop process bridge
 
 The only process the webview can start is an allowlisted plugin installer through `run_plugin_installer` (`apps/desktop/src-tauri/src/commands/plugin_installer.rs`). Widening the allowlist (a binary, verb or flag) is ask-first. `marketplace add` is pinned to `CATALOG_SOURCE` (`harnessprotocol/harness-kit`); if the owner or name in `.claude-plugin/marketplace.json` changes, update that constant or Apply cannot add the marketplace.
