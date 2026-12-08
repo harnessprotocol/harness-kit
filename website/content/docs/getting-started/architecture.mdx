@@ -67,7 +67,7 @@ The desktop app is a management console with a single sidebar: Machine, Profile,
 
 **Labs (opt-in)**
 
-- **Comparator** — run the same prompt across Claude Code, Cursor, and Copilot side by side; hidden from the sidebar and command palette until you turn it on in Settings › Labs
+- **Comparator** — run the same prompt across Claude Code, Grok Build, and Copilot side by side; hidden from the sidebar and command palette until you turn it on in Settings › Labs
 
 Memory (a persistent knowledge graph your agents can orient themselves in) is delivered as the `membrain` plugin over MCP, not a standalone desktop app section — see [Memory](/docs/concepts/memory).
 
@@ -99,7 +99,7 @@ harness diff              # show drift between harness.yaml and deployed tool co
 harness fix               # preview (default) or --apply repairs for detected drift
 ```
 
-**`compile` output** — `harness compile` writes native configuration files for each detected AI tool: `.claude/settings.json` for Claude Code, `.cursor/rules` for Cursor, and so on. Each AI tool then loads those files at session start. This is how harness.yaml becomes active in your AI tools — it is compiled, not interpreted at runtime.
+**`compile` output** — `harness compile` writes native configuration files for each detected AI tool: `.claude/settings.json` for Claude Code, `.cursor/rules` for Grok Build (formerly Cursor), and so on. Each AI tool then loads those files at session start. This is how harness.yaml becomes active in your AI tools — it is compiled, not interpreted at runtime.
 
 <Callout type="info" title="Installation">
   See [Installation](/docs/getting-started/installation) for Homebrew, npm, and binary options.

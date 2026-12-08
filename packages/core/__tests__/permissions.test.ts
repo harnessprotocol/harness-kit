@@ -64,10 +64,10 @@ describe("compilePermissions", () => {
       },
     });
 
-    const { warnings } = await compilePermissions(config, ["cursor"], fs);
+    const { warnings } = await compilePermissions(config, ["grok-build"], fs);
     expect(warnings.length).toBe(1);
     expect(warnings[0]).toContain("not machine-enforceable");
-    expect(warnings[0]).toContain("cursor");
+    expect(warnings[0]).toContain("grok-build");
   });
 });
 

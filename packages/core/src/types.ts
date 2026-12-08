@@ -198,6 +198,12 @@ export interface CompileOptions {
   clean?: boolean;
   verbose?: boolean;
   force?: boolean;
+  /**
+   * The host platform, supplied by the caller (core never reads it). Settings
+   * that gate a write target (Copilot's `chat.mcp.workspaceRootConfig.enabled`)
+   * are read at this platform's path; absent, such gated stores are not taken.
+   */
+  platform?: "darwin" | "win32" | "linux";
 }
 
 export type FileActionType =

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { SiteNav } from '@/components/site/SiteNav';
 import { SiteFooter } from '@/components/site/SiteFooter';
-import { HeroGlow } from '@/components/site/HeroGlow';
 import { FeatureTile } from '@/components/site/FeatureTile';
 
 interface Tile {
@@ -66,7 +65,7 @@ const NAV_GROUPS: Group[] = [
       {
         id: 'comparator',
         title: 'Comparator',
-        description: 'Run the same prompt across Claude Code, Cursor, and Copilot side by side. Find what works.',
+        description: 'Run the same prompt across Claude Code, Cursor, and Copilot side by side. Off by default; turn it on in Settings › Labs.',
         href: '/docs/apps/comparator',
         accent: 'var(--cat-cyan)',
         icon: (
@@ -146,7 +145,6 @@ export default function ExplorePage() {
 
       {/* Hero */}
       <section className="relative overflow-hidden">
-        <HeroGlow />
         <div className="relative mx-auto max-w-4xl px-6 pb-12 pt-20 text-center">
           <h1 className="font-display mb-4 text-4xl font-bold tracking-tight text-fd-foreground sm:text-5xl">
             Explore Harness Kit

@@ -5,6 +5,7 @@ import { compileCommand } from "./commands/compile.js";
 import { migrateCommand } from "./commands/migrate.js";
 import { checkCommand } from "./commands/check.js";
 import { detectCommand } from "./commands/detect.js";
+import { doctorCommand } from "./commands/doctor.js";
 import { initCommand, initSkillCommand } from "./commands/init.js";
 import { scanCommand } from "./commands/scan.js";
 import { syncCommand } from "./commands/sync.js";
@@ -37,8 +38,17 @@ import {
   offerCommand,
   acceptCommand,
 } from "./commands/exchange.js";
+import {
+  attachTelemetryHook,
+  defaultStatePath,
+  isReleaseBuild,
+  maybeSendTelemetry,
+  telemetryCommand,
+  TELEMETRY_TIMEOUT_MS,
+} from "./commands/telemetry.js";
 
 declare const __CLI_VERSION__: string;
+declare const __CLI_RELEASE__: boolean | undefined;
 
 // NO_COLOR / dumb terminal support (https://no-color.org)
 if (process.env.NO_COLOR !== undefined || process.env.TERM === "dumb") {
@@ -46,6 +56,7 @@ if (process.env.NO_COLOR !== undefined || process.env.TERM === "dumb") {
 }
 
 const program = new Command();
+let pendingTelemetry: Promise<void> | undefined;
 
 program
   .name("harness-kit")
@@ -57,6 +68,20 @@ program
       chalk.level = 0;
     }
   });
+
+const releaseBuild = isReleaseBuild(typeof __CLI_RELEASE__ === "undefined" ? false : __CLI_RELEASE__);
+
+attachTelemetryHook(program, () => {
+  pendingTelemetry = maybeSendTelemetry({
+    env: process.env,
+    statePath: defaultStatePath(),
+    version: typeof __CLI_VERSION__ === "string" ? __CLI_VERSION__ : "0.0.0",
+    releaseBuild,
+    fetchFn: fetch,
+    now: new Date(),
+    stderr: (s) => process.stderr.write(s),
+  });
+});
 
 program
   .command("validate")
@@ -97,7 +122,7 @@ program
   .argument("[path]", "Path to harness.yaml", "harness.yaml")
   .option(
     "--target <targets>",
-    "Target platforms: claude-code, cursor, copilot-vscode, codex, opencode, windsurf, gemini, junie, agents-md (alias of codex: AGENTS.md and .agents/skills) (comma-separated), or all",
+    "Target platforms: claude-code, grok-build, copilot-vscode, codex, opencode, devin, gemini, junie, grok-cli, antigravity, zed, cline, goose, kilo, kiro, qwen, amp, agents-md (alias of codex: AGENTS.md and .agents/skills); cursor and windsurf are accepted aliases of grok-build and devin (comma-separated), or all",
   )
   .option("--dry-run", "Preview output without writing files")
   .option("--clean", "Remove orphaned marker blocks from previous compilations")
@@ -111,7 +136,7 @@ Examples:
   harness-kit compile                           Interactive platform detection
   harness-kit compile --target all --dry-run    Preview output for all platforms
   harness-kit compile --target claude-code      Compile for Claude Code only
-  harness-kit compile --target cursor,copilot-vscode   Compile for Cursor and Copilot
+  harness-kit compile --target grok-build,copilot-vscode   Compile for Grok Build and Copilot
   harness-kit compile --clean                   Compile and remove orphaned blocks
   harness-kit compile --watch                   Recompile automatically on harness.yaml changes`,
   )
@@ -173,7 +198,7 @@ Bare 'sync' reports and writes nothing. Applying requires --yes.
 Examples:
   harness-kit sync                                    Show every gap and its action
   harness-kit sync --only mcp-server                  Just MCP servers
-  harness-kit sync --from claude-code --to cursor     One direction
+  harness-kit sync --from claude-code --to grok-build     One direction
   harness-kit sync --only mcp-server:postgres --yes   Apply one resource
   harness-kit sync --to pi --prompt                   Agent prompts for cells we cannot write
 
@@ -202,7 +227,7 @@ program
     `
 Examples:
   harness-kit check                         Check all targets
-  harness-kit check --target cursor,copilot-vscode Check specific targets
+  harness-kit check --target grok-build,copilot-vscode Check specific targets
 
 Exit code 0 if all ok. Exit code 1 if any drift or missing.`,
   )
@@ -435,8 +460,8 @@ program
 Examples:
   harness-kit diff                        Show drift for all targets
   harness-kit diff --target claude-code   Show drift for Claude Code only
-  harness-kit diff --from claude-code --to cursor   Compare two surfaces' observed state
-  harness-kit diff --from claude-code --to cursor --only mcp-server   Only MCP server rows
+  harness-kit diff --from claude-code --to grok-build   Compare two surfaces' observed state
+  harness-kit diff --from claude-code --to grok-build --only mcp-server   Only MCP server rows
 
 Exit code 0 if no drift. Exit code 1 if any drift.`,
   )
@@ -467,6 +492,14 @@ Examples:
   )
   .action(async (path: string, flags) => {
     await fixCommand(path, flags);
+  });
+
+program
+  .command("doctor")
+  .description("Warn about surface definitions not verified against vendor docs in over 120 days")
+  .option("--json", "Output stale surfaces as JSON")
+  .action(async (flags) => {
+    await doctorCommand(flags);
   });
 
 program
@@ -567,7 +600,39 @@ exchangeCommand
     await acceptCommand(offer, flags);
   });
 
+const telemetryGroup = program
+  .command("telemetry")
+  .description("Show or change anonymous usage telemetry (https://harnesskit.ai/docs/telemetry)");
+
+for (const [name, description] of [
+  ["status", "Show whether telemetry is on, why, the install ID and the fields sent"],
+  ["on", "Turn telemetry on"],
+  ["off", "Turn telemetry off"],
+  ["reset", "Generate a new install ID and keep the on/off choice"],
+] as const) {
+  telemetryGroup
+    .command(name)
+    .description(description)
+    .action(() => {
+      telemetryCommand(name, { releaseBuild });
+    });
+}
+
 program.addHelpText('after', '\nDocs: https://harnesskit.ai/docs\n');
+
+/** Wait for the telemetry send, never longer than the cap. maybeSendTelemetry cannot reject. */
+async function waitForTelemetry(): Promise<void> {
+  if (!pendingTelemetry) return;
+  let timer: NodeJS.Timeout | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, TELEMETRY_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([pendingTelemetry, cap]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Async command actions reject into an unhandled rejection, which Node prints
@@ -578,6 +643,7 @@ program.addHelpText('after', '\nDocs: https://harnesskit.ai/docs\n');
 async function main(): Promise<void> {
   try {
     await program.parseAsync();
+    await waitForTelemetry();
   } catch (error) {
     if (error instanceof CommanderError) throw error;
     const message = error instanceof Error ? error.message : String(error);

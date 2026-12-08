@@ -35,7 +35,7 @@ describe("compile", () => {
 
     const result = await compile(
       yaml,
-      ["claude-code", "cursor", "copilot-vscode"],
+      ["claude-code", "grok-build", "copilot-vscode"],
       fs,
       { dryRun: true },
     );
@@ -102,9 +102,9 @@ describe("compile", () => {
     const fs = new MockFsProvider();
     const yaml = loadFixture("valid-harness.yaml");
 
-    const result = await compile(yaml, ["cursor"], fs, { dryRun: true });
+    const result = await compile(yaml, ["grok-build"], fs, { dryRun: true });
     const ops = result.files.find(
-      (f) => f.slot === "operational" && f.platform === "cursor",
+      (f) => f.slot === "operational" && f.platform === "grok-build",
     );
 
     expect(ops!.content).toContain("description: Harness operational instructions");
@@ -115,7 +115,7 @@ describe("compile", () => {
     const fs = new MockFsProvider();
     const yaml = loadFixture("valid-harness.yaml");
 
-    const result = await compile(yaml, ["cursor"], fs, { dryRun: true });
+    const result = await compile(yaml, ["grok-build"], fs, { dryRun: true });
     expect(result.warnings.some((w) => w.includes("not machine-enforceable"))).toBe(true);
   });
 });
@@ -174,7 +174,7 @@ describe("compile fingerprint cache", () => {
     const yaml = loadFixture("valid-harness.yaml");
 
     await compile(yaml, ["claude-code"], fs);
-    const r2 = await compile(yaml, ["cursor"], fs);
+    const r2 = await compile(yaml, ["grok-build"], fs);
     expect(r2.upToDate).toBe(false);
   });
 

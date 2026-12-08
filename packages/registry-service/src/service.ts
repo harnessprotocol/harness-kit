@@ -32,7 +32,7 @@ const ROLE_RANK: Record<OrganizationRole, number> = {
 const INVENTORY_TARGETS = new Set([
   // "copilot" is kept alongside "copilot-vscode" for inventories captured
   // before the SurfaceId re-key (legacy clients still report the old id).
-  "claude-code", "cursor", "copilot", "copilot-vscode", "codex", "opencode", "windsurf", "gemini", "junie",
+  "claude-code", "cursor", "grok-build", "copilot", "copilot-vscode", "codex", "opencode", "windsurf", "devin", "gemini", "junie",
 ]);
 
 export class RegistryError extends Error {

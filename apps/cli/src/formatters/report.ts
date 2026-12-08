@@ -69,8 +69,8 @@ function formatTarget(target: SurfaceId): string {
   switch (target) {
     case "claude-code":
       return chalk.blue("claude-code");
-    case "cursor":
-      return chalk.magenta("cursor");
+    case "grok-build":
+      return chalk.magenta("grok-build");
     case "copilot-vscode":
       return chalk.green("copilot-vscode");
   }

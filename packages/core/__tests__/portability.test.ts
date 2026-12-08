@@ -180,7 +180,7 @@ describe("resource layers and reconciliation", () => {
 describe("capability and safety contracts", () => {
   it("has an explicit cell for every target and resource kind", () => {
     expect(() => assertCapabilityMatrixComplete()).not.toThrow();
-    expect(TARGET_CAPABILITY_MATRIX).toHaveLength(110);
+    expect(TARGET_CAPABILITY_MATRIX).toHaveLength(200);
   });
 
   it("rejects escaping and dangerous capsule content", () => {

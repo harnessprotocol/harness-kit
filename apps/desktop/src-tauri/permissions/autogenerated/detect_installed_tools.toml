@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-detect-installed-tools"
+description = "Enables the detect_installed_tools command without any pre-configured scope."
+commands.allow = ["detect_installed_tools"]
+
+[[permission]]
+identifier = "deny-detect-installed-tools"
+description = "Denies the detect_installed_tools command without any pre-configured scope."
+commands.deny = ["detect_installed_tools"]

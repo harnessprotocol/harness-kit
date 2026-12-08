@@ -67,3 +67,25 @@ export function getSurfaceFrom(
   }
   return surface;
 }
+
+/**
+ * Surfaces whose `verifiedAt` is more than `maxAgeDays` before `now` (AC-24).
+ *
+ * `now` is injected so the answer never depends on the wall clock. Age is
+ * whole days between `verifiedAt` at 00:00 UTC and `now`; a surface exactly
+ * `maxAgeDays` old is not yet stale. Oldest first, then registry order.
+ */
+export function staleSurfaces(
+  now: Date,
+  maxAgeDays = 120,
+  surfaces: readonly SurfaceDescriptor[] = SURFACES,
+): Array<{ id: SurfaceId; verifiedAt: string; ageDays: number }> {
+  const stale: Array<{ id: SurfaceId; verifiedAt: string; ageDays: number }> = [];
+  for (const surface of surfaces) {
+    const verified = Date.parse(`${surface.verifiedAt}T00:00:00Z`);
+    if (Number.isNaN(verified)) continue;
+    const ageDays = Math.floor((now.getTime() - verified) / 86_400_000);
+    if (ageDays > maxAgeDays) stale.push({ id: surface.id, verifiedAt: surface.verifiedAt, ageDays });
+  }
+  return stale.sort((a, b) => b.ageDays - a.ageDays);
+}

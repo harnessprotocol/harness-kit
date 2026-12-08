@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +34,8 @@ describe.sequential("cross-surface sync", () => {
     originalCwd = process.cwd();
     process.chdir(project);
     vi.stubEnv("HOME", home);
+    // Binary detection reads PATH; keep the machine's real CLIs out of the fleet.
+    vi.stubEnv("PATH", join(root, "no-bin"));
     env = new CliTestEnv();
     env.setup();
   });
@@ -53,25 +55,36 @@ describe.sequential("cross-surface sync", () => {
     expect(await readFile(join(home, ".cursor", "mcp.json"), "utf8")).toBe(before);
   });
 
+  it("treats a surface found only by a PATH binary as installed", async () => {
+    const bin = join(root, "bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, "devin-desktop"), "#!/bin/sh\n");
+    await chmod(join(bin, "devin-desktop"), 0o755);
+    vi.stubEnv("PATH", bin);
+    await surfaceSyncCommand({ only: ["mcp-server"], json: true });
+    const payload = JSON.parse(env.consoleLog.join("\n"));
+    expect(payload.actions.some((entry: { to: string }) => entry.to === "devin")).toBe(true);
+  });
+
   it("shows the exact CLI invocation for every proposed action (AC-28)", async () => {
     await surfaceSyncCommand({ only: ["mcp-server"], json: true });
     const payload = JSON.parse(env.consoleLog.join("\n"));
-    const action = payload.actions.find((entry: { to: string }) => entry.to === "cursor");
+    const action = payload.actions.find((entry: { to: string }) => entry.to === "grok-build");
     expect(action.cli).toContain("--from claude-code");
-    expect(action.cli).toContain("--to cursor");
+    expect(action.cli).toContain("--to grok-build");
     expect(action.cli).toContain("--only mcp-server:postgres");
     expect(action.cli).toContain("--yes");
   });
 
   it("applies only with --yes", async () => {
-    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["cursor"], yes: true });
+    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["grok-build"], yes: true });
     const after = JSON.parse(await readFile(join(home, ".cursor", "mcp.json"), "utf8"));
     expect(after.mcpServers.postgres).toMatchObject({ type: "stdio", command: "pg-mcp" });
   });
 
   it("honours --dry-run even alongside --yes", async () => {
     const before = await readFile(join(home, ".cursor", "mcp.json"), "utf8");
-    await surfaceSyncCommand({ to: ["cursor"], yes: true, dryRun: true });
+    await surfaceSyncCommand({ to: ["grok-build"], yes: true, dryRun: true });
     expect(await readFile(join(home, ".cursor", "mcp.json"), "utf8")).toBe(before);
   });
 
@@ -85,15 +98,15 @@ describe.sequential("cross-surface sync", () => {
   });
 
   it("filters by --to", async () => {
-    await surfaceSyncCommand({ to: ["cursor"], json: true });
+    await surfaceSyncCommand({ to: ["grok-build"], json: true });
     const payload = JSON.parse(env.consoleLog.join("\n"));
-    expect(payload.actions.every((entry: { to: string }) => entry.to === "cursor")).toBe(true);
+    expect(payload.actions.every((entry: { to: string }) => entry.to === "grok-build")).toBe(true);
   });
 
   it("reports up-to-date rather than re-writing after a successful apply", async () => {
-    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["cursor"], yes: true });
+    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["grok-build"], yes: true });
     env.consoleLog.length = 0;
-    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["cursor"], json: true });
+    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["grok-build"], json: true });
     const payload = JSON.parse(env.consoleLog.join("\n"));
     // The gap is closed, so there is no longer an action proposed at all.
     expect(payload.actions.filter((e: { status: string }) => e.status === "ready")).toEqual([]);
@@ -101,7 +114,7 @@ describe.sequential("cross-surface sync", () => {
 
   it("generates agent prompts without applying (AC-11)", async () => {
     const before = await readFile(join(home, ".cursor", "mcp.json"), "utf8");
-    await surfaceSyncCommand({ to: ["cursor"], prompt: true });
+    await surfaceSyncCommand({ to: ["grok-build"], prompt: true });
     const output = env.consoleLog.join("\n");
     expect(output).toContain("postgres");
     expect(output).toContain(".cursor/mcp.json");
@@ -110,7 +123,7 @@ describe.sequential("cross-surface sync", () => {
 
   it("persists prompts to --out with restrictive permissions (AC-35)", async () => {
     const out = join(root, "prompt.md");
-    await surfaceSyncCommand({ to: ["cursor"], prompt: true, out });
+    await surfaceSyncCommand({ to: ["grok-build"], prompt: true, out });
     const written = await readFile(out, "utf8");
     expect(written).toContain("postgres");
     const { stat } = await import("node:fs/promises");
@@ -126,21 +139,21 @@ describe.sequential("cross-surface sync", () => {
         },
       }),
     );
-    await surfaceSyncCommand({ to: ["cursor"], prompt: true });
+    await surfaceSyncCommand({ to: ["grok-build"], prompt: true });
     const output = env.consoleLog.join("\n");
     expect(output).not.toContain("sk-live-abc123");
     expect(output).toContain("HARNESS_API_TOKEN");
   });
 
   it("records the apply in the rollback ledger with a usable manifest", async () => {
-    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["cursor"], yes: true });
+    await surfaceSyncCommand({ only: ["mcp-server:postgres"], to: ["grok-build"], yes: true });
     const { SqliteStateStore } = await import("../src/state/sqlite-store.js");
     const store = await SqliteStateStore.open(join(home, ".harness", "harness.db"));
     try {
       const listed = await store.listTransactions();
       expect(listed.length).toBeGreaterThan(0);
       const record = listed[0]!;
-      expect(record.surfaces).toContain("cursor");
+      expect(record.surfaces).toContain("grok-build");
       // Previously [] on every row, because an empty change list was passed
       // to the ledger — which rollback --list then rendered as "[]".
       expect(record.roots).toEqual(["home"]);
@@ -161,7 +174,7 @@ describe.sequential("cross-surface sync", () => {
     await mkdir(join(project, ".cursor"), { recursive: true });
     await surfaceSyncCommand({
       only: ["mcp-server:local"],
-      to: ["cursor"],
+      to: ["grok-build"],
       scope: "project",
       yes: true,
     });
@@ -225,7 +238,7 @@ describe.sequential("cross-surface sync", () => {
 
     it("offers an action when both surfaces hold the row with different content", async () => {
       await seedDiff();
-      await surfaceSyncCommand({ from: "claude-code", to: ["cursor"], only: "mcp-server" } as never);
+      await surfaceSyncCommand({ from: "claude-code", to: ["grok-build"], only: "mcp-server" } as never);
       expect(env.getLog()).toContain("mcp-server:postgres");
       expect(env.getLog()).not.toContain("No gaps to close");
     });
@@ -234,7 +247,7 @@ describe.sequential("cross-surface sync", () => {
       await seedDiff();
       await surfaceSyncCommand({
         from: "claude-code",
-        to: ["cursor"],
+        to: ["grok-build"],
         only: "mcp-server",
         yes: true,
       } as never);
@@ -261,7 +274,7 @@ describe.sequential("cross-surface sync", () => {
       // A skill copy between these two surfaces has NO capability loss, so
       // "lossy" appearing at all would be the mislabel this guards against.
       await seedSkillDiff();
-      await surfaceSyncCommand({ from: "claude-code", to: ["cursor"], only: "skill" } as never);
+      await surfaceSyncCommand({ from: "claude-code", to: ["grok-build"], only: "skill" } as never);
       const log = env.getLog();
       expect(log).toContain("replaces content");
       expect(log).not.toContain("lossy");
@@ -270,14 +283,14 @@ describe.sequential("cross-surface sync", () => {
     it("honours --to when choosing diff targets", async () => {
       await seedDiff();
       await surfaceSyncCommand({ from: "claude-code", to: ["codex"], only: "mcp-server" } as never);
-      expect(env.getLog()).not.toContain("→ cursor");
+      expect(env.getLog()).not.toContain("→ grok-build");
     });
 
     it("tells an agent the target ALREADY has it, not that it is missing", async () => {
       await seedSkillDiff();
       await surfaceSyncCommand({
         from: "claude-code",
-        to: ["cursor"],
+        to: ["grok-build"],
         only: "skill",
         prompt: true,
       } as never);

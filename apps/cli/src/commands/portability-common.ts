@@ -32,7 +32,7 @@ import type {
   ReconciliationResolution,
   SurfaceId,
 } from "@harness-kit/core";
-import { NodeFsProvider } from "@harness-kit/core/node";
+import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
 
 export const ALL_TARGETS: readonly SurfaceId[] = COMPILE_SURFACE_IDS;
 
@@ -70,6 +70,24 @@ export function currentPlatform(): ObserveOptions["platform"] {
   const platform = process.platform;
   if (platform === "darwin" || platform === "win32") return platform;
   return "linux";
+}
+
+/**
+ * The one place the CLI builds ObserveOptions, so every command sees the same
+ * installed surfaces: PATH binaries count (`which`) as well as config paths.
+ */
+export function cliObserveOptions(
+  projectRoot: string | null,
+  homeRoot: string,
+  cwd?: string,
+): ObserveOptions {
+  const runner = new NodeProcessRunner(cwd);
+  return {
+    projectRoot,
+    homeRoot,
+    platform: currentPlatform(),
+    which: (command) => runner.which(command),
+  };
 }
 
 /**

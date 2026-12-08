@@ -1,4 +1,5 @@
 import { homeDir } from "@tauri-apps/api/path";
+import { invoke } from "@tauri-apps/api/core";
 import { buildMachineInventory } from "@harness-kit/core";
 import { resolveDesktopDefinitions } from "../../lib/definitions.js";
 import type { MachineInventory, SurfaceDescriptor } from "@harness-kit/core";
@@ -18,6 +19,31 @@ export function detectDesktopPlatform(): "darwin" | "win32" | "linux" {
   return "linux";
 }
 
+/**
+ * Detection lookups backed by the Rust `detect_installed_tools` command: the
+ * registry's app bundles (macOS) and required binaries on PATH, checked in
+ * Rust because the webview's fs scope covers neither /Applications nor PATH.
+ * One call per scan. A failed call means "nothing found", so detection falls
+ * back to config paths alone instead of failing the scan.
+ */
+export async function installedToolLookups(): Promise<{
+  which: (command: string) => Promise<string | null>;
+  hasAppBundle: (bundle: string) => Promise<boolean>;
+}> {
+  let found: { appBundles: string[]; binaries: string[] } = { appBundles: [], binaries: [] };
+  try {
+    found = await invoke<{ appBundles: string[]; binaries: string[] }>("detect_installed_tools");
+  } catch {
+    // Path-only detection.
+  }
+  const binaries = new Set(found.binaries);
+  const bundles = new Set(found.appBundles);
+  return {
+    which: async (command) => (binaries.has(command) ? command : null),
+    hasAppBundle: async (bundle) => bundles.has(bundle),
+  };
+}
+
 export interface MachineScanResult {
   inventory: MachineInventory;
   /** True when a project directory was requested but its runtime FS scope
@@ -29,8 +55,8 @@ export interface MachineScanResult {
 
 /**
  * Run the core machine-inventory engine over this machine (mirrors
- * portability-data.ts: TauriFsProvider + Tauri homeDir resolution, engine
- * runs entirely in the webview — no Rust commands).
+ * portability-data.ts: TauriFsProvider + Tauri homeDir resolution). The
+ * engine runs in the webview; only app-bundle and PATH lookups go to Rust.
  *
  * `scanRoot` is the optional project directory; null = machine-only
  * observation (user-scope stores only). A project dir needs a runtime FS
@@ -49,13 +75,14 @@ export async function loadMachineInventory(scanRoot: string | null): Promise<Mac
   // AC-26: the registry may come from a verified definitions bundle, so a
   // moved config path reaches users without an app update. Degrades to the
   // compiled-in registry on any failure.
-  const definitions = await resolveDesktopDefinitions();
+  const [definitions, lookups] = await Promise.all([resolveDesktopDefinitions(), installedToolLookups()]);
   const inventory = await buildMachineInventory(
     fs,
     {
       projectRoot,
       homeRoot: home,
       platform: detectDesktopPlatform(),
+      ...lookups,
     },
     definitions.surfaces,
   );

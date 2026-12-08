@@ -5,7 +5,7 @@ import type { CompileResult } from "../src/types.js";
 function makeResult(overrides: Partial<CompileResult> = {}): CompileResult {
   return {
     harnessName: "test-harness",
-    targets: ["claude-code", "cursor"],
+    targets: ["claude-code", "grok-build"],
     files: [],
     warnings: [],
     skippedPlugins: [],
@@ -17,9 +17,9 @@ describe("buildReport", () => {
   it("sorts entries by platform order then slot order", () => {
     const result = makeResult({
       files: [
-        { path: ".cursor/mcp.json", content: "{}", action: "create", platform: "cursor", slot: "mcp-servers", linesAdded: 1 },
+        { path: ".cursor/mcp.json", content: "{}", action: "create", platform: "grok-build", slot: "mcp-servers", linesAdded: 1 },
         { path: "CLAUDE.md", content: "ops", action: "create", platform: "claude-code", slot: "operational", linesAdded: 10 },
-        { path: ".cursor/rules/harness.mdc", content: "ops", action: "create", platform: "cursor", slot: "operational", linesAdded: 10 },
+        { path: ".cursor/rules/harness.mdc", content: "ops", action: "create", platform: "grok-build", slot: "operational", linesAdded: 10 },
         { path: "AGENT.md", content: "beh", action: "create", platform: "claude-code", slot: "behavioral", linesAdded: 5 },
       ],
     });
@@ -98,7 +98,7 @@ describe("buildReport", () => {
   it("formats skills as copied", () => {
     const result = makeResult({
       files: [
-        { path: ".cursor/skills/explain/SKILL.md", content: "# Explain", action: "create", platform: "cursor", slot: "skills" },
+        { path: ".cursor/skills/explain/SKILL.md", content: "# Explain", action: "create", platform: "grok-build", slot: "skills" },
       ],
     });
 

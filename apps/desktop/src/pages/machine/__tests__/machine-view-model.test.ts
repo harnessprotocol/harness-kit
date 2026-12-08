@@ -35,10 +35,10 @@ describe("filterOf", () => {
 
 describe("withFilter", () => {
   it("sets the filter and keeps every other param", () => {
-    const next = withFilter(new URLSearchParams("view=drift&harness=cursor"), "gaps");
+    const next = withFilter(new URLSearchParams("view=drift&harness=grok-build"), "gaps");
     expect(next.get("filter")).toBe("gaps");
     expect(next.get("view")).toBe("drift");
-    expect(next.get("harness")).toBe("cursor");
+    expect(next.get("harness")).toBe("grok-build");
   });
 
   it("removes the param for all, and does not mutate its input", () => {
@@ -59,7 +59,7 @@ describe("viewOf", () => {
   });
 
   it("still reads the legacy drift=1 as the Drift view, unless view says otherwise", () => {
-    expect(viewOf(new URLSearchParams("drift=1&harness=cursor"))).toBe("drift");
+    expect(viewOf(new URLSearchParams("drift=1&harness=grok-build"))).toBe("drift");
     expect(viewOf(new URLSearchParams("drift=0"))).toBe("grid");
     expect(viewOf(new URLSearchParams("drift=1&view=grid"))).toBe("grid");
   });
@@ -67,25 +67,25 @@ describe("viewOf", () => {
 
 describe("withView", () => {
   it("sets view=drift and keeps every other param", () => {
-    const next = withView(new URLSearchParams("harness=cursor&filter=gaps"), "drift");
+    const next = withView(new URLSearchParams("harness=grok-build&filter=gaps"), "drift");
     expect(next.get("view")).toBe("drift");
-    expect(next.get("harness")).toBe("cursor");
+    expect(next.get("harness")).toBe("grok-build");
     expect(next.get("filter")).toBe("gaps");
   });
 
   it("removes the param for the grid, and does not mutate its input", () => {
-    const current = new URLSearchParams("view=drift&harness=cursor");
+    const current = new URLSearchParams("view=drift&harness=grok-build");
     const next = withView(current, "grid");
     expect(next.has("view")).toBe(false);
-    expect(next.get("harness")).toBe("cursor");
+    expect(next.get("harness")).toBe("grok-build");
     expect(current.get("view")).toBe("drift");
   });
 
   it("drops the legacy drift=1 either way, so the grid stays reachable", () => {
     expect(viewOf(withView(new URLSearchParams("drift=1"), "grid"))).toBe("grid");
-    const drift = withView(new URLSearchParams("drift=1&harness=cursor"), "drift");
+    const drift = withView(new URLSearchParams("drift=1&harness=grok-build"), "drift");
     expect(drift.has("drift")).toBe(false);
-    expect(drift.toString()).toBe("harness=cursor&view=drift");
+    expect(drift.toString()).toBe("harness=grok-build&view=drift");
   });
 });
 
@@ -186,25 +186,25 @@ describe("machineSummaryCells", () => {
       machineSummaryCells(inventory, variants, "all", vi.fn(), {
         active: true,
         count,
-        harness: "Cursor",
+        harness: "Grok Build",
         onSelect: vi.fn(),
       }).find((c) => c.id === "drift")!;
-    expect(cell(3)).toMatchObject({ value: "3", valueLabel: "3 for Cursor" });
+    expect(cell(3)).toMatchObject({ value: "3", valueLabel: "3 for Grok Build" });
     expect(cell(null)).toMatchObject({ value: "—", valueLabel: "not scanned" });
   });
 });
 
 describe("driftCountFor", () => {
-  const summary = { byHarness: { "claude-code": 2, cursor: 1 }, total: 3 };
+  const summary = { byHarness: { "claude-code": 2, "grok-build": 1 }, total: 3 };
 
   it("is null until Drift has scanned", () => {
     expect(driftCountFor(null, null)).toBeNull();
-    expect(driftCountFor(null, "cursor")).toBeNull();
+    expect(driftCountFor(null, "grok-build")).toBeNull();
   });
 
   it("counts every harness without harness=, and only that harness with it", () => {
     expect(driftCountFor(summary, null)).toBe(3);
-    expect(driftCountFor(summary, "cursor")).toBe(1);
+    expect(driftCountFor(summary, "grok-build")).toBe(1);
     expect(driftCountFor(summary, "codex")).toBe(0);
   });
 });

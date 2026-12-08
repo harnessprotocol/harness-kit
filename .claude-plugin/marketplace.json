@@ -110,8 +110,8 @@
     {
       "name": "harness-share",
       "source": "./plugins/harness-share",
-      "description": "Compile, export, import, and sync harness configurations across Claude Code, Cursor, GitHub Copilot, Codex, OpenCode, Windsurf, Gemini CLI, and Junie",
-      "version": "0.4.2",
+      "description": "Compile, export, import, and sync harness configurations across 17 AI coding tools, including Claude Code, Grok Build, GitHub Copilot, Codex, OpenCode, Devin, Gemini CLI and Junie",
+      "version": "0.4.3",
       "author": { "name": "harnessprotocol" },
       "license": "Apache-2.0",
       "category": "productivity",

@@ -12,7 +12,7 @@ const RECORD: TransactionRecord = {
   manifestPath: ".harness/backups/ts/transaction.json",
   manifestRoot: "/Users/tester",
   backupDir: ".harness/backups/ts",
-  surfaces: ["cursor"],
+  surfaces: ["grok-build"],
   kinds: ["mcp-server"],
   identityKeys: ["mcp-server:postgres"],
 };

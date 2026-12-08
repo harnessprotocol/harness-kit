@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 
 export const dynamic = 'force-static';
-export const alt = 'Harness Kit — One config for every AI coding tool';
+export const alt = 'Harness Kit — One configuration for all your AI coding tools';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -16,27 +16,12 @@ export default function Image() {
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#0a0a12',
+          background: '#171412',
           fontFamily: 'system-ui, sans-serif',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        {/* Glow blob */}
-        <div
-          style={{
-            position: 'absolute',
-            width: 600,
-            height: 600,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(117,136,255,0.14) 0%, transparent 70%)',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            display: 'flex',
-          }}
-        />
-
         {/* Logo mark */}
         <div
           style={{
@@ -65,41 +50,42 @@ export default function Image() {
         {/* Headline */}
         <div
           style={{
-            fontSize: 52,
-            fontWeight: 700,
-            color: '#e6e8ee',
-            letterSpacing: -1.5,
-            marginBottom: 16,
+            fontSize: 64,
+            fontWeight: 600,
+            color: '#efeae3',
+            letterSpacing: -2,
+            marginBottom: 20,
             textAlign: 'center',
+            maxWidth: 900,
+            lineHeight: 1.08,
           }}
         >
-          Harness Kit
+          One configuration for all your AI coding tools
         </div>
 
         {/* Sub-headline */}
         <div
           style={{
             fontSize: 22,
-            color: '#9aa0ad',
+            color: '#a8a095',
             textAlign: 'center',
             maxWidth: 600,
             lineHeight: 1.4,
           }}
         >
-          One config for every AI coding tool
+          harness-kit
         </div>
 
         {/* Tool pills */}
         <div style={{ display: 'flex', gap: 10, marginTop: 40 }}>
-          {['Claude Code', 'Cursor', 'Copilot', 'Windsurf'].map((tool) => (
+          {['Claude Code', 'Cursor', 'Codex', 'Copilot', 'Gemini CLI'].map((tool) => (
             <div
               key={tool}
               style={{
                 padding: '6px 14px',
                 borderRadius: 9999,
-                background: 'rgba(34,177,236,0.08)',
-                border: '1px solid rgba(34,177,236,0.2)',
-                color: '#4ec7f2',
+                background: '#26221f',
+                color: '#8cc4f2',
                 fontSize: 14,
                 fontWeight: 500,
                 display: 'flex',

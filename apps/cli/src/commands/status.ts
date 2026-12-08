@@ -28,7 +28,7 @@ import type {
 import { NodeFsProvider } from "@harness-kit/core/node";
 import { defaultStatePath, SqliteStateStore } from "../state/sqlite-store.js";
 import { resolveDefinitions } from "../definitions/resolve-definitions.js";
-import { announcePersonalProfile, buildReconciliationContext, currentPlatform, resolvePersonalProfile, summarizePlan } from "./portability-common.js";
+import { announcePersonalProfile, buildReconciliationContext, cliObserveOptions, resolvePersonalProfile, summarizePlan } from "./portability-common.js";
 
 interface StatusFlags {
   json?: boolean;
@@ -269,11 +269,7 @@ export async function statusCommand(flags: StatusFlags): Promise<void> {
   // rendered/JSON inventory and the persisted history snapshot. Status
   // always runs with project context (--global only ADDS the personal
   // fleet scope), so projectRoot is always the resolved cwd.
-  const observeOpts: ObserveOptions = {
-    projectRoot: cwd,
-    homeRoot: homedir(),
-    platform: currentPlatform(),
-  };
+  const observeOpts: ObserveOptions = cliObserveOptions(cwd, homedir(), cwd);
   // AC-26: `status` is the FOURTH inventory entry point, and the last to be
   // wired. While it was not, it read the compiled-in registry while `diff`
   // and `sync` read a bundle's, so the three commands disagreed about the

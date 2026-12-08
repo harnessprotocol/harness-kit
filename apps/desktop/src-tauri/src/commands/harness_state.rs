@@ -240,8 +240,11 @@ fn migrate_locked(conn: &Connection) -> Result<(), String> {
 const MAX_FIELD_BYTES: usize = 4096;
 /// Most entries accepted in any one list field.
 const MAX_LIST_ENTRIES: usize = 256;
-/// Most surfaces one record may name.
-const MAX_SURFACES: usize = 32;
+/// Most surfaces one record may name: each registry surface under its current
+/// id and one legacy alias. Derived, so a new surface raises it by itself.
+fn max_surfaces() -> usize {
+    crate::surfaces::ids().len() * 2
+}
 
 /// Bound what a webview can put in the ledger.
 ///
@@ -265,11 +268,10 @@ fn validate_record(record: &TransactionRecord) -> Result<(), String> {
     if record.transaction_id.trim().is_empty() {
         return Err("transactionId must not be empty".to_string());
     }
-    // The registry holds 11 surfaces and a record names each at most once, so
-    // 32 leaves room for growth while refusing a padded list. The generic
-    // 256-entry cap above already bounds identityKeys.
-    if record.surfaces.len() > MAX_SURFACES {
-        return Err(format!("surfaces exceeds {} entries", MAX_SURFACES));
+    // A record names each registry surface at most once, and the bound refuses
+    // a padded list. The generic 256-entry cap above already bounds identityKeys.
+    if record.surfaces.len() > max_surfaces() {
+        return Err(format!("surfaces exceeds {} entries", max_surfaces()));
     }
     for (name, list) in [
         ("roots", &record.roots),
@@ -518,7 +520,7 @@ pub(crate) fn acknowledge_drift_at(path: &std::path::Path, ack: DriftAck) -> Res
          DO UPDATE SET acknowledged_at = excluded.acknowledged_at",
         rusqlite::params![
             ack.scope_root,
-            ack.adapter,
+            super::changes::resolve_surface_alias(&ack.adapter),
             ack.path,
             ack.harness_name,
             ack.slot,
@@ -537,13 +539,17 @@ pub fn unacknowledge_drift(ack: DriftAck) -> Result<(), String> {
 pub(crate) fn unacknowledge_drift_at(path: &std::path::Path, ack: DriftAck) -> Result<(), String> {
     validate_ack(&ack)?;
     let conn = open_at(path)?;
-    conn.execute(
-        "DELETE FROM drift_acknowledgements \
-         WHERE scope_root = ?1 AND adapter = ?2 AND path = ?3 \
-           AND harness_name = ?4 AND slot = ?5",
-        rusqlite::params![ack.scope_root, ack.adapter, ack.path, ack.harness_name, ack.slot],
-    )
-    .map_err(|e| format!("Failed to withdraw acknowledgement: {}", e))?;
+    // A row stored before the rename keeps its legacy adapter id: withdraw
+    // the acknowledgement under every spelling.
+    for adapter in super::changes::surface_spellings(&ack.adapter) {
+        conn.execute(
+            "DELETE FROM drift_acknowledgements \
+             WHERE scope_root = ?1 AND adapter = ?2 AND path = ?3 \
+               AND harness_name = ?4 AND slot = ?5",
+            rusqlite::params![ack.scope_root, adapter, ack.path, ack.harness_name, ack.slot],
+        )
+        .map_err(|e| format!("Failed to withdraw acknowledgement: {}", e))?;
+    }
     Ok(())
 }
 
@@ -566,7 +572,8 @@ pub(crate) fn list_drift_acknowledgements_at(
         .query_map([MAX_LISTED_ACKS as i64], |row| {
             Ok(DriftAck {
                 scope_root: row.get(0)?,
-                adapter: row.get(1)?,
+                adapter: super::changes::resolve_surface_alias(&row.get::<_, String>(1)?)
+                    .to_string(),
                 path: row.get(2)?,
                 harness_name: row.get(3)?,
                 slot: row.get(4)?,
@@ -744,11 +751,14 @@ pub(crate) fn record_transaction_at(
 ) -> Result<bool, String> {
     validate_record(&record)?;
     let conn = open_at(path)?;
+    // Writers emit canonical ids: a legacy spelling is resolved before it is
+    // stored, so an identical retry still compares equal to the first write.
+    let canonical = |id: &String| super::changes::resolve_surface_alias(id).to_string();
     let payload = serde_json::to_string(&RecordPayload {
-        surfaces: record.surfaces,
+        surfaces: record.surfaces.iter().map(canonical).collect(),
         kinds: record.kinds,
         identity_keys: record.identity_keys,
-        copied_from: record.copied_from,
+        copied_from: record.copied_from.as_ref().map(canonical),
     })
     .map_err(|e| format!("Failed to serialize payload: {}", e))?;
     let roots = serde_json::to_string(&record.roots)
@@ -846,13 +856,19 @@ pub(crate) fn list_transactions_at(
             manifest_path: row.get(3)?,
             manifest_root: row.get(4)?,
             backup_dir: row.get(5)?,
-            surfaces: parsed.surfaces,
+            // Rows written before the cursor/windsurf renames keep their old
+            // ids on disk; resolve them here rather than rewriting the row.
+            surfaces: parsed
+                .surfaces
+                .iter()
+                .map(|id| super::changes::resolve_surface_alias(id).to_string())
+                .collect(),
             kinds: parsed.kinds,
             identity_keys: parsed.identity_keys,
             copied_from: document
                 .get("copiedFrom")
                 .and_then(|value| value.as_str())
-                .map(String::from),
+                .map(|id| super::changes::resolve_surface_alias(id).to_string()),
         })
     };
     let rows = match limit {
@@ -1132,7 +1148,7 @@ mod tests {
             manifest_path: ".harness/backups/ts/transaction.json".to_string(),
             manifest_root: "/Users/tester".to_string(),
             backup_dir: ".harness/backups/ts".to_string(),
-            surfaces: vec!["cursor".to_string()],
+            surfaces: vec!["grok-build".to_string()],
             kinds: vec!["mcp-server".to_string()],
             identity_keys: vec!["mcp-server:postgres".to_string()],
             copied_from: None,
@@ -1160,7 +1176,79 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].transaction_id, "rt");
         assert_eq!(listed[0].roots, vec!["home".to_string()]);
-        assert_eq!(listed[0].surfaces, vec!["cursor".to_string()]);
+        assert_eq!(listed[0].surfaces, vec!["grok-build".to_string()]);
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn legacy_surface_ids_read_back_as_canonical_without_rewriting_the_row() {
+        let path = scratch("legacy-read");
+        record_transaction_at(&path, record("legacy")).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            "UPDATE transactions SET payload = ?1",
+            [r#"{"surfaces":["cursor","windsurf","codex"],"kinds":["mcp-server"],"identityKeys":["mcp-server:x"],"copiedFrom":"cursor"}"#],
+        )
+        .unwrap();
+        drop(conn);
+
+        let listed = list_transactions_at(&path, None).unwrap();
+        assert_eq!(
+            listed[0].surfaces,
+            vec!["grok-build".to_string(), "devin".to_string(), "codex".to_string()]
+        );
+        assert_eq!(listed[0].copied_from.as_deref(), Some("grok-build"));
+
+        let conn = Connection::open(&path).unwrap();
+        let payload: String = conn
+            .query_row("SELECT payload FROM transactions", [], |row| row.get(0))
+            .unwrap();
+        assert!(payload.contains("\"cursor\""), "the stored row must not be rewritten");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn recording_a_legacy_id_stores_the_canonical_one() {
+        let path = scratch("legacy-write");
+        let mut row = record("legacy-write");
+        row.surfaces = vec!["cursor".to_string()];
+        record_transaction_at(&path, row).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        let payload: String = conn
+            .query_row("SELECT payload FROM transactions", [], |row| row.get(0))
+            .unwrap();
+        assert!(payload.contains("grok-build") && !payload.contains("cursor"));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn legacy_adapter_acknowledgements_read_back_canonical_and_can_be_withdrawn() {
+        let path = scratch("legacy-ack");
+        let ack = |adapter: &str| DriftAck {
+            scope_root: "/p".to_string(),
+            adapter: adapter.to_string(),
+            path: ".cursor/rules/harness.mdc".to_string(),
+            harness_name: "h".to_string(),
+            slot: "operational".to_string(),
+            acknowledged_at: "2026-09-01T10:00:00.000Z".to_string(),
+        };
+        // A row written before the rename.
+        let conn = open_at(&path).unwrap();
+        conn.execute(
+            "INSERT INTO drift_acknowledgements \
+               (scope_root, adapter, path, harness_name, slot, acknowledged_at) \
+             VALUES ('/p', 'cursor', '.cursor/rules/harness.mdc', 'h', 'operational', '2026-09-01T10:00:00.000Z')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+
+        let listed = list_drift_acknowledgements_at(&path).unwrap();
+        assert_eq!(listed[0].adapter, "grok-build");
+
+        // Withdrawing under the canonical id removes the legacy row too.
+        unacknowledge_drift_at(&path, ack("grok-build")).unwrap();
+        assert!(list_drift_acknowledgements_at(&path).unwrap().is_empty());
         std::fs::remove_file(&path).ok();
     }
 
@@ -1232,7 +1320,7 @@ mod tests {
         assert_eq!(manifest_root, "/Users/tester");
         // The CLI parses payload as {surfaces, kinds, identityKeys}.
         assert!(payload.contains("\"identityKeys\""));
-        assert!(payload.contains("cursor"));
+        assert!(payload.contains("grok-build"));
         std::fs::remove_file(&path).ok();
     }
 
@@ -1439,7 +1527,7 @@ mod cross_impl {
                 manifest_path: ".harness/backups/x/transaction.json".to_string(),
                 manifest_root: "/Users/tester".to_string(),
                 backup_dir: ".harness/backups/x".to_string(),
-                surfaces: vec!["cursor".to_string()],
+                surfaces: vec!["grok-build".to_string()],
                 kinds: vec!["mcp-server".to_string()],
                 identity_keys: vec!["mcp-server:postgres".to_string()],
                 copied_from: None,

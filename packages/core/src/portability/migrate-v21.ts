@@ -1,5 +1,6 @@
 import type { HarnessConfig, SurfaceId } from "../types.js";
 import { CURRENT_PROTOCOL_VERSION } from "../utils/protocol-version.js";
+import { RENAMED_SURFACE_IDS } from "../surfaces/types.js";
 import { migrateHarnessV1ToV2, type MigrationPreview } from "./resource-model.js";
 
 /**
@@ -12,28 +13,30 @@ export const LEGACY_SURFACE_RENAMES: Readonly<Record<string, SurfaceId>> = {
 };
 
 /**
- * Preview a v2 → v2.1 migration: bump the version and rename legacy surface-id
- * `vendor` keys (`copilot` → `copilot-vscode`). Pure and non-mutating — the
- * input config is never touched. A doc that is not `version: "2"` (already
- * "2.1", or v1 — chain through `migrateToCurrent` for those) is returned by
- * reference with empty changes, which also makes the migration idempotent.
+ * Rename `vendor` keys per `renames` (legacy id -> current id). When both
+ * spellings are present, one block is kept under the current id with the
+ * current spelling's entries winning on overlapping keys. The single
+ * implementation behind the v2 -> v2.1 `copilot` rename and the
+ * cursor/windsurf rename. Returns `vendor` by reference when nothing changed.
  */
-export function migrateHarnessV2ToV21(config: HarnessConfig): MigrationPreview {
-  if (config.version !== "2") return { config, changes: [] };
-
+function renameVendorKeys(
+  vendorIn: HarnessConfig["vendor"],
+  renames: Readonly<Record<string, string>>,
+): { vendor: HarnessConfig["vendor"]; changes: string[] } {
   const changes: string[] = [];
-  let vendor = config.vendor;
+  const isRenamed = (key: string) => Object.prototype.hasOwnProperty.call(renames, key);
+  let vendor = vendorIn;
   if (vendor && typeof vendor === "object" && !Array.isArray(vendor)) {
     const entries = Object.entries(vendor as Record<string, Record<string, unknown>>);
-    if (entries.some(([key]) => key in LEGACY_SURFACE_RENAMES)) {
+    if (entries.some(([key]) => isRenamed(key))) {
       const renamed: Array<[string, Record<string, unknown>]> = [];
       const position = new Map<string, number>();
       // target id → index of its rename entry in `changes`, so a later merge
       // for the same target can retract the rename without string matching.
       const pendingRenameChange = new Map<string, number>();
       for (const [key, value] of entries) {
-        const isLegacy = key in LEGACY_SURFACE_RENAMES;
-        const target = LEGACY_SURFACE_RENAMES[key] ?? key;
+        const isLegacy = isRenamed(key);
+        const target = isLegacy ? renames[key] : key;
         const existing = position.get(target);
         if (existing === undefined) {
           position.set(target, renamed.length);
@@ -50,7 +53,7 @@ export function migrateHarnessV2ToV21(config: HarnessConfig): MigrationPreview {
         // key maps to it, so the reverse lookup always finds one.
         const legacySpelling = isLegacy
           ? key
-          : Object.keys(LEGACY_SURFACE_RENAMES).find((k) => LEGACY_SURFACE_RENAMES[k] === target)!;
+          : Object.keys(renames).find((k) => renames[k] === target)!;
         const [, kept] = renamed[existing];
         renamed[existing] = [target, isLegacy ? { ...value, ...kept } : { ...kept, ...value }];
         // The merge change replaces any rename change already recorded for this pair.
@@ -70,6 +73,23 @@ export function migrateHarnessV2ToV21(config: HarnessConfig): MigrationPreview {
     }
   }
 
+  return { vendor, changes };
+}
+
+/**
+ * Preview a v2 → v2.1 migration: bump the version and rename legacy surface-id
+ * `vendor` keys (`copilot` → `copilot-vscode`). Pure and non-mutating — the
+ * input config is never touched. A doc that is not `version: "2"` (already
+ * "2.1", or v1 — chain through `migrateToCurrent` for those) is returned by
+ * reference with empty changes, which also makes the migration idempotent.
+ */
+export function migrateHarnessV2ToV21(config: HarnessConfig): MigrationPreview {
+  if (config.version !== "2") return { config, changes: [] };
+
+  const renamed = renameVendorKeys(config.vendor, LEGACY_SURFACE_RENAMES);
+  const changes = renamed.changes;
+  const vendor = renamed.vendor;
+
   changes.push(`set protocol version to ${CURRENT_PROTOCOL_VERSION}`);
   const next: HarnessConfig = { ...config, version: CURRENT_PROTOCOL_VERSION };
   if (vendor !== config.vendor) next.vendor = vendor;
@@ -84,5 +104,18 @@ export function migrateHarnessV2ToV21(config: HarnessConfig): MigrationPreview {
 export function migrateToCurrent(config: HarnessConfig): MigrationPreview {
   const v2 = migrateHarnessV1ToV2(config);
   const v21 = migrateHarnessV2ToV21(v2.config);
-  return { config: v21.config, changes: [...v2.changes, ...v21.changes] };
+  const renamed = renameVendorKeys(v21.config.vendor, RENAMED_SURFACE_IDS);
+  const next = renamed.vendor === v21.config.vendor ? v21.config : { ...v21.config, vendor: renamed.vendor };
+  return { config: next, changes: [...v2.changes, ...v21.changes, ...renamed.changes] };
 }
+
+/**
+ * Rename `vendor` keys that use a renamed surface id (`cursor`, `windsurf`)
+ * to the current id, in any protocol version. Returns the input by reference
+ * when nothing needs renaming; never mutates it.
+ */
+export function canonicalizeVendorKeys(config: HarnessConfig): HarnessConfig {
+  const renamed = renameVendorKeys(config.vendor, RENAMED_SURFACE_IDS);
+  return renamed.vendor === config.vendor ? config : { ...config, vendor: renamed.vendor };
+}
+

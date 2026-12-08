@@ -91,6 +91,7 @@ packages/shared/shared
 plugins/*/evals/results/
 evals/results/*.json
 !evals/results/latest.json
+docs/superpowers/plans/
 
 # index-service bins test scratch build
 packages/index-service/.bins-test-*/

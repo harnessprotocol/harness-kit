@@ -29,7 +29,7 @@ Environment variables are the right primitive for secrets:
 |----------|---------------|
 | **Universal** | Every OS, CI system, and container runtime supports them |
 | **Provider-agnostic** | 1Password, Google Secret Manager, HashiCorp Vault, direnv — all inject via env vars |
-| **Cross-harness compatible** | Claude Code, Copilot, Cursor all read the same environment |
+| **Cross-harness compatible** | Claude Code, Copilot, Grok Build all read the same environment |
 | **Familiar** | 12-factor app methodology; what engineers already expect |
 
 Your secrets infrastructure doesn't change. You just configure which variables to set.

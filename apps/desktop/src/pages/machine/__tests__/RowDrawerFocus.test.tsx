@@ -16,7 +16,7 @@ vi.mock("../cell-actions", async (importOriginal) => ({
   applyCellActionViaTauri: vi.fn(async () => ({ written: [] })),
 }));
 
-const ORDER: SurfaceId[] = ["claude-code", "codex", "cursor", "gemini"];
+const ORDER: SurfaceId[] = ["claude-code", "codex", "grok-build", "gemini"];
 const row = {
   key: "mcp-server:postgres",
   kind: "mcp-server",

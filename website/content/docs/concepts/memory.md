@@ -12,7 +12,7 @@ Memory makes your agent cumulative — each session adds to a knowledge graph th
 
 harness-kit's memory layer is built on [membrain](https://github.com/siracusa5/membrain): a graph-based memory system that exposes an MCP server. When `mem mcp` is connected to Claude Code, the agent gets direct read/write access to a persistent knowledge graph — 11 graph tools and 2 semantic tools, available in every session.
 
-Because it's delivered as an MCP server, memory works across harnesses. Any AI coding tool that supports MCP (Claude Code, Cursor, Windsurf, and more) can connect to the same graph. Configure it once in `membrain.yaml`; carry it to every tool.
+Because it's delivered as an MCP server, memory works across harnesses. Any AI coding tool that supports MCP (Claude Code, Grok Build, Devin, and more) can connect to the same graph. Configure it once in `membrain.yaml`; carry it to every tool.
 
 ## Graph-based vs. flat memory
 

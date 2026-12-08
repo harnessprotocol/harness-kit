@@ -15,6 +15,7 @@ import type { BackupManifest } from "../../lib/tauri";
 import { SyncFsProvider } from "../../lib/sync-fs";
 import { grantProjectDir, projectDirLabel, useProjectDir } from "../../lib/project-dir";
 import { describeHarnessSource, readHarnessSource } from "../../lib/harness-source";
+import { detectDesktopPlatform } from "../machine/machine-data";
 import SyncPreview from "./sync/SyncPreview";
 import { useRegisterCommands } from "../../lib/commands";
 import { errorDetails } from "../../lib/error-details";
@@ -209,7 +210,7 @@ export default function SyncPage({ embedded = false }: SyncPageProps = {}) {
     setPreviewError(null);
     try {
       const fs = new SyncFsProvider(projectDir);
-      const result = await compile(harnessContent, targets, fs, { dryRun: true });
+      const result = await compile(harnessContent, targets, fs, { dryRun: true, platform: detectDesktopPlatform() });
       if (generation !== previewGeneration.current) return;
       setPreview({ result, targets });
       setPhase("previewed");

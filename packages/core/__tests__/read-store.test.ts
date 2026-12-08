@@ -94,7 +94,7 @@ describe("readStore: json-mcpservers", () => {
     const fs = fixtureFs("copilot-vscode");
     const configStore = store(
       "copilot-vscode",
-      (s) => s.kind === "mcp-server" && s.scope === "project",
+      (s) => s.kind === "mcp-server" && s.scope === "project" && s.path === ".vscode/mcp.json",
     );
     expect(configStore.shape?.rootKey).toBe("servers");
     const path = `${HOME}/.vscode/mcp.json`;
@@ -347,8 +347,8 @@ describe("readStore: markdown-instructions", () => {
   });
 
   it("with shape.directory reads every *.md and *.mdc in .cursor/rules, one entry per file, ignoring other extensions", async () => {
-    const fs = fixtureFs("cursor");
-    const configStore = store("cursor", (s) => s.kind === "instructions");
+    const fs = fixtureFs("grok-build");
+    const configStore = store("grok-build", (s) => s.kind === "instructions");
     expect(configStore.shape?.directory).toBe(true);
     const dir = `${HOME}/.cursor/rules`;
 
@@ -415,7 +415,7 @@ describe("readStore: unreadable files (exists but readFile throws)", () => {
       { [blocked]: "secret", [`${dir}/ok.mdc`]: "Rule text.\n" },
       new Set([blocked]),
     );
-    const configStore = store("cursor", (s) => s.kind === "instructions");
+    const configStore = store("grok-build", (s) => s.kind === "instructions");
 
     const result = await readStore(fs, configStore, dir);
     expect(result.entries.map((e) => e.name)).toEqual(["ok.mdc"]);
@@ -430,7 +430,7 @@ describe("readStore: absence and degradation", () => {
     const fs = new MockFsProvider({}, "/project", HOME);
     const mcpStore = store("claude-code", (s) => s.kind === "mcp-server" && s.scope === "user");
     const skillsStore = store("claude-code", (s) => s.kind === "skill" && s.scope === "user");
-    const rulesStore = store("cursor", (s) => s.kind === "instructions");
+    const rulesStore = store("grok-build", (s) => s.kind === "instructions");
 
     expectEmpty(await readStore(fs, mcpStore, `${HOME}/.claude.json`));
     expectEmpty(await readStore(fs, skillsStore, `${HOME}/.claude/skills`));

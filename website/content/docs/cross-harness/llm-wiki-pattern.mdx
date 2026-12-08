@@ -45,7 +45,7 @@ The pattern's architecture maps onto the five [configuration primitives](./conce
 | Lint workflow | **Skill** | `wiki-lint` skill |
 | Optional search tool ([qmd](https://github.com/tobi/qmd)) | **Tool Server** | `.mcp.json` entry — same MCP server works in any harness that speaks MCP |
 
-A user who adopts this pattern in Claude Code can move to Codex or Cursor without rebuilding it. The compiled output looks different per harness — Claude Code uses `CLAUDE.md`-style includes, Copilot uses `.github/instructions/*.instructions.md` with `applyTo` globs, Cursor uses `.mdc` files — but the *source configuration is one set of files* in the harness-kit plugin format.
+A user who adopts this pattern in Claude Code can move to Codex or Grok Build without rebuilding it. The compiled output looks different per harness — Claude Code uses `CLAUDE.md`-style includes, Copilot uses `.github/instructions/*.instructions.md` with `applyTo` globs, Cursor uses `.mdc` files — but the *source configuration is one set of files* in the harness-kit plugin format.
 
 This is the harness-kit thesis condensed into a single example: **the workflow is portable; the harness is the renderer**.
 
@@ -99,7 +99,7 @@ User runs the workflow the same way regardless of harness. The instruction forma
 
 The LLM Wiki pattern is unusually portable because Karpathy designed for portability: he names the configuration file as `CLAUDE.md` *or* `AGENTS.md` *or whatever your agent reads* in the first sentence of the gist. He treats the schema as an interface, not an implementation.
 
-Most workflows aren't designed this way. They assume Claude Code (or Cursor, or Copilot) specifically. The author writes a `CLAUDE.md`, hard-codes `.claude/` paths, references slash commands by their Claude Code spellings, and ships it. Even if the workflow is conceptually portable, the artifact isn't.
+Most workflows aren't designed this way. They assume Claude Code (or Grok Build, or Copilot) specifically. The author writes a `CLAUDE.md`, hard-codes `.claude/` paths, references slash commands by their Claude Code spellings, and ships it. Even if the workflow is conceptually portable, the artifact isn't.
 
 harness-kit is the answer to this. The plugin format is the portable interface. Tool-specific compilation is the implementation layer. A user can adopt a workflow without committing to the harness it was originally written in.
 

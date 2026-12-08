@@ -3,8 +3,7 @@ import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
 
 export function SiteFooter() {
   return (
-    <footer className="relative border-t border-fd-border/30">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-fd-primary/20 to-transparent" aria-hidden="true" />
+    <footer className="relative bg-fd-card/60">
       <div className="mx-auto grid max-w-6xl gap-12 px-6 py-12 text-sm sm:grid-cols-4">
         {/* Brand */}
         <div className="sm:col-span-2">
@@ -13,7 +12,7 @@ export function SiteFooter() {
             <span className="font-display">Harness Kit</span>
           </div>
           <p className="text-fd-muted-foreground leading-relaxed max-w-xs">
-            The configuration console for all your AI coding harnesses. Open source, keyboard-first, built on an open spec.
+            One configuration for all your AI coding tools. Open source under Apache-2.0, built on an open spec.
           </p>
         </div>
         {/* Product */}
@@ -44,7 +43,7 @@ export function SiteFooter() {
           </ul>
         </div>
       </div>
-      <div className="border-t border-fd-border/20 px-6 py-4 text-center text-xs text-fd-muted-foreground">
+      <div className="px-6 py-5 text-center text-xs text-fd-muted-foreground">
         © {new Date().getFullYear()} Harness Kit Contributors · Apache-2.0 License
       </div>
     </footer>

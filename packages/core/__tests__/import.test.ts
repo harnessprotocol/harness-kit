@@ -47,7 +47,7 @@ describe("importProject: schema validity + provenance", () => {
     const result = await importProject({ fs, name: "acme", description: "d" });
 
     const adapterIds = result.findings.adapters.map((a) => a.adapter).sort();
-    expect(adapterIds).toEqual(["agents-md", "claude-code", "copilot", "cursor", "opencode", "pi"]);
+    expect(adapterIds).toEqual(["agents-md", "claude-code", "copilot", "grok-build", "opencode", "pi"]);
 
     const claudeCode = result.findings.adapters.find((a) => a.adapter === "claude-code")!;
     expect(claudeCode.detected).toBe(true);
@@ -55,7 +55,7 @@ describe("importProject: schema validity + provenance", () => {
     expect(claudeCode.found.some((f) => f.domain === "permissions")).toBe(true);
     expect(claudeCode.found.some((f) => f.domain === "mcp")).toBe(true);
 
-    const cursor = result.findings.adapters.find((a) => a.adapter === "cursor")!;
+    const cursor = result.findings.adapters.find((a) => a.adapter === "grok-build")!;
     expect(cursor.detected).toBe(true);
     expect(cursor.found.some((f) => f.file === ".cursor/rules/harness.mdc")).toBe(true);
 
@@ -86,7 +86,7 @@ describe("importProject: schema validity + provenance", () => {
     const conflict = result.provenance.conflicts.find((c) => c.field === "mcp-servers.postgres");
     expect(conflict).toBeDefined();
     expect(conflict!.alternates.length).toBe(2);
-    expect(conflict!.alternates.map((a) => a.adapter).sort()).toEqual(["claude-code", "cursor"]);
+    expect(conflict!.alternates.map((a) => a.adapter).sort()).toEqual(["claude-code", "grok-build"]);
 
     const doc = result.harnessConfig as unknown as Record<string, unknown>;
     expect(doc["x-harness-import"]).toBeDefined();
@@ -174,11 +174,11 @@ describe("importProject: opaque preservation (byte-for-byte)", () => {
 describe("importProject: round-trip fixpoint (import -> compile -> re-import)", () => {
   const ALL_TARGETS: SurfaceId[] = [
     "claude-code",
-    "cursor",
+    "grok-build",
     "copilot-vscode",
     "codex",
     "opencode",
-    "windsurf",
+    "devin",
     "gemini",
     "junie",
   ];
@@ -264,7 +264,7 @@ describe("synthesize: dedupe and merge semantics (unit-level, no fs)", () => {
         ],
       },
       {
-        adapter: "cursor" as const,
+        adapter: "grok-build" as const,
         detected: true,
         warnings: [],
         fragments: [
@@ -276,7 +276,7 @@ describe("synthesize: dedupe and merge semantics (unit-level, no fs)", () => {
               servers: {
                 shared: {
                   value: { transport: "stdio" as const, command: "shared-cmd" },
-                  source: { adapter: "cursor" as const, file: ".cursor/mcp.json" },
+                  source: { adapter: "grok-build" as const, file: ".cursor/mcp.json" },
                 },
               },
             },

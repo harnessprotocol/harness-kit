@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   shellQuote,
   buildInvokeCommand,
+  getAllHarnesses,
   BUILTIN_HARNESSES,
+  getHarness,
+  resolveHarnessId,
   type PermissionConfig,
 } from "../harness-definitions";
 
@@ -164,11 +167,11 @@ describe("buildInvokeCommand — non-Claude harnesses ignore permission config",
   const skipCfg: PermissionConfig = { mode: "skip" };
   const autoCfg: PermissionConfig = { mode: "auto" };
 
-  it("cursor-agent is unaffected by config", () => {
-    expect(buildInvokeCommand("cursor-agent", "refactor auth", undefined, skipCfg))
-      .toBe("agent 'refactor auth'");
-    expect(buildInvokeCommand("cursor-agent", "refactor auth", undefined, autoCfg))
-      .toBe("agent 'refactor auth'");
+  it("grok-cli is unaffected by config", () => {
+    expect(buildInvokeCommand("grok-cli", "refactor auth", undefined, skipCfg))
+      .toBe("grok 'refactor auth'");
+    expect(buildInvokeCommand("grok-cli", "refactor auth", undefined, autoCfg))
+      .toBe("grok 'refactor auth'");
   });
 
   it("copilot is unaffected by config", () => {
@@ -190,8 +193,21 @@ describe("buildInvokeCommand — non-Claude harnesses ignore permission config",
 // ── Other harnesses (no config) ──────────────────────────────────────────────
 
 describe("buildInvokeCommand — other harnesses", () => {
-  it("builds cursor-agent command with model", () => {
-    expect(buildInvokeCommand("cursor-agent", "test", "gpt-5.6")).toBe("agent test --model gpt-5.6");
+  it("builds the Grok Build CLI command with its own binary, `grok`, never the generic `agent`", () => {
+    expect(buildInvokeCommand("grok-cli", "test", "gpt-5.6")).toBe("grok test --model gpt-5.6");
+    expect(getHarness("grok-cli")?.command).toBe("grok");
+  });
+
+  it("resolves the legacy cursor-agent and grok-build ids to the grok-cli harness", () => {
+    expect(resolveHarnessId("cursor-agent")).toBe("grok-cli");
+    expect(resolveHarnessId("grok-build")).toBe("grok-cli");
+    expect(resolveHarnessId("claude")).toBe("claude");
+    expect(getHarness("cursor-agent")?.id).toBe("grok-cli");
+    expect(buildInvokeCommand("grok-build", "test")).toBe("grok test");
+  });
+
+  it("has no comparator harness for the Grok Build desktop app (no headless binary)", () => {
+    expect(getAllHarnesses().some((h) => h.command === "agent" || h.id === "grok-build")).toBe(false);
   });
 
   it("builds copilot command with -i flag", () => {

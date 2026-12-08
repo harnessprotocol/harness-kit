@@ -1,0 +1,19 @@
+// Adapted from https://zed.dev/docs/ai/mcp (context_servers: command/args/env, or url/headers).
+// Everything outside context_servers is the user's own Zed setting.
+{
+  // Editor look and feel.
+  "theme": "One Dark",
+  "buffer_font_size": 15,
+  "context_servers": {
+    "local-server": {
+      "command": "npx",
+      "args": ["-y", "@acme/mcp-server"],
+      "env": { "REGION": "us-east-1" }
+    },
+    "remote-server": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer example-token" }
+    }
+  },
+  "vim_mode": true
+}

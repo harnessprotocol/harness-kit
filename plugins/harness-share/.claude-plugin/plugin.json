@@ -1,7 +1,7 @@
 {
   "name": "harness-share",
-  "description": "Compile, export, import, and sync harness configurations across Claude Code, Cursor, GitHub Copilot, Codex, OpenCode, Windsurf, Gemini CLI, and Junie",
-  "version": "0.4.2",
+  "description": "Compile, export, import, and sync harness configurations across 17 AI coding tools, including Claude Code, Grok Build, GitHub Copilot, Codex, OpenCode, Devin, Gemini CLI and Junie",
+  "version": "0.4.3",
   "category": "productivity",
   "tags": ["configuration", "export", "import", "yaml", "cross-platform"],
   "skills": ["./skills/harness-compile", "./skills/harness-export", "./skills/harness-import", "./skills/harness-sync", "./skills/harness-validate"]

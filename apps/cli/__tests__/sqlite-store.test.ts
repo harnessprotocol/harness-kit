@@ -32,7 +32,7 @@ const RESOURCES: StoredResource[] = [
     provenance: { file: "~/.claude.json", formatId: "json-mcpservers" },
   },
   {
-    surface: "cursor",
+    surface: "grok-build",
     kind: "skill",
     identityKey: "skill:review",
     name: "review",
@@ -150,7 +150,7 @@ describe("SqliteStateStore", () => {
 
     // Scope is part of the key.
     expect(await store.getFingerprint("claude-code", "project")).toBeNull();
-    expect(await store.getFingerprint("cursor", "user")).toBeNull();
+    expect(await store.getFingerprint("grok-build", "user")).toBeNull();
   });
 
   it("WAL: a second connection can read while a write txn is open", async () => {
@@ -218,7 +218,7 @@ describe("SqliteStateStore", () => {
 
   it("persists across reopen and migration is idempotent", async () => {
     const id = await store.recordObservation(META, RESOURCES);
-    await store.setFingerprint("cursor", "project", "sha256:persist");
+    await store.setFingerprint("grok-build", "project", "sha256:persist");
     await store.close();
 
     const reopened = await SqliteStateStore.open(dbPath);
@@ -226,7 +226,7 @@ describe("SqliteStateStore", () => {
       const latest = await reopened.latestObservation();
       expect(latest!.id).toBe(id);
       expect(latest!.resources).toEqual(RESOURCES);
-      expect(await reopened.getFingerprint("cursor", "project")).toBe("sha256:persist");
+      expect(await reopened.getFingerprint("grok-build", "project")).toBe("sha256:persist");
 
       const raw = new DatabaseSync(dbPath);
       try {
@@ -322,10 +322,10 @@ describe("transaction ledger (AC-32)", () => {
 
   it("is idempotent on the same transaction id", async () => {
     await store.recordTransaction(record());
-    await store.recordTransaction(record({ surfaces: ["cursor"] }));
+    await store.recordTransaction(record({ surfaces: ["grok-build"] }));
     const listed = await store.listTransactions();
     expect(listed).toHaveLength(1);
-    expect(listed[0]?.surfaces).toEqual(["cursor"]);
+    expect(listed[0]?.surfaces).toEqual(["grok-build"]);
   });
 
   it("migrates a v1 database in place", async () => {
@@ -394,7 +394,7 @@ describe("empty meta must not destroy the ledger", () => {
       manifestPath: ".harness/backups/a/transaction.json",
       manifestRoot: "/Users/tester",
       backupDir: ".harness/backups/a",
-      surfaces: ["cursor"],
+      surfaces: ["grok-build"],
       kinds: ["mcp-server"],
       identityKeys: ["mcp-server:postgres"],
     });
@@ -411,6 +411,87 @@ describe("empty meta must not destroy the ledger", () => {
       expect(listed.map((entry) => entry.transactionId)).toEqual(["keep-me"]);
     } finally {
       await reopened.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("rows stored under legacy surface ids", () => {
+  it("reads them through the alias without rewriting the rows", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "harness-sqlite-alias-"));
+    const dbPath = join(dir, "harness.db");
+    const store = await SqliteStateStore.open(dbPath);
+    try {
+      const raw = new DatabaseSync(dbPath);
+      raw
+        .prepare("INSERT INTO fingerprints (surface, scope, digest, updated_at) VALUES (?, ?, ?, ?)")
+        .run("cursor", "user", "sha256:legacy", "2026-09-01T00:00:00.000Z");
+      raw
+        .prepare(
+          "INSERT INTO plugin_installs (surface, plugin, manifest_digest, files, installed_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run("windsurf", "p", "sha256:m", "[]", "2026-09-01T00:00:00.000Z");
+      raw.close();
+
+      expect(await store.getFingerprint("grok-build", "user")).toBe("sha256:legacy");
+      expect(await store.getFingerprint("cursor", "user")).toBe("sha256:legacy");
+      const installs = await store.listPluginInstalls("devin");
+      expect(installs.map((entry) => entry.surface)).toEqual(["devin"]);
+
+      await store.recordTransaction({
+        transactionId: "legacy-tx",
+        appliedAt: "2026-09-01T10:00:00.000Z",
+        roots: ["home"],
+        manifestPath: ".harness/backups/a/transaction.json",
+        manifestRoot: "/Users/tester",
+        backupDir: ".harness/backups/a",
+        surfaces: ["cursor" as never],
+        kinds: ["mcp-server"],
+        identityKeys: ["mcp-server:postgres"],
+      });
+      const listed = await store.listTransactions();
+      expect(listed[0]?.surfaces).toEqual(["grok-build"]);
+
+      const check = new DatabaseSync(dbPath);
+      const row = check.prepare("SELECT surface FROM fingerprints").get() as { surface: string };
+      check.close();
+      expect(row.surface).toBe("cursor");
+    } finally {
+      await store.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("agents-md is an adapter id, not an alias of codex", () => {
+  it("stores, lists and withdraws drift acknowledgements per adapter", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "harness-sqlite-agentsmd-"));
+    const store = await SqliteStateStore.open(join(dir, "harness.db"));
+    try {
+      const ack = (adapter: string) => ({
+        scopeRoot: "/p",
+        adapter,
+        path: "AGENTS.md",
+        harnessName: "h",
+        slot: "operational",
+        acknowledgedAt: "2026-09-01T00:00:00.000Z",
+      });
+      await store.acknowledgeDrift(ack("agents-md"));
+      await store.acknowledgeDrift(ack("codex"));
+      expect((await store.listDriftAcknowledgements()).map((a) => a.adapter).sort()).toEqual([
+        "agents-md",
+        "codex",
+      ]);
+      await store.unacknowledgeDrift({
+        scopeRoot: "/p",
+        adapter: "codex",
+        path: "AGENTS.md",
+        harnessName: "h",
+        slot: "operational",
+      });
+      expect((await store.listDriftAcknowledgements()).map((a) => a.adapter)).toEqual(["agents-md"]);
+    } finally {
+      await store.close();
       await rm(dir, { recursive: true, force: true });
     }
   });

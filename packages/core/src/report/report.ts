@@ -5,7 +5,7 @@ import type {
   SurfaceId,
 } from "../types.js";
 
-const PLATFORM_ORDER: SurfaceId[] = ["claude-code", "cursor", "copilot-vscode"];
+const PLATFORM_ORDER: SurfaceId[] = ["claude-code", "grok-build", "copilot-vscode"];
 
 const SLOT_ORDER = [
   "operational",

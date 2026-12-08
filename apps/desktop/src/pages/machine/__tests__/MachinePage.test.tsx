@@ -20,10 +20,10 @@ const SURFACE_IDS = [
   "copilot-vscode",
   "copilot-cli",
   "codex",
-  "cursor",
+  "grok-build",
   "pi",
   "opencode",
-  "windsurf",
+  "devin",
   "gemini",
   "junie",
 ] as const;
@@ -34,10 +34,10 @@ const FAMILY_BY_ID: Record<string, string> = {
   "copilot-vscode": "copilot",
   "copilot-cli": "copilot",
   codex: "codex",
-  cursor: "cursor",
+  "grok-build": "grok",
   pi: "pi",
   opencode: "opencode",
-  windsurf: "windsurf",
+  devin: "devin",
   gemini: "gemini",
   junie: "junie",
 };
@@ -59,6 +59,7 @@ vi.mock("../../../lib/definitions.js", () => ({
 
 vi.mock("@harness-kit/core", async () => ({
   buildMachineInventory: vi.fn(),
+  resolveRenamedSurfaceId: (id: string) => ({ cursor: "grok-build", windsurf: "devin" })[id] ?? id,
   // The Team baseline column (AC-26): tests set what the baseline parses to
   // and which entries core reports as covered.
   parseHarness: vi.fn((text: string) => ({ config: JSON.parse(text), warnings: [] })),
@@ -69,15 +70,17 @@ vi.mock("@harness-kit/core", async () => ({
     family: FAMILY_BY_ID[id],
     notApplicable: [],
     stores: [],
+    verifiedAt: "2026-12-07",
+    docs: ["https://docs.example/" + id],
   })),
   // Pulled in by the Drift view's module tree (AC-37).
   COMPILE_SURFACE_IDS: [
     "claude-code",
-    "cursor",
+    "grok-build",
     "copilot-vscode",
     "codex",
     "opencode",
-    "windsurf",
+    "devin",
     "gemini",
     "junie",
   ],
@@ -168,7 +171,7 @@ function makeCells(overrides: Record<string, Cell> = {}): Record<string, Cell> {
   return cells;
 }
 
-const DETECTED = new Set(["claude-code", "copilot-vscode", "cursor", "codex"]);
+const DETECTED = new Set(["claude-code", "copilot-vscode", "grok-build", "codex"]);
 
 function makeInventory() {
   return {
@@ -229,7 +232,7 @@ function makeInventory() {
               },
             ],
           },
-          cursor: {
+          "grok-build": {
             status: "present",
             effectiveDigest: "sha256:def7654321",
             entries: [
@@ -276,7 +279,7 @@ function makeInventory() {
           },
           "claude-desktop": { status: "not-applicable", entries: [] },
           pi: { status: "not-applicable", entries: [] },
-          cursor: { status: "unmanaged", entries: [] },
+          "grok-build": { status: "unmanaged", entries: [] },
         }),
       },
       {
@@ -298,11 +301,11 @@ function makeInventory() {
         }),
       },
     ],
-    gaps: [{ row: "mcp-server:postgres", presentOn: ["claude-code", "cursor"], missingOn: ["codex"] }],
+    gaps: [{ row: "mcp-server:postgres", presentOn: ["claude-code", "grok-build"], missingOn: ["codex"] }],
     diffs: [
       {
         row: "mcp-server:postgres",
-        surfaces: ["claude-code", "cursor"],
+        surfaces: ["claude-code", "grok-build"],
         delta: [{ path: "env.PORT", kind: "changed", left: "5432", right: "5433" }],
       },
     ],
@@ -414,7 +417,7 @@ describe("MachinePage", () => {
       }
     }
     // Family group headers (one per contiguous family in registry order)
-    for (const family of ["claude", "copilot", "codex", "cursor", "pi", "opencode", "windsurf", "gemini", "junie"]) {
+    for (const family of ["claude", "copilot", "codex", "grok", "pi", "opencode", "devin", "gemini", "junie"]) {
       const group = screen.getByTestId(`family-group-${family}`);
       expect(group).toHaveTextContent(family);
     }
@@ -462,9 +465,9 @@ describe("MachinePage", () => {
     renderPage();
     await screen.findByTestId("machine-grid");
 
-    fireEvent.click(screen.getByTestId("cell-mcp-server:postgres-cursor"));
+    fireEvent.click(screen.getByTestId("cell-mcp-server:postgres-grok-build"));
     const drawer = await screen.findByTestId("machine-row-drawer");
-    expect((within(drawer).getByLabelText("To") as HTMLSelectElement).value).toBe("cursor");
+    expect((within(drawer).getByLabelText("To") as HTMLSelectElement).value).toBe("grok-build");
   });
 
   it("badges a surface's registered plugin marketplaces, naming them in the title (AC-4)", async () => {
@@ -489,7 +492,7 @@ describe("MachinePage", () => {
 
     // cursor declares no marketplace store at all, so HarnessKit cannot say
     // — no badge, rather than a badge claiming zero.
-    expect(screen.queryByTestId("surface-marketplaces-cursor")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("surface-marketplaces-grok-build")).not.toBeInTheDocument();
   });
 
   it("renders plugin rows in the grid under their own kind section (AC-4)", async () => {
@@ -604,7 +607,7 @@ describe("MachinePage", () => {
     });
 
     it("has an accessible view toggle that reflects and sets the view", async () => {
-      renderAt("/machine?harness=cursor");
+      renderAt("/machine?harness=grok-build");
       await screen.findByTestId("machine-grid");
       const resources = within(viewToggle()).getByRole("tab", { name: "Resources" });
       const drift = within(viewToggle()).getByRole("tab", { name: "Drift vs harness.yaml" });
@@ -617,14 +620,14 @@ describe("MachinePage", () => {
       expect(resources).toHaveAttribute("aria-selected", "false");
       expect(drift).toHaveAttribute("aria-selected", "true");
       expect(urlParams().get("view")).toBe("drift");
-      expect(urlParams().get("harness")).toBe("cursor");
+      expect(urlParams().get("harness")).toBe("grok-build");
 
       fireEvent.click(resources);
       expect(await screen.findByTestId("machine-grid")).toBeInTheDocument();
       expect(screen.queryByTestId("drift-view")).not.toBeInTheDocument();
       expect(resources).toHaveAttribute("aria-selected", "true");
       expect(urlParams().has("view")).toBe(false);
-      expect(urlParams().get("harness")).toBe("cursor");
+      expect(urlParams().get("harness")).toBe("grok-build");
     });
 
     it("shows — in the strip's Drift cell before any scan, and Drift's count after", async () => {
@@ -833,16 +836,16 @@ describe("MachinePage", () => {
       vi.mocked(collectDrift).mockResolvedValue([
         driftEntry("user-modified-outside", "CLAUDE.md"),
         driftEntry("user-modified-outside", "AGENTS.md"),
-        driftEntry("user-modified-outside", ".cursor/rules/main.mdc", "cursor"),
+        driftEntry("user-modified-outside", ".cursor/rules/main.mdc", "grok-build"),
       ]);
       render(
-        <MemoryRouter initialEntries={["/machine?view=drift&harness=cursor"]}>
+        <MemoryRouter initialEntries={["/machine?view=drift&harness=grok-build"]}>
           <NavigateOnClick to="/machine?view=drift" />
           <MachinePage />
         </MemoryRouter>,
       );
-      expect(await screen.findByText("Showing drift for Cursor.")).toBeInTheDocument();
-      await waitFor(() => expect(driftCell("1 for Cursor")).toHaveTextContent("1"));
+      expect(await screen.findByText("Showing drift for Grok Build.")).toBeInTheDocument();
+      await waitFor(() => expect(driftCell("1 for Grok Build")).toHaveTextContent("1"));
       expect(screen.getAllByRole("button", { name: "Acknowledge" })).toHaveLength(1);
 
       // Unfiltered, the same scan counts every harness: no rescan needed.
@@ -887,7 +890,7 @@ describe("MachinePage", () => {
         vi.mocked(buildMachineInventory).mockReturnValueOnce(
           new Promise((r) => { resolve = r; }) as never,
         );
-        renderAt("/machine?drift=1&harness=cursor");
+        renderAt("/machine?drift=1&harness=grok-build");
         await screen.findByTestId("drift-view");
         await new Promise((r) => setTimeout(r, 0));
         // The strip is still to arrive above the view and would push it down.
@@ -968,7 +971,7 @@ describe("MachinePage", () => {
         // only the harness, and that is still a new request.
         render(
           <MemoryRouter initialEntries={["/machine?view=drift"]}>
-            <NavigateOnClick to="/machine?view=drift&harness=cursor" />
+            <NavigateOnClick to="/machine?view=drift&harness=grok-build" />
             <MachinePage />
           </MemoryRouter>,
         );
@@ -984,7 +987,7 @@ describe("MachinePage", () => {
         regionTop = 200;
         render(
           <MemoryRouter initialEntries={["/machine"]}>
-            <NavigateOnClick to="/machine?view=drift&harness=cursor" />
+            <NavigateOnClick to="/machine?view=drift&harness=grok-build" />
             <MachinePage />
           </MemoryRouter>,
         );
@@ -1027,7 +1030,7 @@ describe("MachinePage", () => {
       const inventory = makeInventory();
       inventory.diffs.push({
         row: "mcp-server:postgres",
-        surfaces: ["cursor", "claude-code"],
+        surfaces: ["grok-build", "claude-code"],
         delta: [{ path: "env.HOST", kind: "changed", left: "a", right: "b" }],
       });
       vi.mocked(buildMachineInventory).mockResolvedValue(inventory as never);
@@ -1394,7 +1397,7 @@ describe("MachinePage", () => {
         Array.from((screen.getByLabelText("To") as HTMLSelectElement).options).map(
           (option) => option.value,
         ),
-      ).toEqual(["cursor"]),
+      ).toEqual(["grok-build"]),
     );
   });
 

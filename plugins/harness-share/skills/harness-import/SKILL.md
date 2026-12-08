@@ -115,23 +115,37 @@ Close with:
 
 After generating the Claude Code install commands, scan the current directory for other AI tool indicators.
 
-**Cursor** is present if any of these exist: `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/`
-**GitHub Copilot** is present if any of these exist: `.github/`, `.github/skills/`, `.vscode/mcp.json`
-**Codex** is present if `.codex/` exists
-**OpenCode** is present if `opencode.json` or `.opencode/` exists
-**Windsurf** is present if `.windsurf/` exists
-**Gemini CLI** is present if `.gemini/` exists
-**Junie** is present if `.junie/` exists
+A tool is present if any path in its "Detected by" column exists. Steps 5.5, 6 and 8 use this table:
+
+| Tool | Detected by | Skills directory | Project MCP file |
+|---|---|---|---|
+| Grok Build (was Cursor) | `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/` | `.cursor/skills/` | `.cursor/mcp.json` |
+| GitHub Copilot | `.github/`, `.github/skills/`, `.vscode/mcp.json` | `.github/skills/` | `.vscode/mcp.json` |
+| Codex | `.codex/` | `.agents/skills/` | none (skip) |
+| OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `.opencode/skills/` | `opencode.json` or `opencode.jsonc` |
+| Devin (was Windsurf) | `.devin/`, `.windsurf/` | `.windsurf/skills/` | `.devin/mcp_config.json` |
+| Gemini CLI | `.gemini/` | `.gemini/skills/` | `.gemini/settings.json` |
+| Junie | `.junie/` | `.junie/skills/` | `.junie/mcp/mcp.json` |
+| Grok Build CLI | `.grok/` | `.agents/skills/` | `.grok/config.toml` |
+| Antigravity | `.agents/mcp_config.json` | `.agents/skills/` | `.agents/mcp_config.json` |
+| Zed | `.zed/` | `.agents/skills/` | `.zed/settings.json` |
+| Kilo Code | `.kilo/`, `kilo.jsonc` | `.agents/skills/` | `kilo.jsonc` or `.kilo/kilo.jsonc` |
+| Kiro | `.kiro/` | `.agents/skills/` | `.kiro/settings/mcp.json` |
+| Qwen Code | `.qwen/` | `.agents/skills/` | `.qwen/settings.json` |
+| Amp | `.amp/` | `.agents/skills/` | `.amp/settings.json` |
+| Cline, Goose | (no project indicator; only when the user names them) | `.agents/skills/` | none (skip) |
+
+Cursor is now Grok Build and Windsurf is now Devin. The ids `cursor` and `windsurf` still work and mean `grok-build` and `devin`.
 
 If `.github/` is the only Copilot indicator present, ask the user: "I found a `.github/` directory but no other Copilot indicators. Are you using GitHub Copilot in this project?" Only include Copilot in the multi-select menu if the user confirms.
 
-A bare `AGENTS.md` with none of the tool-specific directories above is an ambiguous signal, not a confident match for any one of Codex/OpenCode/Windsurf/Gemini CLI/Junie — if that's all you find, ask which of those five the user actually uses rather than offering all of them.
+A bare `AGENTS.md` with none of the tool-specific indicators above is an ambiguous signal, not a confident match for any one tool of the AGENTS.md family (every tool in the table except Grok Build and Copilot) — if that's all you find, ask which of those tools the user actually uses rather than offering all of them.
 
 If no platforms are detected, skip this step silently — do not ask.
 
 If one or more platforms are detected, show them and ask which to include:
 
-> "I detected the following other AI tools in this project: Cursor, GitHub Copilot, Windsurf. Which would you like to set up?
+> "I detected the following other AI tools in this project: Grok Build, GitHub Copilot, Devin. Which would you like to set up?
 > 1. All detected
 > 2. Pick a subset
 > 3. Neither (skip)"
@@ -139,13 +153,7 @@ If one or more platforms are detected, show them and ask which to include:
 For each confirmed platform, copy installed skill SKILL.md files:
 - Only copy skills that have an installed SKILL.md at `~/.claude/skills/<name>/SKILL.md`
 - Only copy skill files for the plugins the user selected in Steps 3–4. Do not copy all installed skills — only the selected subset.
-- Cursor: copy to `.cursor/skills/<name>/SKILL.md`
-- Copilot: copy to `.github/skills/<name>/SKILL.md`
-- Codex: copy to `.agents/skills/<name>/SKILL.md`
-- OpenCode: copy to `.opencode/skills/<name>/SKILL.md`
-- Windsurf: copy to `.windsurf/skills/<name>/SKILL.md`
-- Gemini CLI: copy to `.gemini/skills/<name>/SKILL.md`
-- Junie: copy to `.junie/skills/<name>/SKILL.md`
+- Copy to `<skills directory>/<name>/SKILL.md` from the table. Several tools share `.agents/skills/`; write a shared directory once.
 
 **Frontmatter adaptation when copying:**
 - If the source SKILL.md frontmatter has a `dependencies` field, rename it to `compatibility`
@@ -167,14 +175,10 @@ If the config has a `mcp-servers:` section, walk through each server:
 If yes, write or update `.mcp.json` in the current directory with the server definition.
 
 If platforms were confirmed in Step 5.5, also write to platform-specific MCP configs:
-- Cursor confirmed: also write `.cursor/mcp.json`
-- Copilot confirmed: also write `.vscode/mcp.json`
-- OpenCode confirmed: also write `opencode.json`
-- Gemini CLI confirmed: also write `.gemini/settings.json`
-- Junie confirmed: also write `.junie/mcp/mcp.json`
-- Codex or Windsurf confirmed: **skip** — neither has a project-level MCP file (Codex uses `~/.codex/config.toml`, Windsurf uses a global `~/.codeium/windsurf/mcp_config.json`). Print the same warning the compiler uses rather than writing anything: `Warning: <Tool>: MCP config is global-only, skipping project-level write`
+- Write each confirmed tool's "Project MCP file" from the table.
+- Codex, Cline or Goose confirmed: **skip** — none has a project-level MCP file harness-kit writes (Codex's `.codex/config.toml` is trust-gated; Cline and Goose keep MCP at user scope). Print the same warning the compiler uses rather than writing anything: `Warning: <Tool>: MCP config is global-only, skipping project-level write`
 
-All project-level files use the same `mcpServers` JSON structure:
+Most project-level files use the `mcpServers` JSON structure below. The exceptions keep servers under their own key: `.vscode/mcp.json` uses `servers`, OpenCode uses `mcp.servers` (`command` array, `environment`), Kilo uses `mcp`, Zed uses `context_servers`, Amp uses `amp.mcpServers`, and Grok Build CLI uses TOML `[mcp_servers.<name>]`. For those, `harness compile` from the harness CLI writes each file in its own format and keeps comments:
 
 ```json
 {
@@ -197,7 +201,7 @@ Warning: <target-config-file> already defines server '<server-name>'. Existing c
 ```
 For example: `Warning: .cursor/mcp.json already defines server 'postgres'. Existing config kept.`
 
-Create parent directories before writing (`.cursor/`, `.vscode/`, `.gemini/`, `.junie/mcp/` — `opencode.json` has no subdirectory to create).
+Create parent directories before writing (`.cursor/`, `.vscode/`, `.devin/`, `.gemini/`, `.junie/mcp/` and the like — `opencode.json` and `kilo.jsonc` have no subdirectory to create).
 
 If the server command contains `${VAR}` references, note which env vars are needed (the `env:` section will cover them in Step 7).
 
@@ -238,7 +242,7 @@ If any platform was confirmed in Step 5.5, also compile instructions to those pl
 <!-- END harness:{name}:{slot} -->
 ```
 
-**Cursor operational** — write `.cursor/rules/harness.mdc` with mandatory frontmatter before the marker block:
+**Grok Build operational** — write `.cursor/rules/harness.mdc` with mandatory frontmatter before the marker block:
 
 ```
 ---
@@ -248,7 +252,7 @@ alwaysApply: true
 ---
 ```
 
-**Cursor behavioral** — if `instructions.behavioral` is present in harness.yaml, write `.cursor/rules/behavioral.mdc` with mandatory frontmatter before the marker block:
+**Grok Build behavioral** — if `instructions.behavioral` is present in harness.yaml, write `.cursor/rules/behavioral.mdc` with mandatory frontmatter before the marker block:
 
 ```
 ---
@@ -278,7 +282,7 @@ applyTo: "**"
 
 Then content from `instructions.behavioral` in section markers `<!-- BEGIN harness:{name}:behavioral -->` / `<!-- END harness:{name}:behavioral -->`.
 
-**Codex / OpenCode / Windsurf / Gemini CLI / Junie operational** — these five all read from one shared `AGENTS.md` at the project root. Write it **once**, no matter how many of the five were confirmed — do not write it multiple times or produce per-tool variants. Unlike Cursor and Copilot, `AGENTS.md` gets **no frontmatter** — the marker block goes straight into the file. This family has no `behavioral` or `identity` equivalent file at all; omit both slots for all five, the same as you would omit `identity` for Cursor and Copilot.
+**AGENTS.md family operational** (every tool in the table except Grok Build and Copilot) — these all read from one shared `AGENTS.md` at the project root. Write it **once**, no matter how many of them were confirmed — do not write it multiple times or produce per-tool variants. Unlike Grok Build and Copilot, `AGENTS.md` gets **no frontmatter** — the marker block goes straight into the file. This family has no `behavioral` or `identity` equivalent file at all; omit both slots for all of them, the same as you would omit `identity` for Grok Build and Copilot.
 
 **Identity slot:** Omit for every non-Claude-Code target — `identity` is Claude Code-only.
 
@@ -312,7 +316,7 @@ If cross-platform setup was performed (at least one platform confirmed in Step 5
 ```
 Cross-platform setup complete:
 
-  Cursor:
+  Grok Build:
     Skills:  explain, research  (.cursor/skills/)
     MCP:     postgres  (.cursor/mcp.json)
     Instructions:  harness.mdc (operational), behavioral.mdc (behavioral)
@@ -322,18 +326,18 @@ Cross-platform setup complete:
     MCP:     (none declared in harness.yaml)
     Instructions:  copilot-instructions.md (operational), behavioral.instructions.md (behavioral)
 
-  Windsurf:
+  Devin:
     Skills:  explain, research  (.windsurf/skills/)
-    MCP:     global-only, skipped (see warning above)
+    MCP:     postgres  (.devin/mcp_config.json)
     Instructions:  AGENTS.md (operational, shared with Gemini CLI below)
 
   Gemini CLI:
     Skills:  explain, research  (.gemini/skills/)
     MCP:     postgres  (.gemini/settings.json)
-    Instructions:  AGENTS.md (operational, shared with Windsurf above)
+    Instructions:  AGENTS.md (operational, shared with Devin above)
 ```
 
-Omit any row where nothing was written for that category (e.g., omit `MCP:` if the harness has no `mcp-servers:` section). Omit a platform block entirely if that platform was not confirmed or nothing was written for it. When two or more confirmed platforms share `AGENTS.md`, note the sharing explicitly in each one's `Instructions:` line rather than implying five separate files were written. If cross-platform setup was skipped (Step 5.5 produced no confirmations), do not print this report.
+Omit any row where nothing was written for that category (e.g., omit `MCP:` if the harness has no `mcp-servers:` section). Omit a platform block entirely if that platform was not confirmed or nothing was written for it. When two or more confirmed platforms share `AGENTS.md`, note the sharing explicitly in each one's `Instructions:` line rather than implying separate files were written. If cross-platform setup was skipped (Step 5.5 produced no confirmations), do not print this report.
 
 ---
 
@@ -350,11 +354,12 @@ Omit any row where nothing was written for that category (e.g., omit `MCP:` if t
 | Copying skill SKILL.md files that aren't installed | Only copy skills that have a SKILL.md at `~/.claude/skills/<name>/SKILL.md` |
 | Using `mcp_servers` or `mcp-servers` in MCP JSON files | JSON key must be `mcpServers` (camelCase) in all target files |
 | Silently skipping MCP server key collisions | Always warn when a server name already exists in the target file — never skip silently |
-| Writing a project-level MCP file for Codex or Windsurf | Both are global-only for MCP — warn instead of inventing a file |
-| Omitting Cursor `.mdc` frontmatter | Always add `description`, `globs`, `alwaysApply` frontmatter — it is mandatory for Cursor to recognize the file |
+| Writing a project-level MCP file for Codex, Cline or Goose | None has one harness-kit writes — warn instead of inventing a file |
+| Writing Devin's MCP servers under `.windsurf/` | Devin's project MCP file is `.devin/mcp_config.json` |
+| Omitting Grok Build `.mdc` frontmatter | Always add `description`, `globs`, `alwaysApply` frontmatter — it is mandatory for Grok Build to recognize the file |
 | Omitting Copilot `copilot-instructions.md` frontmatter | Always add `applyTo: "**"` frontmatter to Copilot instructions files |
 | Adding frontmatter to `AGENTS.md` | It's plain markdown — never prepend YAML frontmatter to it |
-| Writing `AGENTS.md` multiple times when several of its family are confirmed | It's one shared file — write it once even with all five confirmed |
+| Writing `AGENTS.md` multiple times when several of its family are confirmed | It's one shared file — write it once even with every family member confirmed |
 | Using wrong section marker format | Markers must be exact: `<!-- BEGIN harness:{name}:{slot} -->` — any deviation breaks merge logic |
 | Treating a bare `AGENTS.md` match as confident | It's ambiguous across 5 tools — ask which one before assuming |
 | Skipping parent directory creation | Always create parent dirs (`.cursor/skills/<name>/`, `.github/skills/<name>/`, `.cursor/rules/`, `.vscode/`, `.gemini/`, `.junie/mcp/`) before writing |

@@ -1,0 +1,16 @@
+# Adapted from https://docs.grok.com/build/features/mcp-servers ([mcp_servers.<name>] tables:
+# command/args/env, url/headers, ${VAR} references).
+model = "grok-build"
+
+[mcp_servers.local-server]
+command = "npx"
+args = ["-y", "@acme/mcp-server"]
+
+[mcp_servers.local-server.env]
+REGION = "us-east-1"
+
+[mcp_servers.remote-server]
+url = "https://example.com/mcp"
+
+[mcp_servers.remote-server.headers]
+Authorization = "Bearer example-token"
