@@ -91,12 +91,12 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   }
 
   const findings: SecurityFinding[] = [];
-  const { files, symlinks } = await collectFiles(dir, fs);
+  const { files, symlinks, unreadable } = await collectFiles(dir, fs);
   let scannedFiles = 0;
 
   for (const filePath of files) {
     // A symlink may point outside the folder; count it, never read through it.
-    if (symlinks.has(filePath)) continue;
+    if (symlinks.has(filePath) || unreadable.has(filePath)) continue;
     const content = await readText(fs, fs.joinPath(dir, filePath));
     if (content === null) continue;
     scannedFiles++;
@@ -105,7 +105,9 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
     // rules over it would double-report the env vars it declares.
     if (kind === "plugin" && filePath === MANIFEST_PATH) continue;
 
-    findings.push(...runSecurityRules({ pluginName: manifest.name, filePath, content }));
+    for (const f of runSecurityRules({ pluginName: manifest.name, filePath, content })) {
+      findings.push(f);
+    }
   }
 
   // Analyze manifest for permission requests. Use the plugin-relative manifest path so
@@ -179,9 +181,10 @@ async function skillName(dir: string, fs: FsProvider): Promise<string> {
 async function readText(fs: FsProvider, path: string): Promise<string | null> {
   try {
     const content = await fs.readFile(path);
+    // Judge text vs binary from the first window only (NUL = binary); a text file runs
+    // the rules over all of its content. U+FFFD is valid text and cannot be told from
+    // a decoder's replacement for bad bytes, so it does not mark a file binary.
     if (content.slice(0, SNIFF_BYTES).includes("\u0000")) return null;
-    // A provider that decodes bytes as UTF-8 yields U+FFFD for invalid sequences.
-    if (content.includes("\uFFFD")) return null;
     return content;
   } catch {
     return null;
@@ -213,16 +216,25 @@ export function dedupeFindings(findings: SecurityFinding[]): SecurityFinding[] {
 async function collectFiles(
   dir: string,
   fs: FsProvider,
-): Promise<{ files: string[]; symlinks: Set<string> }> {
+): Promise<{ files: string[]; symlinks: Set<string>; unreadable: Set<string> }> {
   const files: string[] = [];
   const symlinks = new Set<string>();
+  // Subtrees we could not list or chose not to descend into. Each stands in for at
+  // least one file we did not see, so the totals never claim full coverage.
+  const unreadable = new Set<string>();
 
   async function walk(rel: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) return;
+    if (depth > MAX_DEPTH) {
+      files.push(rel);
+      unreadable.add(rel);
+      return;
+    }
     let entries: string[];
     try {
       entries = await fs.readDir(rel === "" ? dir : fs.joinPath(dir, rel));
     } catch {
+      files.push(rel === "" ? "." : rel);
+      unreadable.add(rel === "" ? "." : rel);
       return;
     }
 
@@ -242,7 +254,7 @@ async function collectFiles(
   }
 
   await walk("", 0);
-  return { files, symlinks };
+  return { files, symlinks, unreadable };
 }
 
 function analyzeManifestPermissions(

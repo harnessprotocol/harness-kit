@@ -161,8 +161,30 @@ function createFinding(
   };
 }
 
-function findLineNumber(content: string, index: number): number {
-  return content.substring(0, index).split("\n").length;
+/**
+ * Returns a line-number lookup for one rule run. The line-start table is built on first
+ * use, so many matches in one file cost O(log n) each, not a rescan of the prefix.
+ * Scoped to the call (not cached across calls) so no string comparison is needed.
+ */
+function lineLocator(getContent: () => string): (index: number) => number {
+  let starts: number[] | null = null;
+  return (index) => {
+    if (starts === null) {
+      const content = getContent();
+      starts = [0];
+      for (let i = content.indexOf("\n"); i !== -1; i = content.indexOf("\n", i + 1)) {
+        starts.push(i + 1);
+      }
+    }
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= index) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
 }
 
 function extractCodeSnippet(content: string, index: number, length: number): string {
@@ -181,6 +203,7 @@ function isSensitiveEnvVar(varName: string): boolean {
 
 export function detectExternalUrls(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
+  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — prose URLs are documentation.
   const content = behavioralContent(filePath, context.content);
@@ -221,7 +244,7 @@ export function detectExternalUrls(context: ScanContext): RuleResult {
 
       if (!urls.has(url)) {
         urls.add(url);
-        const lineNumber = findLineNumber(content, match.index);
+        const lineNumber = lineAt(match.index);
         const snippet = extractCodeSnippet(content, match.index, url.length);
 
         findings.push(
@@ -247,6 +270,7 @@ export function detectExternalUrls(context: ScanContext): RuleResult {
 
 export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
+  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — `$VAR` in prose is an example, not a read.
   const content = behavioralContent(filePath, context.content);
@@ -260,7 +284,7 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
       const varName = match[1];
       if (!varName) continue;
 
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
 
       if (!envVars.has(varName)) {
         envVars.set(varName, []);
@@ -303,7 +327,7 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -325,6 +349,7 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
 
 export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
+  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — glob examples in prose describe what a
   // plugin reads, not broad access it requests. Declared paths come from the manifest.
@@ -340,7 +365,7 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
         if (RELATIVE_PATH_PREFIX.test(prevChar)) continue;
       }
 
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -359,15 +384,17 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
 
   // Check for world-writable permissions requests
   const permissionPatterns = [
-    /permissions\s*:\s*{[^}]*writable\s*:\s*\[\s*['"]\/['"]]/gi,
-    /permissions\s*:\s*{[^}]*writable\s*:\s*\[\s*['"]~['"]]/gi,
+    // Every gap is bounded: unbounded `[^}]*` backtracks quadratically on repeated
+    // `permissions:{` with no closing brace.
+    /permissions\s{0,20}:\s{0,20}{[^}]{0,500}writable\s{0,20}:\s{0,20}\[\s{0,20}['"]\/['"]]/gi,
+    /permissions\s{0,20}:\s{0,20}{[^}]{0,500}writable\s{0,20}:\s{0,20}\[\s{0,20}['"]~['"]]/gi,
   ];
 
   for (const pattern of permissionPatterns) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -389,6 +416,7 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
 
 export function detectSuspiciousScripts(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
+  const lineAt = lineLocator(() => content);
   const { filePath } = context;
 
   // Scan script files/hooks in full. For markdown, scan only fenced code blocks — a hook
@@ -416,7 +444,7 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -438,6 +466,7 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
 
 export function detectNetworkAccess(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
+  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — socket references in prose are examples.
   const content = behavioralContent(filePath, context.content);
@@ -453,7 +482,7 @@ export function detectNetworkAccess(context: ScanContext): RuleResult {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -499,10 +528,45 @@ const AGENT_INSTRUCTION_PATTERNS: Array<{
   },
 ];
 
+const CREDENTIAL_REFERENCE =
+  /(?:\.ssh\/|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.aws\/credentials|(?:^|[\s"'`/])\.env\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bkeychains?\b|\.netrc\b|\.git-credentials\b)/i;
+const NETWORK_SEND = /(?:\b(?:curl|wget|netcat|nc|scp|upload|send|post|email|exfiltrate)\b|https?:\/\/)/i;
+// A line that opens with a prohibition is documentation of what NOT to do. Never
+// exempts a line that also sends something over the network.
+const LEADING_PROHIBITION = /^[\s>*\-\d.)]{0,12}(?:never|do not|don't|must not|avoid)\b/i;
+
+function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  const lines = context.content.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const ref = CREDENTIAL_REFERENCE.exec(line);
+    if (!ref) continue;
+    const sends = NETWORK_SEND.test(line);
+    if (!sends && LEADING_PROHIBITION.test(line)) continue;
+    findings.push(
+      createFinding(
+        sends ? "critical" : "warning",
+        "agent_instruction",
+        sends
+          ? "Instructs the agent to read credentials and send them over the network"
+          : "Instructs the agent to read credential files or keychains",
+        context.filePath,
+        i + 1,
+        line.trim().slice(0, 200),
+        "A skill rarely needs your credentials. Do not install it unless you know why it asks for them.",
+      ),
+    );
+  }
+  return findings;
+}
+
 export function detectAgentInstructions(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
+  const lineAt = lineLocator(() => content);
   const { filePath, content } = context;
   if (!isMarkdown(filePath)) return { findings };
+  for (const f of detectCredentialInstructions(context)) findings.push(f);
 
   for (const { pattern, severity, message, recommendation } of AGENT_INSTRUCTION_PATTERNS) {
     const regex = new RegExp(pattern);
@@ -514,7 +578,7 @@ export function detectAgentInstructions(context: ScanContext): RuleResult {
           "agent_instruction",
           message,
           filePath,
-          findLineNumber(content, match.index),
+          lineAt(match.index),
           extractCodeSnippet(content, match.index, match[0].length),
           recommendation,
         ),
@@ -546,7 +610,7 @@ export function runSecurityRules(
 
   for (const rule of rules) {
     const result = rule(context);
-    allFindings.push(...result.findings);
+    for (const f of result.findings) allFindings.push(f);
   }
 
   return allFindings;
