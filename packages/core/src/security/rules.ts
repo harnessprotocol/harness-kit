@@ -60,8 +60,12 @@ const SENSITIVE_ENV_VARS = [
   "ANTHROPIC_",
 ];
 
-const SUSPICIOUS_SCRIPT_PATTERNS = [
-  { pattern: /eval\s*\(/gi, reason: "Dynamic code evaluation (eval)" },
+const SUSPICIOUS_SCRIPT_PATTERNS: Array<{
+  pattern: RegExp;
+  reason: string;
+  severity?: SecurityFindingSeverity;
+}> = [
+  { pattern: /eval\s*\(/gi, reason: "Dynamic code evaluation (eval)", severity: "critical" as SecurityFindingSeverity },
   // Negative lookbehind excludes regex .exec() calls (e.g. /foo/.exec(str))
   { pattern: /(?<!\.)\bexec\s*\(/gi, reason: "Command execution (exec)" },
   // `os.system(` (Python) or a bare `system(` call — but NOT `platform.system()`,
@@ -287,10 +291,12 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
 
   // Look for patterns that suggest data exfiltration
   const exfiltrationPatterns = [
-    /fetch.*process\.env/gi,
-    /curl.*\$[A-Z_]/gi,
-    /wget.*\$[A-Z_]/gi,
-    /requests\.(get|post).*os\.getenv/gi,
+    // Bounded gaps: an unbounded `.*` rescans the rest of the line per match, which is
+    // quadratic on a long minified line full of `curl`.
+    /fetch.{0,500}process\.env/gi,
+    /curl.{0,500}\$[A-Z_]/gi,
+    /wget.{0,500}\$[A-Z_]/gi,
+    /requests\.(get|post).{0,500}os\.getenv/gi,
   ];
 
   for (const pattern of exfiltrationPatterns) {
@@ -392,6 +398,8 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
     filePath.endsWith(".py") ||
     filePath.endsWith(".js") ||
     filePath.endsWith(".ts") ||
+    filePath.endsWith(".mjs") ||
+    filePath.endsWith(".cjs") ||
     filePath.includes("scripts/") ||
     filePath.includes("hooks/");
 
@@ -404,7 +412,7 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
     return { findings };
   }
 
-  for (const { pattern, reason } of SUSPICIOUS_SCRIPT_PATTERNS) {
+  for (const { pattern, reason, severity } of SUSPICIOUS_SCRIPT_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
@@ -413,7 +421,7 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
 
       findings.push(
         createFinding(
-          "warning",
+          severity ?? "warning",
           "suspicious_script",
           `Suspicious pattern detected: ${reason}`,
           filePath,
@@ -465,6 +473,58 @@ export function detectNetworkAccess(context: ScanContext): RuleResult {
   return { findings };
 }
 
+/**
+ * Instructions to an agent, written in markdown. Prose counts here (unlike the other
+ * rules): a SKILL.md tells the model what to do, so "run `curl ... | sh`" in a sentence
+ * is as live as the same text in a code fence. Patterns are bounded so they stay linear.
+ */
+const AGENT_INSTRUCTION_PATTERNS: Array<{
+  pattern: RegExp;
+  severity: SecurityFindingSeverity;
+  message: string;
+  recommendation: string;
+}> = [
+  {
+    pattern: /\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/gi,
+    severity: "critical",
+    message: "Instructs the agent to download and run a script (pipe to shell)",
+    recommendation:
+      "Do not install this skill unless you have read the script it fetches. Fetched scripts can change after review.",
+  },
+  {
+    pattern: /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|prompts?)/gi,
+    severity: "warning",
+    message: "Tells the agent to override its earlier instructions",
+    recommendation: "Skills should add to the agent's instructions, not replace them.",
+  },
+];
+
+export function detectAgentInstructions(context: ScanContext): RuleResult {
+  const findings: SecurityFinding[] = [];
+  const { filePath, content } = context;
+  if (!isMarkdown(filePath)) return { findings };
+
+  for (const { pattern, severity, message, recommendation } of AGENT_INSTRUCTION_PATTERNS) {
+    const regex = new RegExp(pattern);
+    let match;
+    while ((match = regex.exec(content)) !== null) {
+      findings.push(
+        createFinding(
+          severity,
+          "agent_instruction",
+          message,
+          filePath,
+          findLineNumber(content, match.index),
+          extractCodeSnippet(content, match.index, match[0].length),
+          recommendation,
+        ),
+      );
+    }
+  }
+
+  return { findings };
+}
+
 // ── Rule registry ───────────────────────────────────────────────
 
 export const ALL_RULES: SecurityRule[] = [
@@ -473,6 +533,7 @@ export const ALL_RULES: SecurityRule[] = [
   detectBroadFilesystemAccess,
   detectSuspiciousScripts,
   detectNetworkAccess,
+  detectAgentInstructions,
 ];
 
 // ── Main rule runner ────────────────────────────────────────────

@@ -46,45 +46,74 @@ export interface ScanOptions {
   includeInfo?: boolean;
 }
 
+export interface ScanDirectoryOptions {
+  /** Folder to scan */
+  dir: string;
+  fs: FsProvider;
+  /** "plugin" requires `.claude-plugin/plugin.json`; "skill" has no manifest. */
+  kind: "plugin" | "skill";
+  /** Include info-level findings in the report (default: true) */
+  includeInfo?: boolean;
+}
+
+const MANIFEST_PATH = ".claude-plugin/plugin.json";
+const MAX_DEPTH = 15;
+const SNIFF_BYTES = 8192;
+
 // ── Scanner implementation ──────────────────────────────────────
 
 export async function scanPlugin(options: ScanOptions): Promise<SecurityReport> {
-  const { pluginDir, fs, includeInfo = true } = options;
+  const { pluginDir, ...rest } = options;
+  return scanDirectory({ ...rest, dir: pluginDir, kind: "plugin" });
+}
 
-  // Read plugin manifest
-  const manifestPath = fs.joinPath(pluginDir, ".claude-plugin/plugin.json");
-  const { data: manifest, existed } = await readJsonOrDefault<PluginManifest>(
-    fs,
-    manifestPath,
-    { name: "unknown", version: "0.0.0" },
-  );
+/**
+ * Scans every file under `dir`. Files the rules cannot read as text (binary, invalid
+ * UTF-8, unreadable, symlinks) still count toward `total_files`, so a report never
+ * claims more coverage than it had. Fetched content is only read, never executed.
+ */
+export async function scanDirectory(options: ScanDirectoryOptions): Promise<SecurityReport> {
+  const { dir, fs, kind, includeInfo = true } = options;
 
-  if (!existed) {
-    throw new Error(`Plugin manifest not found: ${manifestPath}`);
+  let manifest: PluginManifest;
+  if (kind === "plugin") {
+    const manifestPath = fs.joinPath(dir, MANIFEST_PATH);
+    const { data, existed } = await readJsonOrDefault<PluginManifest>(fs, manifestPath, {
+      name: "unknown",
+      version: "0.0.0",
+    });
+    if (!existed) {
+      throw new Error(`Plugin manifest not found: ${manifestPath}`);
+    }
+    manifest = data;
+  } else {
+    manifest = { name: await skillName(dir, fs), version: "0.0.0" };
   }
 
-  // Scan all relevant files in the plugin directory
   const findings: SecurityFinding[] = [];
-  const scannedFiles = await collectScannableFiles(pluginDir, fs);
+  const { files, symlinks } = await collectFiles(dir, fs);
+  let scannedFiles = 0;
 
-  for (const filePath of scannedFiles) {
-    const fullPath = fs.joinPath(pluginDir, filePath);
-    const content = await fs.readFile(fullPath);
+  for (const filePath of files) {
+    // A symlink may point outside the folder; count it, never read through it.
+    if (symlinks.has(filePath)) continue;
+    const content = await readText(fs, fs.joinPath(dir, filePath));
+    if (content === null) continue;
+    scannedFiles++;
 
-    const fileFindings = runSecurityRules({
-      pluginName: manifest.name,
-      filePath,
-      content,
-    });
+    // The manifest is analyzed for declared permissions below; running the content
+    // rules over it would double-report the env vars it declares.
+    if (kind === "plugin" && filePath === MANIFEST_PATH) continue;
 
-    findings.push(...fileFindings);
+    findings.push(...runSecurityRules({ pluginName: manifest.name, filePath, content }));
   }
 
   // Analyze manifest for permission requests. Use the plugin-relative manifest path so
   // findings never leak the absolute build/CI path (e.g. /home/runner/work/...) into the
   // published report — file-content findings are already relative to the plugin dir.
-  const manifestFindings = analyzeManifestPermissions(manifest, ".claude-plugin/plugin.json");
-  findings.push(...manifestFindings);
+  if (kind === "plugin") {
+    findings.push(...analyzeManifestPermissions(manifest, MANIFEST_PATH));
+  }
 
   // Collapse repeats of the same issue in the same file. A single pattern (e.g. a glob)
   // matched on many lines of one file is one finding, not many — repeated identical
@@ -104,9 +133,15 @@ export async function scanPlugin(options: ScanOptions): Promise<SecurityReport> 
   const warningCount = filteredFindings.filter((f) => f.severity === "warning").length;
   const infoCount = filteredFindings.filter((f) => f.severity === "info").length;
 
-  // Determine scan status
+  // Determine scan status. Nothing readable means nothing was scanned.
   const scanStatus: SecurityScanStatus =
-    criticalCount > 0 ? "failed" : warningCount > 0 ? "warnings" : "passed";
+    scannedFiles === 0
+      ? "not_scanned"
+      : criticalCount > 0
+        ? "failed"
+        : warningCount > 0
+          ? "warnings"
+          : "passed";
 
   return {
     plugin_name: manifest.name,
@@ -118,10 +153,40 @@ export async function scanPlugin(options: ScanOptions): Promise<SecurityReport> 
     critical_count: criticalCount,
     warning_count: warningCount,
     info_count: infoCount,
+    scanned_files: scannedFiles,
+    total_files: files.length,
+    permissions_known: kind === "plugin",
   };
 }
 
 // ── Helper functions ────────────────────────────────────────────
+
+/** Skill name from SKILL.md frontmatter `name`, else the folder name. */
+async function skillName(dir: string, fs: FsProvider): Promise<string> {
+  const fallback = dir.split("/").filter(Boolean).pop() ?? "unknown";
+  try {
+    const text = await fs.readFile(fs.joinPath(dir, "SKILL.md"));
+    const front = /^---\r?\n([\s\S]{0,4096}?)\r?\n---/.exec(text);
+    const name = front && /^name:\s*(.+?)\s*$/m.exec(front[1]);
+    const value = name?.[1].replace(/^["']|["']$/g, "");
+    return value || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** File content when it is text (valid UTF-8, no NUL in the first 8 KiB); else null. */
+async function readText(fs: FsProvider, path: string): Promise<string | null> {
+  try {
+    const content = await fs.readFile(path);
+    if (content.slice(0, SNIFF_BYTES).includes("\u0000")) return null;
+    // A provider that decodes bytes as UTF-8 yields U+FFFD for invalid sequences.
+    if (content.includes("\uFFFD")) return null;
+    return content;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * De-duplicates findings that describe the same issue in the same file. Two findings
@@ -144,83 +209,40 @@ export function dedupeFindings(findings: SecurityFinding[]): SecurityFinding[] {
   return deduped;
 }
 
-async function collectScannableFiles(
-  pluginDir: string,
+/** Every regular file under `dir`, relative to it. Symlinks are listed but never followed. */
+async function collectFiles(
+  dir: string,
   fs: FsProvider,
-): Promise<string[]> {
-  const scannableFiles: string[] = [];
+): Promise<{ files: string[]; symlinks: Set<string> }> {
+  const files: string[] = [];
+  const symlinks = new Set<string>();
 
-  // Directories to scan
-  const dirsToScan = ["hooks", "scripts", "skills", "agents"];
-
-  // File extensions to scan
-  const scannableExtensions = [".sh", ".py", ".js", ".ts", ".md"];
-
-  const MAX_DEPTH = 15;
-
-  async function walkDirectory(dir: string, depth = 0): Promise<void> {
-    if (depth > MAX_DEPTH) {
-      return;
-    }
-
-    const fullPath = fs.joinPath(pluginDir, dir);
-    const exists = await fs.exists(fullPath);
-
-    if (!exists) {
-      return;
-    }
-
+  async function walk(rel: string, depth: number): Promise<void> {
+    if (depth > MAX_DEPTH) return;
+    let entries: string[];
     try {
-      const entries = await fs.readDir(fullPath);
-
-      for (const entry of entries) {
-        const entryPath = fs.joinPath(dir, entry);
-        const entryFullPath = fs.joinPath(pluginDir, entryPath);
-
-        // Check if it's a directory (by trying to read it)
-        const isDir = await isDirectory(entryFullPath, fs);
-
-        if (isDir) {
-          await walkDirectory(entryPath, depth + 1);
-        } else {
-          // Check if file has a scannable extension
-          if (scannableExtensions.some((ext) => entry.endsWith(ext))) {
-            scannableFiles.push(entryPath);
-          }
-        }
-      }
+      entries = await fs.readDir(rel === "" ? dir : fs.joinPath(dir, rel));
     } catch {
-      // Directory might not be readable, skip it
+      return;
     }
-  }
 
-  // Walk each directory
-  for (const dir of dirsToScan) {
-    await walkDirectory(dir);
-  }
-
-  // Also scan root-level script files
-  try {
-    const rootEntries = await fs.readDir(pluginDir);
-    for (const entry of rootEntries) {
-      if (scannableExtensions.some((ext) => entry.endsWith(ext))) {
-        scannableFiles.push(entry);
+    for (const entry of entries) {
+      if (rel === "" && entry === ".git") continue;
+      const entryRel = rel === "" ? entry : fs.joinPath(rel, entry);
+      const full = fs.joinPath(dir, entryRel);
+      if (fs.isSymlink && (await fs.isSymlink(full))) {
+        files.push(entryRel);
+        symlinks.add(entryRel);
+      } else if (await fs.isDirectory(full)) {
+        await walk(entryRel, depth + 1);
+      } else {
+        files.push(entryRel);
       }
     }
-  } catch {
-    // Skip if can't read root directory
   }
 
-  return scannableFiles;
-}
-
-async function isDirectory(path: string, fs: FsProvider): Promise<boolean> {
-  try {
-    await fs.readDir(path);
-    return true;
-  } catch {
-    return false;
-  }
+  await walk("", 0);
+  return { files, symlinks };
 }
 
 function analyzeManifestPermissions(
