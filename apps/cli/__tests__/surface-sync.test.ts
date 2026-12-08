@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +34,8 @@ describe.sequential("cross-surface sync", () => {
     originalCwd = process.cwd();
     process.chdir(project);
     vi.stubEnv("HOME", home);
+    // Binary detection reads PATH; keep the machine's real CLIs out of the fleet.
+    vi.stubEnv("PATH", join(root, "no-bin"));
     env = new CliTestEnv();
     env.setup();
   });
@@ -51,6 +53,17 @@ describe.sequential("cross-surface sync", () => {
     const output = env.consoleLog.join("\n");
     expect(output).toContain("Nothing has been written.");
     expect(await readFile(join(home, ".cursor", "mcp.json"), "utf8")).toBe(before);
+  });
+
+  it("treats a surface found only by a PATH binary as installed", async () => {
+    const bin = join(root, "bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, "devin-desktop"), "#!/bin/sh\n");
+    await chmod(join(bin, "devin-desktop"), 0o755);
+    vi.stubEnv("PATH", bin);
+    await surfaceSyncCommand({ only: ["mcp-server"], json: true });
+    const payload = JSON.parse(env.consoleLog.join("\n"));
+    expect(payload.actions.some((entry: { to: string }) => entry.to === "devin")).toBe(true);
   });
 
   it("shows the exact CLI invocation for every proposed action (AC-28)", async () => {

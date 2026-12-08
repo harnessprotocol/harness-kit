@@ -36,21 +36,16 @@ describe("detection from apps, directories and binaries (AC-5, AC-15)", () => {
     expect((await observeSurface(fs, getSurface("devin"), OPTS)).detected).toBe(true);
   });
 
-  it("any listed binary counts (grok absent, agent present detects grok-cli)", async () => {
+  it("any listed binary counts (devin absent, devin-desktop present detects devin)", async () => {
     const fs = new MockFsProvider({}, "/project", HOME);
-    const which = async (c: string) => (c === "agent" ? "/usr/local/bin/agent" : null);
-    expect((await observeSurface(fs, getSurface("grok-cli"), { ...OPTS, which })).detected).toBe(true);
+    const which = async (c: string) => (c === "devin-desktop" ? "/usr/local/bin/devin-desktop" : null);
+    expect((await observeSurface(fs, getSurface("devin"), { ...OPTS, which })).detected).toBe(true);
   });
 
-  it("does not require cursor-agent for grok-cli", async () => {
+  it("a generic `agent` on PATH does not detect grok-cli", async () => {
     const fs = new MockFsProvider({}, "/project", HOME);
-    const asked: string[] = [];
-    const which = async (c: string) => {
-      asked.push(c);
-      return c === "grok" ? "/usr/local/bin/grok" : null;
-    };
-    expect((await observeSurface(fs, getSurface("grok-cli"), { ...OPTS, which })).detected).toBe(true);
-    expect(asked).not.toContain("cursor-agent");
+    const which = async (c: string) => (c === "agent" ? "/usr/local/bin/agent" : null);
+    expect((await observeSurface(fs, getSurface("grok-cli"), { ...OPTS, which })).detected).toBe(false);
   });
 
   it("is undetected when no binary is found and no which is injected", async () => {

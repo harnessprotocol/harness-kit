@@ -15,7 +15,7 @@ import {
   buildMachineInventory,
   SURFACE_IDS,
 } from "@harness-kit/core";
-import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
+import { NodeFsProvider } from "@harness-kit/core/node";
 import type {
   CellStatus,
   DriftItem,
@@ -28,7 +28,7 @@ import type {
 import {
   ALIAS_NAMES,
   buildReconciliationContext,
-  currentPlatform,
+  cliObserveOptions,
   legacyTargetHint,
   summarizePlan,
 } from "./portability-common.js";
@@ -162,12 +162,7 @@ async function crossSurfaceDiff(flags: DiffFlags): Promise<void> {
   const to = parseSurfaceFlag(flags.to, "--to");
 
   const fs = new NodeFsProvider();
-  const observeOpts: ObserveOptions = {
-    projectRoot: fs.cwd(),
-    homeRoot: homedir(),
-    platform: currentPlatform(),
-    which: (command) => new NodeProcessRunner().which(command),
-  };
+  const observeOpts: ObserveOptions = cliObserveOptions(fs.cwd(), homedir());
   // AC-26: the registry may come from a verified definitions bundle, so a
   // moved config path is picked up without a release.
   //

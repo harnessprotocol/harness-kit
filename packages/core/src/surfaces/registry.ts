@@ -615,9 +615,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: ["https://docs.grok.com/build/features/mcp-servers"],
     family: "grok",
     priority: true,
-    // `grok` links `agent` (and `cursor-agent` when free); either proves the
-    // CLI, and `cursor-agent` is never required (AC-15).
-    requiredBinary: ["grok", "agent"],
+    // `agent` and `cursor-agent` are generic names other tools use, so only
+    // `grok` proves the CLI; `cursor-agent` is never required (AC-15).
+    requiredBinary: "grok",
     ambiguousDetect: ["AGENTS.md"],
     detect: [
       { scope: "user", path: ".grok" },

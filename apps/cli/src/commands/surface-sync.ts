@@ -26,7 +26,7 @@ import type {
 import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
 import { defaultStatePath, SqliteStateStore } from "../state/sqlite-store.js";
 import { resolveDefinitions } from "../definitions/resolve-definitions.js";
-import { timestamp } from "./portability-common.js";
+import { cliObserveOptions, timestamp } from "./portability-common.js";
 
 export interface SurfaceSyncFlags {
   from?: string;
@@ -117,13 +117,8 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
 
   const cwd = resolve(".");
   const home = homedir();
-  const platform = process.platform === "win32" ? "win32" : process.platform === "linux" ? "linux" : "darwin";
   const scope: SurfaceScope = flags.scope === "project" ? "project" : "user";
-  const opts: ObserveOptions = {
-    projectRoot: scope === "project" ? cwd : null,
-    homeRoot: home,
-    platform,
-  };
+  const opts: ObserveOptions = cliObserveOptions(scope === "project" ? cwd : null, home, cwd);
 
   const fs = new NodeFsProvider(cwd);
 
@@ -275,7 +270,7 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
           {
             fs,
             timestamp: stamp,
-            roots: { home: createHomeTransactionRoot(home, platform, definitions.surfaces) },
+            roots: { home: createHomeTransactionRoot(home, opts.platform, definitions.surfaces) },
           },
           applyOptions,
         );
