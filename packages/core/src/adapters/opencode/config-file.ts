@@ -58,7 +58,8 @@ function appendRule(text: string, rule: OpenCodePermissionRule): string {
   const indentAt = (offset: number) => /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", offset) + 1))![0];
   if (!array || array.type !== "array") return edit(text, ["permissions", -1], rule);
   if (!last) {
-    const unit = formatting(text).insertSpaces ? " ".repeat(formatting(text).tabSize) : "\t";
+    const { insertSpaces, tabSize } = formatting(text);
+    const unit = insertSpaces ? " ".repeat(tabSize ?? 2) : "\t";
     const outer = indentAt(array.offset);
     const body = `[${eol}${outer}${unit}${renderRule(rule)}${eol}${outer}]`;
     return text.slice(0, array.offset) + body + text.slice(array.offset + array.length);
