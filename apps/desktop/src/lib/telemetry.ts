@@ -145,8 +145,10 @@ export async function maybeSendDesktopTelemetry(opts: MaybeSendOptions = {}): Pr
     // re-read and re-resolve, and merge the id into the fresh state.
     const fresh = readTelemetryState();
     if (!resolveTelemetry({ env: {}, stored: fresh, releaseBuild }).enabled) return;
+    if (fresh.lastSentDay === today) return;
     const id = fresh.id ?? crypto.randomUUID();
-    if (!fresh.id) writeTelemetryState({ ...fresh, id });
+    // One attempt per UTC day, whatever the outcome (AC-14: no retry). Claim the day first.
+    writeTelemetryState({ ...fresh, id, lastSentDay: today });
 
     const event = buildEvent({
       id,
@@ -155,16 +157,12 @@ export async function maybeSendDesktopTelemetry(opts: MaybeSendOptions = {}): Pr
       platform: mapOs(info.os),
       arch: mapArch(info.arch),
     });
-    const res = await (opts.fetchFn ?? fetch)(TELEMETRY_ENDPOINT, {
+    // A JSON string body with no custom header is a simple request: no CORS preflight.
+    await (opts.fetchFn ?? fetch)(TELEMETRY_ENDPOINT, {
       method: "POST",
-      headers: { "content-type": "application/json" },
       body: JSON.stringify(event),
       signal: AbortSignal.timeout(TELEMETRY_TIMEOUT_MS),
     });
-    if (res.status >= 200 && res.status < 300) {
-      // Re-read: the user may have toggled while the request was in flight.
-      writeTelemetryState({ ...readTelemetryState(), id, lastSentDay: today });
-    }
   } catch {
     // Dropped silently by design (AC-14).
   }

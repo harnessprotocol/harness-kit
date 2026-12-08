@@ -19,6 +19,7 @@ import {
 import { getTheme, setTheme, toggledTheme } from "../lib/theme";
 import { useRegisterCommands } from "../lib/commands";
 import { Toggle } from "@harness-kit/ui";
+import { TELEMETRY_FIELDS } from "@harness-kit/core";
 import FeedbackModal from "../components/FeedbackModal";
 import { TELEMETRY_CHANGE_EVENT, getTelemetryState, isTelemetryChosenOn, setTelemetryEnabled } from "../lib/telemetry";
 
@@ -388,7 +389,7 @@ function GeneralTab({ onOpenFeedback }: { onOpenFeedback: () => void }) {
           description={
             telemetryLocked
               ? "Off in development builds: nothing is sent. Your choice is still saved."
-              : "One anonymous event per day: app, version, OS and architecture. No paths or file content."
+              : `One anonymous event per day: ${TELEMETRY_FIELDS.join(", ")}. No paths or file content.`
           }
         >
           <Toggle

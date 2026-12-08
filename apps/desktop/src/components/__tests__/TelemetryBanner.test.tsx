@@ -30,7 +30,7 @@ describe("TelemetryBanner", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("shows on first launch, records noticeShownAt, links the docs, then sends", async () => {
+  it("shows on first launch, records noticeShownAt, links the docs, and sends nothing", async () => {
     render(<TelemetryBanner />);
     await flush();
     expect(banner()).toBeInTheDocument();
@@ -38,20 +38,19 @@ describe("TelemetryBanner", () => {
       "href", "https://harnesskit.ai/docs/telemetry",
     );
     expect(stored().noticeShownAt).toBeTruthy();
-    await act(async () => { vi.advanceTimersByTime(1); });
-    expect(send).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it("first launch: the banner is in the DOM when the sender is invoked", async () => {
-    const seen: boolean[] = [];
-    send.mockImplementationOnce(() => {
-      seen.push(banner() !== null);
-      return Promise.resolve();
-    });
+  it("the next launch (notice recorded) sends, without showing the banner again", async () => {
+    const first = render(<TelemetryBanner />);
+    await flush();
+    expect(send).not.toHaveBeenCalled();
+    first.unmount();
     render(<TelemetryBanner />);
     await flush();
-    await act(async () => { vi.advanceTimersByTime(1); });
-    expect(seen).toEqual([true]);
+    expect(banner()).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("returning user (notice already recorded) sends without a banner", async () => {

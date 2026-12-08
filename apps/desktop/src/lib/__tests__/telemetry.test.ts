@@ -8,6 +8,7 @@ import {
   readTelemetryState,
   setTelemetryEnabled,
 } from "../telemetry";
+import { TELEMETRY_FIELDS } from "@harness-kit/core";
 import { installationId } from "../installation-id";
 
 const platformInfo = async () => ({ version: "1.2.3", os: "macOS", arch: "aarch64" });
@@ -98,14 +99,43 @@ describe("desktop telemetry", () => {
     expect(sentBody(fetchFn)).toMatchObject({ os: "other", arch: "other" });
   });
 
-  it("stays silent and retries later on a failed or non-2xx send", async () => {
+  it("sends a simple request: the body parses to the six fields and there is no custom header", async () => {
+    seed({ noticeShownAt: NOW.toISOString() });
+    const fetchFn = okFetch();
+    await maybeSendDesktopTelemetry({ releaseBuild: true, fetchFn, now: NOW, platformInfo });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toBeUndefined();
+    expect(Object.keys(sentBody(fetchFn)).sort()).toEqual([...TELEMETRY_FIELDS].sort());
+  });
+
+  it("stays silent and makes one attempt per UTC day, failed or not", async () => {
     seed({ noticeShownAt: NOW.toISOString() });
     const boom = vi.fn(async () => { throw new Error("offline"); });
     await expect(
       maybeSendDesktopTelemetry({ releaseBuild: true, fetchFn: boom as unknown as typeof fetch, now: NOW, platformInfo }),
     ).resolves.toBeUndefined();
-    await maybeSendDesktopTelemetry({ releaseBuild: true, fetchFn: okFetch(500), now: NOW, platformInfo });
-    expect(readTelemetryState().lastSentDay).toBeUndefined();
+    expect(readTelemetryState().lastSentDay).toBe("2026-12-07");
+    const again = okFetch(500);
+    await maybeSendDesktopTelemetry({ releaseBuild: true, fetchFn: again, now: NOW, platformInfo });
+    expect(boom).toHaveBeenCalledTimes(1);
+    expect(again).not.toHaveBeenCalled();
+    const next = okFetch(500);
+    await maybeSendDesktopTelemetry({
+      releaseBuild: true, fetchFn: next, now: new Date("2026-12-08T00:00:01Z"), platformInfo,
+    });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Turn off written while the request is in flight survives", async () => {
+    seed({ noticeShownAt: NOW.toISOString() });
+    const fetchFn = vi.fn(async () => {
+      setTelemetryEnabled(false);
+      return new Response(null, { status: 204 });
+    });
+    await maybeSendDesktopTelemetry({
+      releaseBuild: true, fetchFn: fetchFn as unknown as typeof fetch, now: NOW, platformInfo,
+    });
+    expect(readTelemetryState().enabled).toBe(false);
   });
 
   it("a Turn off written during the platform-info await sends nothing and writes no id", async () => {

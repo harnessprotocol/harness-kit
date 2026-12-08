@@ -15,29 +15,22 @@ export const TELEMETRY_SEND_DELAY_MS = 2000;
 
 /**
  * First-launch telemetry notice, mounted once at the app root. After first
- * paint it records that the notice was shown, shows it, then sends the day's
- * event in the background. A send happens only after the notice was shown.
+ * paint it records that the notice was shown and shows it; that launch sends
+ * nothing. Later launches send the day's event in the background.
  */
 export function TelemetryBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      // First launch: show the notice and let the visible effect below send
-      // once it is in the DOM. Returning users send straight away.
+      // First launch: show the notice and record it, but send nothing. The first
+      // event goes out on the next launch, after the notice could be acted on (AC-5).
+      // Returning users send straight away.
       if (claimTelemetryNotice()) setVisible(true);
       else void maybeSendDesktopTelemetry();
     }, TELEMETRY_SEND_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
-
-  // The notice must be on screen before any event leaves (AC-5/AC-7). The
-  // effect runs after the banner commits; the zero timeout yields to its paint.
-  useEffect(() => {
-    if (!visible) return;
-    const timer = setTimeout(() => void maybeSendDesktopTelemetry(), 0);
-    return () => clearTimeout(timer);
-  }, [visible]);
 
   if (!visible) return null;
 
