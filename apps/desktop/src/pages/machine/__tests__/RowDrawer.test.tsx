@@ -448,10 +448,15 @@ describe("RowDrawer registry facts (AC-19)", () => {
     expect(tags[0].parentElement).toHaveTextContent("/p/.vscode/mcp.json");
   });
 
-  async function applyOnCodex(scope: "user" | "project") {
+  async function applyOnCodex(scope: "user" | "project", changePath = "/p/.codex/config.toml") {
     vi.mocked(buildCellAction).mockImplementationOnce(async (row, from, to) => ({
       request: { kind: row.kind, name: row.name, from, to, scope },
-      plan: { supported: true, noop: false, requiresConfirmation: false, changes: [] },
+      plan: {
+        supported: true,
+        noop: false,
+        requiresConfirmation: false,
+        changes: [{ path: changePath, before: null, after: "x" }],
+      },
       cli: "c",
       prompt: "p",
     }) as never);
@@ -467,6 +472,34 @@ describe("RowDrawer registry facts (AC-19)", () => {
     expect(
       await screen.findByText("Project file loads only after you trust the folder in Codex"),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the trust note through the rescan that follows the apply", async () => {
+    vi.mocked(buildCellAction).mockImplementationOnce(async (row, from, to) => ({
+      request: { kind: row.kind, name: row.name, from, to, scope: "project" },
+      plan: {
+        supported: true,
+        noop: false,
+        requiresConfirmation: false,
+        changes: [{ path: "/p/.codex/config.toml", before: null, after: "x" }],
+      },
+      cli: "c",
+      prompt: "p",
+    }) as never);
+    const drawer = (row: GridRow, onApplied?: () => void) => (
+      <ToastProvider>
+        <RowDrawer row={row} diffs={[]} gaps={CODEX_GAP} surfaceOrder={["claude-code", "codex"]} onClose={vi.fn()} onApplied={onApplied} />
+      </ToastProvider>
+    );
+    let rescan: () => void = () => {};
+    const { rerender } = render(drawer(codexGapRow(), () => rescan()));
+    rescan = () => rerender(drawer(codexGapRow()));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    await screen.findByText("Project file loads only after you trust the folder in Codex");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument());
+    expect(screen.getByText("Project file loads only after you trust the folder in Codex")).toBeInTheDocument();
   });
 
   it("shows no trust note for a write to a store that is not trust-gated", async () => {

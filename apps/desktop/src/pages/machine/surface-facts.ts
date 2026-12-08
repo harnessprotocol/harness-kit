@@ -45,18 +45,29 @@ export function deprecatedAfterFor(
 }
 
 /**
- * Whether a write of `kind` at `scope` to `surfaceId` lands in a trust-gated
- * store. The drawer does not learn which store a transaction wrote, so this
- * is true when ANY store of that surface, kind and scope is trust-gated.
+ * Whether a write of `kind` at `scope` to `surfaceId` went to a trust-gated
+ * store. The store is the one whose path ends the planned change's path (the
+ * planner already picked it); the longest matching path wins. No match means
+ * no note: a note for a store the write did not touch would be wrong.
  */
 export function writesToTrustGatedStore(
   surfaceId: SurfaceId,
   kind: HarnessResourceKind,
   scope: "user" | "project",
+  changedPaths: readonly string[],
 ): boolean {
-  return getSurface(surfaceId).stores.some(
-    (store) => store.kind === kind && store.scope === scope && store.trustGated === true,
-  );
+  let best: { length: number; gated: boolean } | undefined;
+  for (const store of getSurface(surfaceId).stores) {
+    if (store.kind !== kind || store.scope !== scope) continue;
+    const paths = [store.path, ...Object.values(store.pathByPlatform ?? {})].filter(
+      (p): p is string => typeof p === "string",
+    );
+    for (const path of paths) {
+      if (!changedPaths.some((changed) => changed === path || changed.endsWith(`/${path}`))) continue;
+      if (!best || path.length > best.length) best = { length: path.length, gated: store.trustGated === true };
+    }
+  }
+  return best?.gated ?? false;
 }
 
 /** Link labels for a surface's docs: the host, plus the last path segment where two links share a host. */

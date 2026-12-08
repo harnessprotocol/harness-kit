@@ -494,11 +494,12 @@ function RowActions({
   const [busy, setBusy] = useState(false);
   const [confirmedLoss, setConfirmedLoss] = useState(false);
   const [spent, setSpent] = useState(false);
-  // The surface a trust-gated write landed on; set by a successful apply.
+  // The surface a trust-gated write landed on; set by a successful apply and
+  // kept through the rescan that follows it. Cleared when the user picks a
+  // different source or target.
   const [trustNote, setTrustNote] = useState<SurfaceId | null>(null);
 
   useEffect(() => {
-    setTrustNote(null);
     setConfirmedLoss(false);
     setStatus(null);
     setFailure(null);
@@ -560,7 +561,12 @@ function RowActions({
       // the rescan fails and the row never changes.
       setSpent(true);
       setConfirmedLoss(false);
-      if (writesToTrustGatedStore(view.request.to, view.request.kind, view.request.scope)) {
+      if (writesToTrustGatedStore(
+          view.request.to,
+          view.request.kind,
+          view.request.scope,
+          view.plan.changes.map((change) => change.path),
+        )) {
         setTrustNote(view.request.to);
       }
       onApplied?.();
@@ -630,7 +636,10 @@ function RowActions({
           <select
             id={sourceId}
             value={source}
-            onChange={(event) => setSource(event.target.value as SurfaceId)}
+            onChange={(event) => {
+              setTrustNote(null);
+              setSource(event.target.value as SurfaceId);
+            }}
             disabled={sources.length < 2}
             className="hk-select"
             style={selectStyle}
@@ -655,7 +664,10 @@ function RowActions({
           <select
             id={targetId}
             value={target}
-            onChange={(event) => setTarget(event.target.value as SurfaceId)}
+            onChange={(event) => {
+              setTrustNote(null);
+              setTarget(event.target.value as SurfaceId);
+            }}
             disabled={targets.length === 0}
             className="hk-select"
             style={selectStyle}
