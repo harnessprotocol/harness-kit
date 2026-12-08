@@ -70,6 +70,8 @@ vi.mock("@harness-kit/core", async () => ({
     family: FAMILY_BY_ID[id],
     notApplicable: [],
     stores: [],
+    verifiedAt: "2026-12-07",
+    docs: ["https://docs.example/" + id],
   })),
   // Pulled in by the Drift view's module tree (AC-37).
   COMPILE_SURFACE_IDS: [

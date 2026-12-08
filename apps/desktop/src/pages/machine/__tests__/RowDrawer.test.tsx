@@ -4,6 +4,9 @@ import type { GridRow, MachineGap, SurfaceId } from "@harness-kit/core";
 import { RowDrawer } from "../RowDrawer";
 import { ToastProvider } from "../../../components/ToastProvider";
 import { applyCellActionViaTauri, buildCellAction } from "../cell-actions";
+import { open as openExternal } from "@tauri-apps/plugin-shell";
+
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 
 // The selectors (presentSources, missingTargets, divergentTargets) stay real;
 // only planning through core's engine and the Tauri write are replaced.
@@ -388,5 +391,87 @@ describe("RowDrawer plugin Apply (AC-15, AC-16, AC-17)", () => {
     );
     expect(await screen.findByText("codex has no installer for this plugin")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+});
+
+describe("RowDrawer registry facts (AC-19)", () => {
+  function copilotRow(): GridRow {
+    return {
+      key: "mcp-server:db",
+      kind: "mcp-server",
+      name: "db",
+      cells: {
+        "copilot-vscode": {
+          status: "present",
+          effectiveDigest: "sha256:a",
+          entries: [
+            { scope: "project", digest: "sha256:a", provenance: { file: "/p/.vscode/mcp.json", formatId: "x" } },
+            { scope: "user", digest: "sha256:a", provenance: { file: "/h/profile/mcp.json", formatId: "x" } },
+          ],
+        },
+      },
+    } as unknown as GridRow;
+  }
+
+  function codexGapRow(): GridRow {
+    return {
+      key: "mcp-server:db",
+      kind: "mcp-server",
+      name: "db",
+      cells: { "claude-code": present("sha256:a"), codex: { status: "absent", entries: [] } },
+    } as unknown as GridRow;
+  }
+  const CODEX_GAP = [
+    { row: "mcp-server:db", presentOn: ["claude-code"], missingOn: ["codex"] },
+  ] as unknown as MachineGap[];
+
+  function renderRow(row: GridRow, gaps: MachineGap[] = []) {
+    return render(
+      <ToastProvider>
+        <RowDrawer row={row} diffs={[]} gaps={gaps} surfaceOrder={["claude-code", "codex", "copilot-vscode"]} onClose={vi.fn()} />
+      </ToastProvider>,
+    );
+  }
+
+  it("shows the verification date and opens vendor docs through the shell helper", () => {
+    renderRow(copilotRow());
+    expect(screen.getByText("Verified Dec 7, 2026")).toBeInTheDocument();
+    const link = screen.getAllByRole("link")[0];
+    fireEvent.click(link);
+    expect(openExternal).toHaveBeenCalledWith(link.getAttribute("href"));
+  });
+
+  it("tags only the deprecated store, not the same-named profile file", () => {
+    renderRow(copilotRow());
+    const tags = screen.getAllByText("Deprecated format, removed 2027-02");
+    expect(tags).toHaveLength(1);
+    expect(tags[0].parentElement).toHaveTextContent("/p/.vscode/mcp.json");
+  });
+
+  async function applyOnCodex(scope: "user" | "project") {
+    vi.mocked(buildCellAction).mockImplementationOnce(async (row, from, to) => ({
+      request: { kind: row.kind, name: row.name, from, to, scope },
+      plan: { supported: true, noop: false, requiresConfirmation: false, changes: [] },
+      cli: "c",
+      prompt: "p",
+    }) as never);
+    renderRow(codexGapRow(), CODEX_GAP);
+    const apply = screen.getByRole("button", { name: "Apply" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    await waitFor(() => expect(applyCellActionViaTauri).toHaveBeenCalled());
+  }
+
+  it("notes the trust gate after a write to a trust-gated store", async () => {
+    await applyOnCodex("project");
+    expect(
+      await screen.findByText("Project file loads only after you trust the folder in Codex"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no trust note for a write to a store that is not trust-gated", async () => {
+    await applyOnCodex("user");
+    await screen.findByText("Applied.");
+    expect(screen.queryByText(/trust the folder/)).not.toBeInTheDocument();
   });
 });
