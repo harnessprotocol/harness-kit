@@ -9,6 +9,7 @@ import {
   canonicalJson,
   crc32c,
   runSignJob,
+  scanStatusOf,
   signRecord,
   signedBytes,
   verifyRecord,
@@ -337,6 +338,20 @@ describe("runSignJob", () => {
     expect(result.versionsSigned).toBe(1);
     expect(result.versionsFailed).toBe(2);
     expect(await repo.getSignature("version", `gh:acme/old|${"8".repeat(64)}`, "key-1")).toBeNull();
+  });
+
+  it("a prototype-key scan status is not a known status", async () => {
+    const { repo, signer } = await seeded();
+    for (const [n, status] of ["__proto__", "toString", "constructor"].entries()) {
+      const id = `gh:acme/proto${n}`;
+      await repo.upsertItem({ id, kind: "skill", name: id, description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+      await repo.addVersion({ itemId: id, digest: `${n}`.repeat(64), installedDigest: `${n}`.repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
+      await repo.putScan({ itemId: id, digest: `${n}`.repeat(64), report: report(0, status), label: "x" });
+      expect(scanStatusOf(status)).toBeUndefined();
+    }
+    const result = await runSignJob({ repo, signer, now: () => T0 });
+    expect(result.versionsFailed).toBe(3);
+    expect(result.versionsSigned).toBe(1);
   });
 
   it("maps scan statuses to neutral names", async () => {

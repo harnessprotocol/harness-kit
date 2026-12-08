@@ -106,6 +106,11 @@ const SCAN_STATUS: Record<string, ScanStatus> = {
   not_scanned: "not-scanned",
 };
 
+/** Maps a stored scan_status to the signed enum. Only own keys count: "__proto__" has no status. */
+export function scanStatusOf(status: string): ScanStatus | undefined {
+  return Object.hasOwn(SCAN_STATUS, status) ? SCAN_STATUS[status] : undefined;
+}
+
 export interface SignedVersionRecord {
   itemId: string;
   repo?: string;
@@ -156,8 +161,8 @@ export async function signRecord<T>(kind: SignatureKind, record: T, signer: Sign
 
 /**
  * Reference verifier. Returns false for any failure, including malformed input and a key that
- * is not ECDSA P-256. The
- * the envelope's keyId must equal `expectedKeyId`. Does not check blocklist expiry.
+ * is not ECDSA P-256. The envelope's keyId must equal `expectedKeyId`. Does not check blocklist
+ * expiry.
  */
 export function verifyRecord<T>(
   kind: SignatureKind,
@@ -320,7 +325,9 @@ function byEntry(a: BlockEntry, b: BlockEntry): number {
 /**
  * Signs every scanned version of a listed item that has no signature for the signer's key,
  * then the blocklist when it changed, when none exists for this key, or when it is older than
- * a day (the app treats a blocklist past expiresAt as stale). Never throws for one bad record.
+ * a day (the app treats a blocklist past expiresAt as stale). Never throws for one bad version
+ * record. A blocklist whose signature fails self-verification does throw, after the versions
+ * are signed, so the run fails and the scheduler alerts.
  */
 export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
   const { repo, signer } = deps;
@@ -330,7 +337,7 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
   for (const unsigned of await repo.listUnsignedVersions(signer.keyId)) {
     const { item, version, scanLabel } = unsigned;
     try {
-      const scanStatus = SCAN_STATUS[unsigned.scanStatus];
+      const scanStatus = scanStatusOf(unsigned.scanStatus);
       for (const n of [unsigned.criticalCount, unsigned.warningCount, unsigned.scannedFiles, unsigned.totalFiles]) {
         if (!Number.isSafeInteger(n) || n < 0) throw new Error("stored scan report is missing counts");
       }
