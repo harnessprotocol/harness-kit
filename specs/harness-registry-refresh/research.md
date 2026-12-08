@@ -68,7 +68,7 @@ no vendor source confirmed it. Re-check anything marked before shipping it.
 
 ### OpenCode 2.x
 - `mcp.servers.<name>` (V1 put names directly under `mcp`); local `command` array, `environment`; remote `url`, `headers`, `oauth` (snake_case) or `false`; `disabled: true`; `{env:NAME}`.
-- Permissions: top-level `permissions` rule array (V1 `permission` map retired). Skills `.opencode/skills`, `.claude/skills`, `.agents/skills` (+ global equivalents).
+- Permissions: top-level `permissions` rule array (V1 `permission` map retired). Each rule is `{ "action": "shell", "resource": "git push *", "effect": "allow"|"deny"|"ask" }`; the last matching rule wins; no match means `ask` (https://opencode.ai/docs/permissions, checked 2026-12-07). Compile writes harness `permissions.tools` as `shell` rules appended last into a V2 file, and keeps the `permission.bash` map only for a file that holds V1 servers. Skills `.opencode/skills`, `.claude/skills`, `.agents/skills` (+ global equivalents).
 
 ### Junie
 - MCP project `.junie/mcp/mcp.json`, user `~/.junie/mcp/mcp.json`, shared `~/.jetbrains/mcp/mcp.json`. Instructions `.junie/AGENTS.md`, AGENTS.md, legacy `.junie/guidelines.md`. Skills `.junie/skills`, `~/.junie/skills`, `.agents/skills`.

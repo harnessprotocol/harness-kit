@@ -96,7 +96,7 @@ mcp-servers:
     });
   });
 
-  it("emits opencode.json permission.bash from permissions.tools, and warns for paths/network (no equivalent)", async () => {
+  it("emits OpenCode 2 `permissions` shell rules from permissions.tools, and warns for paths/network (no equivalent)", async () => {
     const fs = new MockFsProvider();
     const yaml = `
 version: "1"
@@ -116,11 +116,12 @@ permissions:
     const configFile = plan.files.find((f) => f.path === "opencode.json");
     expect(configFile).toBeDefined();
     const parsed = JSON.parse(configFile!.content);
-    expect(parsed.permission.bash).toEqual({
-      Read: "allow",
-      "Bash(git *)": "allow",
-      "Bash(rm -rf *)": "deny",
-    });
+    expect(parsed.permission).toBeUndefined();
+    expect(parsed.permissions).toEqual([
+      { action: "shell", resource: "Read", effect: "allow" },
+      { action: "shell", resource: "Bash(git *)", effect: "allow" },
+      { action: "shell", resource: "Bash(rm -rf *)", effect: "deny" },
+    ]);
 
     expect(plan.warnings.some((w) => w.includes("permissions.paths"))).toBe(true);
   });
@@ -147,7 +148,7 @@ permissions:
     expect(configFiles).toHaveLength(1);
     const parsed = JSON.parse(configFiles[0].content);
     expect(parsed.mcp.servers.postgres).toBeDefined();
-    expect(parsed.permission.bash.Read).toBe("allow");
+    expect(parsed.permissions).toEqual([{ action: "shell", resource: "Read", effect: "allow" }]);
   });
 
   it("preserves unrelated keys while applying reconciled server and permission values", async () => {

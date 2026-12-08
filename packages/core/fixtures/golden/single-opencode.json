@@ -24,7 +24,7 @@
       "platform": "opencode",
       "slot": "mcp-permissions",
       "action": "create",
-      "content": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"mcp\": {\n    \"servers\": {\n      \"postgres\": {\n        \"type\": \"local\",\n        \"command\": [\n          \"uvx\",\n          \"mcp-server-postgres\",\n          \"{env:DB_CONNECTION_STRING}\"\n        ]\n      }\n    }\n  },\n  \"permission\": {\n    \"bash\": {\n      \"Read\": \"allow\",\n      \"Glob\": \"allow\",\n      \"Grep\": \"allow\",\n      \"Write\": \"allow\",\n      \"Edit\": \"allow\",\n      \"mcp__postgres__drop_table\": \"deny\"\n    }\n  }\n}\n"
+      "content": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"mcp\": {\n    \"servers\": {\n      \"postgres\": {\n        \"type\": \"local\",\n        \"command\": [\n          \"uvx\",\n          \"mcp-server-postgres\",\n          \"{env:DB_CONNECTION_STRING}\"\n        ]\n      }\n    }\n  },\n  \"permissions\": [\n    { \"action\": \"shell\", \"resource\": \"Read\", \"effect\": \"allow\" },\n    { \"action\": \"shell\", \"resource\": \"Glob\", \"effect\": \"allow\" },\n    { \"action\": \"shell\", \"resource\": \"Grep\", \"effect\": \"allow\" },\n    { \"action\": \"shell\", \"resource\": \"Write\", \"effect\": \"allow\" },\n    { \"action\": \"shell\", \"resource\": \"Edit\", \"effect\": \"allow\" },\n    { \"action\": \"shell\", \"resource\": \"mcp__postgres__drop_table\", \"effect\": \"deny\" }\n  ]\n}\n"
     }
   ]
 }

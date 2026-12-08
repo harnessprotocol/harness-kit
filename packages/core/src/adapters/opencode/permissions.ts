@@ -1,12 +1,13 @@
 import type { FsProvider } from "../../fs-provider.js";
 import type { HarnessPermissions } from "../../types.js";
-import { readJsonOrDefault } from "../../utils/read-json.js";
+import { parseOpencodeDocument } from "../../codecs/json-opencode.js";
+import { isRecord } from "../../utils/is-record.js";
 import type { ImportedPermissions } from "../../import/types.js";
-import type { OpenCodeConfigFile, OpenCodePermission, OpenCodePermissionVerdict } from "./types.js";
+import type { OpenCodePermission, OpenCodePermissionVerdict } from "./types.js";
 
 export type { OpenCodePermission, OpenCodePermissionVerdict } from "./types.js";
 
-const OPENCODE_CONFIG_FILE = "opencode.json";
+const OPENCODE_CONFIG_FILES = ["opencode.json", "opencode.jsonc"];
 
 /**
  * harness-kit's permissions.tools.{allow,deny,ask} maps onto OpenCode's
@@ -31,29 +32,48 @@ export function buildOpenCodePermission(perms: HarnessPermissions): OpenCodePerm
 }
 
 /**
- * Reverse: opencode.json's `permission.bash` glob→verdict map → harness.yaml
- * permissions.tools.{allow,deny,ask}. Only the `bash` sub-key is structured
- * enough to reverse (a glob→verdict record); `edit`/`webfetch` are flat
- * single-verdict values with no analogous harness.yaml field, so they are
- * not imported (mirrors the "partial" import declaration).
+ * Reverse: the shell verdicts in opencode.json (or opencode.jsonc) →
+ * harness.yaml permissions.tools.{allow,deny,ask}. Reads OpenCode 1.x's
+ * `permission.bash` glob→verdict map and OpenCode 2's `permissions` rules
+ * with `action: "shell"`. Other actions and the flat `edit`/`webfetch`
+ * verdicts have no harness.yaml field, so they are not imported (mirrors the
+ * "partial" import declaration).
  */
 export async function readOpenCodePermissions(
   fs: FsProvider,
   adapter: "opencode",
 ): Promise<ImportedPermissions | null> {
   const cwd = fs.cwd();
-  const fullPath = fs.joinPath(cwd, OPENCODE_CONFIG_FILE);
-  const { data, existed } = await readJsonOrDefault<OpenCodeConfigFile>(fs, fullPath, {});
-  if (!existed) return null;
+  let file: string | null = null;
+  let content = "";
+  for (const candidate of OPENCODE_CONFIG_FILES) {
+    const fullPath = fs.joinPath(cwd, candidate);
+    if (await fs.exists(fullPath)) {
+      file = candidate;
+      content = await fs.readFile(fullPath);
+      break;
+    }
+  }
+  if (file === null) return null;
+  const { doc, error } = parseOpencodeDocument(content);
+  if (error !== undefined || !isRecord(doc)) return null;
 
-  const permission = data.permission;
-  if (!permission || typeof permission.bash !== "object") return null;
+  const verdicts: Array<[string, unknown]> = [];
+  const permission = doc.permission;
+  if (isRecord(permission) && isRecord(permission.bash)) verdicts.push(...Object.entries(permission.bash));
+  if (Array.isArray(doc.permissions)) {
+    for (const rule of doc.permissions) {
+      if (isRecord(rule) && rule.action === "shell" && typeof rule.resource === "string") {
+        verdicts.push([rule.resource, rule.effect]);
+      }
+    }
+  }
 
   const allow: string[] = [];
   const deny: string[] = [];
   const ask: string[] = [];
 
-  for (const [glob, verdict] of Object.entries(permission.bash)) {
+  for (const [glob, verdict] of verdicts) {
     if (verdict === "allow") allow.push(glob);
     else if (verdict === "deny") deny.push(glob);
     else if (verdict === "ask") ask.push(glob);
@@ -70,6 +90,6 @@ export async function readOpenCodePermissions(
   };
 
   return {
-    value: { value: permissions, source: { adapter, file: OPENCODE_CONFIG_FILE } },
+    value: { value: permissions, source: { adapter, file } },
   };
 }

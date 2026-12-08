@@ -29,8 +29,9 @@ const TARGET = "opencode" as const;
  * AGENTS.md natively, falling back to CLAUDE.md, confirmed in the spike) —
  * that part is legitimate shared-service reuse, not duplication. What's new
  * here is the mcp/permissions serialization: OpenCode's opencode.json shape
- * (`mcp: { name: { type: "local", command: [...], environment } }`,
- * `permission: { bash: { glob: verdict } }`) is structurally different from
+ * (`mcp.servers: { name: { type: "local", command: [...], environment } }`,
+ * `permissions: [{ action: "shell", resource, effect }]`, or the 1.x
+ * `mcp`/`permission.bash` forms in a 1.x file) is structurally different from
  * the generic `{ mcpServers: {...} }` / `.claude/settings.json` shapes the
  * shared compile/mcp-servers.ts and compile/permissions.ts helpers produce,
  * so this adapter owns its own translate/reverse logic (see ./config-file.ts,
@@ -51,8 +52,9 @@ const TARGET = "opencode" as const;
  *     field yet) — "partial" reflects "the tool supports it, we don't wire
  *     it up yet", distinct from pi's honest "none" (no such surface exists).
  *   mcp: full — opencode.json's `mcp` key, round-trips exactly.
- *   permissions: partial — opencode.json's `permission.bash` glob→verdict
- *     map covers allow/ask/deny but has no path/network allowlist concept.
+ *   permissions: partial — OpenCode 2's `shell` rules (1.x: the
+ *     `permission.bash` map) cover allow/ask/deny but have no path/network
+ *     allowlist concept.
  *   hooks: partial — OpenCode has a documented hook surface the spike
  *     verdict marks partial; this adapter does not emit/import it.
  *   model: partial — opencode.json can set a default model; this adapter
@@ -115,7 +117,7 @@ async function exportConfig(config: HarnessConfig, ctx: AdapterContext): Promise
   // MCP + permissions: OpenCode-native opencode.json (new emit logic — see
   // ./config-file.ts). Both domains share one file, so this is a single
   // merged write.
-  const configFileResult = await compileOpenCodeConfigFile(config, ctx.fs);
+  const configFileResult = await compileOpenCodeConfigFile(config, ctx.fs, ctx.platform);
   warnings.push(...configFileResult.warnings);
   if (configFileResult.file) {
     files.push(configFileResult.file);
