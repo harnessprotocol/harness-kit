@@ -231,17 +231,17 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async claimScan(): Promise<ScanJob | null> {
     const result = await this.db.query(
-      `UPDATE scan_queue SET claimed_at = now()
+      `UPDATE scan_queue SET claimed_at = now(), attempts = attempts + 1
        WHERE (item_id, digest) = (
          SELECT item_id, digest FROM scan_queue
          WHERE claimed_at IS NULL OR claimed_at < now() - ($1::bigint * interval '1 millisecond')
          ORDER BY enqueued_at, item_id, digest
          FOR UPDATE SKIP LOCKED LIMIT 1)
-       RETURNING item_id, digest, archive_key`,
+       RETURNING item_id, digest, archive_key, attempts`,
       [this.staleClaimMs],
     );
     const r = result.rows[0];
-    return r ? { itemId: r.item_id, digest: r.digest, archiveKey: r.archive_key } : null;
+    return r ? { itemId: r.item_id, digest: r.digest, archiveKey: r.archive_key, attempts: r.attempts } : null;
   }
 
   async completeScan(itemId: string, digest: string): Promise<void> {

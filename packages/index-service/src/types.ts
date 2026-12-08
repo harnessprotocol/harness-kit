@@ -51,6 +51,8 @@ export interface ScanJob {
   itemId: string;
   digest: string;
   archiveKey: string;
+  /** Times this job has been claimed, including this claim. */
+  attempts: number;
 }
 
 export type IndexEventType = "new-item" | "new-version" | "delisted" | "blocked" | "missing";

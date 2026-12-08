@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS scan_queue (
   archive_key text NOT NULL,
   enqueued_at timestamptz NOT NULL DEFAULT now(),
   claimed_at  timestamptz,
+  attempts    integer NOT NULL DEFAULT 0,
   PRIMARY KEY (item_id, digest)
 );
 

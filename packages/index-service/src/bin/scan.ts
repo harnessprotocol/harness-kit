@@ -30,6 +30,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<{ scan
       blobs: new GcsBlobStore(new Storage(), bucket),
       maxJobs,
     });
+    // Exit code 0 even when failed > 0: not_scanned is a recorded outcome, not a job failure.
     console.log(JSON.stringify(result));
     return result;
   } finally {

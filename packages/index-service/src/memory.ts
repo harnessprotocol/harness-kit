@@ -117,7 +117,7 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
     if (this.queue.some((j) => j.itemId === itemId && j.digest === digest)) return;
-    this.queue.push({ itemId, digest, archiveKey, claimedAt: null });
+    this.queue.push({ itemId, digest, archiveKey, claimedAt: null, attempts: 0 });
   }
 
   async claimScan(): Promise<ScanJob | null> {
@@ -125,7 +125,8 @@ export class MemoryIndexRepository implements IndexRepository {
     const job = this.queue.find((j) => j.claimedAt === null || now - j.claimedAt > this.staleClaimMs);
     if (!job) return null;
     job.claimedAt = now;
-    return { itemId: job.itemId, digest: job.digest, archiveKey: job.archiveKey };
+    job.attempts++;
+    return { itemId: job.itemId, digest: job.digest, archiveKey: job.archiveKey, attempts: job.attempts };
   }
 
   async completeScan(itemId: string, digest: string): Promise<void> {

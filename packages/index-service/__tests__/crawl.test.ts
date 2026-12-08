@@ -184,7 +184,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await events()).toEqual([expect.objectContaining({ type: "new-item", itemId: id, digest })]);
 
     const job = await repo.claimScan();
-    expect(job).toEqual({ itemId: id, digest, archiveKey: `archives/${digest}.tgz` });
+    expect(job).toEqual({ itemId: id, digest, archiveKey: `archives/${digest}.tgz`, attempts: 1 });
     const tgz = await blobs.get(job!.archiveKey);
     expect(tgz).not.toBeNull();
     const extracted = await extractArchive(tgz!, DEFAULT_CAPS);

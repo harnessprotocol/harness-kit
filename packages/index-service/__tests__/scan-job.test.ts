@@ -111,6 +111,84 @@ describe("runScanJob", () => {
   });
 });
 
+describe("runScanJob hardening", () => {
+  function clocked() {
+    let t = 1_000_000;
+    return { repo: new MemoryIndexRepository({ now: () => t }), age: (ms: number) => (t += ms) };
+  }
+
+  it("abandons a job claimed more than 3 times without scanning it", async () => {
+    const { repo, age } = clocked();
+    const blobs = new MemoryBlobStore();
+    await blobs.putImmutable("archives/one", await packFiles([{ path: "SKILL.md", bytes: enc("x") }]), "application/gzip");
+    await repo.enqueueScan("gh:acme/pdf", DIGEST, "archives/one");
+    for (let i = 0; i < 3; i++) {
+      expect((await repo.claimScan())?.attempts).toBe(i + 1);
+      age(900_001);
+    }
+    expect(await runScanJob({ repo, blobs, maxJobs: 5 })).toEqual({ scanned: 0, failed: 1 });
+    const scan = await repo.getScan("gh:acme/pdf", DIGEST);
+    expect(scan?.label).toBe("Not scanned");
+    expect((scan?.report as unknown as { error: string }).error).toBe("scan abandoned after 3 attempts");
+    age(2_000_000);
+    expect(await repo.claimScan()).toBeNull();
+  });
+
+  it("a job that exceeds the per-job timeout records not_scanned and completes", async () => {
+    const { repo } = await queue([{ path: "SKILL.md", text: "x" }]);
+    const hang = { putImmutable: async () => {}, get: () => new Promise<never>(() => {}) };
+    expect(await runScanJob({ repo, blobs: hang, maxJobs: 1, jobTimeoutMs: 20 })).toEqual({ scanned: 0, failed: 1 });
+    const scan = await repo.getScan("gh:acme/pdf", DIGEST);
+    expect((scan?.report as unknown as { error: string }).error).toBe("scan timed out");
+    expect(await repo.claimScan()).toBeNull();
+  });
+
+  it("a storage error writes no record and leaves the job for stale reclaim", async () => {
+    const { repo, age } = clocked();
+    await repo.enqueueScan("gh:acme/pdf", DIGEST, "archives/one");
+    const flaky = { putImmutable: async () => {}, get: async () => { throw new Error("503 backend unavailable"); } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await runScanJob({ repo, blobs: flaky, maxJobs: 3 })).toEqual({ scanned: 0, failed: 0 });
+    error.mockRestore();
+    expect(await repo.getScan("gh:acme/pdf", DIGEST)).toBeNull();
+    expect(await repo.claimScan()).toBeNull();
+    age(900_001);
+    expect((await repo.claimScan())?.attempts).toBe(2);
+  });
+
+  it("a putScan failure is logged and the run continues with the next job", async () => {
+    const { repo } = await queue([{ path: "SKILL.md", text: "x" }]);
+    await repo.enqueueScan("gh:acme/two", DIGEST, "archives/one");
+    const real = repo.putScan.bind(repo);
+    let calls = 0;
+    repo.putScan = async (rec) => {
+      if (calls++ === 0) throw new Error("connection reset");
+      return real(rec);
+    };
+    const blobs = new MemoryBlobStore();
+    await blobs.putImmutable("archives/one", await packFiles([{ path: "SKILL.md", bytes: enc("x") }]), "application/gzip");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await runScanJob({ repo, blobs, maxJobs: 5 });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0][0])).not.toContain("connection reset");
+    error.mockRestore();
+    expect(result.scanned).toBe(2);
+    expect(await repo.getScan("gh:acme/pdf", DIGEST)).toBeNull();
+    expect(await repo.getScan("gh:acme/two", DIGEST)).not.toBeNull();
+  });
+
+  it("an over-cap archive records not_scanned without throwing", async () => {
+    const files = Array.from({ length: 1001 }, (_, i) => ({ path: `f${i}.txt`, bytes: enc("x") }));
+    const repo = new MemoryIndexRepository();
+    const blobs = new MemoryBlobStore();
+    await blobs.putImmutable("archives/big", await packFiles(files), "application/gzip");
+    await repo.enqueueScan("gh:acme/big", DIGEST, "archives/big");
+    expect(await runScanJob({ repo, blobs, maxJobs: 1 })).toEqual({ scanned: 0, failed: 1 });
+    const scan = await repo.getScan("gh:acme/big", DIGEST);
+    expect((scan?.report as unknown as { error: string }).error).toContain("cap:maxFiles");
+  });
+});
+
 describe("bin/scan", () => {
   it("runs nothing on import and refuses to start without its env", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});

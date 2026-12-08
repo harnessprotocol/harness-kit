@@ -13,6 +13,8 @@ export interface ScanJobDeps {
   repo: IndexRepository;
   blobs: BlobStore;
   maxJobs: number;
+  /** Per-job limit in milliseconds. Default 60 seconds. */
+  jobTimeoutMs?: number;
 }
 
 function errorText(error: unknown): string {
@@ -38,8 +40,19 @@ function notScanned(error: string): SecurityReport {
   } as SecurityReport;
 }
 
+/** A storage read that threw (not "missing"): transient, so the job is left for a retry. */
+class StorageError extends Error {}
+
+const MAX_ATTEMPTS = 3;
+const DEFAULT_JOB_TIMEOUT_MS = 60_000;
+
 async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> {
-  const archive = await blobs.get(job.archiveKey);
+  let archive: Uint8Array | null;
+  try {
+    archive = await blobs.get(job.archiveKey);
+  } catch (error) {
+    throw new StorageError(errorText(error));
+  }
   if (!archive) throw new Error(`archive blob missing: ${job.archiveKey}`);
   const extracted = await extractArchive(archive, DEFAULT_CAPS);
   if (!extracted.ok) throw new Error(`archive unreadable: ${extracted.reason}`);
@@ -50,26 +63,60 @@ async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> 
   return scanDirectory({ dir: fs.root, fs, kind });
 }
 
+class JobTimeout extends Error {}
+
 /**
- * Scans queued archives in memory. A failure of any kind is recorded as a `not_scanned`
- * result and the job is completed, so one bad archive cannot be retried forever.
+ * Rejects with JobTimeout after `ms`. A synchronous CPU hang cannot be preempted in this
+ * process; it is bounded by the Cloud Run task timeout plus the attempts bound (a job
+ * that keeps killing the process is abandoned on its fourth claim).
+ */
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new JobTimeout("scan timed out")), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Scans queued archives in memory. A missing or unreadable archive, a scanner throw, a
+ * timeout, or a job claimed more than 3 times is recorded as a `not_scanned` result and
+ * completed, so one bad archive cannot be retried forever. A storage error is not
+ * recorded: scans are first-write-wins, so the job stays claimed and stale reclaim
+ * retries it (the attempts bound ends it). A database error on one job is logged and
+ * the run moves on.
  */
 export async function runScanJob(deps: ScanJobDeps): Promise<{ scanned: number; failed: number }> {
+  const timeoutMs = deps.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS;
   let scanned = 0;
   let failed = 0;
   for (let i = 0; i < deps.maxJobs; i++) {
     const job = await deps.repo.claimScan();
     if (!job) break;
-    let report: SecurityReport;
     try {
-      report = await scanOne(job, deps.blobs);
-      scanned++;
+      let report: SecurityReport;
+      if (job.attempts > MAX_ATTEMPTS) {
+        report = notScanned(`scan abandoned after ${MAX_ATTEMPTS} attempts`);
+        failed++;
+      } else {
+        try {
+          report = await withTimeout(scanOne(job, deps.blobs), timeoutMs);
+          scanned++;
+        } catch (error) {
+          if (error instanceof StorageError) {
+            console.error(`scan job left for retry: ${job.itemId} ${job.digest.slice(0, 12)} storage error`);
+            continue;
+          }
+          report = notScanned(errorText(error));
+          failed++;
+        }
+      }
+      await deps.repo.putScan({ itemId: job.itemId, digest: job.digest, report, label: scanLabel(report) });
+      await deps.repo.completeScan(job.itemId, job.digest);
     } catch (error) {
-      report = notScanned(errorText(error));
-      failed++;
+      const code = (error as { code?: unknown })?.code;
+      console.error(`scan job failed: ${job.itemId} ${job.digest.slice(0, 12)} ${error instanceof Error ? error.name : "error"}${typeof code === "string" ? ` ${code}` : ""}`);
     }
-    await deps.repo.putScan({ itemId: job.itemId, digest: job.digest, report, label: scanLabel(report) });
-    await deps.repo.completeScan(job.itemId, job.digest);
   }
   return { scanned, failed };
 }

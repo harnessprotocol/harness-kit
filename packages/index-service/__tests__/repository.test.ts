@@ -177,6 +177,19 @@ for (const harness of harnesses) {
       await repo.completeScan("gh:acme/pdf", "c".repeat(64));
     });
 
+    it("claimScan counts attempts, and completeScan after another claimant's stale reclaim removes the job", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      expect((await repo.claimScan())?.attempts).toBe(1);
+      await harness.ageClaims(900_001);
+      const second = await repo.claimScan();
+      expect(second?.attempts).toBe(2);
+      // Documented outcome: the first claimant finishing late still deletes the job (its scan
+      // is first-write-wins), so the second claimant's work is not repeated.
+      await repo.completeScan("gh:acme/pdf", DIGEST_A);
+      await harness.ageClaims(2_000_000);
+      expect(await repo.claimScan()).toBeNull();
+    });
+
     it("round-trips items, including excerpt, and keeps firstSeen on update", async () => {
       await repo.upsertItem(
         item("pdf", 10, {
