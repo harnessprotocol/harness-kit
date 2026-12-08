@@ -15,7 +15,7 @@ import { readJson, writeState, type Location, type RepoState } from "./crawl/sta
 
 export const SEARCH_QUERIES = ["filename:marketplace.json path:.claude-plugin", "filename:SKILL.md"];
 export const MAX_SEARCH_PAGES = 10;
-export const ITEM_TIMEOUT_MS = 30_000;
+export const ITEM_TIMEOUT_MS = 120_000;
 const NOINDEX_FILE = ".harness-noindex";
 
 export interface CrawlDeps {
@@ -34,7 +34,7 @@ export interface CrawlDeps {
   caps?: Caps;
   /** Whole-repo extraction bounds. Defaults to DEFAULT_REPO_BOUNDS. */
   repoBounds?: RepoBounds;
-  /** Per-repo wall-clock for fetch, extraction and item processing. Defaults to 30 s. */
+  /** Per-repo wall-clock for fetch, extraction and item processing. Defaults to 120 s. */
   itemTimeoutMs?: number;
   /** Run-level abort; treated like the deadline. */
   signal?: AbortSignal;
