@@ -354,6 +354,9 @@ importers:
       tar-stream:
         specifier: ^3.3.0
         version: 3.3.0(bare-buffer@3.7.4)
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: ^22.20.7

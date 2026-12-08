@@ -1,0 +1,165 @@
+import { describe, it, expect } from "vitest";
+import { findItemsInRepo } from "../src/sources/index.js";
+import { fetchMcpRegistry } from "../src/sources/mcp-registry.js";
+import { loadSeeds } from "../src/sources/seeds.js";
+import type { ExtractedFile } from "../src/archive.js";
+
+const enc = new TextEncoder();
+const f = (path: string, text: string): ExtractedFile => ({ path, bytes: enc.encode(text) });
+const manifest = (plugins: unknown[]) => f(".claude-plugin/marketplace.json", JSON.stringify({ name: "m", plugins }));
+
+describe("findItemsInRepo", () => {
+  it("marketplace in-repo plugins", () => {
+    const r = findItemsInRepo("o/r", [
+      manifest([
+        { name: "a", description: "A plugin", source: "./plugins/a" },
+        { name: "b", description: "B plugin", source: "./plugins/b" },
+      ]),
+      f("plugins/a/.claude-plugin/plugin.json", "{}"),
+      f("plugins/b/.claude-plugin/plugin.json", "{}"),
+    ]);
+    expect(r.errors).toEqual([]);
+    const plugins = r.items.filter((i) => i.kind === "plugin");
+    expect(plugins.map((i) => i.path)).toEqual(["plugins/a", "plugins/b"]);
+    expect(plugins[0]).toMatchObject({ name: "a", description: "A plugin", repo: "o/r", via: "marketplace" });
+    expect(plugins[0].files.map((x) => x.path)).toEqual(["plugins/a/.claude-plugin/plugin.json"]);
+  });
+
+  it("marketplace external source", () => {
+    const r = findItemsInRepo("o/r", [
+      manifest([
+        { name: "x", source: { source: "github", repo: "x/y" } },
+        { name: "z", source: { source: "url", url: "https://github.com/p/q.git" } },
+        { name: "dup", source: { source: "github", repo: "x/y" } },
+      ]),
+    ]);
+    expect(r.items).toEqual([]);
+    expect(r.referencedRepos).toEqual(["x/y", "p/q"]);
+    expect(r.errors).toEqual([]);
+  });
+
+  it("rejects unsafe, non-github and invalid sources as errors", () => {
+    const r = findItemsInRepo("o/r", [
+      manifest([
+        { name: "up", source: "../outside" },
+        { name: "abs", source: "/etc" },
+        { name: "mid", source: "./a/../../b" },
+        { name: "gl", source: { source: "url", url: "https://gitlab.com/a/b.git" } },
+        { name: "bad", source: { source: "github", repo: "../../x" } },
+        { name: "weird", source: 42 },
+      ]),
+    ]);
+    expect(r.items).toEqual([]);
+    expect(r.referencedRepos).toEqual([]);
+    expect(r.errors).toEqual([
+      "invalid-source:up",
+      "invalid-source:abs",
+      "invalid-source:mid",
+      "unsupported-source:gl",
+      "invalid-source:bad",
+      "invalid-source:weird",
+    ]);
+  });
+
+  it("standalone skills", () => {
+    const r = findItemsInRepo("o/r", [
+      manifest([{ name: "a", source: "./plugins/a" }]),
+      f("skills/pdf/SKILL.md", "---\nname: pdf\ndescription: Make PDFs\n---\nbody"),
+      f("skills/pdf/helper.py", "x"),
+      f("plugins/a/.claude-plugin/plugin.json", "{}"),
+      f("plugins/a/skills/pdf/SKILL.md", "---\nname: inner\ndescription: inner\n---\n"),
+    ]);
+    const skills = r.items.filter((i) => i.kind === "skill");
+    expect(skills).toHaveLength(1);
+    expect(skills[0]).toMatchObject({ name: "pdf", description: "Make PDFs", path: "skills/pdf", via: "skill" });
+    expect(skills[0].files.map((x) => x.path).sort()).toEqual(["skills/pdf/SKILL.md", "skills/pdf/helper.py"]);
+  });
+
+  it("fragments", () => {
+    const r = findItemsInRepo("o/r", [
+      f("bundles/data.harness.yaml", 'version: "1"\nkind: fragment\nmetadata:\n  name: data\n  description: Data flow\n'),
+      f("harness.yaml", 'version: "1"\nkind: profile\nmetadata:\n  name: p\n'),
+    ]);
+    const wf = r.items.filter((i) => i.kind === "workflow");
+    expect(wf).toHaveLength(1);
+    expect(wf[0]).toMatchObject({ name: "data", description: "Data flow", path: "bundles/data.harness.yaml", via: "fragment" });
+    expect(r.items).toHaveLength(1);
+  });
+
+  it("noindex", () => {
+    expect(findItemsInRepo("o/r", [f(".harness-noindex", "")]).noindex).toBe(true);
+    expect(findItemsInRepo("o/r", [f("sub/.harness-noindex", "")]).noindex).toBe(false);
+  });
+
+  it("malformed manifest still finds other items", () => {
+    const r = findItemsInRepo("o/r", [
+      f(".claude-plugin/marketplace.json", "{"),
+      f("skills/pdf/SKILL.md", "---\nname: pdf\ndescription: d\n---\n"),
+    ]);
+    expect(r.errors).toEqual(["invalid-manifest:.claude-plugin/marketplace.json"]);
+    expect(r.items.map((i) => i.kind)).toEqual(["skill"]);
+  });
+
+  it("malformed yaml and skill frontmatter are collected, not thrown", () => {
+    const r = findItemsInRepo("o/r", [f("a.harness.yaml", "kind: [unclosed"), f("s/SKILL.md", "---\n: : :\n---\n")]);
+    expect(r.errors).toContain("invalid-yaml:a.harness.yaml");
+    expect(r.items.filter((i) => i.kind === "workflow")).toEqual([]);
+  });
+
+  it("empty file list does not throw", () => {
+    expect(findItemsInRepo("o/r", [])).toEqual({ items: [], referencedRepos: [], noindex: false, errors: [] });
+  });
+});
+
+describe("fetchMcpRegistry", () => {
+  const entry = (name: string, extra: Record<string, unknown> = {}) => ({
+    server: { name, description: `desc ${name}`, version: "1.0.0", ...extra },
+    _meta: { "io.modelcontextprotocol.registry/official": { status: "active", isLatest: true } },
+  });
+  function stub(pages: unknown[]) {
+    const urls: string[] = [];
+    let i = 0;
+    const fetch = (async (url: string | URL) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify(pages[i++]), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof globalThis.fetch;
+    return { fetch, urls };
+  }
+
+  it("mcp registry pages and tolerates removal", async () => {
+    const s = stub([
+      {
+        servers: [
+          entry("io.github.a/one", { repository: { url: "https://github.com/a/one", source: "github" }, packages: [{ registryType: "npm" }] }),
+          { server: { name: 5 } },
+          entry("io.github.b/two"),
+        ],
+        metadata: { count: 3, nextCursor: "c2" },
+      },
+      { servers: [entry("io.github.c/three")], metadata: { count: 1 } },
+    ]);
+    const p1 = await fetchMcpRegistry(s.fetch);
+    expect(s.urls[0]).toBe("https://registry.modelcontextprotocol.io/v0/servers?limit=100&version=latest");
+    expect(p1.next).toBe("c2");
+    expect(p1.skipped).toBe(1);
+    expect(p1.servers.map((x) => x.id)).toEqual(["mcp:io.github.a/one", "mcp:io.github.b/two"]);
+    expect(p1.servers[0]).toMatchObject({ name: "io.github.a/one", repo: "a/one", packages: [{ registryType: "npm" }] });
+    expect(p1.servers[1].repo).toBeUndefined();
+    const p2 = await fetchMcpRegistry(s.fetch, p1.next);
+    expect(s.urls[1]).toContain("cursor=c2");
+    expect(p2.next).toBeUndefined();
+    expect(p2.servers.map((x) => x.id)).toEqual(["mcp:io.github.c/three"]);
+  });
+
+  it("throws on non-200 and on a body without a servers array", async () => {
+    const bad = (async () => new Response("no", { status: 500 })) as unknown as typeof globalThis.fetch;
+    await expect(fetchMcpRegistry(bad)).rejects.toThrow(/500/);
+    await expect(fetchMcpRegistry(stub([{ nope: 1 }]).fetch)).rejects.toThrow(/shape/);
+  });
+});
+
+describe("loadSeeds", () => {
+  it("returns exactly the three starter repos", () => {
+    expect(loadSeeds()).toEqual(["harnessprotocol/harness-kit", "anthropics/claude-plugins-official", "anthropics/skills"]);
+  });
+});
