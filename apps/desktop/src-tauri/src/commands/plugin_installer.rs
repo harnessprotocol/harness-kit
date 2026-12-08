@@ -140,7 +140,7 @@ fn is_executable_file(path: &Path) -> bool {
 }
 
 /// First executable file named `binary` on the `path_env` entries.
-fn find_in_path(binary: &str, path_env: &OsStr) -> Option<PathBuf> {
+pub(crate) fn find_in_path(binary: &str, path_env: &OsStr) -> Option<PathBuf> {
     std::env::split_paths(path_env)
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(binary))

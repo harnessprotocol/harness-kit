@@ -41,6 +41,12 @@ export interface ObserveOptions {
    * bundles only, and core still never reads the environment itself.
    */
   which?: (command: string) => Promise<string | null>;
+  /**
+   * macOS `.app` bundle lookup by name. When given, it replaces probing
+   * `/Applications` and `~/Applications` through the FsProvider: the desktop
+   * webview's fs scope does not cover those folders, so it asks Rust.
+   */
+  hasAppBundle?: (bundle: string) => Promise<boolean>;
 }
 
 /** One raw resource observed from a surface's config store. */
@@ -113,6 +119,14 @@ async function detectByAppOrBinary(
 ): Promise<boolean> {
   if (opts.platform === "darwin") {
     for (const bundle of descriptor.appBundles ?? []) {
+      if (opts.hasAppBundle) {
+        try {
+          if (await opts.hasAppBundle(bundle)) return true;
+        } catch {
+          // Treat a failed lookup as absent.
+        }
+        continue;
+      }
       for (const root of ["/Applications", fs.joinPath(opts.homeRoot, "Applications")]) {
         if (await fs.exists(`${root}/${bundle}`)) return true;
       }

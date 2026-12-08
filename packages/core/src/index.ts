@@ -573,6 +573,8 @@ export {
   isWritableHomePath,
 } from "./surfaces/write-scope.js";
 export type { HomeWriteScope } from "./surfaces/write-scope.js";
+export { homeReadScope, isReadableHomePath, detectionTargets } from "./surfaces/read-scope.js";
+export type { HomeReadScope } from "./surfaces/read-scope.js";
 export {
   EMPTY_PORTABILITY_STATE,
   readPortabilityState,
