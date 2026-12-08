@@ -8,6 +8,7 @@ import type {
   Item,
   ScanJob,
   ScanRecord,
+  ScanSummary,
   SearchQuery,
   SignableVersion,
   SignatureKind,
@@ -65,6 +66,7 @@ export class MemoryIndexRepository implements IndexRepository {
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
       if (q.kind && item.kind !== q.kind) continue;
+      if (q.idPrefix !== undefined && !item.id.startsWith(q.idPrefix)) continue;
       if (queryTokens.length > 0) {
         const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
@@ -97,6 +99,34 @@ export class MemoryIndexRepository implements IndexRepository {
     const list = this.versions.get(itemId);
     const last = list?.[list.length - 1];
     return last ? { ...last } : null;
+  }
+
+  async getVersion(itemId: string, digest: string): Promise<Version | null> {
+    const found = this.versions.get(itemId)?.find((v) => v.digest === digest);
+    return found ? { ...found } : null;
+  }
+
+  async listVersions(itemId: string, limit: number): Promise<Version[]> {
+    return [...(this.versions.get(itemId) ?? [])].reverse().slice(0, limit).map((v) => ({ ...v }));
+  }
+
+  async currentDigest(itemId: string): Promise<string | null> {
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const e = this.events[i]!;
+      if (e.itemId === itemId && e.type === "new-version" && e.digest !== undefined) return e.digest;
+    }
+    const list = this.versions.get(itemId);
+    return list?.[list.length - 1]?.digest ?? null;
+  }
+
+  async currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]> {
+    const out: ScanSummary[] = [];
+    for (const itemId of new Set(itemIds)) {
+      const digest = await this.currentDigest(itemId);
+      const scan = digest === null ? undefined : this.scans.get(`${itemId}\n${digest}`);
+      if (digest !== null && scan) out.push({ itemId, digest, label: scan.label, status: scan.report.scan_status });
+    }
+    return out;
   }
 
   async appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent> {

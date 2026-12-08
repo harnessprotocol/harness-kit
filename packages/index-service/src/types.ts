@@ -90,8 +90,19 @@ export type FlagName = keyof Flags;
 export interface SearchQuery {
   q?: string;
   kind?: ItemKind;
+  /** Only items whose id starts with this prefix. */
+  idPrefix?: string;
   limit: number;
   offset: number;
+}
+
+/** The stored scan of an item's current version, without the findings. */
+export interface ScanSummary {
+  itemId: string;
+  digest: string;
+  label: string;
+  /** The report's scan_status as stored: passed, warnings, failed or not_scanned. */
+  status: string;
 }
 
 export type SignatureKind = "version" | "blocklist";

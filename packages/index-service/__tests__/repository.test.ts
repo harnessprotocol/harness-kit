@@ -23,6 +23,7 @@ function version(itemId: string, digest: string): Version {
 }
 
 const DIGEST_A = "a".repeat(64);
+const DIGEST_B = "b".repeat(64);
 
 interface Harness {
   name: string;
@@ -86,6 +87,66 @@ for (const harness of harnesses) {
       expect(await repo.addVersion(version("gh:acme/pdf", DIGEST_A))).toBe(true);
       expect(await repo.addVersion(version("gh:acme/pdf", DIGEST_A))).toBe(false);
       expect((await repo.latestVersion("gh:acme/pdf"))?.digest).toBe(DIGEST_A);
+    });
+
+    it("getVersion and listVersions read versions, newest insertion first", async () => {
+      await repo.upsertItem(item("pdf", 1));
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_A));
+      await repo.addVersion({ ...version("gh:acme/pdf", DIGEST_B), commit: "c".repeat(40) });
+      expect((await repo.getVersion("gh:acme/pdf", DIGEST_B))?.commit).toBe("c".repeat(40));
+      expect(await repo.getVersion("gh:acme/pdf", "f".repeat(64))).toBeNull();
+      expect(await repo.getVersion("gh:acme/other", DIGEST_A)).toBeNull();
+      expect((await repo.listVersions("gh:acme/pdf", 10)).map((v) => v.digest)).toEqual([DIGEST_B, DIGEST_A]);
+      expect((await repo.listVersions("gh:acme/pdf", 1)).map((v) => v.digest)).toEqual([DIGEST_B]);
+    });
+
+    it("currentDigest follows the newest new-version event, not the latest insertion", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      await repo.upsertItem(item("pdf", 1));
+      expect(await repo.currentDigest("gh:acme/pdf")).toBeNull();
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_A));
+      // No event yet: the most recent version by insertion.
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_B));
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_B);
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_B });
+      // Revert to A: addVersion is a no-op, the event is the record.
+      expect(await repo.addVersion(version("gh:acme/pdf", DIGEST_A))).toBe(false);
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+      await repo.appendEvent({ at, type: "missing", itemId: "gh:acme/pdf" });
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/other", digest: DIGEST_B });
+      expect((await repo.latestVersion("gh:acme/pdf"))?.digest).toBe(DIGEST_B);
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+    });
+
+    it("currentScanSummaries returns the scan of each current version, skipping unscanned items", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      const report = (scan_status: string) => ({ scan_status, findings: [{ id: "big" }] }) as never;
+      await repo.upsertItem(item("pdf", 1));
+      await repo.upsertItem(item("xls", 1));
+      await repo.upsertItem(item("doc", 1));
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_A));
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_B));
+      await repo.addVersion(version("gh:acme/xls", DIGEST_A));
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: report("passed"), label: "No findings" });
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_B, report: report("failed"), label: "Critical" });
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+      const all = ["gh:acme/pdf", "gh:acme/xls", "gh:acme/doc", "gh:acme/missing"];
+      expect(await repo.currentScanSummaries(all)).toEqual([
+        { itemId: "gh:acme/pdf", digest: DIGEST_A, label: "No findings", status: "passed" },
+      ]);
+      expect(await repo.currentScanSummaries([])).toEqual([]);
+    });
+
+    it("searchItems limits to an id prefix, with a matching total", async () => {
+      await repo.upsertItem(item("pdf", 1));
+      await repo.upsertItem({ ...item("pdf", 1), id: "gh:other/pdf" });
+      await repo.upsertItem({ ...item("pdf", 1), id: "gh:acme_x/pdf" });
+      const res = await repo.searchItems({ idPrefix: "gh:acme/", limit: 10, offset: 0 });
+      expect(res.items.map((i) => i.id)).toEqual(["gh:acme/pdf"]);
+      expect(res.total).toBe(1);
+      expect((await repo.searchItems({ idPrefix: "gh:", limit: 10, offset: 0 })).total).toBe(3);
     });
 
     it("events are gap-free", async () => {
@@ -414,6 +475,31 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
       await expect(asRole("index_reader", (_r, run) => run("UPDATE signatures SET signature = 'x'"))).rejects.toThrow(/permission denied/);
     } finally {
       await pg.pool.query("TRUNCATE signatures");
+    }
+  });
+
+  it("index_reader runs every repository method the read API uses", async () => {
+    const at = "2026-12-01T00:00:00.000Z";
+    await pg.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+    await pg.setFlag("firstPartyOnly", true);
+    await pg.block({ itemId: "gh:acme/pdf", reason: "r", at });
+    await pg.putSignature({ ...stored, keyId: "k1" });
+    try {
+      await asRole("index_reader", async (repo) => {
+        expect((await repo.getFlags()).firstPartyOnly).toBe(true);
+        expect((await repo.searchItems({ q: "pdf", idPrefix: "gh:acme/", limit: 5, offset: 0 })).total).toBe(1);
+        expect((await repo.getItem("gh:acme/pdf"))?.id).toBe("gh:acme/pdf");
+        expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+        expect((await repo.getVersion("gh:acme/pdf", DIGEST_A))?.digest).toBe(DIGEST_A);
+        expect((await repo.listVersions("gh:acme/pdf", 5)).length).toBe(1);
+        expect((await repo.currentScanSummaries(["gh:acme/pdf"]))[0]?.status).toBe("passed");
+        expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("Clean");
+        expect((await repo.eventsSince(0, 10)).length).toBe(1);
+        expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("c2ln");
+      });
+    } finally {
+      await pg.pool.query("TRUNCATE events, blocklist, flags, signatures");
+      await pg.pool.query("UPDATE event_counter SET n = 0");
     }
   });
 

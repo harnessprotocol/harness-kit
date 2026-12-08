@@ -7,6 +7,7 @@ import type {
   Item,
   ScanJob,
   ScanRecord,
+  ScanSummary,
   SearchQuery,
   SignableVersion,
   SignatureKind,
@@ -22,6 +23,17 @@ export interface IndexRepository {
   /** Returns false when the digest is already present for the item. */
   addVersion(v: Version): Promise<boolean>;
   latestVersion(itemId: string): Promise<Version | null>;
+  getVersion(itemId: string, digest: string): Promise<Version | null>;
+  /** Newest insertion first. */
+  listVersions(itemId: string, limit: number): Promise<Version[]>;
+  /**
+   * The digest of the item's current version: the digest of its newest new-version event, since
+   * latestVersion is stale after a revert. With no such event, the most recent version by
+   * insertion. Null when the item has neither.
+   */
+  currentDigest(itemId: string): Promise<string | null>;
+  /** Scan label and status of each listed item's current version. Items with no scan are left out. */
+  currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]>;
   appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent>;
   eventsSince(seq: number, limit: number): Promise<IndexEvent[]>;
   /** First write wins: the scanner role cannot update a stored scan. */

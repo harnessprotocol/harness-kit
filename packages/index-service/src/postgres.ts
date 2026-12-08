@@ -14,6 +14,7 @@ import type {
   ItemStatus,
   ScanJob,
   ScanRecord,
+  ScanSummary,
   SearchQuery,
   SignableVersion,
   SignatureKind,
@@ -92,6 +93,24 @@ const FLAG_KEYS: Record<FlagName, string> = {
   firstPartyOnly: "first_party_only",
 };
 
+const VERSION_COLUMNS = "item_id, digest, commit, installed_digest, files, indexed_at";
+
+function versionFromRow(r: any): Version {
+  return {
+    itemId: r.item_id,
+    digest: r.digest,
+    ...(r.commit !== null ? { commit: r.commit } : {}),
+    installedDigest: r.installed_digest,
+    files: r.files,
+    indexedAt: iso(r.indexed_at),
+  };
+}
+
+/** The item's newest new-version event digest, else its newest version by insertion. $1 is the item id. */
+const CURRENT_DIGEST_SQL = `coalesce(
+  (SELECT digest FROM events WHERE item_id = $1 AND type = 'new-version' AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
+  (SELECT digest FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1))`;
+
 interface Queryable {
   query<R extends QueryResultRow = any>(text: string, values?: unknown[]): Promise<QueryResult<R>>;
 }
@@ -138,9 +157,10 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
     const text = q.q?.trim() ?? "";
-    const params: unknown[] = [text, q.kind ?? null];
+    const params: unknown[] = [text, q.kind ?? null, q.idPrefix ?? null];
     const where = `status = 'active'
       AND ($2::text IS NULL OR kind = $2)
+      AND ($3::text IS NULL OR starts_with(id, $3))
       AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))`;
     const total = await this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params);
     const rows = await this.db.query<ItemRow>(
@@ -150,7 +170,7 @@ export class PostgresIndexRepository implements IndexRepository {
                + ln(1 + coalesce(stars, 0))
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC,
                 id COLLATE "C"
-       LIMIT $3 OFFSET $4`,
+       LIMIT $4 OFFSET $5`,
       [...params, q.limit, q.offset],
     );
     return { items: rows.rows.map(itemFromRow), total: Number(total.rows[0]?.n ?? 0) };
@@ -167,21 +187,40 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async latestVersion(itemId: string): Promise<Version | null> {
+    return (await this.listVersions(itemId, 1))[0] ?? null;
+  }
+
+  async getVersion(itemId: string, digest: string): Promise<Version | null> {
     const result = await this.db.query(
-      `SELECT item_id, digest, commit, installed_digest, files, indexed_at
-       FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1`,
-      [itemId],
+      `SELECT ${VERSION_COLUMNS} FROM versions WHERE item_id = $1 AND digest = $2`,
+      [itemId, digest],
     );
-    const r = result.rows[0];
-    if (!r) return null;
-    return {
-      itemId: r.item_id,
-      digest: r.digest,
-      ...(r.commit !== null ? { commit: r.commit } : {}),
-      installedDigest: r.installed_digest,
-      files: r.files,
-      indexedAt: iso(r.indexed_at),
-    };
+    return result.rows[0] ? versionFromRow(result.rows[0]) : null;
+  }
+
+  async listVersions(itemId: string, limit: number): Promise<Version[]> {
+    const result = await this.db.query(
+      `SELECT ${VERSION_COLUMNS} FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT $2`,
+      [itemId, limit],
+    );
+    return result.rows.map(versionFromRow);
+  }
+
+  async currentDigest(itemId: string): Promise<string | null> {
+    const result = await this.db.query<{ digest: string | null }>(`SELECT ${CURRENT_DIGEST_SQL} AS digest`, [itemId]);
+    return result.rows[0]?.digest ?? null;
+  }
+
+  async currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]> {
+    if (itemIds.length === 0) return [];
+    const result = await this.db.query(
+      `SELECT i.id AS item_id, cur.digest, s.label, s.report->>'scan_status' AS status
+       FROM unnest($1::text[]) AS i(id)
+       CROSS JOIN LATERAL (SELECT ${CURRENT_DIGEST_SQL.replaceAll("$1", "i.id")} AS digest) cur
+       JOIN scans s ON s.item_id = i.id AND s.digest = cur.digest`,
+      [itemIds],
+    );
+    return result.rows.map((r) => ({ itemId: r.item_id, digest: r.digest, label: r.label, status: r.status ?? "" }));
   }
 
   async appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent> {

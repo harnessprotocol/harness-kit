@@ -11,6 +11,7 @@
     "crawl": "tsx src/bin/crawl.ts",
     "scan": "tsx src/bin/scan.ts",
     "sign": "tsx src/bin/sign.ts",
+    "serve": "tsx src/bin/server.ts",
     "test": "vitest run"
   },
   "dependencies": {

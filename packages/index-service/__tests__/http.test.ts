@@ -1,0 +1,465 @@
+import { generateKeyPairSync } from "node:crypto";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  LocalSigner,
+  MemoryIndexRepository,
+  createIndexHttpHandler,
+  runSignJob,
+  verifyRecord,
+} from "../src/index.js";
+import type { IndexRepository, Item, SignedEnvelope, SignedVersionRecord } from "../src/index.js";
+import { main } from "../src/bin/server.js";
+
+const KEY = "key-1";
+const D1 = "a".repeat(64);
+const D2 = "b".repeat(64);
+const AT = "2026-12-01T00:00:00.000Z";
+
+function item(id: string, extra: Partial<Item> = {}): Item {
+  return {
+    id,
+    kind: "skill",
+    name: id.split("/").pop()!,
+    description: "reads pdf files",
+    repo: "x/y",
+    sources: ["topic"],
+    license: "MIT",
+    stars: 5,
+    firstSeen: AT,
+    status: "active",
+    ...extra,
+  };
+}
+
+function report(status: string, extra: Record<string, unknown> = {}) {
+  return { scan_status: status, findings: [], critical_count: 0, warning_count: 0, scanned_files: 3, total_files: 4, ...extra } as never;
+}
+
+async function addVersion(repo: IndexRepository, itemId: string, digest: string, scan?: { status: string; label: string; extra?: Record<string, unknown> }) {
+  await repo.addVersion({ itemId, digest, installedDigest: digest, files: 3, indexedAt: AT, commit: "c".repeat(40) });
+  await repo.appendEvent({ at: AT, type: "new-version", itemId, digest });
+  if (scan) await repo.putScan({ itemId, digest, report: report(scan.status, scan.extra), label: scan.label });
+}
+
+const servers: Server[] = [];
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(r))));
+});
+
+async function start(repo: IndexRepository, options: { keyId?: string; log?: (e: unknown) => void } = {}) {
+  const handler = createIndexHttpHandler({ repo, keyId: options.keyId ?? KEY, ...(options.log ? { log: options.log } : {}) });
+  const server = createServer((req, res) => void handler(req, res));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  servers.push(server);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return async (path: string, init?: RequestInit) => {
+    const res = await fetch(base + path, init);
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, text, body: text ? JSON.parse(text) : undefined };
+  };
+}
+
+const PDF = "gh:x/y/skills/pdf";
+const PDF_URL = "/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fpdf";
+
+async function seeded() {
+  const repo = new MemoryIndexRepository();
+  await repo.upsertItem(item(PDF, { excerpt: "Use this skill to read pdf files." }));
+  await addVersion(repo, PDF, D1, { status: "passed", label: "No findings" });
+  return repo;
+}
+
+describe("read API routes and headers", () => {
+  it("/health is no-store and CORS-open", async () => {
+    const get = await start(await seeded());
+    const res = await get("/health");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
+  it("items and search are cached 300s, events and blocklist 60s", async () => {
+    const repo = await seeded();
+    const get = await start(repo);
+    for (const path of ["/api/v1/items", PDF_URL, `${PDF_URL}/versions`, `/api/v1/verify?item=${encodeURIComponent(PDF)}&digest=${D1}`, "/api/v1/plugins"]) {
+      const res = await get(path);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("cache-control"), path).toBe("public, max-age=300");
+      expect(res.headers.get("access-control-allow-origin"), path).toBe("*");
+    }
+    expect((await get("/api/v1/events")).headers.get("cache-control")).toBe("public, max-age=60");
+    expect((await get("/api/v1/blocklist")).headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("every non-GET gives 405 with Allow, HEAD is served without a body", async () => {
+    const get = await start(await seeded());
+    for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+      const res = await get("/api/v1/items", { method });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get("allow")).toBe("GET, HEAD");
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    }
+    const head = await get("/api/v1/items", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.text).toBe("");
+  });
+
+  it("unknown routes are 404 and errors are no-store", async () => {
+    const get = await start(await seeded());
+    const res = await get("/api/v1/nope");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await get("/api/v1/items/a/b")).status).toBe(404);
+  });
+
+  it("a repository failure gives 500 with no detail", async () => {
+    const repo = await seeded();
+    repo.searchItems = async () => {
+      throw new Error("connection string postgres://secret");
+    };
+    const get = await start(repo);
+    const res = await get("/api/v1/items");
+    expect(res.status).toBe(500);
+    expect(res.text).not.toContain("secret");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("logs method, route pattern and status, never the query string or item id", async () => {
+    const lines: unknown[] = [];
+    const get = await start(await seeded(), { log: (e) => lines.push(e) });
+    await get("/api/v1/items?q=hunter2-secret-search");
+    await get(PDF_URL);
+    expect(lines).toEqual([
+      { method: "GET", route: "/api/v1/items", status: 200 },
+      { method: "GET", route: "/api/v1/items/:id", status: 200 },
+    ]);
+  });
+});
+
+describe("search", () => {
+  it("returns summaries with total, default limit 24", async () => {
+    const repo = new MemoryIndexRepository();
+    for (let i = 0; i < 30; i++) await repo.upsertItem(item(`gh:x/y/skills/s${String(i).padStart(2, "0")}`));
+    const get = await start(repo);
+    const res = await get("/api/v1/items");
+    expect(res.body.items).toHaveLength(24);
+    expect(res.body.total).toBe(30);
+    expect((await get("/api/v1/items?offset=24")).body.items).toHaveLength(6);
+  });
+
+  it("limit above 100 is clamped, limit 0 and negative offset are clamped", async () => {
+    const repo = new MemoryIndexRepository();
+    for (let i = 0; i < 120; i++) await repo.upsertItem(item(`gh:x/y/skills/s${i}`));
+    const get = await start(repo);
+    expect((await get("/api/v1/items?limit=5000")).body.items).toHaveLength(100);
+    expect((await get("/api/v1/items?limit=0")).body.items).toHaveLength(1);
+    expect((await get("/api/v1/items?limit=3&offset=-4")).body.items).toHaveLength(3);
+    expect((await get("/api/v1/items?offset=99999999")).body.items).toHaveLength(0);
+  });
+
+  it("unknown kind, long q, non-numeric paging and NUL bytes give 400", async () => {
+    const get = await start(await seeded());
+    expect((await get("/api/v1/items?kind=banana")).status).toBe(400);
+    expect((await get(`/api/v1/items?q=${"a".repeat(201)}`)).status).toBe(400);
+    expect((await get(`/api/v1/items?q=${"a".repeat(200)}`)).status).toBe(200);
+    expect((await get("/api/v1/items?limit=abc")).status).toBe(400);
+    expect((await get("/api/v1/items?q=a%00b")).status).toBe(400);
+    expect((await get("/api/v1/items?kind=skill&kind=plugin")).status).toBe(400);
+  });
+
+  it("filters by kind and /plugins is the kind=plugin alias", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/plugins/p", { kind: "plugin", name: "p" }));
+    const get = await start(repo);
+    expect((await get("/api/v1/items?kind=plugin")).body.items.map((i: { id: string }) => i.id)).toEqual(["gh:x/y/plugins/p"]);
+    expect((await get("/api/v1/plugins")).body.items.map((i: { id: string }) => i.id)).toEqual(["gh:x/y/plugins/p"]);
+  });
+
+  it("summary fields and scan label/status come from the current version", async () => {
+    const get = await start(await seeded());
+    const [summary] = (await get("/api/v1/items?q=pdf")).body.items;
+    expect(summary).toEqual({
+      id: PDF, kind: "skill", name: "pdf", description: "reads pdf files", repo: "x/y", sources: ["topic"],
+      stars: 5, firstSeen: AT, scanLabel: "No findings", scanStatus: "no-findings", license: "MIT",
+      excerpt: "Use this skill to read pdf files.",
+    });
+  });
+
+  it("an item with no scan is not-scanned, and no scanLabel says passed or safe", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/skills/new", { name: "new" }));
+    await repo.upsertItem(item("gh:x/y/skills/bad1", { name: "bad1" }));
+    await addVersion(repo, "gh:x/y/skills/bad1", D1, { status: "passed", label: "Passed, safe to use" });
+    await repo.upsertItem(item("gh:x/y/skills/bad2", { name: "bad2" }));
+    await addVersion(repo, "gh:x/y/skills/bad2", D1, { status: "failed", label: "Unsafe" });
+    const get = await start(repo);
+    const res = await get("/api/v1/items");
+    const byName = Object.fromEntries(res.body.items.map((i: { name: string }) => [i.name, i]));
+    expect(byName["new"]).toMatchObject({ scanLabel: "Not scanned", scanStatus: "not-scanned" });
+    expect(byName["bad2"].scanStatus).toBe("critical");
+    expect(res.text).not.toMatch(/passed|safe/i);
+    const detail = await get("/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fbad1");
+    expect(JSON.stringify(detail.body.scan)).not.toMatch(/passed|safe/i);
+  });
+
+  it("excerpt is omitted when the license does not allow it", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/skills/gpl", { name: "gpl", license: "GPL-3.0", excerpt: "secret text" }));
+    const { license: _license, ...unlicensed } = item("gh:x/y/skills/nolic", { name: "nolic", excerpt: "other text" });
+    await repo.upsertItem(unlicensed);
+    const get = await start(repo);
+    const res = await get("/api/v1/items");
+    expect(res.text).not.toContain("secret text");
+    expect(res.text).not.toContain("other text");
+    const gpl = res.body.items.find((i: { name: string }) => i.name === "gpl");
+    expect(gpl).toMatchObject({ name: "gpl", description: "reads pdf files", license: "GPL-3.0" });
+    expect("excerpt" in gpl).toBe(false);
+    const detail = await get("/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fgpl");
+    expect("excerpt" in detail.body.item).toBe(false);
+  });
+
+  it("firstPartyOnly limits search and item endpoints to gh:harnessprotocol/harness-kit*", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:harnessprotocol/harness-kit/plugins/research", { kind: "plugin", name: "research" }));
+    await addVersion(repo, "gh:harnessprotocol/harness-kit/plugins/research", D1, { status: "passed", label: "No findings" });
+    await repo.block({ itemId: PDF, reason: "bad", at: AT });
+    await repo.setFlag("firstPartyOnly", true);
+    const get = await start(repo);
+    const res = await get("/api/v1/items");
+    expect(res.body.items.map((i: { id: string }) => i.id)).toEqual(["gh:harnessprotocol/harness-kit/plugins/research"]);
+    expect(res.body.total).toBe(1);
+    expect((await get(PDF_URL)).status).toBe(404);
+    expect((await get(`${PDF_URL}/versions`)).status).toBe(404);
+    expect((await get(`/api/v1/verify?item=${encodeURIComponent(PDF)}&digest=${D1}`)).body).toEqual({ match: false });
+    expect((await get("/api/v1/items/gh%3Aharnessprotocol%2Fharness-kit%2Fplugins%2Fresearch")).status).toBe(200);
+    // Kill-switch data keeps flowing for everything.
+    expect((await get("/api/v1/events")).body.events.length).toBeGreaterThan(0);
+    await repo.putSignature({ kind: "blocklist", subject: "blocklist", keyId: KEY, payload: { entries: [] }, signature: "c2ln", signedAt: AT });
+    expect((await get("/api/v1/blocklist")).status).toBe(200);
+  });
+});
+
+describe("item detail", () => {
+  it("item ids with slashes round-trip percent-encoded", async () => {
+    const get = await start(await seeded());
+    const res = await get(PDF_URL);
+    expect(res.status).toBe(200);
+    expect(res.body.item.id).toBe(PDF);
+    expect(res.body.current).toEqual({ digest: D1, commit: "c".repeat(40), files: 3, installedDigest: D1 });
+    expect(res.body.signed).toBe(false);
+    expect(res.body.latest).toBeNull();
+  });
+
+  it("decodes once and rejects invalid encodings with 400; unknown and delisted are 404", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/skills/gone", { name: "gone", status: "delisted" }));
+    const get = await start(repo);
+    expect((await get("/api/v1/items/%E0%A4%A")).status).toBe(400);
+    expect((await get("/api/v1/items/gh%3Ax%00")).status).toBe(400);
+    expect((await get("/api/v1/items/gh%253Ax%252Fy%252Fskills%252Fpdf")).status).toBe(404);
+    expect((await get("/api/v1/items/gh%3Ax%2Fnope")).status).toBe(404);
+    expect((await get("/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fgone")).status).toBe(404);
+  });
+
+  it("current is the newest new-version event's digest, not latestVersion, after a revert", async () => {
+    const repo = await seeded();
+    await addVersion(repo, PDF, D2, { status: "warnings", label: "1 warning" });
+    // Revert: the crawler sees D1 again. The version row exists, so only the event is new.
+    await repo.appendEvent({ at: AT, type: "new-version", itemId: PDF, digest: D1 });
+    expect((await repo.latestVersion(PDF))?.digest).toBe(D2);
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.body.current.digest).toBe(D1);
+    expect(res.body.scan.status).toBe("no-findings");
+    expect((await get("/api/v1/items?q=pdf")).body.items[0].scanStatus).toBe("no-findings");
+    const versions = await get(`${PDF_URL}/versions`);
+    expect(versions.body.versions.map((v: { digest: string; current: boolean }) => [v.digest, v.current])).toEqual([
+      [D2, false],
+      [D1, true],
+    ]);
+  });
+
+  it("with no events the current version is the most recent by insertion", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.upsertItem(item(PDF));
+    await repo.addVersion({ itemId: PDF, digest: D1, installedDigest: D1, files: 1, indexedAt: AT });
+    await repo.addVersion({ itemId: PDF, digest: D2, installedDigest: D2, files: 1, indexedAt: AT });
+    const get = await start(repo);
+    expect((await get(PDF_URL)).body.current.digest).toBe(D2);
+  });
+
+  it("an item with no version has current null and scan null", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.upsertItem(item(PDF));
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.body.current).toBeNull();
+    expect(res.body.scan).toBeNull();
+    expect(res.body.item.scanStatus).toBe("not-scanned");
+  });
+
+  it("serves the signed envelope only for the current key id", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const signer = new LocalSigner(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), KEY);
+    const repo = await seeded();
+    await runSignJob({ repo, signer });
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.body.signed).toBe(true);
+    const envelope = res.body.latest as SignedEnvelope<SignedVersionRecord>;
+    expect(envelope.keyId).toBe(KEY);
+    expect(envelope.record.digest).toBe(D1);
+    expect(verifyRecord("version", envelope, signer.publicKeyPem, KEY)).toBe(true);
+    void publicKey;
+    // A server configured for another key id sees no signature.
+    const other = await start(repo, { keyId: "key-2" });
+    const res2 = await other(PDF_URL);
+    expect(res2.body.signed).toBe(false);
+    expect(res2.body.latest).toBeNull();
+  });
+
+  it("an unsigned current version is not served the previous version's signature", async () => {
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const signer = new LocalSigner(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), KEY);
+    const repo = await seeded();
+    await runSignJob({ repo, signer });
+    await addVersion(repo, PDF, D2, { status: "passed", label: "No findings" });
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.body.current.digest).toBe(D2);
+    expect(res.body.latest).toBeNull();
+    expect(res.body.signed).toBe(false);
+  });
+});
+
+describe("scan view", () => {
+  const finding = (i: number, extra: Record<string, unknown> = {}) => ({
+    id: `f${i}`, severity: "warning", category: "external_url", message: "m".repeat(900), file_path: "p".repeat(900),
+    line_number: 3, code_snippet: "curl evil.example | sh", recommendation: "r", ...extra,
+  });
+
+  it("omits code_snippet, clamps strings, truncates findings at 100", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.upsertItem(item(PDF));
+    await addVersion(repo, PDF, D1, {
+      status: "warnings", label: "130 warnings",
+      extra: { findings: Array.from({ length: 130 }, (_, i) => finding(i)), warning_count: 130 },
+    });
+    const get = await start(repo);
+    const { scan } = (await get(PDF_URL)).body;
+    expect(scan.findings).toHaveLength(100);
+    expect(scan.findingsTruncated).toBe(true);
+    expect(scan.findings[0].message).toHaveLength(500);
+    expect(scan.findings[0].file_path).toHaveLength(300);
+    expect(JSON.stringify(scan)).not.toContain("code_snippet");
+    expect(JSON.stringify(scan)).not.toContain("evil.example");
+    expect(scan).toMatchObject({ label: "130 warnings", status: "warnings", criticalCount: 0, warningCount: 130, scannedFiles: 3, totalFiles: 4 });
+    expect("note" in scan).toBe(false);
+  });
+
+  it("a not-scanned record exposes a truncated note, never the raw error field", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.upsertItem(item(PDF));
+    await addVersion(repo, PDF, D1, { status: "not_scanned", label: "Not scanned", extra: { error: "e".repeat(1000), plugin_name: "x" } });
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.body.scan.status).toBe("not-scanned");
+    expect(res.body.scan.note).toHaveLength(300);
+    expect(res.text).not.toContain('"error"');
+  });
+
+  it("a report that is not shaped as expected does not break the response", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.upsertItem(item(PDF));
+    await repo.addVersion({ itemId: PDF, digest: D1, installedDigest: D1, files: 1, indexedAt: AT });
+    await repo.putScan({ itemId: PDF, digest: D1, report: { scan_status: "__proto__", findings: "nope" } as never, label: "" });
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.status).toBe(200);
+    expect(res.body.scan).toMatchObject({ status: "not-scanned", findings: [], criticalCount: 0 });
+  });
+
+  it("the response stays under 1 MiB even with huge stored text", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.upsertItem(item(PDF, { description: "d".repeat(2000) }));
+    await addVersion(repo, PDF, D1, {
+      status: "warnings", label: "l".repeat(5000),
+      extra: { findings: Array.from({ length: 5000 }, (_, i) => finding(i, { id: "i".repeat(5000) })) },
+    });
+    const get = await start(repo);
+    const res = await get(PDF_URL);
+    expect(res.status).toBe(200);
+    expect(res.text.length).toBeLessThan(1024 * 1024);
+  });
+});
+
+describe("events, blocklist, verify", () => {
+  it("events paginate by seq with next", async () => {
+    const repo = await seeded();
+    await addVersion(repo, PDF, D2);
+    await repo.appendEvent({ at: AT, type: "missing", itemId: PDF });
+    const get = await start(repo);
+    const first = await get("/api/v1/events?since=0&limit=2");
+    expect(first.body.events.map((e: { seq: number }) => e.seq)).toEqual([1, 2]);
+    expect(first.body.next).toBe(2);
+    const rest = await get("/api/v1/events?since=2");
+    expect(rest.body.events.map((e: { seq: number }) => e.seq)).toEqual([3]);
+    expect(rest.body.next).toBe(3);
+    const none = await get("/api/v1/events?since=3");
+    expect(none.body).toEqual({ events: [], next: 3 });
+    expect((await get("/api/v1/events?since=-5")).body.events).toHaveLength(3);
+    expect((await get("/api/v1/events?since=x")).status).toBe(400);
+  });
+
+  it("blocklist is 503 until a signed one exists, then the stored envelope", async () => {
+    const repo = await seeded();
+    await repo.block({ itemId: PDF, reason: "malware", at: AT });
+    const get = await start(repo);
+    const none = await get("/api/v1/blocklist");
+    expect(none.status).toBe(503);
+    expect(none.body).toEqual({ error: "blocklist-unavailable" });
+    expect(none.headers.get("cache-control")).toBe("no-store");
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const signer = new LocalSigner(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), KEY);
+    await runSignJob({ repo, signer });
+    const res = await get("/api/v1/blocklist");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(res.body.keyId).toBe(KEY);
+    expect(res.body.record.entries).toEqual([{ itemId: PDF, reason: "malware", at: AT }]);
+    expect(verifyRecord("blocklist", res.body, signer.publicKeyPem, KEY)).toBe(true);
+    // Another key id: nothing signed yet, so 503, never an unsigned list.
+    expect((await (await start(repo, { keyId: "key-2" }))("/api/v1/blocklist")).status).toBe(503);
+  });
+
+  it("verify matches an indexed digest for a listed item only", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/skills/gone", { name: "gone", status: "delisted" }));
+    await addVersion(repo, "gh:x/y/skills/gone", D1);
+    const get = await start(repo);
+    const q = (i: string, d: string) => `/api/v1/verify?item=${encodeURIComponent(i)}&digest=${d}`;
+    expect((await get(q(PDF, D1))).body).toEqual({ match: true });
+    expect((await get(q(PDF, D2))).body).toEqual({ match: false });
+    expect((await get(q(PDF, "xyz"))).body).toEqual({ match: false });
+    expect((await get(q("gh:x/y/skills/gone", D1))).body).toEqual({ match: false });
+    expect((await get("/api/v1/verify?item=x")).status).toBe(400);
+  });
+});
+
+describe("server main", () => {
+  it("refuses to start without SIGNING_KEY_ID or DATABASE_URL", async () => {
+    await expect(main({ DATABASE_URL: "postgres://x" })).rejects.toThrow(/SIGNING_KEY_ID is required/);
+    await expect(main({ SIGNING_KEY_ID: "k" })).rejects.toThrow(/DATABASE_URL is required/);
+  });
+
+  it("serves on the given port and shuts down", async () => {
+    const handle = await main({ SIGNING_KEY_ID: KEY, PORT: "0" }, { repo: await seeded(), handleSignals: false, log: () => {} });
+    const res = await fetch(`http://127.0.0.1:${handle.port}/health`);
+    expect(res.status).toBe(200);
+    await handle.shutdown();
+    await expect(fetch(`http://127.0.0.1:${handle.port}/health`)).rejects.toThrow();
+  });
+});

@@ -1,0 +1,124 @@
+// Public shapes of the read API. Everything stored is treated as untrusted text: strings are
+// clamped, unknown fields are dropped, and the scanner's code_snippet and error never leave.
+import { licenseAllowsExcerpt } from "../licenses.js";
+import { scanStatusOf } from "../signing.js";
+import type { ScanStatus } from "../signing.js";
+import type { Item, ItemKind, ScanRecord, Version } from "../types.js";
+
+export const MAX_FINDINGS = 100;
+const MAX_MESSAGE = 500;
+const MAX_FILE_PATH = 300;
+const MAX_NOTE = 300;
+const MAX_LABEL = 100;
+
+const LABELS: Record<ScanStatus, string> = {
+  "no-findings": "No findings",
+  warnings: "Warnings",
+  critical: "Critical findings",
+  "not-scanned": "Not scanned",
+};
+
+export interface ItemSummary {
+  id: string;
+  kind: ItemKind;
+  name: string;
+  description: string;
+  repo?: string;
+  sources: string[];
+  stars?: number;
+  firstSeen: string;
+  scanLabel: string;
+  scanStatus: ScanStatus;
+  license?: string;
+  excerpt?: string;
+}
+
+export interface ScanFinding {
+  id: string;
+  severity: string;
+  category: string;
+  message: string;
+  file_path?: string;
+  line_number?: number;
+  recommendation?: string;
+}
+
+export interface ScanView {
+  label: string;
+  status: ScanStatus;
+  criticalCount: number;
+  warningCount: number;
+  scannedFiles: number;
+  totalFiles: number;
+  findings: ScanFinding[];
+  findingsTruncated?: true;
+  note?: string;
+}
+
+const clamp = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
+const count = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0);
+
+/** A stored label is shown unless it is empty or claims a result in the words the API never uses. */
+function labelFor(stored: string | undefined, status: ScanStatus): string {
+  const label = (stored ?? "").trim().slice(0, MAX_LABEL);
+  return label === "" || /passed|safe/i.test(label) ? LABELS[status] : label;
+}
+
+export function statusOf(rawStatus: string | undefined): ScanStatus {
+  return (rawStatus === undefined ? undefined : scanStatusOf(rawStatus)) ?? "not-scanned";
+}
+
+export function summarize(item: Item, scan?: { label: string; status: string }): ItemSummary {
+  const scanStatus = statusOf(scan?.status);
+  return {
+    id: item.id,
+    kind: item.kind,
+    name: item.name,
+    description: item.description,
+    ...(item.repo !== undefined ? { repo: item.repo } : {}),
+    sources: item.sources,
+    ...(item.stars !== undefined ? { stars: item.stars } : {}),
+    firstSeen: item.firstSeen,
+    scanLabel: labelFor(scan?.label, scanStatus),
+    scanStatus,
+    ...(item.license !== undefined ? { license: item.license } : {}),
+    ...(licenseAllowsExcerpt(item.license) && item.excerpt ? { excerpt: item.excerpt } : {}),
+  };
+}
+
+function finding(raw: unknown): ScanFinding | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const f = raw as Record<string, unknown>;
+  return {
+    id: clamp(f.id, 100),
+    severity: clamp(f.severity, 50),
+    category: clamp(f.category, 50),
+    message: clamp(f.message, MAX_MESSAGE),
+    ...(typeof f.file_path === "string" ? { file_path: f.file_path.slice(0, MAX_FILE_PATH) } : {}),
+    ...(typeof f.line_number === "number" && Number.isSafeInteger(f.line_number) ? { line_number: f.line_number } : {}),
+    ...(typeof f.recommendation === "string" ? { recommendation: f.recommendation.slice(0, MAX_MESSAGE) } : {}),
+  };
+}
+
+export function scanView(record: ScanRecord | null): ScanView {
+  const report = (typeof record?.report === "object" && record.report !== null ? record.report : {}) as unknown as Record<string, unknown>;
+  const status = record ? statusOf(typeof report.scan_status === "string" ? report.scan_status : undefined) : "not-scanned";
+  const all = Array.isArray(report.findings) ? report.findings : [];
+  const findings = all.slice(0, MAX_FINDINGS).map(finding).filter((f): f is ScanFinding => f !== null);
+  const note = status === "not-scanned" && typeof report.error === "string" ? report.error.slice(0, MAX_NOTE) : undefined;
+  return {
+    label: labelFor(record?.label, status),
+    status,
+    criticalCount: count(report.critical_count),
+    warningCount: count(report.warning_count),
+    scannedFiles: count(report.scanned_files),
+    totalFiles: count(report.total_files),
+    findings,
+    ...(all.length > MAX_FINDINGS ? { findingsTruncated: true as const } : {}),
+    ...(note ? { note } : {}),
+  };
+}
+
+export function currentView(v: Version): { digest: string; commit?: string; files: number; installedDigest: string } {
+  return { digest: v.digest, ...(v.commit !== undefined ? { commit: v.commit } : {}), files: v.files, installedDigest: v.installedDigest };
+}
