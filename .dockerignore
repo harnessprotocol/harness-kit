@@ -3,6 +3,9 @@
 **/.turbo
 **/.env
 **/.env.*
+# Credentials google-github-actions/auth writes into the workspace.
+gha-creds-*.json
+**/gha-creds-*.json
 **/__tests__
 **/coverage
 .git

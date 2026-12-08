@@ -92,6 +92,8 @@ jobs:
       IMAGE_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: google-github-actions/auth@v3
         with:
@@ -108,14 +110,20 @@ jobs:
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/index-service:${IMAGE_TAG}"
           docker build -f packages/index-service/Dockerfile -t "$IMAGE" .
           docker push "$IMAGE"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          # Deploy by digest, so every service and job runs exactly the bytes just pushed.
+          IMAGE_REF="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
+          case "$IMAGE_REF" in
+            *@sha256:*) ;;
+            *) echo "could not resolve the pushed image digest" >&2; exit 1 ;;
+          esac
+          echo "IMAGE_REF=$IMAGE_REF" >> "$GITHUB_ENV"
 
       - name: Update the read API service
-        run: gcloud run services update index-api --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE"
+        run: gcloud run services update index-api --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE_REF"
 
       # Image swap only. No job is executed here; an operator runs index-migrate.
       - name: Update jobs
         run: |
           for job in index-crawl index-scan index-sign index-migrate; do
-            gcloud run jobs update "$job" --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE"
+            gcloud run jobs update "$job" --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE_REF"
           done

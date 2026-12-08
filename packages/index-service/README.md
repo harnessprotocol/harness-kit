@@ -32,7 +32,7 @@ Nothing here logs a secret, a connection string or a query string.
 
 ## Operations
 
-One container image (`packages/index-service/Dockerfile`, built from the repository root) runs every bin. The command picks the entry; the default is the read API. The image runs as the non-root `node` user with `NODE_ENV=production` and holds no secrets: all config comes from env at run time.
+One container image (`packages/index-service/Dockerfile`, built from the repository root) runs every bin. The command picks the entry; the default is the read API. The image runs as the non-root `node` user with `NODE_ENV=production`; its code is owned by root, so the process cannot change it. It holds no secrets: all config comes from env at run time.
 
 | Command | Runs as | Cloud Run resource |
 |---|---|---|
@@ -49,9 +49,13 @@ Migrations are run manually via the `index-migrate` job. A deploy only swaps ima
 
 `blocked` and `verify` responses are cached for up to 300 seconds (`Cache-Control: public, max-age=300`), as are search results and item pages. Consumers that must act on a block sooner read the signed blocklist.
 
+### Database connections
+
+Every bin opens its pool from a plain `DATABASE_URL` (`src/db.ts`: 10 s connect timeout, statement timeout 10 s, or 5 min for crawl and migrate). Cloud SQL IAM database login does not work with a plain connection string: it needs either password users whose URLs come from Secret Manager, or the Cloud SQL Node connector with IAM auth. The infrastructure step decides which; until then the bins expect a password-bearing `DATABASE_URL`.
+
 ### Deploy workflow
 
-`.github/workflows/index-service.yml` runs tests on pull requests and on pushes to `main`. The `deploy` job runs only on `main` (push or manual dispatch) and only when the repository variable `GCP_PROJECT` is set, so the workflow stays green before the infrastructure exists. It authenticates with workload identity federation (no keys, no secrets), pushes an image tagged with the commit SHA to Artifact Registry, and updates the service and jobs to that image.
+`.github/workflows/index-service.yml` runs tests on pull requests and on pushes to `main`. The `deploy` job runs only on `main` (push or manual dispatch) and only when the repository variable `GCP_PROJECT` is set, so the workflow stays green before the infrastructure exists. It authenticates with workload identity federation (no keys, no secrets), pushes an image tagged with the commit SHA to Artifact Registry, and updates the service and jobs to that image by its `sha256` digest. Its checkout keeps no git credentials, and the image never contains the `gha-creds-*.json` file the auth step writes.
 
 Repository variables it expects (names only):
 

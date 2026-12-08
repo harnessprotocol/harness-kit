@@ -28,15 +28,16 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter "@harness-ki
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=prod-deps --chown=node:node /app ./
-COPY --from=build --chown=node:node /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=build --chown=node:node /app/packages/shared/dist ./packages/shared/dist
-COPY --from=build --chown=node:node /app/packages/core/package.json ./packages/core/package.json
-COPY --from=build --chown=node:node /app/packages/core/dist ./packages/core/dist
-COPY --from=build --chown=node:node /app/packages/index-service/package.json ./packages/index-service/package.json
-COPY --from=build --chown=node:node /app/packages/index-service/dist ./packages/index-service/dist
-COPY --from=build --chown=node:node /app/packages/index-service/migrations ./packages/index-service/migrations
-COPY --from=build --chown=node:node /app/packages/index-service/seeds.json ./packages/index-service/seeds.json
+# Code stays root-owned and read-only to the app user: the process never writes its own files.
+COPY --from=prod-deps /app ./
+COPY --from=build /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=build /app/packages/shared/dist ./packages/shared/dist
+COPY --from=build /app/packages/core/package.json ./packages/core/package.json
+COPY --from=build /app/packages/core/dist ./packages/core/dist
+COPY --from=build /app/packages/index-service/package.json ./packages/index-service/package.json
+COPY --from=build /app/packages/index-service/dist ./packages/index-service/dist
+COPY --from=build /app/packages/index-service/migrations ./packages/index-service/migrations
+COPY --from=build /app/packages/index-service/seeds.json ./packages/index-service/seeds.json
 USER node
 WORKDIR /app/packages/index-service
 EXPOSE 8080
