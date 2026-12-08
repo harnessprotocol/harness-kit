@@ -15,7 +15,7 @@ import {
   resolveProfileLayers,
   resourcesToProfile,
   stableSerialize,
-  skillDirectoryDigest,
+  matchesSkillDirectoryDigest,
   validateHarness,
 } from "@harness-kit/core";
 import type {
@@ -107,7 +107,7 @@ async function readState(fs: TauriFsProvider) {
   return readPortabilityState(await fs.readFile(path));
 }
 
-async function retainManagedSourceOnlyResources(
+export async function retainManagedSourceOnlyResources(
   fs: TauriFsProvider,
   current: HarnessResource[],
   state: PortabilityState,
@@ -134,17 +134,21 @@ async function retainManagedSourceOnlyResources(
     const currentIndex = indexByKey.get(key);
     if (currentIndex !== undefined) {
       const currentResource = result[currentIndex];
-      const deployedDigest = skillOwnership.length > 0
-        ? skillDirectoryDigest(skillOwnership.map((entry) => {
+      const deployedEntries = skillOwnership.length > 0
+        ? skillOwnership.map((entry) => {
             const segments = entry.path.split(/[\\/]+/);
             const aliasIndex = segments.lastIndexOf(base.alias);
             return { path: segments.slice(aliasIndex + 1).join("/"), digest: entry.digest.slice("sha256:".length) };
-          }))
+          })
         : undefined;
       const currentDigest = base.identity.kind === "skill"
         ? (currentResource.value as { integrity?: { sha256?: string } }).integrity?.sha256
         : undefined;
-      if (bytesIntact && (base.identity.kind !== "skill" || currentDigest === deployedDigest)) result[currentIndex] = base;
+      // A pin made before the byte-order digest still matches through the legacy form.
+      const digestMatches = deployedEntries === undefined
+        ? currentDigest === undefined
+        : currentDigest !== undefined && matchesSkillDirectoryDigest(deployedEntries, currentDigest);
+      if (bytesIntact && (base.identity.kind !== "skill" || digestMatches)) result[currentIndex] = base;
       continue;
     }
     const sourceOnly = TARGETS.every((target) => capabilityForResource(target, base, "capture") !== "native");

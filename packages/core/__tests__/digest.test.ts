@@ -47,10 +47,12 @@ describe("skill directory digest", () => {
     expect(matchesSkillDirectoryDigest(files, "0".repeat(64))).toBe(false);
   });
 
+  // Format: digest = sha256 hex of JSON.stringify([{path, digest}]) with entries
+  // sorted by UTF-16 code unit order; `digest` is the sha256 hex of the file bytes.
   describe("vectors", () => {
     it("covers the required cases", () => {
       expect(vectors.map((v) => v.name)).toEqual(
-        expect.arrayContaining(["ascii", "mixed-case", "nested", "binary"]),
+        expect.arrayContaining(["ascii", "mixed-case", "nested", "binary", "unicode-order"]),
       );
     });
     for (const vector of vectors) {
@@ -64,6 +66,13 @@ describe("skill directory digest", () => {
         expect(digest).toBe(vector.digest);
       });
     }
+  });
+
+  it("unicode-order vector separates UTF-16 order from UTF-8 byte order", () => {
+    const paths = vectors.find((v) => v.name === "unicode-order")!.files.map((f) => f.path);
+    const utf16 = [...paths].sort((l, r) => (l < r ? -1 : l > r ? 1 : 0));
+    const utf8 = [...paths].sort((l, r) => Buffer.compare(Buffer.from(l), Buffer.from(r)));
+    expect(utf16).not.toEqual(utf8);
   });
 
   it("integrity accepts a legacy pin", async () => {

@@ -70,5 +70,31 @@
       }
     ],
     "digest": "ed6e771d041c25d79349cdd7db30e5b8cccf4f4eb64ddb8a40a8189cb8b94d6c"
+  },
+  {
+    "name": "unicode-order",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "contentBase64": "dW5pY29kZQ=="
+      },
+      {
+        "path": "😀.md",
+        "contentBase64": "YXN0cmFs"
+      },
+      {
+        "path": "Ａ.md",
+        "contentBase64": "ZnVsbHdpZHRo"
+      },
+      {
+        "path": "é.md",
+        "contentBase64": "YWNjZW50"
+      },
+      {
+        "path": "q\"uote\\.md",
+        "contentBase64": "ZXNjYXBlcw=="
+      }
+    ],
+    "digest": "ca3ee6e90d0fc5780f50d894e53e1424ef89860a914fe1b949849a159d7a4bfa"
   }
 ]

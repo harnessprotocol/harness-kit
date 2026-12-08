@@ -17,7 +17,7 @@ import {
   reconcileResources,
   resolveProfileLayers,
   resolveReconciliationPlan,
-  skillDirectoryDigest,
+  matchesSkillDirectoryDigest,
   stableSerialize,
   validateHarness,
 } from "@harness-kit/core";
@@ -227,7 +227,7 @@ function normalizeCapturedIdentity(
   });
 }
 
-async function retainManagedSourceOnlyResources(
+export async function retainManagedSourceOnlyResources(
   root: string,
   current: HarnessResource[],
   state: PortabilityState,
@@ -260,19 +260,23 @@ async function retainManagedSourceOnlyResources(
       const currentSkillDigest = base.identity.kind === "skill"
         ? (currentResource.value as { integrity?: { sha256?: string } }).integrity?.sha256
         : undefined;
-      const deployedSkillDigest = managedSkill.length > 0
-        ? skillDirectoryDigest(managedSkill.map((owned) => {
+      const deployedSkillEntries = managedSkill.length > 0
+        ? managedSkill.map((owned) => {
             const segments = owned.path.split(/[\\/]+/);
             const aliasIndex = segments.lastIndexOf(base.alias);
             return {
               path: segments.slice(aliasIndex + 1).join("/"),
               digest: owned.digest.slice("sha256:".length),
             };
-          }))
+          })
         : undefined;
+      // A pin made before the byte-order digest still matches through the legacy form.
+      const skillDigestMatches = deployedSkillEntries === undefined
+        ? currentSkillDigest === undefined
+        : currentSkillDigest !== undefined && matchesSkillDirectoryDigest(deployedSkillEntries, currentSkillDigest);
       if (
         managedBytesIntact &&
-        (base.identity.kind !== "skill" || currentSkillDigest === deployedSkillDigest)
+        (base.identity.kind !== "skill" || skillDigestMatches)
       ) {
         result[currentIndex] = base;
       }

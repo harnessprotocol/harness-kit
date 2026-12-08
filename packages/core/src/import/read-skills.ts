@@ -68,9 +68,12 @@ export function fileDigest(bytes: Uint8Array): string {
 }
 
 /**
- * Folder digest. Sorts by UTF-16 code unit order so the result does not depend
- * on locale; the crawler and the Rust verifier reproduce this exactly
- * (see __tests__/fixtures/digest-vectors.json).
+ * Folder digest: sha256 hex of `JSON.stringify([{ path, digest }, ...])`, with
+ * keys in that order, entries deduplicated on path+digest and sorted by UTF-16
+ * code unit order (`a < b`). That is not UTF-8 byte order: an astral character
+ * sorts before U+E000..U+FFFF here and after it in UTF-8. Other implementations
+ * must match this order and JSON.stringify's escaping exactly; the shared
+ * contract is __tests__/fixtures/digest-vectors.json.
  */
 export function skillDirectoryDigest(files: Array<{ path: string; digest: string }>): string {
   const normalized = dedupe(files).sort((left, right) =>
@@ -79,7 +82,10 @@ export function skillDirectoryDigest(files: Array<{ path: string; digest: string
   return computeFileHash(JSON.stringify(normalized));
 }
 
-/** The pre-1.0 digest, which sorted with `localeCompare`. For verifying old pins only. */
+/**
+ * The earlier digest, which sorted with default-locale `localeCompare` (so it
+ * varied by locale and ICU version). For verifying old pins only.
+ */
 export function legacySkillDirectoryDigest(files: Array<{ path: string; digest: string }>): string {
   const normalized = dedupe(files).sort((left, right) => left.path.localeCompare(right.path));
   return computeFileHash(JSON.stringify(normalized));

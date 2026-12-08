@@ -389,3 +389,44 @@ describe.sequential("portability CLI workflows", () => {
     expect(requests.some((request) => request.path.endsWith("/rollouts/rollout-preflight/report") && request.body?.includes('"failed"'))).toBe(true);
   });
 });
+
+describe("retainManagedSourceOnlyResources legacy skill pins", () => {
+  it("replaces the current skill with the base when its pin is a legacy localeCompare digest", async () => {
+    const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { computeFileHash, legacySkillDirectoryDigest, skillDirectoryDigest } = await import("@harness-kit/core");
+    const { retainManagedSourceOnlyResources } = await import("../src/commands/portability-common.js");
+    const root = await mkdtemp(join(tmpdir(), "harness-legacy-pin-"));
+    const dir = join(root, ".claude/skills/review");
+    await mkdir(dir, { recursive: true });
+    const contents = { "a.md": "a", "README.md": "r", "SKILL.md": "s" };
+    const entries = Object.entries(contents).map(([path, content]) => ({ path, digest: computeFileHash(content) }));
+    const legacy = legacySkillDirectoryDigest(entries);
+    expect(legacy).not.toBe(skillDirectoryDigest(entries));
+    for (const [path, content] of Object.entries(contents)) await writeFile(join(dir, path), content);
+    const resource = (pin: string) => ({
+      identity: { kind: "skill" },
+      alias: "review",
+      scope: "project",
+      value: { integrity: { sha256: pin } },
+    }) as never;
+    const state = {
+      version: 1,
+      lastApplied: [resource("base")],
+      ownership: entries.map((entry) => ({
+        path: `.claude/skills/review/${entry.path}`,
+        target: "claude-code",
+        slot: "skills",
+        digest: `sha256:${entry.digest}`,
+        managed: true,
+      })),
+    } as never;
+    const current = resource(legacy);
+    const result = await retainManagedSourceOnlyResources(root, [current], state, ["claude-code"]);
+    expect(result[0]).not.toBe(current);
+    const stale = resource("0".repeat(64));
+    const kept = await retainManagedSourceOnlyResources(root, [stale], state, ["claude-code"]);
+    expect(kept[0]).toBe(stale);
+  });
+});
