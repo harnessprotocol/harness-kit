@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Command } from "commander";
 import {
   TELEMETRY_FIELDS,
   buildEvent,
@@ -17,6 +18,25 @@ export const NOTICE =
   `harness-kit sends one anonymous event per day: ${TELEMETRY_FIELDS.join(", ")}. ` +
   `Turn it off with DO_NOT_TRACK=1 or \`harness-kit telemetry off\`. ` +
   `Details: https://harnesskit.ai/docs/telemetry`;
+
+/** True only when the build was stamped as a release (`HARNESS_RELEASE=1` at build time). */
+export function isReleaseBuild(flag: unknown): boolean {
+  return flag === true;
+}
+
+/**
+ * Run `send` before any command action, except `harness-kit telemetry ...`.
+ * preAction fires only when an action is about to run, so --help, --version and
+ * usage errors never reach it.
+ */
+export function attachTelemetryHook(program: Command, send: () => void): void {
+  program.hook("preAction", (_this, actionCommand) => {
+    for (let c: Command | null = actionCommand; c; c = c.parent) {
+      if (c.name() === "telemetry" && c.parent === program) return;
+    }
+    send();
+  });
+}
 
 export function defaultStatePath(): string {
   return join(homedir(), ".harness", "telemetry.json");
@@ -46,37 +66,48 @@ export async function maybeSendTelemetry(opts: MaybeSendOptions): Promise<void> 
     const state = readTelemetryState(opts.statePath);
     if (!resolveTelemetry({ env: opts.env, stored: state, releaseBuild: opts.releaseBuild }).enabled) return;
 
-    const next: TelemetryState = { ...state };
-    if (!next.id) next.id = randomUUID();
+    // Every write below merges into a fresh read, so a `telemetry off` that lands
+    // in between is never overwritten, and a fresh opt-out stops the send.
+    const freshEnabled = () =>
+      resolveTelemetry({ env: opts.env, stored: readTelemetryState(opts.statePath), releaseBuild: opts.releaseBuild })
+        .enabled;
 
-    if (!next.noticeShownAt) {
+    if (!state.noticeShownAt) {
+      // The run that shows the notice only records it; sending starts on the next run (AC-5).
       opts.stderr(NOTICE + "\n");
-      next.noticeShownAt = opts.now.toISOString();
-      // The notice must be recorded before any event is sent (AC-5).
-      writeTelemetryState(opts.statePath, next);
-    } else if (!state.id) {
-      writeTelemetryState(opts.statePath, next);
+      if (!freshEnabled()) return;
+      const fresh = readTelemetryState(opts.statePath);
+      writeTelemetryState(opts.statePath, {
+        ...fresh,
+        id: fresh.id ?? randomUUID(),
+        noticeShownAt: opts.now.toISOString(),
+      });
+      return;
     }
 
     const today = utcDay(opts.now);
-    if (next.lastSentDay === today) return;
+    if (state.lastSentDay === today) return;
+
+    if (!freshEnabled()) return;
+    const fresh = readTelemetryState(opts.statePath);
+    if (fresh.lastSentDay === today) return;
+    const id = fresh.id ?? randomUUID();
+    // One attempt per UTC day, whatever the outcome (AC-14: no retry). Claim the day first.
+    writeTelemetryState(opts.statePath, { ...fresh, id, lastSentDay: today });
 
     const event = buildEvent({
-      id: next.id,
+      id,
       app: "cli",
       version: opts.version,
       platform: process.platform,
       arch: process.arch,
     });
-    const res = await opts.fetchFn(TELEMETRY_ENDPOINT, {
+    // A JSON string body with no custom header is a simple request: no CORS preflight.
+    await opts.fetchFn(TELEMETRY_ENDPOINT, {
       method: "POST",
-      headers: { "content-type": "application/json" },
       body: JSON.stringify(event),
       signal: AbortSignal.timeout(TELEMETRY_TIMEOUT_MS),
     });
-    if (res.status >= 200 && res.status < 300) {
-      writeTelemetryState(opts.statePath, { ...next, lastSentDay: today });
-    }
   } catch {
     // Dropped silently by design (AC-14).
   }

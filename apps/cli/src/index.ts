@@ -38,13 +38,16 @@ import {
   acceptCommand,
 } from "./commands/exchange.js";
 import {
+  attachTelemetryHook,
   defaultStatePath,
+  isReleaseBuild,
   maybeSendTelemetry,
   telemetryCommand,
   TELEMETRY_TIMEOUT_MS,
 } from "./commands/telemetry.js";
 
 declare const __CLI_VERSION__: string;
+declare const __CLI_RELEASE__: boolean | undefined;
 
 // NO_COLOR / dumb terminal support (https://no-color.org)
 if (process.env.NO_COLOR !== undefined || process.env.TERM === "dumb") {
@@ -59,25 +62,25 @@ program
   .description("Capture, reconcile, govern, and apply portable harness configurations")
   .version(__CLI_VERSION__)
   .option("--no-color", "Disable colored output")
-  .hook("preAction", (thisCommand, actionCommand) => {
+  .hook("preAction", (thisCommand) => {
     if (thisCommand.opts().color === false) {
       chalk.level = 0;
     }
-    // preAction fires only when a command action is about to run, so --help,
-    // --version and usage errors never reach it. `telemetry` itself is skipped.
-    for (let c: Command | null = actionCommand; c; c = c.parent) {
-      if (c.name() === "telemetry" && c.parent === program) return;
-    }
-    pendingTelemetry = maybeSendTelemetry({
-      env: process.env,
-      statePath: defaultStatePath(),
-      version: typeof __CLI_VERSION__ === "string" ? __CLI_VERSION__ : "0.0.0",
-      releaseBuild: typeof __CLI_VERSION__ === "string",
-      fetchFn: fetch,
-      now: new Date(),
-      stderr: (s) => process.stderr.write(s),
-    });
   });
+
+const releaseBuild = isReleaseBuild(typeof __CLI_RELEASE__ === "undefined" ? false : __CLI_RELEASE__);
+
+attachTelemetryHook(program, () => {
+  pendingTelemetry = maybeSendTelemetry({
+    env: process.env,
+    statePath: defaultStatePath(),
+    version: typeof __CLI_VERSION__ === "string" ? __CLI_VERSION__ : "0.0.0",
+    releaseBuild,
+    fetchFn: fetch,
+    now: new Date(),
+    stderr: (s) => process.stderr.write(s),
+  });
+});
 
 program
   .command("validate")
@@ -602,7 +605,7 @@ for (const [name, description] of [
     .command(name)
     .description(description)
     .action(() => {
-      telemetryCommand(name, { releaseBuild: typeof __CLI_VERSION__ === "string" });
+      telemetryCommand(name, { releaseBuild });
     });
 }
 

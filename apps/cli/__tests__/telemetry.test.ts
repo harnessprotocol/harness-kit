@@ -81,7 +81,7 @@ describe("opt-outs", () => {
 });
 
 describe("first enabled run", () => {
-  it("shows the notice once on stderr, records it, then sends a valid event", async () => {
+  it("shows the notice once on stderr and records it, but sends nothing", async () => {
     await run();
     expect(stderr.join("")).toBe(NOTICE + "\n");
     expect(NOTICE.split("\n")).toHaveLength(1);
@@ -90,42 +90,50 @@ describe("first enabled run", () => {
     expect(NOTICE).toContain("harness-kit telemetry off");
     expect(NOTICE).toContain("https://harnesskit.ai/docs/telemetry");
 
+    expect(fetchFn).not.toHaveBeenCalled();
+    const s = readState();
+    expect(typeof s.noticeShownAt).toBe("string");
+    expect(s.lastSentDay).toBeUndefined();
+  });
+
+  it("the next run sends a valid event and shows no second notice", async () => {
+    await run();
+    await run();
+    expect(stderr).toHaveLength(1);
     expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url, init] = fetchFn.mock.calls[0];
     expect(url).toBe(TELEMETRY_ENDPOINT);
     expect(url).toBe("https://harnesskit.ai/t");
     expect(init.method).toBe("POST");
     expect(init.signal).toBeInstanceOf(AbortSignal);
+    // Simple request: no custom header, so no CORS preflight.
+    expect(init.headers).toBeUndefined();
     const body = JSON.parse(init.body);
     expect(validateEvent(body).ok).toBe(true);
     expect(body.app).toBe("cli");
     expect(body.version).toBe("0.2.0");
-
     const s = readState();
     expect(s.id).toBe(body.id);
-    expect(typeof s.noticeShownAt).toBe("string");
     expect(s.lastSentDay).toBe("2026-12-07");
   });
 
-  it("the notice is recorded before the event is sent", async () => {
-    fetchFn.mockImplementation(() => {
-      expect(readState().noticeShownAt).toBeTruthy();
-      expect(stderr).toHaveLength(1);
-      return ok();
-    });
+  it("the notice is recorded before the first event can be sent", async () => {
     await run();
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(readState().noticeShownAt).toBeTruthy();
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it("does not send if the notice cannot be recorded", async () => {
+  it("sends nothing if the notice cannot be recorded", async () => {
     mkdirSync(statePath, { recursive: true }); // a directory where the file should be: rename fails
+    await run();
     await run();
     expect(fetchFn).not.toHaveBeenCalled();
   });
 });
 
 describe("daily gating", () => {
-  it("two same-day runs send once and show the notice once", async () => {
+  it("two same-day sending runs send once", async () => {
+    await run();
     await run();
     await run({ now: new Date("2026-12-07T23:59:00Z") });
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -133,6 +141,7 @@ describe("daily gating", () => {
   });
 
   it("the next UTC day sends again with the same id and no second notice", async () => {
+    await run();
     await run();
     const id = readState().id;
     await run({ now: day2 });
@@ -143,26 +152,31 @@ describe("daily gating", () => {
   });
 });
 
-describe("failures are silent (AC-14)", () => {
-  it("a rejecting fetch leaves lastSentDay unset and prints only the notice", async () => {
+describe("failures are silent and not retried the same day (AC-14)", () => {
+  beforeEach(async () => {
+    await run(); // notice run
+  });
+
+  it("a rejecting fetch resolves, prints nothing more, and still claims the day", async () => {
     fetchFn.mockRejectedValue(new Error("offline"));
     await expect(run()).resolves.toBeUndefined();
-    expect(readState().lastSentDay).toBeUndefined();
+    expect(readState().lastSentDay).toBe("2026-12-07");
     expect(stderr).toEqual([NOTICE + "\n"]);
   });
 
-  it("a 500 leaves lastSentDay unset", async () => {
+  it("a 500 claims the day too", async () => {
     fetchFn.mockResolvedValue(new Response("boom", { status: 500 }));
     await expect(run()).resolves.toBeUndefined();
-    expect(readState().lastSentDay).toBeUndefined();
+    expect(readState().lastSentDay).toBe("2026-12-07");
   });
 
-  it("a failed send is retried on the next run the same day", async () => {
-    fetchFn.mockRejectedValueOnce(new Error("offline"));
+  it("a failed send is not retried the same day, but is the next UTC day", async () => {
+    fetchFn.mockRejectedValue(new Error("offline"));
     await run();
     await run();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await run({ now: day2 });
     expect(fetchFn).toHaveBeenCalledTimes(2);
-    expect(readState().lastSentDay).toBe("2026-12-07");
   });
 
   it("a throwing fetch implementation (sync) does not escape", async () => {
@@ -173,6 +187,35 @@ describe("failures are silent (AC-14)", () => {
   });
 });
 
+describe("a stored opt-out set while a run is in progress is never overwritten", () => {
+  it("telemetry off written during the send survives", async () => {
+    await run();
+    fetchFn.mockImplementation(async () => {
+      writeFileSync(statePath, JSON.stringify({ ...readState(), enabled: false }));
+      return new Response(null, { status: 204 });
+    });
+    await run();
+    expect(readState().enabled).toBe(false);
+  });
+
+  it("telemetry off written while the notice prints survives and nothing is recorded", async () => {
+    mkdirSync(join(dir, ".harness"));
+    writeFileSync(statePath, "{}");
+    await maybeSendTelemetry({
+      env: {},
+      statePath,
+      version: "0.2.0",
+      releaseBuild: true,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      now: day1,
+      stderr: () => writeFileSync(statePath, '{"enabled":false}'),
+    });
+    expect(readState()).toEqual({ enabled: false });
+    await run();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("corrupt state", () => {
   it("is replaced without throwing, with a fresh id and notice", async () => {
     mkdirSync(join(dir, ".harness"));
@@ -180,7 +223,7 @@ describe("corrupt state", () => {
     await expect(run()).resolves.toBeUndefined();
     const s = readState();
     expect(s.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).not.toHaveBeenCalled();
     expect(stderr).toHaveLength(1);
   });
 });
@@ -222,6 +265,7 @@ describe("telemetry command", () => {
     cmd("off");
     cmd("on");
     expect(readState().enabled).toBe(true);
+    await run();
     await run();
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });

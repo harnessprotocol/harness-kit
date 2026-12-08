@@ -30,7 +30,7 @@ function distIsFresh(): boolean {
 }
 
 /**
- * Entry-level proof against the built (release) CLI with telemetry NOT opted
+ * Entry-level proof against the locally built CLI (not a release build: a plain `pnpm build` never sends). The sender and hook decisions are tested in telemetry.test.ts and telemetry-hook.test.ts with telemetry NOT opted
  * out: --help, --version, usage errors and `telemetry status` must not reach the
  * sender. The sender writes its state file (ID, notice) before any send, so an
  * absent ~/.harness proves nothing was attempted. No network is touched.
@@ -77,7 +77,8 @@ describe("telemetry never runs for help, version, usage errors or the telemetry 
   it("telemetry status prints no notice and creates no state", () => {
     const r = cli(["telemetry", "status"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("enabled");
+    // A plain local build is not a release build (no HARNESS_RELEASE=1 at build time).
+    expect(r.stdout).toContain("disabled (dev-build)");
     expect(r.stderr).toBe("");
     expect(existsSync(join(home, ".harness"))).toBe(false);
   });
