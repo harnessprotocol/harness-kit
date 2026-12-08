@@ -23,7 +23,6 @@ export function SupportedAgents() {
           className="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium text-fd-muted-foreground transition-colors"
           style={{
             background: 'var(--bg-surface)',
-            background: 'var(--bg-surface)',
           }}
           title={agent.name}
         >
