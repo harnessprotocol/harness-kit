@@ -271,10 +271,10 @@ describe("search", () => {
     expect(res.body.total).toBe(2);
     const lookalike = encodeURIComponent(LOOKALIKE);
     expect((await get(`/api/v1/items/${lookalike}`)).status).toBe(404);
-    expect((await get(`/api/v1/verify?item=${lookalike}&digest=${D1}`)).body).toEqual({ match: false });
+    expect((await get(`/api/v1/verify?item=${lookalike}&digest=${D1}`)).body).toEqual({ match: false, blocked: false });
     expect((await get(PDF_URL)).status).toBe(404);
     expect((await get(`${PDF_URL}/versions`)).status).toBe(404);
-    expect((await get(`/api/v1/verify?item=${encodeURIComponent(PDF)}&digest=${D1}`)).body).toEqual({ match: false });
+    expect((await get(`/api/v1/verify?item=${encodeURIComponent(PDF)}&digest=${D1}`)).body).toEqual({ match: false, blocked: false });
     expect((await get("/api/v1/items/gh%3Aharnessprotocol%2Fharness-kit%2Fplugins%2Fresearch")).status).toBe(200);
     // Kill-switch data keeps flowing for everything.
     expect((await get("/api/v1/events")).body.events.length).toBeGreaterThan(0);
@@ -476,16 +476,37 @@ describe("events, blocklist, verify", () => {
     expect((await (await start(repo, { keyId: "key-2" }))("/api/v1/blocklist")).status).toBe(503);
   });
 
+  it("marks blocked for a null-digest entry, a matching digest, and not for another digest", async () => {
+    const blockedOf = async (entry: { digest?: string }) => {
+      const repo = await seeded();
+      await addVersion(repo, PDF, D2);
+      await repo.block({ itemId: PDF, ...entry, reason: "r", at: AT });
+      const get = await start(repo);
+      const verify = (d: string) => get(`/api/v1/verify?item=${encodeURIComponent(PDF)}&digest=${d}`);
+      return {
+        detail: (await get(PDF_URL)).body.blocked,
+        versions: Object.fromEntries((await get(`${PDF_URL}/versions`)).body.versions.map((v: { digest: string; blocked: boolean }) => [v.digest, v.blocked])),
+        verify1: (await verify(D1)).body,
+        verify2: (await verify(D2)).body,
+      };
+    };
+    // D2 is the current digest (newest new-version event).
+    expect(await blockedOf({})).toEqual({ detail: true, versions: { [D1]: true, [D2]: true }, verify1: { match: true, blocked: true }, verify2: { match: true, blocked: true } });
+    expect(await blockedOf({ digest: D1 })).toEqual({ detail: false, versions: { [D1]: true, [D2]: false }, verify1: { match: true, blocked: true }, verify2: { match: true, blocked: false } });
+    expect(await blockedOf({ digest: D2 })).toEqual({ detail: true, versions: { [D1]: false, [D2]: true }, verify1: { match: true, blocked: false }, verify2: { match: true, blocked: true } });
+    expect(await blockedOf({ digest: "c".repeat(64) })).toMatchObject({ detail: false, versions: { [D1]: false, [D2]: false } });
+  });
+
   it("verify matches an indexed digest for a listed item only", async () => {
     const repo = await seeded();
     await repo.upsertItem(item("gh:x/y/skills/gone", { name: "gone", status: "delisted" }));
     await addVersion(repo, "gh:x/y/skills/gone", D1);
     const get = await start(repo);
     const q = (i: string, d: string) => `/api/v1/verify?item=${encodeURIComponent(i)}&digest=${d}`;
-    expect((await get(q(PDF, D1))).body).toEqual({ match: true });
-    expect((await get(q(PDF, D2))).body).toEqual({ match: false });
-    expect((await get(q(PDF, "xyz"))).body).toEqual({ match: false });
-    expect((await get(q("gh:x/y/skills/gone", D1))).body).toEqual({ match: false });
+    expect((await get(q(PDF, D1))).body).toEqual({ match: true, blocked: false });
+    expect((await get(q(PDF, D2))).body).toEqual({ match: false, blocked: false });
+    expect((await get(q(PDF, "xyz"))).body).toEqual({ match: false, blocked: false });
+    expect((await get(q("gh:x/y/skills/gone", D1))).body).toEqual({ match: false, blocked: false });
     expect((await get("/api/v1/verify?item=x")).status).toBe(400);
   });
 });

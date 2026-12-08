@@ -117,6 +117,52 @@ describe("admin block and unblock", () => {
   });
 });
 
+/** Wraps a repository so the second of two named writes throws once, after the first has landed. */
+function crashBetween(repo: IndexRepository, methods: [string, string]): IndexRepository {
+  let calls = 0;
+  let armed = true;
+  return new Proxy(repo, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== "function") return value;
+      const fn = value as (...a: unknown[]) => unknown;
+      if (typeof prop !== "string" || !methods.includes(prop)) return fn.bind(target);
+      return async (...args: unknown[]) => {
+        if (armed && ++calls === 2) {
+          armed = false;
+          throw new Error("simulated crash");
+        }
+        return fn.apply(target, args);
+      };
+    },
+  });
+}
+
+describe("admin partial-failure healing", () => {
+  it("delist: a crash after the event is completed by a re-run, with at most one extra event", async () => {
+    const real = await setup();
+    const flaky = crashBetween(real, ["upsertItem", "appendEvent"]);
+    await expect(run(["delist", "gh:acme/pdf", "--reason", "malware"], flaky)).rejects.toThrow("simulated crash");
+    const out = await run(["delist", "gh:acme/pdf", "--reason", "malware"], flaky);
+    expect(out).toContain("delisted gh:acme/pdf");
+    expect((await real.getItem("gh:acme/pdf"))?.status).toBe("delisted");
+    expect((await real.eventsSince(0, 10)).filter((e) => e.type === "delisted").length).toBeLessThanOrEqual(2);
+    expect(await run(["delist", "gh:acme/pdf", "--reason", "malware"], flaky)).toContain("already delisted");
+    expect((await real.eventsSince(0, 10)).filter((e) => e.type === "delisted").length).toBeLessThanOrEqual(2);
+  });
+
+  it("unblock: a crash after the event is completed by a re-run, with at most one extra event", async () => {
+    const real = await setup();
+    await run(["block", "gh:acme/pdf", "--reason", "r"], real);
+    const flaky = crashBetween(real, ["unblock", "appendEvent"]);
+    await expect(run(["unblock", "gh:acme/pdf", "--reason", "fp"], flaky)).rejects.toThrow("simulated crash");
+    expect(await run(["unblock", "gh:acme/pdf", "--reason", "fp"], flaky)).toContain("unblocked gh:acme/pdf");
+    expect(await real.blocklist()).toEqual([]);
+    expect((await real.eventsSince(0, 10)).filter((e) => e.type === "unblocked").length).toBeLessThanOrEqual(2);
+    expect(await run(["unblock", "gh:acme/pdf", "--reason", "fp"], flaky)).toContain("nothing changed");
+  });
+});
+
 describe("admin pause and status", () => {
   it("pause crawl on sets crawlPaused", async () => {
     const repo = await setup();
@@ -156,6 +202,8 @@ describe("admin argument validation", () => {
     await expect(run(["delist", "gh:acme/pdf", "--reason", "x".repeat(501)], repo)).rejects.toThrow("500");
     await expect(run(["delist", "gh:acme/pdf", "--reason", "a\u0000b"], repo)).rejects.toThrow("control");
     await expect(run(["delist", "gh:acme/pdf", "--reason", "a\u001bb"], repo)).rejects.toThrow("control");
+    await expect(run(["delist", "gh:acme/pdf", "--reason", "ok\u202Eevil"], repo)).rejects.toThrow("control");
+    await expect(run(["delist", "gh:acme/pdf", "--reason", "zero\u200Bwidth"], repo)).rejects.toThrow("control");
     await expect(run(["block", "gh:acme/pdf", "--reason"], repo)).rejects.toThrow("--reason");
     expect((await repo.getItem("gh:acme/pdf"))?.status).toBe("active");
   });

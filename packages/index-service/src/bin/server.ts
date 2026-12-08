@@ -40,7 +40,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   let repo = options.repo;
   if (!repo) {
     if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-    pool = new Pool({ connectionString: env.DATABASE_URL, max: 10, statement_timeout: 10_000 });
+    pool = new Pool({ connectionString: env.DATABASE_URL, max: 10, statement_timeout: 10_000, connectionTimeoutMillis: 10_000 });
     pool.on("error", () => console.error("database pool error"));
     repo = new PostgresIndexRepository(pool);
   }

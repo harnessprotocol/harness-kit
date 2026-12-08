@@ -33,8 +33,11 @@ export async function delist(repo: IndexRepository, id: string, reason: string, 
   const item = await repo.getItem(id);
   if (!item || item.status === "delisted") return false;
   const wasActive = item.status === "active";
-  await repo.upsertItem(withStatus(item, "delisted", reason));
+  // Event first. Events are at-least-once: a crash between the two writes leaves an extra
+  // event, and a re-run (item still not delisted) completes the change. The other order
+  // would lose the event, since the re-run would see a delisted item and do nothing.
   await repo.appendEvent({ at, type: "delisted", itemId: id, reason });
+  await repo.upsertItem(withStatus(item, "delisted", reason));
   return wasActive;
 }
 

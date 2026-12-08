@@ -56,7 +56,7 @@ function validDigest(raw: string | undefined): string | undefined {
 /** Operator text goes into jsonb and an append-only log: no control characters, whitespace collapsed. */
 function validReason(raw: string | undefined): string {
   if (raw === undefined) throw new AdminError("--reason is required");
-  if (/(?![\t\n\r])\p{Cc}/u.test(raw)) {
+  if (/(?![\t\n\r])\p{Cc}|\p{Cf}/u.test(raw)) {
     throw new AdminError("--reason must not contain control characters");
   }
   const reason = raw.replace(/\s+/g, " ").trim();
@@ -130,8 +130,12 @@ async function doUnblock(repo: IndexRepository, args: string[], at: string): Pro
   const id = validId(positionals[0]);
   const digest = validDigest(flags.get("--digest"));
   const reason = validReason(flags.get("--reason"));
-  if (!(await repo.unblock(id, digest))) return `no matching blocklist entry for ${id}${digest ? ` ${digest}` : ""}; nothing changed`;
+  const exists = (await repo.blocklist()).some((b) => b.itemId === id && b.digest === digest);
+  if (!exists) return `no matching blocklist entry for ${id}${digest ? ` ${digest}` : ""}; nothing changed`;
+  // Event first, then the delete. Events are at-least-once: a crash between the two leaves an
+  // extra event, and a re-run still finds the entry and completes the removal.
   await repo.appendEvent({ at, type: "unblocked", itemId: id, ...(digest !== undefined ? { digest } : {}), reason });
+  await repo.unblock(id, digest);
   return `unblocked ${id}${digest ? ` ${digest}` : ""}: ${reason}\n${RESIGN_NOTE}`;
 }
 
@@ -190,7 +194,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env,
   let repo = options.repo;
   if (!repo) {
     if (!env.DATABASE_URL) throw new AdminError("DATABASE_URL is required");
-    pool = new Pool({ connectionString: env.DATABASE_URL, max: 1, statement_timeout: 15_000 });
+    pool = new Pool({ connectionString: env.DATABASE_URL, max: 1, statement_timeout: 15_000, connectionTimeoutMillis: 10_000 });
     pool.on("error", () => console.error("database pool error"));
     repo = new PostgresIndexRepository(pool);
   }

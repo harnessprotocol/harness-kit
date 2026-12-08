@@ -124,17 +124,23 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     return item;
   }
 
+  /** One blocklist read per request. An entry with no digest blocks every version of the item. */
+  const blockedIn = (list: Array<{ itemId: string; digest?: string }>, id: string, digest: string): boolean =>
+    list.some((b) => b.itemId === id && (b.digest === undefined || b.digest === digest));
+
   async function detail(id: string): Promise<Result> {
     const item = await listedItem(id);
     const digest = await repo.currentDigest(id);
     const version = digest === null ? null : await repo.getVersion(id, digest);
     const record = version ? await repo.getScan(id, version.digest) : null;
     const stored = version ? await repo.getSignature("version", `${id}|${version.digest}`, keyId) : null;
+    const blocked = version ? blockedIn(await repo.blocklist(), id, version.digest) : false;
     const summary: ItemSummary = summarize(item, record ? { label: record.label, status: String((record.report as { scan_status?: unknown })?.scan_status ?? "") } : undefined);
     return ok(
       {
         item: summary,
         current: version ? currentView(version) : null,
+        blocked,
         signed: stored !== null,
         latest: stored ? { record: stored.payload, signature: stored.signature, keyId: stored.keyId } : null,
         scan: version ? scanView(record) : null,
@@ -145,8 +151,11 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
 
   async function versions(id: string): Promise<Result> {
     await listedItem(id);
-    const [list, current] = await Promise.all([repo.listVersions(id, MAX_VERSIONS), repo.currentDigest(id)]);
-    return ok({ versions: list.map((v) => ({ ...currentView(v), indexedAt: v.indexedAt, current: v.digest === current })) }, 300);
+    const [list, current, blocks] = await Promise.all([repo.listVersions(id, MAX_VERSIONS), repo.currentDigest(id), repo.blocklist()]);
+    return ok(
+      { versions: list.map((v) => ({ ...currentView(v), indexedAt: v.indexedAt, current: v.digest === current, blocked: blockedIn(blocks, id, v.digest) })) },
+      300,
+    );
   }
 
   async function events(params: URLSearchParams): Promise<Result> {
@@ -166,10 +175,11 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const itemId = textParam(params, "item", MAX_ID);
     const digest = textParam(params, "digest", 100);
     if (itemId === undefined || digest === undefined) throw new HttpError(400, "item-and-digest-required");
-    if (!/^[0-9a-f]{64}$/.test(digest)) return ok({ match: false }, 300);
+    if (!/^[0-9a-f]{64}$/.test(digest)) return ok({ match: false, blocked: false }, 300);
     const [item, flags] = await Promise.all([repo.getItem(itemId), repo.getFlags()]);
-    if (!item || !visible(item, flags.firstPartyOnly)) return ok({ match: false }, 300);
-    return ok({ match: (await repo.getVersion(itemId, digest)) !== null }, 300);
+    if (!item || !visible(item, flags.firstPartyOnly)) return ok({ match: false, blocked: false }, 300);
+    const [version, blocks] = await Promise.all([repo.getVersion(itemId, digest), repo.blocklist()]);
+    return ok({ match: version !== null, blocked: blockedIn(blocks, itemId, digest) }, 300);
   }
 
   async function dispatch(path: string, params: URLSearchParams, ctx: { route: string }): Promise<Result> {

@@ -1,3 +1,7 @@
+-- NOTE: this file is edited in place ONLY until the first deploy. No environment has applied it
+-- yet. After the first deploy, every schema change is a new numbered migration (004, 005, ...)
+-- and this file must never change again.
+
 CREATE TABLE IF NOT EXISTS items (
   id            text PRIMARY KEY,
   kind          text NOT NULL CHECK (kind IN ('plugin', 'skill', 'workflow', 'mcp-server')),
