@@ -532,6 +532,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { scope: "project", path: ".devin" },
       { scope: "project", path: ".windsurf" },
       { scope: "user", path: ".config/devin" },
+      { scope: "user", path: ".codeium/windsurf" },
     ],
     stores: [
       // C10: vendor docs disagree on the user file; the Desktop's own "Open
@@ -614,7 +615,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: ["https://docs.grok.com/build/features/mcp-servers"],
     family: "grok",
     priority: true,
-    requiredBinary: "grok",
+    // `grok` links `agent` (and `cursor-agent` when free); either proves the
+    // CLI, and `cursor-agent` is never required (AC-15).
+    requiredBinary: ["grok", "agent"],
     ambiguousDetect: ["AGENTS.md"],
     detect: [
       { scope: "user", path: ".grok" },

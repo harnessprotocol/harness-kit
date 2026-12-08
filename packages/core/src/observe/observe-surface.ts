@@ -35,6 +35,12 @@ export interface ObserveOptions {
   homeRoot: string;
   /** Injected platform — core NEVER reads process.platform. */
   platform: "darwin" | "win32" | "linux";
+  /**
+   * PATH lookup (`ProcessRunner.which` fits) used to detect a surface by its
+   * `requiredBinary`. Optional: without it detection uses paths and app
+   * bundles only, and core still never reads the environment itself.
+   */
+  which?: (command: string) => Promise<string | null>;
 }
 
 /** One raw resource observed from a surface's config store. */
@@ -95,6 +101,37 @@ function resolveStorePath(
 }
 
 /**
+ * Detection beyond config paths: a `.app` bundle in /Applications or
+ * ~/Applications (macOS only), or any one of the descriptor's
+ * `requiredBinary` names on PATH (AC-5, AC-15). A failing lookup means
+ * "not found", never an error.
+ */
+async function detectByAppOrBinary(
+  fs: FsProvider,
+  descriptor: SurfaceDescriptor,
+  opts: ObserveOptions,
+): Promise<boolean> {
+  if (opts.platform === "darwin") {
+    for (const bundle of descriptor.appBundles ?? []) {
+      for (const root of ["/Applications", fs.joinPath(opts.homeRoot, "Applications")]) {
+        if (await fs.exists(`${root}/${bundle}`)) return true;
+      }
+    }
+  }
+  const binaries = [descriptor.requiredBinary ?? []].flat();
+  if (opts.which) {
+    for (const binary of binaries) {
+      try {
+        if ((await opts.which(binary)) !== null) return true;
+      } catch {
+        // Treat a failed lookup as absent.
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Observe one surface: detection via its probes, resources via readStore
  * over each of its stores. Deterministic ordering: resources follow
  * descriptor-store order, then entry order from readStore. Degrades, never
@@ -114,6 +151,8 @@ export async function observeSurface(
       break;
     }
   }
+
+  if (!detected) detected = await detectByAppOrBinary(fs, descriptor, opts);
 
   const resources: ObservedResource[] = [];
   const skipped: SkippedEntry[] = [];

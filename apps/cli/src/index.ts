@@ -5,6 +5,7 @@ import { compileCommand } from "./commands/compile.js";
 import { migrateCommand } from "./commands/migrate.js";
 import { checkCommand } from "./commands/check.js";
 import { detectCommand } from "./commands/detect.js";
+import { doctorCommand } from "./commands/doctor.js";
 import { initCommand, initSkillCommand } from "./commands/init.js";
 import { scanCommand } from "./commands/scan.js";
 import { syncCommand } from "./commands/sync.js";
@@ -467,6 +468,14 @@ Examples:
   )
   .action(async (path: string, flags) => {
     await fixCommand(path, flags);
+  });
+
+program
+  .command("doctor")
+  .description("Warn about surface definitions not verified against vendor docs in over 120 days")
+  .option("--json", "Output stale surfaces as JSON")
+  .action(async (flags) => {
+    await doctorCommand(flags);
   });
 
 program

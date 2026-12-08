@@ -102,7 +102,7 @@ describe("new surfaces: registry shape (C3, C7)", () => {
   });
 
   it("declares a verified binary where the vendor names one", () => {
-    expect(getSurface("grok-cli").requiredBinary).toBe("grok");
+    expect(getSurface("grok-cli").requiredBinary).toEqual(["grok", "agent"]);
     expect(getSurface("antigravity").requiredBinary).toBe("agy");
     expect(getSurface("cline").requiredBinary).toBe("cline");
     expect(getSurface("kilo").requiredBinary).toBe("kilo");

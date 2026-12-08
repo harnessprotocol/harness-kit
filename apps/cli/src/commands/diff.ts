@@ -15,7 +15,7 @@ import {
   buildMachineInventory,
   SURFACE_IDS,
 } from "@harness-kit/core";
-import { NodeFsProvider } from "@harness-kit/core/node";
+import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
 import type {
   CellStatus,
   DriftItem,
@@ -166,6 +166,7 @@ async function crossSurfaceDiff(flags: DiffFlags): Promise<void> {
     projectRoot: fs.cwd(),
     homeRoot: homedir(),
     platform: currentPlatform(),
+    which: (command) => new NodeProcessRunner().which(command),
   };
   // AC-26: the registry may come from a verified definitions bundle, so a
   // moved config path is picked up without a release.

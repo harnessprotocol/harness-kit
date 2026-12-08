@@ -161,7 +161,8 @@ describe("observeSurface: machine-only mode (projectRoot null)", () => {
     // With no project root there is nothing project paths could resolve
     // against — every probed/read path must live under the home root.
     for (const path of fs.existsCalls) {
-      expect(path.startsWith(`${HOME}/`)).toBe(true);
+      // .app bundle probes are the one absolute, machine-wide location.
+      expect(path.startsWith(`${HOME}/`) || path.startsWith("/Applications/")).toBe(true);
     }
 
     // Surfaces detectable only via project probes are undetected.

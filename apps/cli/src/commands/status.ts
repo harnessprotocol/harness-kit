@@ -25,7 +25,7 @@ import type {
   SurfaceId,
   SurfaceObservation,
 } from "@harness-kit/core";
-import { NodeFsProvider } from "@harness-kit/core/node";
+import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
 import { defaultStatePath, SqliteStateStore } from "../state/sqlite-store.js";
 import { resolveDefinitions } from "../definitions/resolve-definitions.js";
 import { announcePersonalProfile, buildReconciliationContext, currentPlatform, resolvePersonalProfile, summarizePlan } from "./portability-common.js";
@@ -273,6 +273,8 @@ export async function statusCommand(flags: StatusFlags): Promise<void> {
     projectRoot: cwd,
     homeRoot: homedir(),
     platform: currentPlatform(),
+    // A surface's CLI on PATH counts as installed (AC-15).
+    which: (command) => new NodeProcessRunner(cwd).which(command),
   };
   // AC-26: `status` is the FOURTH inventory entry point, and the last to be
   // wired. While it was not, it read the compiled-in registry while `diff`
