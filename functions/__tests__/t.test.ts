@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { onRequestPost } from "../t";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { onRequestOptions, onRequestPost, INSERT_SQL } from "../t";
 import { utcDay } from "../../packages/core/src/telemetry/event";
 
 const ID = "3f2b8c1e-9a4d-4e6b-8c7a-1d2e3f4a5b6c";
@@ -117,5 +119,98 @@ describe("POST /t", () => {
     const flat = JSON.stringify(calls);
     expect(flat).not.toContain(ip);
     expect(flat).not.toContain("secret-agent");
+  });
+});
+
+describe("CORS for the desktop webview", () => {
+  const ACAO = "access-control-allow-origin";
+
+  it("sets Access-Control-Allow-Origin: * on 204, 400, 429 and 503", async () => {
+    const ok = await post(fakeDb().db, JSON.stringify(EVENT));
+    expect([ok.status, ok.headers.get(ACAO)]).toEqual([204, "*"]);
+    const bad = await post(fakeDb().db, "{");
+    expect([bad.status, bad.headers.get(ACAO)]).toEqual([400, "*"]);
+    const down = await post(fakeDb({ throws: true }).db, JSON.stringify(EVENT));
+    expect([down.status, down.headers.get(ACAO)]).toEqual([503, "*"]);
+    const ip = freshIp();
+    const { db } = fakeDb();
+    for (let i = 0; i < 60; i++) await post(db, JSON.stringify(EVENT), ip);
+    const limited = await post(db, JSON.stringify(EVENT), ip);
+    expect([limited.status, limited.headers.get(ACAO)]).toEqual([429, "*"]);
+  });
+
+  it("answers OPTIONS with 204 and the preflight headers", async () => {
+    const res = await (onRequestOptions as any)({ request: new Request("https://example.test/t", { method: "OPTIONS" }) });
+    expect(res.status).toBe(204);
+    expect(res.headers.get(ACAO)).toBe("*");
+    expect(res.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
+    expect(res.headers.get("access-control-allow-headers")).toBe("content-type");
+    expect(res.headers.get("access-control-max-age")).toBe("86400");
+  });
+
+  it("requires no content type", async () => {
+    const { db } = fakeDb();
+    const res = await post(db, JSON.stringify(EVENT)); // string body: text/plain by default
+    expect(res.status).toBe(204);
+  });
+});
+
+describe("bounded body read", () => {
+  it("rejects early on a Content-Length over 512 without reading the body", async () => {
+    const { db, calls } = fakeDb();
+    let pulled = false;
+    const stream = new ReadableStream({
+      pull(c) {
+        pulled = true;
+        c.enqueue(new TextEncoder().encode(JSON.stringify(EVENT)));
+        c.close();
+      },
+    }, { highWaterMark: 0 });
+    const request = new Request("https://example.test/t", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": freshIp(), "content-length": "513" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    const res = (await (onRequestPost as any)({ request, env: { TELEMETRY_DB: db } })) as Response;
+    expect(res.status).toBe(400);
+    expect(pulled).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("aborts a stream over 512 bytes that has no Content-Length", async () => {
+    const { db, calls } = fakeDb();
+    let chunks = 0;
+    const stream = new ReadableStream({
+      pull(c) {
+        chunks++;
+        c.enqueue(new Uint8Array(200).fill(32));
+        if (chunks >= 1000) c.close();
+      },
+    }, { highWaterMark: 0 });
+    const request = new Request("https://example.test/t", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": freshIp() },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    const res = (await (onRequestPost as any)({ request, env: { TELEMETRY_DB: db } })) as Response;
+    expect(res.status).toBe(400);
+    expect(chunks).toBeLessThan(10);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("AC-20 against a real SQLite", () => {
+  it("the handler's INSERT, run twice for one (day, id, app), leaves one row", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(readFileSync(new URL("../migrations/0001_active.sql", import.meta.url), "utf8"));
+    const args = [utcDay(new Date()), ID, "cli", "0.4.2", "darwin", "arm64"] as const;
+    db.prepare(INSERT_SQL).run(...args);
+    db.prepare(INSERT_SQL).run(...args);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM active").get()).toEqual({ n: 1 });
+    // A different app on the same day and id is a separate row.
+    db.prepare(INSERT_SQL).run(args[0], ID, "desktop", "0.4.2", "darwin", "arm64");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM active").get()).toEqual({ n: 2 });
   });
 });

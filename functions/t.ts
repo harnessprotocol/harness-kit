@@ -37,7 +37,54 @@ function pruneRateLimitMap() {
 
 const MAX_BODY_BYTES = 512;
 
-const empty = (status: number) => new Response(null, { status });
+export const INSERT_SQL =
+  "INSERT OR IGNORE INTO active (day, id, app, version, os, arch) VALUES (?, ?, ?, ?, ?, ?)";
+
+// The desktop webview posts from another origin. The event carries no
+// credentials and is public by design, so any origin may post it.
+const CORS = { "Access-Control-Allow-Origin": "*" };
+
+const empty = (status: number) => new Response(null, { status, headers: CORS });
+
+// A preflight is only needed if a client adds a custom header; the shipped
+// clients send a simple request, but answering it keeps other clients working.
+export const onRequestOptions: PagesFunction<Env> = async () =>
+  new Response(null, {
+    status: 204,
+    headers: {
+      ...CORS,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "content-type",
+      "Access-Control-Max-Age": "86400",
+    },
+  });
+
+/** Read at most MAX_BODY_BYTES; null when the body is larger. */
+async function readBounded(request: Request): Promise<Uint8Array | null> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && Number(declared) > MAX_BODY_BYTES) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
+}
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const ip = context.request.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -46,9 +93,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return empty(429);
   }
 
-  // Measure bytes, not characters, before parsing.
-  const bytes = new Uint8Array(await context.request.arrayBuffer());
-  if (bytes.byteLength > MAX_BODY_BYTES) return empty(400);
+  // Bytes, not characters, and never more than the cap held in memory.
+  const bytes = await readBounded(context.request);
+  if (bytes === null) return empty(400);
 
   let parsed: unknown;
   try {
@@ -63,9 +110,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   try {
     await context.env.TELEMETRY_DB
-      .prepare(
-        "INSERT OR IGNORE INTO active (day, id, app, version, os, arch) VALUES (?, ?, ?, ?, ?, ?)",
-      )
+      .prepare(INSERT_SQL)
       .bind(utcDay(new Date()), e.id, e.app, e.version, e.os, e.arch)
       .run();
   } catch {

@@ -21,7 +21,7 @@ One-time setup, run by the project owner:
 
 3. In the Cloudflare dashboard, open the Pages project, then Settings, Bindings, and add a D1 binding. Variable name `TELEMETRY_DB`, database `harness-kit-telemetry`. Add it for Production (and Preview if wanted), then redeploy.
 
-Until the binding exists, `POST /t` returns 503 and clients ignore it.
+Until the binding exists, `POST /t` returns 503 (or the route may not be deployed at all). Clients ignore any non-2xx response, so nothing breaks, and an event that fails is not retried until the next UTC day.
 
 Ongoing:
 
