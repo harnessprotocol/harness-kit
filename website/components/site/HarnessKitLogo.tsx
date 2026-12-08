@@ -1,48 +1,52 @@
+/**
+ * Brand marks for harnesskit.ai ("Field" identity, chosen 2026-12-08).
+ *
+ * - Wordmark: "harness-kit" in Schibsted Grotesk 800, the hyphen drawn as a rounded
+ *   bar in the accent colour. The bar is a terminal cursor: it blinks a few times on
+ *   load (never with reduced motion), then rests.
+ * - HarnessKitLogo: the standalone mark, a prompt chevron and the same cursor bar.
+ *   Used where the wordmark does not fit (favicon, app icon, share card).
+ *
+ * The mark is duplicated by hand in app/icon.svg, app/opengraph-image.tsx and
+ * apps/desktop/src-tauri/icons/icon.svg (master for the desktop icon set; see DESIGN.md).
+ * Update all four together.
+ */
+
 interface HarnessKitLogoProps {
-  glow?: boolean;
+  className?: string;
+  /** Draw the mark on its pine tile, as in the favicon and app icon. */
+  tile?: boolean;
+}
+
+export function HarnessKitLogo({ className = 'size-6', tile = false }: HarnessKitLogoProps) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" className={className} aria-hidden="true">
+      {tile && <rect width="40" height="40" rx="9" fill="#0f1f15" />}
+      <path
+        d="M9 12 L17 20 L9 28"
+        fill="none"
+        stroke={tile ? '#eaf3e6' : 'currentColor'}
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="20" y="24" width="12" height="5.5" rx="2.75" fill={tile ? '#c6f06a' : 'var(--site-accent)'} />
+    </svg>
+  );
+}
+
+interface WordmarkProps {
   className?: string;
 }
 
-/**
- * ⚠️ PROVISIONAL LOGO — placeholder, not the final brand mark.
- *
- * This is an abstract "confluence" mark: two source nodes on the left whose
- * streams merge into a single node on the right (many harnesses → one unified
- * config). It is intentionally a stop-gap chosen in a design session on
- * 2026-05-22 while the Iris periwinkle identity was being established.
- *
- * TODO(brand): A proper logo redesign is planned for a future session. When
- * picking this up:
- *   - This component is the single source for the in-product/site mark. The
- *     same artwork is duplicated (by hand, no shared source yet) in:
- *       • website/app/icon.svg          (browser favicon)
- *       • website/app/opengraph-image.tsx (social share card)
- *     Update all three together, plus the desktop app brand + Tauri PNG/.icns
- *     icons under apps/desktop/src-tauri/icons (those need an SVG→raster export).
- *   - Keep it legible at 16px, azure (#2E9BE6) on a warm-graphite tile (#131215),
- *     retinted 2026-07-03 to Direction A "Instrument" as a stopgap (geometry
- *     unchanged) — the full mark redesign is still the planned future session,
- *     and tied to the product idea (compile one harness.yaml → many AI tools).
- *   - Consider whether a tile is even wanted, or a standalone glyph.
- * See memory: project_design_system_initiative (logo is marked provisional).
- */
-export function HarnessKitLogo({ glow = false, className = 'size-6' }: HarnessKitLogoProps) {
+/** "harness-kit" with the cursor hyphen. Size it with font-size on className. */
+export function Wordmark({ className = '' }: WordmarkProps) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 32 32"
-      className={className}
-      style={glow ? { filter: 'drop-shadow(0 0 6px var(--accent-glow))' } : undefined}
-      aria-hidden="true"
-    >
-      <rect width="32" height="32" rx="7" fill="#131215" />
-      <g stroke="#2E9BE6" strokeWidth="2.8" strokeLinecap="round" fill="none">
-        <path d="M9 9.5 C 15 11, 17.5 13.5, 19.4 14.9" />
-        <path d="M9 22.5 C 15 21, 17.5 18.5, 19.4 17.1" />
-      </g>
-      <circle cx="9" cy="9.5" r="1.9" fill="#2E9BE6" />
-      <circle cx="9" cy="22.5" r="1.9" fill="#2E9BE6" />
-      <circle cx="22" cy="16" r="3.3" fill="#2E9BE6" />
-    </svg>
+    <span className={`hk-wordmark ${className}`}>
+      harness
+      <span className="hk-cursor" aria-hidden="true" />
+      <span className="sr-only">-</span>
+      kit
+    </span>
   );
 }

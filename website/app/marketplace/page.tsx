@@ -7,7 +7,7 @@ import { SupportedAgents } from '@/components/marketplace/SupportedAgents';
 import { getAllPlugins, getAllProfiles, getAllTags, getCategories, getRepoStars } from '@/lib/marketplace/data';
 
 export const metadata: Metadata = {
-  title: 'Marketplace — Harness Kit',
+  title: 'Marketplace',
   description: 'Curated harness profiles and security-scanned plugins for Claude Code, Cursor, Copilot, and more.',
 };
 

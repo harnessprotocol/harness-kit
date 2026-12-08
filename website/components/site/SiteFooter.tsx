@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
+import { Wordmark } from '@/components/site/HarnessKitLogo';
 
 export function SiteFooter() {
   return (
@@ -7,9 +7,8 @@ export function SiteFooter() {
       <div className="mx-auto grid max-w-6xl gap-12 px-6 py-12 text-sm sm:grid-cols-4">
         {/* Brand */}
         <div className="sm:col-span-2">
-          <div className="mb-3 flex items-center gap-2 font-bold text-fd-foreground">
-            <HarnessKitLogo />
-            <span className="font-display">Harness Kit</span>
+          <div className="mb-3 text-fd-foreground">
+            <Wordmark className="text-[19px]" />
           </div>
           <p className="text-fd-muted-foreground leading-relaxed max-w-xs">
             One configuration for all your AI coding tools. Open source under Apache-2.0, built on an open spec.

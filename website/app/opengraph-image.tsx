@@ -1,11 +1,28 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 
 export const dynamic = 'force-static';
-export const alt = 'Harness Kit — One configuration for all your AI coding tools';
+export const alt = 'Harness Kit: One configuration for all your AI coding tools';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-export default function Image() {
+// "Field" colours, mirrored from app/site-theme.css (dark variant).
+const PINE = '#0f1f15';
+const PAPER = '#eaf3e6';
+const MUTED = '#a9bcae';
+const LIME = '#c6f06a';
+
+// Satori can't read woff2 or variable fonts, so the share image embeds static TTFs
+// of the site face (Schibsted Grotesk, OFL; licence in assets/fonts/OFL.txt).
+const fontDir = join(process.cwd(), 'assets/fonts');
+
+export default async function Image() {
+  const [medium, extraBold] = await Promise.all([
+    readFile(join(fontDir, 'SchibstedGrotesk-Medium.ttf')),
+    readFile(join(fontDir, 'SchibstedGrotesk-ExtraBold.ttf')),
+  ]);
+
   return new ImageResponse(
     (
       <div
@@ -14,94 +31,49 @@ export default function Image() {
           height: '100%',
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#171412',
-          fontFamily: 'system-ui, sans-serif',
-          position: 'relative',
-          overflow: 'hidden',
+          justifyContent: 'space-between',
+          background: PINE,
+          padding: '72px 80px',
+          fontFamily: 'Schibsted Grotesk',
         }}
       >
-        {/* Logo mark */}
+        {/* Wordmark: the hyphen is the cursor bar. Mirrors HarnessKitLogo.tsx. */}
+        <div style={{ display: 'flex', alignItems: 'center', color: PAPER, fontSize: 44, fontWeight: 800 }}>
+          harness
+          <div style={{ width: 34, height: 15, borderRadius: 8, background: LIME, margin: '6px 4px 0' }} />
+          kit
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontSize: 80, fontWeight: 800, color: PAPER, lineHeight: 1.02, letterSpacing: -2.5 }}>
+            One configuration for
+          </div>
+          <div style={{ fontSize: 80, fontWeight: 800, color: LIME, lineHeight: 1.02, letterSpacing: -2.5 }}>
+            all your AI coding tools.
+          </div>
+        </div>
+
         <div
           style={{
-            width: 72,
-            height: 72,
-            borderRadius: 16,
-            background: '#131215',
             display: 'flex',
+            justifyContent: 'space-between',
             alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: 28,
+            color: MUTED,
+            fontSize: 24,
+            fontWeight: 500,
           }}
         >
-          {/* PROVISIONAL mark — mirrors HarnessKitLogo.tsx; redesign planned */}
-          <svg width="72" height="72" viewBox="0 0 32 32" fill="none">
-            <g stroke="#2E9BE6" strokeWidth="2.8" strokeLinecap="round">
-              <path d="M9 9.5 C 15 11, 17.5 13.5, 19.4 14.9" />
-              <path d="M9 22.5 C 15 21, 17.5 18.5, 19.4 17.1" />
-            </g>
-            <circle cx="9" cy="9.5" r="1.9" fill="#2E9BE6" />
-            <circle cx="9" cy="22.5" r="1.9" fill="#2E9BE6" />
-            <circle cx="22" cy="16" r="3.3" fill="#2E9BE6" />
-          </svg>
-        </div>
-
-        {/* Headline */}
-        <div
-          style={{
-            fontSize: 64,
-            fontWeight: 600,
-            color: '#efeae3',
-            letterSpacing: -2,
-            marginBottom: 20,
-            textAlign: 'center',
-            maxWidth: 900,
-            lineHeight: 1.08,
-          }}
-        >
-          One configuration for all your AI coding tools
-        </div>
-
-        {/* Sub-headline */}
-        <div
-          style={{
-            fontSize: 22,
-            color: '#a8a095',
-            textAlign: 'center',
-            maxWidth: 600,
-            lineHeight: 1.4,
-          }}
-        >
-          harness-kit
-        </div>
-
-        {/* Tool pills */}
-        <div style={{ display: 'flex', gap: 10, marginTop: 40 }}>
-          {['Claude Code', 'Cursor', 'Codex', 'Copilot', 'Gemini CLI'].map((tool) => (
-            <div
-              key={tool}
-              style={{
-                padding: '6px 14px',
-                borderRadius: 9999,
-                background: '#26221f',
-                color: '#8cc4f2',
-                fontSize: 14,
-                fontWeight: 500,
-                display: 'flex',
-              }}
-            >
-              {tool}
-            </div>
-          ))}
-        </div>
-
-        {/* Domain */}
-        <div style={{ position: 'absolute', bottom: 28, color: '#4b5563', fontSize: 14 }}>
-          harnesskit.ai
+          <div style={{ display: 'flex' }}>One harness.yaml for Claude Code, Cursor, Codex and the rest.</div>
+          <div style={{ display: 'flex' }}>harnesskit.ai</div>
         </div>
       </div>
     ),
-    { ...size },
+    {
+      ...size,
+      fonts: [
+        { name: 'Schibsted Grotesk', data: medium, weight: 500, style: 'normal' },
+        { name: 'Schibsted Grotesk', data: extraBold, weight: 800, style: 'normal' },
+      ],
+    },
   );
 }

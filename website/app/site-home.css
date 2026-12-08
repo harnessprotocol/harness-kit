@@ -1,4 +1,10 @@
 /* Home page and shared site components. Colours come from site-theme.css. */
+
+/* Wordmark: "harness-kit", the hyphen is a cursor bar that blinks three times on load. */
+.hk-wordmark { display: inline-flex; align-items: center; font-family: var(--font-sans), system-ui, sans-serif; font-weight: 800; letter-spacing: -0.025em; line-height: 1; white-space: nowrap; }
+.hk-cursor { display: inline-block; width: 0.8em; height: 0.36em; border-radius: 0.18em; background: var(--site-accent); margin: 0.1em 0.09em 0; animation: hk-blink 1.05s steps(1, end) 0.4s 3; }
+@keyframes hk-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hk-cursor { animation: none; } }
 .site-video { position: relative; border-radius: 14px; overflow: hidden; background: var(--site-surface-2); aspect-ratio: 16 / 10; }
 .site-video button { all: unset; display: block; width: 100%; height: 100%; cursor: pointer; position: relative; }
 .site-video img, .site-video video { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -14,17 +20,19 @@
 .site-cmd { display: inline-flex; align-items: stretch; border-radius: 10px; background: var(--site-ink); color: var(--site-bg); max-width: 100%; overflow: hidden; }
 .site-cmd code { padding: 14px 18px; font: 500 15px/1 var(--font-code), ui-monospace, monospace; background: none; color: inherit; overflow-x: auto; white-space: nowrap; }
 .site-cmd code span { opacity: 0.55; }
-.site-cmd button { padding: 0 16px; font: 600 13px var(--font-sans), sans-serif; color: inherit; background: oklch(50% 0.02 60 / 0.25); cursor: pointer; min-width: 64px; }
-.site-cmd button:hover, .site-cmd button:focus-visible { background: oklch(50% 0.02 60 / 0.4); outline: none; }
+.site-cmd button { padding: 0 18px; font: 700 13.5px var(--font-sans), sans-serif; color: var(--site-on-lime); background: var(--site-lime); cursor: pointer; min-width: 72px; transition: background-color 150ms cubic-bezier(0.25, 1, 0.5, 1); }
+.site-cmd button:hover { background: color-mix(in oklch, var(--site-lime) 86%, white); }
+.site-cmd button:focus-visible { outline: 3px solid var(--site-accent); outline-offset: -3px; }
 
 .home { color: var(--site-ink); background: var(--site-bg); font-family: var(--font-sans), system-ui, sans-serif; }
 .home-wrap { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
-.home code { background: var(--site-surface-2); padding: 2px 7px; border-radius: 6px; font-size: 0.88em; }
-.home .site-cmd code { background: none; padding: 14px 18px; border-radius: 0; font-size: 15px; }
+/* global.css styles every <code> with !important, so these need it too. */
+.home :not(pre) > code { background: var(--site-surface-2) !important; padding: 2px 7px !important; border-radius: 6px !important; font-size: 0.88em; }
+.site-cmd code, .home .site-cmd code { background: none !important; padding: 14px 18px !important; border-radius: 0 !important; font-size: 15px; }
 
 .home-hero { padding: 72px 0 56px; display: grid; grid-template-columns: repeat(12, 1fr); gap: 0 24px; }
-.home-hero h1 { grid-column: 1 / span 9; font-family: var(--font-display), Georgia, serif; font-weight: 500; letter-spacing: -0.025em; font-size: clamp(2.6rem, 6.4vw, 5.4rem); line-height: 1.02; margin: 0; }
-.home-hero h1 em { font-style: italic; color: var(--site-accent); }
+.home-hero h1 { grid-column: 1 / span 9; font-family: var(--font-display), system-ui, sans-serif; font-weight: 800; letter-spacing: -0.035em; font-size: clamp(2.6rem, 6.4vw, 5.4rem); line-height: 0.98; margin: 0; text-wrap: balance; }
+.home-hero h1 em { font-style: normal; color: var(--site-accent); }
 .home-hero p { grid-column: 1 / span 6; margin: 32px 0 0; font-size: 19px; line-height: 1.55; color: var(--site-ink-2); max-width: 52ch; }
 .home-cta { grid-column: 1 / -1; margin-top: 36px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .home-cta a { color: var(--site-ink); text-underline-offset: 4px; }
@@ -34,32 +42,32 @@
 
 .home-xform { display: grid; grid-template-columns: 5fr 1fr 6fr; align-items: center; margin: 24px 0 96px; }
 .home-yaml, .home-file { font: 400 13.5px/1.6 var(--font-code), ui-monospace, monospace; border-radius: 12px; padding: 22px 24px; white-space: pre; overflow-x: auto; }
-.home-yaml { background: oklch(23% 0.016 60) !important; /* global pre rule uses !important */ color: oklch(90% 0.015 80); box-shadow: 0 24px 60px -30px oklch(8% 0.02 60 / 0.7); }
-.home-yaml .k { color: oklch(78% 0.11 240); } .home-yaml .c { color: oklch(62% 0.02 75); }
+.home-yaml { background: var(--site-code-bg) !important; /* global pre rule uses !important */ color: var(--site-code-ink); box-shadow: 0 24px 60px -30px var(--site-shadow); }
+.home-yaml .k { color: var(--site-code-key); } .home-yaml .c { color: var(--site-code-dim); }
 .home-files { display: grid; gap: 14px; }
 .home-file { background: var(--site-surface-2); color: var(--site-ink); padding: 14px 18px; }
 .home-file small { display: block; font: 500 12px var(--font-sans), sans-serif; color: var(--site-ink-2); margin-bottom: 6px; letter-spacing: 0.02em; }
 .home-arrow { text-align: center; color: var(--site-accent); font-size: 32px; line-height: 1; }
 
 .home-demo { margin: 0 -48px 112px; }
-.home-demo .site-video { box-shadow: 0 0 0 1px var(--site-line), 0 50px 100px -40px oklch(6% 0.02 60 / 0.6); }
+.home-demo .site-video { box-shadow: 0 50px 100px -40px var(--site-shadow); }
 .home-cap { margin: 14px 48px 0; font-size: 14px; color: var(--site-ink-2); }
 
 .home-points { display: grid; grid-template-columns: 1fr 1fr; gap: 56px 72px; padding-bottom: 40px; }
 .home-points > div { display: grid; grid-template-columns: 56px 1fr; gap: 0 8px; }
-.home-points span { font-family: var(--font-display), serif; font-size: 44px; line-height: 1; color: var(--site-accent); }
+.home-points span { font-family: var(--font-display), sans-serif; font-weight: 800; font-size: 44px; letter-spacing: -0.04em; line-height: 1; color: var(--site-accent); }
 .home-points h3 { margin: 4px 0 8px; font: 600 20px/1.25 var(--font-sans), sans-serif; }
 .home-points p { margin: 0; color: var(--site-ink-2); line-height: 1.6; font-size: 16px; max-width: 44ch; }
 
 .home-sec { padding: 24px 0 96px; }
-.home-sec h2 { font-family: var(--font-display), serif; font-weight: 500; font-size: clamp(1.9rem, 3.6vw, 2.8rem); letter-spacing: -0.02em; margin: 0 0 12px; line-height: 1.1; }
+.home-sec h2 { font-family: var(--font-display), sans-serif; font-weight: 800; font-size: clamp(1.9rem, 3.6vw, 2.8rem); letter-spacing: -0.03em; margin: 0 0 12px; line-height: 1.05; }
 .home-sec > p { color: var(--site-ink-2); max-width: 60ch; line-height: 1.6; font-size: 17px; margin: 0 0 32px; }
 .home-mx { background: var(--site-surface-2); border-radius: 14px; padding: 8px 12px; overflow-x: auto; }
 .home-mx-r { display: grid; grid-template-columns: 1.4fr repeat(5, 1fr); min-width: 640px; align-items: center; padding: 13px 12px; font-size: 15px; }
 .home-mx-r + .home-mx-r { box-shadow: inset 0 1px 0 var(--site-line); }
 .home-mx-h { font-size: 13px; color: var(--site-ink-2); letter-spacing: 0.02em; }
 .home-mx-r > span:first-child { font-weight: 600; }
-.lv-native { color: var(--site-ok); font-weight: 600; } .lv-translated { color: var(--site-accent); font-weight: 600; }
+.lv-native { color: var(--site-ok); font-weight: 600; } .lv-translated { color: var(--site-translated); font-weight: 600; }
 .lv-source-only { color: var(--site-warn); } .lv-unsupported, .lv-not-applicable, .lv-unknown { color: var(--site-ink-2); }
 .home-legend { margin: 14px 4px 0; font-size: 14px; color: var(--site-ink-2); }
 

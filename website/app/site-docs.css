@@ -1,27 +1,28 @@
 /* Docs shell polish on top of fumadocs: type, sidebar, TOC, callouts, steps. No borders. */
 #nd-page h1 {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 500;
-  letter-spacing: -0.025em;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   font-size: clamp(2.2rem, 4vw, 3.2rem);
   line-height: 1.06;
 }
 #nd-page > p:first-of-type { color: var(--site-ink-2); font-size: 1.15rem; line-height: 1.5; }
 #nd-page .prose { max-width: 70ch; }
 #nd-page .prose h2 {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 500;
-  letter-spacing: -0.015em;
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 750;
+  letter-spacing: -0.02em;
   font-size: 1.8rem;
   margin-top: 3rem;
 }
 #nd-page .prose h3 { font-weight: 600; letter-spacing: -0.01em; }
 #nd-page .prose p, #nd-page .prose li { line-height: 1.7; }
 #nd-page .prose :not(pre) > code {
-  background: var(--site-surface-2);
+  /* global.css styles every <code> with !important. */
+  background: var(--site-surface-2) !important;
   border: none;
-  border-radius: 6px;
-  padding: 0.1em 0.4em;
+  border-radius: 6px !important;
+  padding: 0.1em 0.4em !important;
   font-size: 0.88em;
 }
 

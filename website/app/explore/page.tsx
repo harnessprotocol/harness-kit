@@ -3,6 +3,8 @@ import { SiteNav } from '@/components/site/SiteNav';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { FeatureTile } from '@/components/site/FeatureTile';
 
+export const metadata = { title: 'Explore' };
+
 interface Tile {
   id: string;
   title: string;
