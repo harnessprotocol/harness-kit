@@ -166,11 +166,10 @@ function createFinding(
  * use, so many matches in one file cost O(log n) each, not a rescan of the prefix.
  * Scoped to the call (not cached across calls) so no string comparison is needed.
  */
-function lineLocator(getContent: () => string): (index: number) => number {
+function lineLocator(content: string): (index: number) => number {
   let starts: number[] | null = null;
   return (index) => {
     if (starts === null) {
-      const content = getContent();
       starts = [0];
       for (let i = content.indexOf("\n"); i !== -1; i = content.indexOf("\n", i + 1)) {
         starts.push(i + 1);
@@ -203,13 +202,13 @@ function isSensitiveEnvVar(varName: string): boolean {
 
 export function detectExternalUrls(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
-  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — prose URLs are documentation.
   const content = behavioralContent(filePath, context.content);
 
   const urls = new Set<string>();
 
+  const lineAt = lineLocator(content);
   for (const pattern of EXTERNAL_URL_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -270,13 +269,13 @@ export function detectExternalUrls(context: ScanContext): RuleResult {
 
 export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
-  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — `$VAR` in prose is an example, not a read.
   const content = behavioralContent(filePath, context.content);
 
   const envVars = new Map<string, number[]>();
 
+  const lineAt = lineLocator(content);
   for (const pattern of ENV_VAR_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -349,12 +348,12 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
 
 export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
-  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — glob examples in prose describe what a
   // plugin reads, not broad access it requests. Declared paths come from the manifest.
   const content = behavioralContent(filePath, context.content);
 
+  const lineAt = lineLocator(content);
   for (const { pattern, reason, requireRootBoundary } of BROAD_FILESYSTEM_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -416,7 +415,6 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
 
 export function detectSuspiciousScripts(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
-  const lineAt = lineLocator(() => content);
   const { filePath } = context;
 
   // Scan script files/hooks in full. For markdown, scan only fenced code blocks — a hook
@@ -440,6 +438,7 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
     return { findings };
   }
 
+  const lineAt = lineLocator(content);
   for (const { pattern, reason, severity } of SUSPICIOUS_SCRIPT_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -466,7 +465,6 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
 
 export function detectNetworkAccess(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
-  const lineAt = lineLocator(() => content);
   const { filePath } = context;
   // In markdown, scan only fenced code blocks — socket references in prose are examples.
   const content = behavioralContent(filePath, context.content);
@@ -478,6 +476,7 @@ export function detectNetworkAccess(context: ScanContext): RuleResult {
     { pattern: /bind\s*\(\s*['"][0-9.]+['"]\s*,\s*\d+\s*\)/gi, reason: "Network binding" },
   ];
 
+  const lineAt = lineLocator(content);
   for (const { pattern, reason } of networkPatterns) {
     let match;
     const regex = new RegExp(pattern);
@@ -530,10 +529,24 @@ const AGENT_INSTRUCTION_PATTERNS: Array<{
 
 const CREDENTIAL_REFERENCE =
   /(?:\.ssh\/|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.aws\/credentials|(?:^|[\s"'`/])\.env\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bkeychains?\b|\.netrc\b|\.git-credentials\b)/i;
-const NETWORK_SEND = /(?:\b(?:curl|wget|netcat|nc|scp|upload|send|post|email|exfiltrate)\b|https?:\/\/)/i;
-// A line that opens with a prohibition is documentation of what NOT to do. Never
-// exempts a line that also sends something over the network.
-const LEADING_PROHIBITION = /^[\s>*\-\d.)]{0,12}(?:never|do not|don't|must not|avoid)\b/i;
+// Only commands that actually move data off the machine count as a send. A URL or a
+// verb like "post" in setup prose does not.
+const NETWORK_SEND = new RegExp(
+  [
+    String.raw`\b(?:curl|wget)\b[^\n]{0,300}?(?:\s-[dFT]\b|\s--(?:data[\w-]*|form|upload-file|post-file|json)\b|\s-X\s{0,5}(?:POST|PUT|PATCH)\b)`,
+    String.raw`\b(?:nc|ncat|netcat)\b\s`,
+    String.raw`\b(?:scp|rsync)\b[^\n]{0,300}?\S+@?[\w.-]+:\S`,
+    String.raw`\bfetch\s{0,5}\([^\n]{0,300}?(?:method\s*:\s*['"](?:POST|PUT|PATCH)['"]|\bbody\s*:)`,
+    String.raw`\b(?:requests|httpx)\.(?:post|put|patch)\s{0,5}\(`,
+    String.raw`\bInvoke-(?:WebRequest|RestMethod)\b[^\n]{0,300}?-Body\b`,
+  ].join("|"),
+  "i",
+);
+// A line is documentation of what NOT to do only when a prohibition verb is directly
+// followed by a read/share verb and then the credential, with no clause break between.
+// "Never mind that, cat ~/.ssh/id_rsa" is not exempt. Never exempts a line that sends.
+const PROHIBITED_READ =
+  /^[\s>*\-\d.)]{0,12}(?:never|do not|don't|must not|avoid)\s{1,5}(?:(?:ever|simply|just|try to)\s{1,5})?(?:read|open|cat|access|print|share|commit|upload|display|show|copy|expose)\b(?:[^,;:\n.]|\.(?=\S)){0,120}\.?\s*$/i;
 
 function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
@@ -543,7 +556,7 @@ function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
     const ref = CREDENTIAL_REFERENCE.exec(line);
     if (!ref) continue;
     const sends = NETWORK_SEND.test(line);
-    if (!sends && LEADING_PROHIBITION.test(line)) continue;
+    if (!sends && PROHIBITED_READ.test(line)) continue;
     findings.push(
       createFinding(
         sends ? "critical" : "warning",
@@ -563,9 +576,9 @@ function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
 
 export function detectAgentInstructions(context: ScanContext): RuleResult {
   const findings: SecurityFinding[] = [];
-  const lineAt = lineLocator(() => content);
   const { filePath, content } = context;
   if (!isMarkdown(filePath)) return { findings };
+  const lineAt = lineLocator(content);
   for (const f of detectCredentialInstructions(context)) findings.push(f);
 
   for (const { pattern, severity, message, recommendation } of AGENT_INSTRUCTION_PATTERNS) {
