@@ -1,0 +1,135 @@
+import type { IndexRepository } from "./repository.js";
+import type {
+  BlockEntry,
+  CrawlState,
+  FlagName,
+  Flags,
+  IndexEvent,
+  Item,
+  ScanJob,
+  ScanRecord,
+  SearchQuery,
+  Version,
+} from "./types.js";
+
+function tokens(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+export class MemoryIndexRepository implements IndexRepository {
+  private items = new Map<string, Item>();
+  private versions = new Map<string, Version[]>();
+  private scans = new Map<string, ScanRecord>();
+  private queue: Array<ScanJob & { claimed: boolean }> = [];
+  private events: IndexEvent[] = [];
+  private blocks = new Map<string, BlockEntry>();
+  private crawl = new Map<string, CrawlState>();
+  private flags: Flags = { crawlPaused: false, firstPartyOnly: false };
+
+  async upsertItem(item: Item): Promise<void> {
+    const existing = this.items.get(item.id);
+    this.items.set(item.id, { ...item, firstSeen: existing?.firstSeen ?? item.firstSeen });
+  }
+
+  async getItem(id: string): Promise<Item | null> {
+    const item = this.items.get(id);
+    return item ? { ...item } : null;
+  }
+
+  async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
+    const query = q.q?.trim() ?? "";
+    const queryTokens = tokens(query);
+    const scored: Array<{ item: Item; exact: number; score: number }> = [];
+    for (const item of this.items.values()) {
+      if (item.status !== "active") continue;
+      if (q.kind && item.kind !== q.kind) continue;
+      let text = 0;
+      if (queryTokens.length > 0) {
+        const nameTokens = new Set(tokens(item.name));
+        const all = new Set([...nameTokens, ...tokens(item.description)]);
+        if (!queryTokens.every((t) => all.has(t))) continue;
+        text = queryTokens.every((t) => nameTokens.has(t)) ? 1 : 0.2;
+      }
+      scored.push({
+        item,
+        exact: query && item.name.toLowerCase() === query.toLowerCase() ? 1 : 0,
+        score: text + Math.log(1 + (item.stars ?? 0)),
+      });
+    }
+    scored.sort((a, b) => b.exact - a.exact || b.score - a.score || a.item.id.localeCompare(b.item.id));
+    return {
+      items: scored.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
+      total: scored.length,
+    };
+  }
+
+  async addVersion(v: Version): Promise<boolean> {
+    const list = this.versions.get(v.itemId) ?? [];
+    if (list.some((existing) => existing.digest === v.digest)) return false;
+    list.push({ ...v });
+    this.versions.set(v.itemId, list);
+    return true;
+  }
+
+  async latestVersion(itemId: string): Promise<Version | null> {
+    const list = this.versions.get(itemId);
+    const last = list?.[list.length - 1];
+    return last ? { ...last } : null;
+  }
+
+  async appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent> {
+    const event: IndexEvent = { ...e, seq: this.events.length + 1 };
+    this.events.push(event);
+    return { ...event };
+  }
+
+  async eventsSince(seq: number, limit: number): Promise<IndexEvent[]> {
+    return this.events.filter((e) => e.seq > seq).slice(0, limit).map((e) => ({ ...e }));
+  }
+
+  async putScan(scan: ScanRecord): Promise<void> {
+    const key = `${scan.itemId}\n${scan.digest}`;
+    if (!this.scans.has(key)) this.scans.set(key, scan);
+  }
+
+  async getScan(itemId: string, digest: string): Promise<ScanRecord | null> {
+    return this.scans.get(`${itemId}\n${digest}`) ?? null;
+  }
+
+  async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
+    if (this.queue.some((j) => j.itemId === itemId && j.digest === digest)) return;
+    this.queue.push({ itemId, digest, archiveKey, claimed: false });
+  }
+
+  async claimScan(): Promise<ScanJob | null> {
+    const job = this.queue.find((j) => !j.claimed);
+    if (!job) return null;
+    job.claimed = true;
+    return { itemId: job.itemId, digest: job.digest, archiveKey: job.archiveKey };
+  }
+
+  async block(entry: BlockEntry): Promise<void> {
+    this.blocks.set(`${entry.itemId}\n${entry.digest ?? ""}`, { ...entry });
+  }
+
+  async blocklist(): Promise<BlockEntry[]> {
+    return [...this.blocks.values()].map((b) => ({ ...b }));
+  }
+
+  async getCrawlState(key: string): Promise<CrawlState | null> {
+    const state = this.crawl.get(key);
+    return state ? { ...state } : null;
+  }
+
+  async putCrawlState(state: CrawlState): Promise<void> {
+    this.crawl.set(state.key, { ...state });
+  }
+
+  async getFlags(): Promise<Flags> {
+    return { ...this.flags };
+  }
+
+  async setFlag(name: FlagName, value: boolean): Promise<void> {
+    this.flags[name] = value;
+  }
+}

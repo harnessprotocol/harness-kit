@@ -1,0 +1,25 @@
+{
+  "name": "@harness-kit/index-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "migrate": "tsx src/bin/migrate.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@harness-kit/shared": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.15.5",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.2",
+    "vitest": "^4.1.12"
+  }
+}

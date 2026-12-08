@@ -1,0 +1,86 @@
+import type { SecurityReport } from "@harness-kit/shared";
+
+export type ItemKind = "plugin" | "skill" | "workflow" | "mcp-server";
+export type ItemStatus = "active" | "missing" | "delisted";
+
+export interface Item {
+  /** `gh:<owner>/<repo>`, `gh:<owner>/<repo>/<path>` or `mcp:<registry name>`. Never includes the commit. */
+  id: string;
+  kind: ItemKind;
+  name: string;
+  description: string;
+  repo?: string;
+  path?: string;
+  sources: string[];
+  license?: string;
+  stars?: number;
+  firstSeen: string;
+  lastActivity?: string;
+  status: ItemStatus;
+  delistReason?: string;
+  excerpt?: string;
+}
+
+export interface Version {
+  itemId: string;
+  /** Folder digest: sha256, lowercase hex. */
+  digest: string;
+  commit?: string;
+  /** Digest over installed files only: everything except top-level README*, CHANGELOG* and .github/. */
+  installedDigest: string;
+  files: number;
+  skipped?: string;
+  indexedAt: string;
+}
+
+export interface ScanRecord {
+  itemId: string;
+  digest: string;
+  report: SecurityReport;
+  label: string;
+}
+
+export interface ScanJob {
+  itemId: string;
+  digest: string;
+  archiveKey: string;
+}
+
+export type IndexEventType = "new-item" | "new-version" | "delisted" | "blocked" | "missing";
+
+export interface IndexEvent {
+  seq: number;
+  at: string;
+  type: IndexEventType;
+  itemId: string;
+  digest?: string;
+  reason?: string;
+}
+
+export interface BlockEntry {
+  itemId: string;
+  digest?: string;
+  reason: string;
+  at: string;
+}
+
+export interface CrawlState {
+  key: string;
+  etag?: string;
+  cursor?: string;
+  updatedAt: string;
+}
+
+export interface Flags {
+  crawlPaused: boolean;
+  firstPartyOnly: boolean;
+}
+
+export type FlagName = keyof Flags;
+
+export interface SearchQuery {
+  q?: string;
+  kind?: ItemKind;
+  limit: number;
+  offset: number;
+}
