@@ -8,6 +8,9 @@ import type {
   ScanJob,
   ScanRecord,
   SearchQuery,
+  SignableVersion,
+  SignatureKind,
+  StoredSignature,
   Version,
 } from "./types.js";
 
@@ -37,6 +40,14 @@ export interface IndexRepository {
   blocklist(): Promise<BlockEntry[]>;
   getCrawlState(key: string): Promise<CrawlState | null>;
   putCrawlState(state: CrawlState): Promise<void>;
+  /** Inserts or replaces the signature for (kind, subject, keyId). */
+  putSignature(sig: StoredSignature): Promise<void>;
+  getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null>;
+  /**
+   * Versions that have a scan record, belong to an item that is not delisted, and have no
+   * version signature for `keyId`, oldest first.
+   */
+  listUnsignedVersions(keyId: string): Promise<SignableVersion[]>;
   getFlags(): Promise<Flags>;
   setFlag(name: FlagName, value: boolean): Promise<void>;
 }

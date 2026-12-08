@@ -93,3 +93,25 @@ export interface SearchQuery {
   limit: number;
   offset: number;
 }
+
+export type SignatureKind = "version" | "blocklist";
+
+export interface StoredSignature {
+  kind: SignatureKind;
+  /** `<itemId>|<digest>` for a version, `blocklist` for the blocklist. */
+  subject: string;
+  keyId: string;
+  /** The record that was signed. */
+  payload: unknown;
+  /** Base64 DER ECDSA signature. */
+  signature: string;
+  signedAt: string;
+}
+
+/** A scanned version of a listed item: what the signer needs to build a version record. */
+export interface SignableVersion {
+  item: Item;
+  version: Version;
+  scanLabel: string;
+  criticalCount: number;
+}

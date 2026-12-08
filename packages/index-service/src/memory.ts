@@ -9,6 +9,9 @@ import type {
   ScanJob,
   ScanRecord,
   SearchQuery,
+  SignableVersion,
+  SignatureKind,
+  StoredSignature,
   Version,
 } from "./types.js";
 
@@ -40,6 +43,7 @@ export class MemoryIndexRepository implements IndexRepository {
   private queue: Array<ScanJob & { claimedAt: number | null }> = [];
   private events: IndexEvent[] = [];
   private blocks = new Map<string, BlockEntry>();
+  private signatures = new Map<string, StoredSignature>();
   private crawl = new Map<string, CrawlState>();
   private flags: Flags = { crawlPaused: false, firstPartyOnly: false };
 
@@ -148,6 +152,35 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async putCrawlState(state: CrawlState): Promise<void> {
     this.crawl.set(state.key, { ...state });
+  }
+
+  async putSignature(sig: StoredSignature): Promise<void> {
+    this.signatures.set(`${sig.kind}\n${sig.subject}\n${sig.keyId}`, structuredClone(sig));
+  }
+
+  async getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null> {
+    const sig = this.signatures.get(`${kind}\n${subject}\n${keyId}`);
+    return sig ? structuredClone(sig) : null;
+  }
+
+  async listUnsignedVersions(keyId: string): Promise<SignableVersion[]> {
+    const out: SignableVersion[] = [];
+    for (const [itemId, list] of this.versions) {
+      const item = this.items.get(itemId);
+      if (!item || item.status === "delisted") continue;
+      for (const version of list) {
+        const scan = this.scans.get(`${itemId}\n${version.digest}`);
+        if (!scan) continue;
+        if (this.signatures.has(`version\n${itemId}|${version.digest}\n${keyId}`)) continue;
+        out.push({
+          item: { ...item },
+          version: { ...version },
+          scanLabel: scan.label,
+          criticalCount: scan.report.critical_count,
+        });
+      }
+    }
+    return out;
   }
 
   async getFlags(): Promise<Flags> {

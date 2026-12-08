@@ -54,7 +54,7 @@ if (databaseUrl) {
       pg ??= PostgresIndexRepository.fromConnectionString(databaseUrl);
       await applyMigrations(pg.pool);
       await pg.pool.query(
-        "TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags RESTART IDENTITY CASCADE",
+        "TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures RESTART IDENTITY CASCADE",
       );
       await pg.pool.query("UPDATE event_counter SET n = 0");
       return pg;
@@ -240,6 +240,53 @@ for (const harness of harnesses) {
       expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("clean");
       expect(await repo.getScan("gh:acme/pdf", "b".repeat(64))).toBeNull();
     });
+
+    describe("signatures", () => {
+      const sig = (subject: string, keyId: string, signature = "c2ln") => ({
+        kind: "version" as const,
+        subject,
+        keyId,
+        payload: { itemId: "gh:acme/pdf", n: 1 },
+        signature,
+        signedAt: "2026-12-07T00:00:00.000Z",
+      });
+
+      it("putSignature upserts per (kind, subject, key id) and getSignature reads it back", async () => {
+        expect(await repo.getSignature("version", "gh:acme/pdf|x", "k1")).toBeNull();
+        await repo.putSignature(sig("gh:acme/pdf|x", "k1"));
+        await repo.putSignature(sig("gh:acme/pdf|x", "k2", "b3RoZXI="));
+        expect((await repo.getSignature("version", "gh:acme/pdf|x", "k1"))?.signature).toBe("c2ln");
+        expect((await repo.getSignature("version", "gh:acme/pdf|x", "k2"))?.signature).toBe("b3RoZXI=");
+        await repo.putSignature({ ...sig("gh:acme/pdf|x", "k1", "bmV3"), signedAt: "2026-12-08T00:00:00.000Z" });
+        const again = await repo.getSignature("version", "gh:acme/pdf|x", "k1");
+        expect(again?.signature).toBe("bmV3");
+        expect(again?.signedAt).toBe("2026-12-08T00:00:00.000Z");
+        expect(again?.payload).toEqual({ itemId: "gh:acme/pdf", n: 1 });
+        expect(await repo.getSignature("blocklist", "gh:acme/pdf|x", "k1")).toBeNull();
+      });
+
+      it("listUnsignedVersions returns scanned versions of non-delisted items lacking a signature for the key", async () => {
+        const scanned = async (name: string, digest: string, label: string, status: Item["status"] = "active") => {
+          await repo.upsertItem(item(name, 1, { status, license: "MIT", repo: `acme/${name}`, path: `skills/${name}` }));
+          await repo.addVersion({ ...version(`gh:acme/${name}`, digest), commit: "c".repeat(40) });
+          await repo.putScan({ itemId: `gh:acme/${name}`, digest, report: { critical_count: 3 } as never, label });
+        };
+        await scanned("one", "1".repeat(64), "Clean");
+        await scanned("two", "2".repeat(64), "Not scanned");
+        await scanned("gone", "3".repeat(64), "Clean", "delisted");
+        await repo.upsertItem(item("unscanned", 1));
+        await repo.addVersion(version("gh:acme/unscanned", "4".repeat(64)));
+
+        const all = await repo.listUnsignedVersions("k1");
+        expect(all.map((s) => s.version.digest).sort()).toEqual(["1".repeat(64), "2".repeat(64)]);
+        const one = all.find((s) => s.item.id === "gh:acme/one")!;
+        expect(one).toMatchObject({ scanLabel: "Clean", criticalCount: 3, item: { license: "MIT", repo: "acme/one", path: "skills/one" }, version: { commit: "c".repeat(40) } });
+
+        await repo.putSignature(sig(`gh:acme/one|${"1".repeat(64)}`, "k1"));
+        expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id)).toEqual(["gh:acme/two"]);
+        expect((await repo.listUnsignedVersions("k2")).length).toBe(2);
+      });
+    });
   });
 }
 
@@ -248,7 +295,7 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
   beforeAll(async () => {
     pg = PostgresIndexRepository.fromConnectionString(databaseUrl!);
     await applyMigrations(pg.pool);
-    await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags CASCADE");
+    await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures CASCADE");
     await pg.upsertItem(item("pdf", 10));
     await pg.putCrawlState({ key: "topic", updatedAt: "2026-12-01T00:00:00.000Z" });
   });
@@ -290,6 +337,77 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
         run("INSERT INTO items (id, kind, name, first_seen) VALUES ('x', 'skill', 'x', now())"),
       ),
     ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
+  let pg: PostgresIndexRepository;
+  beforeAll(async () => {
+    pg = PostgresIndexRepository.fromConnectionString(databaseUrl!);
+    await applyMigrations(pg.pool);
+    await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures CASCADE");
+    await pg.upsertItem(item("pdf", 10));
+    await pg.addVersion(version("gh:acme/pdf", DIGEST_A));
+    await pg.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: { critical_count: 0 } as never, label: "Clean" });
+  });
+  afterAll(async () => {
+    await pg.pool.end();
+  });
+
+  async function asRole<T>(role: string, fn: (repo: PostgresIndexRepository, run: (sql: string) => Promise<unknown>) => Promise<T>): Promise<T> {
+    const client = await pg.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL ROLE ${role}`);
+      return await fn(pg.onClient(client), (sql) => client.query(sql));
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  }
+
+  const stored = {
+    kind: "version" as const,
+    subject: `gh:acme/pdf|${DIGEST_A}`,
+    keyId: "k1",
+    payload: { itemId: "gh:acme/pdf" },
+    signature: "c2ln",
+    signedAt: "2026-12-07T00:00:00.000Z",
+  };
+
+  it("index_signer reads the index, signs, and cannot write anything else", async () => {
+    await asRole("index_signer", async (repo) => {
+      expect((await repo.listUnsignedVersions("k1")).length).toBe(1);
+      expect(await repo.blocklist()).toEqual([]);
+      await repo.putSignature(stored);
+      await repo.putSignature({ ...stored, signature: "dXBk" });
+      expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("dXBk");
+      expect((await repo.listUnsignedVersions("k1")).length).toBe(0);
+    });
+    await expect(
+      asRole("index_signer", (_r, run) => run("INSERT INTO items (id, kind, name, first_seen) VALUES ('x', 'skill', 'x', now())")),
+    ).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("DELETE FROM signatures"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("INSERT INTO scans (item_id, digest, report, label) VALUES ('x','y','{}','z')"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("SELECT * FROM scan_queue"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("index_reader reads signatures and cannot write them", async () => {
+    await pg.putSignature(stored);
+    try {
+      await asRole("index_reader", async (repo) => {
+        expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("c2ln");
+      });
+      await expect(asRole("index_reader", (repo) => repo.putSignature({ ...stored, keyId: "k9" }))).rejects.toThrow(/permission denied/);
+      await expect(asRole("index_reader", (_r, run) => run("UPDATE signatures SET signature = 'x'"))).rejects.toThrow(/permission denied/);
+    } finally {
+      await pg.pool.query("TRUNCATE signatures");
+    }
+  });
+
+  it("the migration creates index_signer", async () => {
+    const roles = await pg.pool.query("SELECT rolname FROM pg_roles WHERE rolname = 'index_signer'");
+    expect(roles.rowCount).toBe(1);
   });
 });
 

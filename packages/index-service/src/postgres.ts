@@ -15,6 +15,9 @@ import type {
   ScanJob,
   ScanRecord,
   SearchQuery,
+  SignableVersion,
+  SignatureKind,
+  StoredSignature,
   Version,
 } from "./types.js";
 
@@ -289,6 +292,58 @@ export class PostgresIndexRepository implements IndexRepository {
        ON CONFLICT (key) DO UPDATE SET etag = EXCLUDED.etag, cursor = EXCLUDED.cursor, updated_at = EXCLUDED.updated_at`,
       [state.key, state.etag ?? null, state.cursor ?? null, state.updatedAt],
     );
+  }
+
+  async putSignature(sig: StoredSignature): Promise<void> {
+    await this.db.query(
+      `INSERT INTO signatures (kind, subject, key_id, payload, signature, signed_at)
+       VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+       ON CONFLICT (kind, subject, key_id) DO UPDATE SET
+         payload = EXCLUDED.payload, signature = EXCLUDED.signature, signed_at = EXCLUDED.signed_at`,
+      [sig.kind, sig.subject, sig.keyId, JSON.stringify(sig.payload), sig.signature, sig.signedAt],
+    );
+  }
+
+  async getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null> {
+    const result = await this.db.query(
+      "SELECT kind, subject, key_id, payload, signature, signed_at FROM signatures WHERE kind = $1 AND subject = $2 AND key_id = $3",
+      [kind, subject, keyId],
+    );
+    const r = result.rows[0];
+    return r
+      ? { kind: r.kind, subject: r.subject, keyId: r.key_id, payload: r.payload, signature: r.signature, signedAt: iso(r.signed_at) }
+      : null;
+  }
+
+  async listUnsignedVersions(keyId: string): Promise<SignableVersion[]> {
+    const itemColumns = ITEM_COLUMNS.split(", ").map((c) => `i.${c}`).join(", ");
+    const result = await this.db.query(
+      `SELECT ${itemColumns}, v.digest, v.commit, v.installed_digest, v.files, v.indexed_at,
+              s.label AS scan_label, s.report->>'critical_count' AS critical_count
+       FROM versions v
+       JOIN items i ON i.id = v.item_id
+       JOIN scans s ON s.item_id = v.item_id AND s.digest = v.digest
+       WHERE i.status <> 'delisted'
+         AND NOT EXISTS (
+           SELECT 1 FROM signatures g
+           WHERE g.kind = 'version' AND g.subject = v.item_id || '|' || v.digest AND g.key_id = $1)
+       ORDER BY v.n`,
+      [keyId],
+    );
+    return result.rows.map((r) => ({
+      item: itemFromRow(r),
+      version: {
+        itemId: r.id,
+        digest: r.digest,
+        ...(r.commit !== null ? { commit: r.commit } : {}),
+        installedDigest: r.installed_digest,
+        files: r.files,
+        indexedAt: iso(r.indexed_at),
+      },
+      scanLabel: r.scan_label,
+      // NaN when the report has no count: the signer counts the version as failed.
+      criticalCount: r.critical_count === null ? Number.NaN : Number(r.critical_count),
+    }));
   }
 
   async getFlags(): Promise<Flags> {

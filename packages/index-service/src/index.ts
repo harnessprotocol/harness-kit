@@ -15,3 +15,24 @@ export { licenseAllowsExcerpt } from "./licenses.js";
 export { runScanJob } from "./scan-job.js";
 export type { ScanJobDeps } from "./scan-job.js";
 export { ArchiveFs } from "./archive-fs.js";
+export {
+  BLOCKLIST_RESIGN_MS,
+  BLOCKLIST_TTL_MS,
+  KmsSigner,
+  LocalSigner,
+  SIGNING_PREFIX,
+  canonicalJson,
+  runSignJob,
+  signRecord,
+  signedBytes,
+  verifyRecord,
+} from "./signing.js";
+export type {
+  BlocklistPayload,
+  KmsClientLike,
+  SignJobDeps,
+  SignJobResult,
+  SignedEnvelope,
+  SignedVersionRecord,
+  Signer,
+} from "./signing.js";

@@ -10,9 +10,11 @@
     "migrate": "tsx src/bin/migrate.ts",
     "crawl": "tsx src/bin/crawl.ts",
     "scan": "tsx src/bin/scan.ts",
+    "sign": "tsx src/bin/sign.ts",
     "test": "vitest run"
   },
   "dependencies": {
+    "@google-cloud/kms": "^6.5.0",
     "@google-cloud/storage": "^9.0.0",
     "@harness-kit/core": "workspace:*",
     "@harness-kit/shared": "workspace:*",
