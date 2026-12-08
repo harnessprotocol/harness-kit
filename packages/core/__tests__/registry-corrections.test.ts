@@ -211,3 +211,27 @@ describe("registry corrections (2026-12-07)", () => {
     }
   });
 });
+
+describe("Gemini CLI detection is specific to Gemini CLI's own files (final review I3)", () => {
+  it("a home with only ~/.gemini/config/mcp_config.json detects Antigravity and not Gemini CLI", async () => {
+    const { observeSurface } = await import("../src/observe/observe-surface.js");
+    const fs = new MockFsProvider({ "/home/user/.gemini/config/mcp_config.json": "{}" }, "/project", "/home/user");
+    const opts = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
+    expect((await observeSurface(fs, getSurface("antigravity"), opts)).detected).toBe(true);
+    expect((await observeSurface(fs, getSurface("gemini"), opts)).detected).toBe(false);
+  });
+
+  it("~/.gemini/settings.json still detects Gemini CLI", async () => {
+    const { observeSurface } = await import("../src/observe/observe-surface.js");
+    const fs = new MockFsProvider({ "/home/user/.gemini/settings.json": "{}" }, "/project", "/home/user");
+    const opts = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
+    expect((await observeSurface(fs, getSurface("gemini"), opts)).detected).toBe(true);
+  });
+});
+
+describe("Grok Build's compile binary (final review I2)", () => {
+  it("is the desktop's own shim, never the legacy cursor-agent CLI", async () => {
+    const { getTarget } = await import("../src/compile/targets.js");
+    expect(getTarget("grok-build").requiredBinary).toBe("grok-build");
+  });
+});

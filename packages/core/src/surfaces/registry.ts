@@ -27,8 +27,8 @@ import {
  * derives its cells for all 11 surfaces from this registry.
  *
  * Store paths are project-relative (scope "project") or home-relative
- * (scope "user"); `pathByPlatform` overrides `path` per OS. Paths verified
- * against each product's docs as of Aug 2026.
+ * (scope "user"); `pathByPlatform` overrides `path` per OS. Each surface's
+ * `verifiedAt` says when its paths were last checked against vendor docs.
  *
  * The table is keyed by SurfaceId so that adding an id to SURFACE_IDS
  * without a registry entry fails to compile.
@@ -379,10 +379,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: ["https://docs.grok.com/build"],
     family: "grok",
     priority: true,
-    // The desktop's shell shims; `cursor-agent` is the legacy CLI, now `grok-cli`.
+    // The desktop's shell shims. The legacy `cursor-agent` CLI is now the
+    // `grok-cli` surface, binary `grok`. Compile reports `grok-build`.
     requiredBinary: ["grok-build", "cursor"],
-    // Legacy compile target value, kept until a later task corrects it.
-    compileRequiredBinary: "cursor-agent",
     appBundles: ["Grok Build.app", "Cursor.app"],
     skillsLayout: "nested",
     // The compiler writes one .mdc file inside the rules directory store.
@@ -567,7 +566,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     ambiguousDetect: ["AGENTS.md"],
     detect: [
       { scope: "project", path: ".gemini" },
-      { scope: "user", path: ".gemini" },
+      // Not `~/.gemini` itself: Antigravity keeps its config in `~/.gemini/config/`,
+      // so that directory alone would show a Gemini CLI column on every
+      // Antigravity machine. `settings.json` is Gemini CLI's own file.
+      { scope: "user", path: ".gemini/settings.json" },
     ],
     stores: [
       { kind: "mcp-server", scope: "user", formatId: "mcp-config", path: ".gemini/settings.json", syntax: "jsonc", mcp: GEMINI_DIALECT },

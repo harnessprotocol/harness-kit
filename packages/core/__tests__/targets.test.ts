@@ -10,7 +10,7 @@ import type { IntegrationTarget } from "../src/adapters/target-metadata.js";
 // these values until a later task corrects them deliberately.
 const LEGACY_TARGETS: IntegrationTarget[] = [
   { id: "claude-code", label: "Claude Code", requiredBinary: "claude", skillsDir: null, globalSkillsDir: ".claude/skills", layout: "flat", instructionFile: "CLAUDE.md", mcpConfigFile: ".mcp.json", mcpConfigFormat: "json" },
-  { id: "grok-build", label: "Grok Build", requiredBinary: "cursor-agent", skillsDir: ".cursor/skills", globalSkillsDir: ".cursor/skills", layout: "nested", instructionFile: ".cursor/rules/harness.mdc", mcpConfigFile: ".cursor/mcp.json", mcpConfigFormat: "json", envRefDialect: "vscode" },
+  { id: "grok-build", label: "Grok Build", requiredBinary: "grok-build", skillsDir: ".cursor/skills", globalSkillsDir: ".cursor/skills", layout: "nested", instructionFile: ".cursor/rules/harness.mdc", mcpConfigFile: ".cursor/mcp.json", mcpConfigFormat: "json", envRefDialect: "vscode" },
   { id: "copilot-vscode", label: "GitHub Copilot", requiredBinary: "copilot", skillsDir: ".github/skills", globalSkillsDir: ".copilot/skills", layout: "flat", instructionFile: ".github/copilot-instructions.md", mcpConfigFile: ".vscode/mcp.json", mcpConfigFormat: "json", mcpRootKey: "servers", envRefDialect: "vscode" },
   { id: "codex", label: "OpenAI Codex", requiredBinary: "codex", skillsDir: ".agents/skills", globalSkillsDir: ".codex/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null, skillsReadDirect: true },
   { id: "opencode", label: "OpenCode", skillsDir: ".opencode/skills", globalSkillsDir: ".config/opencode/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: "opencode.json", mcpConfigFormat: "json" },
