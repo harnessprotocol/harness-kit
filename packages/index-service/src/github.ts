@@ -68,7 +68,7 @@ export class GitHubClient implements GitHubApi {
   #resetAt = new Date(Date.now() + 3600_000).toISOString();
 
   constructor(opts: { token: string; fetch?: typeof fetch; budget: number; maxArchiveBytes?: number; requestTimeoutMs?: number }) {
-    this.#maxArchiveBytes = opts.maxArchiveBytes ?? 16 * 1024 * 1024;
+    this.#maxArchiveBytes = opts.maxArchiveBytes ?? 64 * 1024 * 1024;
     this.#timeoutMs = opts.requestTimeoutMs ?? 15_000;
     this.#token = opts.token;
     this.#fetch = opts.fetch ?? globalThis.fetch;

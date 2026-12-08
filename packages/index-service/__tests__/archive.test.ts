@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { gzipSync } from "node:zlib";
 import tar from "tar-stream";
-import { extractArchive, DEFAULT_CAPS } from "../src/archive.js";
+import { extractArchive, extractRepoArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archive.js";
 
 type Spec = { name: string; pax?: Record<string, string>; type?: "file" | "directory" | "symlink" | "link"; body?: Buffer | string; linkname?: string };
 
@@ -120,5 +120,48 @@ describe("extractArchive", () => {
   it("returns ok:false on corrupt input", async () => {
     const r = await extractArchive(new Uint8Array([1, 2, 3, 4]), DEFAULT_CAPS);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("extractRepoArchive", () => {
+  it("records links and large files instead of failing the repo", async () => {
+    const big = Buffer.alloc(DEFAULT_CAPS.maxFileBytes + 1, 1);
+    const r = await extractRepoArchive(
+      await build([
+        { name: "r-1/a/SKILL.md", body: "hi" },
+        { name: "r-1/b/ln", type: "symlink", linkname: "/etc/passwd" },
+        { name: "r-1/b/hard", type: "link", linkname: "r-1/a/SKILL.md" },
+        { name: "r-1/c/demo.gif", body: big },
+      ]),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.files.map((f) => f.path)).toEqual(["a/SKILL.md"]);
+    expect(r.links).toEqual([{ path: "b/ln", type: "symlink" }, { path: "b/hard", type: "hardlink" }]);
+    expect(r.large).toEqual([{ path: "c/demo.gif", size: big.length }]);
+  });
+
+  it("still rejects structural attacks", async () => {
+    for (const name of ["r-1/../x", "/abs", "r-1/a\\b"]) {
+      expect((await extractRepoArchive(await build([{ name, body: "x" }]))).ok).toBe(false);
+    }
+    const dup = await extractRepoArchive(await build([{ name: "r-1/x", body: "a" }, { name: "r-1/x", body: "b" }]));
+    expect(dup).toMatchObject({ ok: false, reason: expect.stringContaining("duplicate path") });
+    const two = await extractRepoArchive(await build([{ name: "r-1/x", body: "a" }, { name: "other-2/y", body: "b" }]));
+    expect(two).toMatchObject({ ok: false, reason: expect.stringContaining("outside the archive prefix") });
+  });
+
+  it("applies the repo-level bounds", async () => {
+    const files = [{ name: "r-1/a", body: "1" }, { name: "r-1/b", body: "2" }];
+    expect(await extractRepoArchive(await build(files), { ...DEFAULT_REPO_BOUNDS, maxFiles: 1 })).toEqual({ ok: false, reason: "cap:repoFiles" });
+    expect(await extractRepoArchive(await build([{ name: "r-1/a/b/c", body: "x" }]), { ...DEFAULT_REPO_BOUNDS, maxDepth: 2 })).toEqual({ ok: false, reason: "cap:repoDepth" });
+    expect(await extractRepoArchive(await build(files), { ...DEFAULT_REPO_BOUNDS, maxTotalBytes: 1 })).toEqual({ ok: false, reason: "cap:repoBytes" });
+  });
+});
+
+describe("extractArchive prefix", () => {
+  it("rejects entries outside the single top-level prefix", async () => {
+    const r = await extractArchive(await build([{ name: "r-1/x", body: "a" }, { name: "q-2/y", body: "b" }]), DEFAULT_CAPS);
+    expect(r).toMatchObject({ ok: false });
   });
 });

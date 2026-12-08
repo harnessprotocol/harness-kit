@@ -1,4 +1,4 @@
-import { extractArchive, DEFAULT_CAPS, type Caps, type ExtractedFile } from "./archive.js";
+import { extractRepoArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, type Caps, type ExtractedFile, type RepoBounds } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
 import { ArchiveTooLarge, RateLimited, type GitHubApi, type RepoMeta } from "./github.js";
 import { licenseAllowsExcerpt } from "./licenses.js";
@@ -15,6 +15,7 @@ import { readJson, writeState, type Location, type RepoState } from "./crawl/sta
 export const SEARCH_QUERIES = ["filename:marketplace.json path:.claude-plugin", "filename:SKILL.md"];
 export const MAX_SEARCH_PAGES = 10;
 export const ITEM_TIMEOUT_MS = 30_000;
+const NOINDEX_FILE = ".harness-noindex";
 
 export interface CrawlDeps {
   repo: IndexRepository;
@@ -28,8 +29,10 @@ export interface CrawlDeps {
   seeds?: string[];
   /** Defaults to SEARCH_QUERIES. */
   searchQueries?: string[];
-  /** Defaults to DEFAULT_CAPS. */
+  /** Per-item caps. Defaults to DEFAULT_CAPS. */
   caps?: Caps;
+  /** Whole-repo extraction bounds. Defaults to DEFAULT_REPO_BOUNDS. */
+  repoBounds?: RepoBounds;
   /** Per-repo wall-clock for fetch, extraction and item processing. Defaults to 30 s. */
   itemTimeoutMs?: number;
   /** Run-level abort; treated like the deadline. */
@@ -221,21 +224,24 @@ class Crawler {
       if (e instanceof ArchiveTooLarge) return { ok: false, reason: "cap:archive", retry: false };
       throw e;
     }
-    const extracted = await extractArchive(tgz, this.deps.caps ?? DEFAULT_CAPS);
+    const extracted = await extractRepoArchive(tgz, this.deps.repoBounds ?? DEFAULT_REPO_BOUNDS);
     if (!extracted.ok) return { ok: false, reason: extracted.reason, retry: false };
     const found = findItemsInRepo(name, extracted.files);
+    // The opt-out counts even when the marker is a link or too large to keep.
+    const noindex =
+      found.noindex || extracted.large.some((f) => f.path === NOINDEX_FILE) || extracted.links.some((l) => l.path === NOINDEX_FILE);
     const licensed = licenseAllowsExcerpt(meta.license);
     const plans: PlannedItem[] = [];
     const locs = new Set<string>();
-    if (!found.noindex) {
+    if (!noindex) {
       for (const d of found.items) {
-        const plan = planItem(name, d, licensed);
+        const plan = planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS);
         if (locs.has(plan.loc)) continue;
         locs.add(plan.loc);
         plans.push(plan);
       }
     }
-    return { ok: true, meta, files: extracted.files, plans, referencedRepos: found.referencedRepos, noindex: found.noindex, errors: found.errors };
+    return { ok: true, meta, files: extracted.files, plans, referencedRepos: found.referencedRepos, noindex, errors: found.errors };
   }
 
   async processRepo(requested: string): Promise<void> {
@@ -291,7 +297,11 @@ class Crawler {
         await save(prev?.etag, state.locations);
         return;
       }
-      // A deterministic cap: no version for this commit, the reason is kept on the item.
+      // A deterministic repo-level failure: no version for this commit. The reason is kept on the
+      // repo (durable even for a repo with no items yet) and on each of its items.
+      await writeState(this.repo, `repo-skip:${name.toLowerCase()}`, at, {
+        cursor: JSON.stringify({ reason: fetched.reason, commit: head.commit, at }),
+      });
       for (const [loc, l] of Object.entries(state.locations)) {
         if (l.item !== loc) continue;
         const item = await this.repo.getItem(loc);
@@ -301,6 +311,9 @@ class Crawler {
       return;
     }
 
+    if ((await this.repo.getCrawlState(`repo-skip:${name.toLowerCase()}`))?.cursor) {
+      await writeState(this.repo, `repo-skip:${name.toLowerCase()}`, at, {});
+    }
     for (const err of fetched.errors) this.count(reportKey(err));
     for (const r of fetched.referencedRepos) await this.addReferrer(r, name);
 
@@ -367,7 +380,7 @@ class Crawler {
   ): Promise<Location> {
     const own = await this.repo.getItem(plan.loc);
     let canonical = plan.loc;
-    if (!own) {
+    if (!own && plan.skip === undefined) {
       const target = (await this.repo.getCrawlState(`digest:${plan.digest}`))?.cursor;
       if (target && target !== plan.loc && (await this.repo.getItem(target))?.status === "active") canonical = target;
     }
@@ -403,6 +416,15 @@ class Crawler {
       ...revivedStatus(own),
       ...(plan.excerpt !== undefined ? { excerpt: plan.excerpt } : {}),
     };
+
+    if (plan.skip !== undefined) {
+      // Over a per-item cap or holding a link: keep the item and say why, but record no version,
+      // archive or scan. A new item keeps its pending-new marker, so its first good version
+      // raises new-item.
+      this.count(reportKey(plan.skip));
+      await this.repo.upsertItem({ ...item, lastSkip: { reason: plan.skip, commit, at } });
+      return { item: plan.loc, ...(prevLoc?.item === plan.loc && prevLoc.installed !== undefined ? { installed: prevLoc.installed } : {}) };
+    }
 
     if (latest?.digest !== plan.digest) {
       // Archive and scan job first: a version row never exists without both.

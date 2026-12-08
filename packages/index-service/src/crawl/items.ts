@@ -1,5 +1,5 @@
 import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
-import type { ExtractedFile } from "../archive.js";
+import { DEFAULT_CAPS, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
 import { basename, type DiscoveredItem } from "../sources/common.js";
 import type { ItemKind } from "../types.js";
 
@@ -64,10 +64,45 @@ export interface PlannedItem {
   files: ExtractedFile[];
   digest: string;
   installedDigest: string;
+  /** Set when the item breaks a per-item cap or holds a link: no version is recorded, the reason goes to lastSkip. */
+  skip?: string;
 }
 
-export function planItem(repo: string, item: DiscoveredItem, licensed: boolean): PlannedItem {
+/** Path of `path` relative to an item rooted at `root`, or undefined when outside it. */
+function relativeTo(root: string, path: string): string | undefined {
+  if (root === "") return path;
+  if (path === root) return basename(path);
+  return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : undefined;
+}
+
+/**
+ * Applies per-item caps and link rejection to one item, counting the repo's
+ * large (not kept) files and link entries that fall under the item's root.
+ */
+export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extras: Pick<RepoExtract, "large" | "links">, caps: Caps): string | undefined {
+  for (const l of extras.links) {
+    const rel = relativeTo(item.path, l.path);
+    if (rel !== undefined) return `${l.type}: ${rel}`;
+  }
+  const large = extras.large.filter((f) => relativeTo(item.path, f.path) !== undefined);
+  const paths = [...files.map((f) => f.path), ...large.map((f) => relativeTo(item.path, f.path)!)];
+  if (paths.some((p) => p.split("/").length > caps.maxDepth)) return "cap:maxDepth";
+  if (paths.length > caps.maxFiles) return "cap:maxFiles";
+  if (large.length > 0 || files.some((f) => f.bytes.byteLength > caps.maxFileBytes)) return "cap:maxFileBytes";
+  const total = files.reduce((n, f) => n + f.bytes.byteLength, 0) + large.reduce((n, f) => n + f.size, 0);
+  if (total > caps.maxTotalBytes) return "cap:maxTotalBytes";
+  return undefined;
+}
+
+export function planItem(
+  repo: string,
+  item: DiscoveredItem,
+  licensed: boolean,
+  extras: Pick<RepoExtract, "large" | "links"> = { large: [], links: [] },
+  caps: Caps = DEFAULT_CAPS,
+): PlannedItem {
   const files = rootFiles(item);
+  const skip = itemCapBreach(item, files, extras, caps);
   const entries = files.map((f) => ({ path: f.path, digest: fileDigest(f.bytes) }));
   const excerpt = licensed ? excerptOf(files) : undefined;
   return {
@@ -80,5 +115,6 @@ export function planItem(repo: string, item: DiscoveredItem, licensed: boolean):
     files,
     digest: skillDirectoryDigest(entries),
     installedDigest: skillDirectoryDigest(entries.filter((e) => isInstalled(e.path))),
+    ...(skip !== undefined ? { skip } : {}),
   };
 }

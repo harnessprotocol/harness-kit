@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { gzipSync } from "node:zlib";
+import tar from "tar-stream";
 import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
 import { MemoryIndexRepository } from "../src/memory.js";
 import { PostgresIndexRepository } from "../src/postgres.js";
@@ -8,7 +10,7 @@ import { MemoryBlobStore } from "../src/blobs.js";
 import { crawl, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
 import { packFiles } from "../src/crawl/pack.js";
-import { extractArchive, DEFAULT_CAPS } from "../src/archive.js";
+import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archive.js";
 import { ArchiveTooLarge, RateLimited, type GitHubApi, type HeadResult, type RepoMeta } from "../src/github.js";
 
 const enc = new TextEncoder();
@@ -20,7 +22,28 @@ type FakeRepo = {
   gone?: boolean;
   tooLarge?: boolean;
   hang?: boolean;
+  /** Symlink entries: path → target. */
+  links?: Record<string, string>;
 };
+
+async function buildTar(files: Record<string, string>, links: Record<string, string>, prefix: string): Promise<Uint8Array> {
+  const pack = tar.pack();
+  const chunks: Buffer[] = [];
+  pack.on("data", (c) => chunks.push(c as Buffer));
+  const done = new Promise<void>((resolve) => pack.on("end", () => resolve()));
+  for (const [path, text] of Object.entries(files)) {
+    const body = Buffer.from(text);
+    await new Promise<void>((res, rej) => pack.entry({ name: `${prefix}/${path}`, size: body.length }, body, (e) => (e ? rej(e) : res())));
+  }
+  for (const [path, target] of Object.entries(links)) {
+    await new Promise<void>((res, rej) =>
+      pack.entry({ name: `${prefix}/${path}`, type: "symlink", linkname: target, size: 0 }, (e) => (e ? rej(e) : res())),
+    );
+  }
+  pack.finalize();
+  await done;
+  return new Uint8Array(gzipSync(Buffer.concat(chunks)));
+}
 
 class FakeGitHub implements GitHubApi {
   calls: string[] = [];
@@ -60,6 +83,7 @@ class FakeGitHub implements GitHubApi {
     if (r.hang) {
       return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
     }
+    if (r.links) return buildTar(r.files, r.links, `${repo.replace("/", "-")}-${commit}`);
     const files = Object.entries(r.files).map(([path, text]) => ({ path, bytes: enc.encode(text) }));
     return packFiles(files, `${repo.replace("/", "-")}-${commit}`);
   }
@@ -491,13 +515,82 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.latestVersion("gh:o/a/skills/pdf")).toEqual(good);
   });
 
-  it("an archive rejected by extraction records the reason verbatim", async () => {
+  it("per-item caps apply per item: a deep file in an unrelated folder skips nothing", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
     await crawl(deps(gh));
-    gh.repos["o/a"] = { commit: "c2", files: { ...PDF, "deep/1/2/3/4/x": "x" } };
+    gh.repos["o/a"] = {
+      commit: "c2",
+      files: { ...PDF, "skills/pdf/README.md": "docs", "deep/1/2/3/4/x": "x", "skills/deep/SKILL.md": skill("deep", "D"), "skills/deep/a/b/c/x": "x" },
+    };
     await crawl(deps(gh, { caps: { ...DEFAULT_CAPS, maxDepth: 3 } }));
-    expect((await repo.getItem("gh:o/a/skills/pdf"))!.lastSkip).toMatchObject({ reason: "cap:maxDepth", commit: "c2" });
+    // The item under the cap gets a new version; only the item that breaks the cap is skipped.
+    expect(await repo.latestVersion("gh:o/a/skills/pdf")).toMatchObject({ commit: "c2" });
+    expect((await repo.getItem("gh:o/a/skills/pdf"))!.lastSkip).toBeUndefined();
+    const deep = (await repo.getItem("gh:o/a/skills/deep"))!;
+    expect(deep.lastSkip).toMatchObject({ reason: "cap:maxDepth", commit: "c2" });
+    expect(await repo.latestVersion("gh:o/a/skills/deep")).toBeNull();
+    expect((await events()).map((e) => e.itemId)).toEqual(["gh:o/a/skills/pdf"]);
+
+    // Once under the cap, its first version raises new-item.
+    gh.repos["o/a"] = { commit: "c3", files: { ...PDF, "skills/deep/SKILL.md": skill("deep", "D") } };
+    await crawl(deps(gh, { caps: { ...DEFAULT_CAPS, maxDepth: 3 } }));
+    expect((await repo.getItem("gh:o/a/skills/deep"))!.lastSkip).toBeUndefined();
+    expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "gh:o/a/skills/pdf"], ["new-item", "gh:o/a/skills/deep"]]);
+  });
+
+  it("a symlink in one item's folder leaves the other items indexed", async () => {
+    const gh = new FakeGitHub({
+      "o/a": {
+        commit: "c1",
+        files: { ...PDF, "skills/csv/SKILL.md": skill("csv", "CSV") },
+        links: { "skills/csv/creds": "/etc/passwd", "docs/link": "../README.md" },
+      },
+    });
+    await crawl(deps(gh));
     expect(await repo.latestVersion("gh:o/a/skills/pdf")).toMatchObject({ commit: "c1" });
+    expect((await repo.getItem("gh:o/a/skills/csv"))!.lastSkip).toMatchObject({ reason: "symlink: creds" });
+    expect(await repo.latestVersion("gh:o/a/skills/csv")).toBeNull();
+  });
+
+  it("an over-cap repo with .harness-noindex is still delisted", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
+    await crawl(deps(gh));
+    const many = Object.fromEntries(Array.from({ length: 1200 }, (_, i) => [`skills/pdf/f${i}.md`, "x"]));
+    gh.repos["o/a"] = { commit: "c2", files: { ...PDF, ...many, ".harness-noindex": "" } };
+    await crawl(deps(gh));
+    expect(await repo.getItem("gh:o/a/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "noindex" });
+
+    // A marker that is a link (or too large to keep) still opts out.
+    gh.repos["o/l"] = { commit: "l1", files: PDF };
+    await crawl(deps(gh));
+    gh.repos["o/l"] = { commit: "l2", files: PDF, links: { ".harness-noindex": "x" } };
+    await crawl(deps(gh));
+    expect(await repo.getItem("gh:o/l/skills/pdf")).toMatchObject({ status: "delisted" });
+  });
+
+  it("a repo shaped like the seeds (1,400+ files, a 4 MiB file, 12 MB) still yields its items", async () => {
+    const files: Record<string, string> = { ...PDF, "skills/csv/SKILL.md": skill("csv", "CSV"), "assets/demo.gif": "g".repeat(4 * 1024 * 1024) };
+    for (let i = 0; i < 1450; i++) files[`docs/page${i}.md`] = "p".repeat(5600);
+    const gh = new FakeGitHub({ "o/seed": { commit: "c1", files } });
+    const report = await crawl(deps(gh));
+    expect(report.skipped).toEqual({});
+    expect(await repo.latestVersion("gh:o/seed/skills/pdf")).toMatchObject({ commit: "c1" });
+    expect(await repo.latestVersion("gh:o/seed/skills/csv")).toMatchObject({ commit: "c1" });
+  });
+
+  it("a new repo over a repo-level bound leaves a durable skip record", async () => {
+    const gh = new FakeGitHub({ "o/huge": { commit: "h1", files: { ...PDF, "a/b.md": "x", "a/c.md": "y" } } });
+    const report = await crawl(deps(gh, { repoBounds: { ...DEFAULT_REPO_BOUNDS, maxFiles: 2 } }));
+    expect(report.skipped).toEqual({ "cap:repoFiles": 1 });
+    expect(await repo.getItem("gh:o/huge/skills/pdf")).toBeNull();
+    const rec = JSON.parse((await repo.getCrawlState("repo-skip:o/huge"))!.cursor!);
+    expect(rec).toMatchObject({ reason: "cap:repoFiles", commit: "h1" });
+
+    // A later good commit clears it.
+    gh.repos["o/huge"] = { commit: "h2", files: PDF };
+    await crawl(deps(gh));
+    expect((await repo.getCrawlState("repo-skip:o/huge"))?.cursor).toBeUndefined();
+    expect(await repo.getItem("gh:o/huge/skills/pdf")).not.toBeNull();
   });
 
   it("unlicensed repo stores no excerpt", async () => {
