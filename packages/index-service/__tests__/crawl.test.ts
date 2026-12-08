@@ -6,6 +6,7 @@ import { MemoryIndexRepository } from "../src/memory.js";
 import { PostgresIndexRepository } from "../src/postgres.js";
 import { applyMigrations } from "../src/migrate.js";
 import type { IndexRepository } from "../src/repository.js";
+import type { PoolClient } from "pg";
 import { MemoryBlobStore } from "../src/blobs.js";
 import { crawl, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
@@ -113,15 +114,24 @@ function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>): typeof f
 const skill = (name: string, description: string, body = "Body text.") =>
   `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n`;
 
+/** Assertions read through `repo` (full access); the crawl writes through `crawlRepo`, which on Postgres runs as index_crawler. */
 let repo: IndexRepository;
+let crawlRepo: IndexRepository;
 let blobs: MemoryBlobStore;
 let clock: number;
 
 // The whole crawl suite runs against memory, and against Postgres when INDEX_TEST_DATABASE_URL is set.
 const databaseUrl = process.env.INDEX_TEST_DATABASE_URL;
 let pg: PostgresIndexRepository | undefined;
-const harnesses: Array<{ name: string; setup: () => Promise<IndexRepository> }> = [
-  { name: "memory", setup: async () => new MemoryIndexRepository() },
+let crawlerClient: PoolClient | undefined;
+const harnesses: Array<{ name: string; setup: () => Promise<{ repo: IndexRepository; crawlRepo: IndexRepository }> }> = [
+  {
+    name: "memory",
+    setup: async () => {
+      const m = new MemoryIndexRepository();
+      return { repo: m, crawlRepo: m };
+    },
+  },
 ];
 if (databaseUrl) {
   harnesses.push({
@@ -131,17 +141,22 @@ if (databaseUrl) {
       await applyMigrations(pg.pool);
       await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags RESTART IDENTITY CASCADE");
       await pg.pool.query("UPDATE event_counter SET n = 0");
-      return pg;
+      if (!crawlerClient) {
+        crawlerClient = await pg.pool.connect();
+        await crawlerClient.query("SET ROLE index_crawler");
+      }
+      return { repo: pg, crawlRepo: pg.onClient(crawlerClient) };
     },
   });
 }
 afterAll(async () => {
+  crawlerClient?.release();
   await pg?.pool.end();
 });
 
 function deps(github: FakeGitHub, extra: Partial<CrawlDeps> = {}): CrawlDeps {
   return {
-    repo,
+    repo: crawlRepo,
     github,
     blobs,
     fetch: mcpFetch([]),
@@ -161,7 +176,7 @@ const PDF = { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs") };
 
 describe.each(harnesses)("crawl ($name)", (harness) => {
   beforeEach(async () => {
-    repo = await harness.setup();
+    ({ repo, crawlRepo } = await harness.setup());
     blobs = new MemoryBlobStore();
     clock = Date.parse("2026-12-01T00:00:00.000Z");
   });
@@ -322,7 +337,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const real = repo;
     const crashOn = (method: "addVersion" | "appendEvent" | "enqueueScan") => {
       let armed = true;
-      return new Proxy(real, {
+      return new Proxy(crawlRepo, {
         get(target, prop, receiver) {
           const value = Reflect.get(target, prop, receiver);
           if (prop === method && armed) {
@@ -393,7 +408,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
   it("a repo whose writes fail is counted and retried, and the crawl moves on", async () => {
     const real = repo;
     let failing = true;
-    const flaky = new Proxy(real, {
+    const flaky = new Proxy(crawlRepo, {
       get(target, prop, receiver) {
         const value = Reflect.get(target, prop, receiver);
         if (prop === "upsertItem") {
@@ -423,7 +438,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     // The same holds for MCP Registry entries.
     failing = true;
     const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }, { server: { name: "io.a/two", description: "2" } }] }]);
-    const flakyMcp = new Proxy(real, {
+    const flakyMcp = new Proxy(crawlRepo, {
       get(target, prop, receiver) {
         const value = Reflect.get(target, prop, receiver);
         if (prop === "upsertItem") {

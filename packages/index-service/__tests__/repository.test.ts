@@ -430,6 +430,30 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
     await expect(asRole("index_scanner", (_repo, run) => run("SELECT * FROM items"))).rejects.toThrow(/permission denied/);
   });
 
+  it("index_crawler writes the crawl's tables and nothing else", async () => {
+    await asRole("index_crawler", async (repo) => {
+      await repo.upsertItem(item("crawled", 1));
+      expect(await repo.getItem("gh:acme/crawled")).not.toBeNull();
+      await repo.enqueueScan("gh:acme/crawled", DIGEST_A, "archives/c");
+      await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type: "new-item", itemId: "gh:acme/crawled" });
+      await repo.putCrawlState({ key: "k", updatedAt: "2026-12-01T00:00:00.000Z" });
+      await repo.getFlags();
+    });
+    for (const sql of [
+      "SELECT * FROM scans",
+      "SELECT archive_key FROM scan_queue",
+      "SELECT * FROM signatures",
+      "SELECT * FROM blocklist",
+      "INSERT INTO blocklist (item_id, reason, at) VALUES ('x', 'r', now())",
+      "INSERT INTO scans (item_id, digest, report, label) VALUES ('x', 'd', '{}', 'l')",
+      "DELETE FROM items",
+      "UPDATE versions SET files = 0",
+      "UPDATE flags SET value = true",
+    ]) {
+      await expect(asRole("index_crawler", (_r, run) => run(sql)), sql).rejects.toThrow(/permission denied/);
+    }
+  });
+
   it("index_reader can search but cannot read scan_queue or crawl_state, or write", async () => {
     await asRole("index_reader", async (repo) => {
       expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).total).toBe(1);

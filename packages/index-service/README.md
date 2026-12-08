@@ -1,6 +1,6 @@
 # @harness-kit/index-service
 
-Crawled, scanned and signed index of installable items (plugins, skills, workflows, MCP servers). Four processes share one Postgres database, each under its own database role, plus an operator CLI.
+Crawled, scanned and signed index of installable items (plugins, skills, workflows, MCP servers). Four processes share one Postgres database, each under its own database role (`index_crawler`, `index_scanner`, `index_signer`, `index_reader`, created by `migrations/`), plus an operator CLI that has no dedicated role.
 
 ## The API is not an install gate
 
@@ -10,11 +10,11 @@ Consumers (website, desktop app, CLI) must verify the signed record against the 
 
 | Bin | Role | Does |
 |---|---|---|
-| `crawl` | crawler | Finds items on GitHub and the MCP Registry, stores items, versions, archives and events. |
-| `scan` | scanner | Claims queued versions, runs the security scanner, stores scan records. |
-| `sign` | signer | Signs version records and the blocklist with a KMS key. The only process that signs. |
-| `server` | reader | Read-only HTTP API. No write path, no signing. |
-| `admin` | operator | Delist, block, unblock, pause, status. Never signs; the signer re-signs the blocklist on its next run. |
+| `crawl` | `index_crawler` | Finds items on GitHub and the MCP Registry, stores items, versions, archives and events. |
+| `scan` | `index_scanner` | Claims queued versions, runs the security scanner, stores scan records. |
+| `sign` | `index_signer` | Signs version records and the blocklist with a KMS key. The only process that signs. |
+| `server` | `index_reader` | Read-only HTTP API. No write path, no signing. |
+| `admin` | operator credentials (no dedicated role) | Delist, block, unblock, pause, status. Never signs; the signer re-signs the blocklist on its next run. |
 | `migrate` | owner | Applies `migrations/`. |
 
 Run with `pnpm --filter @harness-kit/index-service <crawl|scan|sign|serve|migrate>` (tsx), or build with `pnpm build` and run `dist/<bin>.js`. The admin CLI is `tsx src/bin/admin.ts <command>`.
