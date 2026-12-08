@@ -17,7 +17,7 @@ Without an argument, looks for `harness.yaml` in the current directory.
 2. Asks how you want to proceed — all, pick individually, or get more details first
 3. Generates the complete Claude Code install command sequence for your selection
 
-If any other supported tool is detected in the project — Cursor, GitHub Copilot, Codex, OpenCode, Windsurf, Gemini CLI, or Junie — it also offers to set them up: copying skill files, writing MCP server configs, and compiling instructions to each tool's native format — all from the same `harness.yaml`.
+If any other supported tool is detected in the project — Grok Build (was Cursor), GitHub Copilot, Codex, OpenCode, Devin (was Windsurf), Gemini CLI, Junie, Grok Build CLI, Antigravity, Zed, Kilo Code, Kiro, Qwen Code or Amp — it also offers to set them up: copying skill files, writing MCP server configs, and compiling instructions to each tool's native format — all from the same `harness.yaml`.
 
 ## Example Output
 
@@ -29,12 +29,12 @@ Run these in Claude Code:
 /plugin install research@harness-kit
 ```
 
-If other AI tools are detected, a cross-platform setup report is printed after all steps. MCP configs declared in `harness.yaml` are also written to each platform's config file (`.cursor/mcp.json`, `.vscode/mcp.json`):
+If other AI tools are detected, a cross-platform setup report is printed after all steps. MCP configs declared in `harness.yaml` are also written to each platform's config file (`.cursor/mcp.json`, `.vscode/mcp.json`, `.devin/mcp_config.json` and so on):
 
 ```
 Cross-platform setup complete:
 
-  Cursor:
+  Grok Build:
     Skills:       explain, research  (.cursor/skills/)
     MCP:          postgres  (.cursor/mcp.json)
     Instructions: harness.mdc (operational), behavioral.mdc (behavioral)
