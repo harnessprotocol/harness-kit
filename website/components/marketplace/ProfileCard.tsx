@@ -12,7 +12,6 @@ export function ProfileCard({ profile }: { profile: MarketplaceProfile }) {
     <Link
       href={`/marketplace/profiles/${profile.slug}`}
       className="group surface-card flex cursor-pointer flex-col rounded-xl p-5 no-underline"
-      style={{ borderTop: '2px solid var(--accent)' }}
     >
       {/* Header: persona identity */}
       <div className="mb-3 flex items-center gap-3">
