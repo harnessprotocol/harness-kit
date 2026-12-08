@@ -91,3 +91,6 @@ packages/shared/shared
 plugins/*/evals/results/
 evals/results/*.json
 !evals/results/latest.json
+
+# index-service bins test scratch build
+packages/index-service/.bins-test-*/

@@ -30,6 +30,37 @@ Run with `pnpm --filter @harness-kit/index-service <crawl|scan|sign|serve|migrat
 
 Nothing here logs a secret, a connection string or a query string.
 
+## Operations
+
+One container image (`packages/index-service/Dockerfile`, built from the repository root) runs every bin. The command picks the entry; the default is the read API. The image runs as the non-root `node` user with `NODE_ENV=production` and holds no secrets: all config comes from env at run time.
+
+| Command | Runs as | Cloud Run resource |
+|---|---|---|
+| `node dist/server.js` (default) | read API on `PORT` (default 8080) | service `index-api` |
+| `node dist/crawl.js` | crawler | job `index-crawl` |
+| `node dist/scan.js` | scanner | job `index-scan` |
+| `node dist/sign.js` | signer | job `index-sign` |
+| `node dist/migrate.js` | schema owner | job `index-migrate` |
+| `node dist/admin.js <command>` | operator | run by an operator, not deployed |
+
+Required env per bin is listed under "Environment per bin".
+
+Migrations are run manually via the `index-migrate` job. A deploy only swaps images on the service and the four jobs; it never executes a job. After a release that adds a migration, an operator runs `index-migrate` before the new code needs the schema.
+
+`blocked` and `verify` responses are cached for up to 300 seconds (`Cache-Control: public, max-age=300`), as are search results and item pages. Consumers that must act on a block sooner read the signed blocklist.
+
+### Deploy workflow
+
+`.github/workflows/index-service.yml` runs tests on pull requests and on pushes to `main`. The `deploy` job runs only on `main` (push or manual dispatch) and only when the repository variable `GCP_PROJECT` is set, so the workflow stays green before the infrastructure exists. It authenticates with workload identity federation (no keys, no secrets), pushes an image tagged with the commit SHA to Artifact Registry, and updates the service and jobs to that image.
+
+Repository variables it expects (names only):
+
+- `GCP_PROJECT`
+- `GCP_REGION`
+- `GCP_WIF_PROVIDER`
+- `GCP_DEPLOYER_SA`
+- `ARTIFACT_REPO`
+
 ## Admin commands
 
 ```

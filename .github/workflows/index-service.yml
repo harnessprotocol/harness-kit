@@ -1,0 +1,121 @@
+name: Index service
+
+# Tests on every relevant PR and push. The deploy job swaps images only, and stays
+# skipped until the GCP_PROJECT repository variable exists. It never runs a Cloud Run job:
+# migrations are run by an operator via the index-migrate job.
+on:
+  pull_request:
+    paths:
+      - "packages/index-service/**"
+      - "packages/core/**"
+      - "packages/shared/**"
+      - ".github/workflows/index-service.yml"
+      - "pnpm-lock.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/index-service/**"
+      - "packages/core/**"
+      - "packages/shared/**"
+      - ".github/workflows/index-service.yml"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@harness-kit/index-service..."
+
+      - name: Build shared and core
+        run: pnpm --filter @harness-kit/shared --filter @harness-kit/core build
+
+      - name: Typecheck
+        run: pnpm --filter @harness-kit/index-service exec tsc --noEmit
+
+      - name: Build
+        run: pnpm --filter @harness-kit/index-service build
+
+      - name: Test (memory)
+        run: pnpm --filter @harness-kit/index-service test
+
+      - name: Test (Postgres)
+        working-directory: packages/index-service
+        env:
+          INDEX_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: pnpm exec vitest run --no-file-parallelism
+
+      - name: No credential-shaped strings in tracked files
+        run: node scripts/check-token-literals.mjs
+
+  deploy:
+    needs: test
+    if: ${{ vars.GCP_PROJECT != '' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: index-service-deploy
+      cancel-in-progress: false
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      ARTIFACT_REPO: ${{ vars.ARTIFACT_REPO }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push image
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/index-service:${IMAGE_TAG}"
+          docker build -f packages/index-service/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Update the read API service
+        run: gcloud run services update index-api --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE"
+
+      # Image swap only. No job is executed here; an operator runs index-migrate.
+      - name: Update jobs
+        run: |
+          for job in index-crawl index-scan index-sign index-migrate; do
+            gcloud run jobs update "$job" --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE"
+          done

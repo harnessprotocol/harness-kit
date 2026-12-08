@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.env
+**/.env.*
+**/__tests__
+**/coverage
+.git
+.claude
+.superpowers
+.build
+docs
+apps
+website
+plugins
+evals
