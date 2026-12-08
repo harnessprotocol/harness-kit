@@ -127,6 +127,37 @@ describe("read API routes and headers", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("a 500 logs the error class and code, never the message", async () => {
+    const repo = await seeded();
+    repo.searchItems = async () => {
+      throw Object.assign(new RangeError("postgres://user:hunter2@host/db"), { code: "ECONNRESET" });
+    };
+    const lines: unknown[] = [];
+    const get = await start(repo, { log: (e) => lines.push(e) });
+    await get("/api/v1/items?q=x");
+    expect(lines).toEqual([{ method: "GET", route: "/api/v1/items", status: 500, errorClass: "RangeError", errorCode: "ECONNRESET" }]);
+    expect(JSON.stringify(lines)).not.toContain("hunter2");
+  });
+
+  it("logs the final status when the size cap turns a 200 into a 500", async () => {
+    const repo = await seeded();
+    await repo.putSignature({ kind: "blocklist", subject: "blocklist", keyId: KEY, payload: { entries: [], pad: "p".repeat(2 * 1024 * 1024) }, signature: "c2ln", signedAt: AT });
+    const lines: unknown[] = [];
+    const get = await start(repo, { log: (e) => lines.push(e) });
+    expect((await get("/api/v1/blocklist")).status).toBe(500);
+    expect(lines).toEqual([{ method: "GET", route: "/api/v1/blocklist", status: 500 }]);
+  });
+
+  it("a throwing logger does not break the response", async () => {
+    const get = await start(await seeded(), {
+      log: () => {
+        throw new Error("logger down");
+      },
+    });
+    expect((await get("/health")).status).toBe(200);
+    expect((await get("/health")).status).toBe(200);
+  });
+
   it("logs method, route pattern and status, never the query string or item id", async () => {
     const lines: unknown[] = [];
     const get = await start(await seeded(), { log: (e) => lines.push(e) });
@@ -221,16 +252,26 @@ describe("search", () => {
     expect("excerpt" in detail.body.item).toBe(false);
   });
 
-  it("firstPartyOnly limits search and item endpoints to gh:harnessprotocol/harness-kit*", async () => {
+  it("firstPartyOnly limits search and item endpoints to the harness-kit repo and its paths", async () => {
     const repo = await seeded();
     await repo.upsertItem(item("gh:harnessprotocol/harness-kit/plugins/research", { kind: "plugin", name: "research" }));
     await addVersion(repo, "gh:harnessprotocol/harness-kit/plugins/research", D1, { status: "passed", label: "No findings" });
     await repo.block({ itemId: PDF, reason: "bad", at: AT });
+    const LOOKALIKE = "gh:harnessprotocol/harness-kit-foo/x";
+    await repo.upsertItem(item(LOOKALIKE, { name: "lookalike" }));
+    await addVersion(repo, LOOKALIKE, D1, { status: "passed", label: "No findings" });
+    await repo.upsertItem(item("gh:harnessprotocol/harness-kit", { name: "root" }));
     await repo.setFlag("firstPartyOnly", true);
     const get = await start(repo);
     const res = await get("/api/v1/items");
-    expect(res.body.items.map((i: { id: string }) => i.id)).toEqual(["gh:harnessprotocol/harness-kit/plugins/research"]);
-    expect(res.body.total).toBe(1);
+    expect(res.body.items.map((i: { id: string }) => i.id).sort()).toEqual([
+      "gh:harnessprotocol/harness-kit",
+      "gh:harnessprotocol/harness-kit/plugins/research",
+    ]);
+    expect(res.body.total).toBe(2);
+    const lookalike = encodeURIComponent(LOOKALIKE);
+    expect((await get(`/api/v1/items/${lookalike}`)).status).toBe(404);
+    expect((await get(`/api/v1/verify?item=${lookalike}&digest=${D1}`)).body).toEqual({ match: false });
     expect((await get(PDF_URL)).status).toBe(404);
     expect((await get(`${PDF_URL}/versions`)).status).toBe(404);
     expect((await get(`/api/v1/verify?item=${encodeURIComponent(PDF)}&digest=${D1}`)).body).toEqual({ match: false });
@@ -453,6 +494,7 @@ describe("server main", () => {
   it("refuses to start without SIGNING_KEY_ID or DATABASE_URL", async () => {
     await expect(main({ DATABASE_URL: "postgres://x" })).rejects.toThrow(/SIGNING_KEY_ID is required/);
     await expect(main({ SIGNING_KEY_ID: "k" })).rejects.toThrow(/DATABASE_URL is required/);
+    await expect(main({ SIGNING_KEY_ID: "  \t", DATABASE_URL: "postgres://x" })).rejects.toThrow(/SIGNING_KEY_ID is required/);
   });
 
   it("serves on the given port and shuts down", async () => {

@@ -22,6 +22,10 @@ export interface IndexLogEntry {
   method: string;
   route: string;
   status: number;
+  /** On an unexpected failure: the error's class name, never its message. */
+  errorClass?: string;
+  /** On an unexpected failure: the error's string `code`, when it has a plain one. */
+  errorCode?: string;
 }
 
 export interface IndexHttpOptions {
@@ -78,12 +82,22 @@ function decodeId(segment: string): string {
   return id;
 }
 
+/** Class name and plain string code only. The message can carry a connection string, so it is never read. */
+function describeFailure(error: unknown): { errorClass?: string; errorCode?: string } {
+  const plain = (value: unknown): string | undefined =>
+    typeof value === "string" && /^[A-Za-z0-9_.$-]{1,64}$/.test(value) ? value : undefined;
+  const errorClass = plain((error as { constructor?: { name?: unknown } } | null)?.constructor?.name);
+  const errorCode = plain((error as { code?: unknown } | null)?.code);
+  return { ...(errorClass ? { errorClass } : {}), ...(errorCode ? { errorCode } : {}) };
+}
+
 export function createIndexHttpHandler(options: IndexHttpOptions) {
   const { repo, keyId } = options;
   if (!keyId) throw new Error("keyId is required");
 
   const visible = (item: { id: string; status: string }, firstPartyOnly: boolean): boolean =>
-    item.status === "active" && (!firstPartyOnly || item.id.startsWith(FIRST_PARTY_PREFIX));
+    item.status === "active" &&
+    (!firstPartyOnly || item.id === FIRST_PARTY_PREFIX || item.id.startsWith(`${FIRST_PARTY_PREFIX}/`));
 
   async function search(params: URLSearchParams, forcedKind?: ItemKind): Promise<Result> {
     const kindParam = textParam(params, "kind", 50);
@@ -96,7 +110,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const { items, total } = await repo.searchItems({
       ...(q !== undefined ? { q } : {}),
       ...(kind !== undefined ? { kind } : {}),
-      ...(firstPartyOnly ? { idPrefix: FIRST_PARTY_PREFIX } : {}),
+      ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
       limit,
       offset,
     });
@@ -198,7 +212,8 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     throw new HttpError(404, "not-found");
   }
 
-  function send(request: IncomingMessage, response: ServerResponse, status: number, body: unknown, cache: CacheSeconds, extra: Record<string, string> = {}): void {
+  /** Writes the response and returns the status actually sent: an oversized body turns into a 500. */
+  function send(request: IncomingMessage, response: ServerResponse, status: number, body: unknown, cache: CacheSeconds, extra: Record<string, string> = {}): number {
     let text = JSON.stringify(body);
     if (Buffer.byteLength(text) > MAX_BODY_BYTES) {
       status = 500;
@@ -214,12 +229,14 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
       ...extra,
     });
     response.end(request.method === "HEAD" ? undefined : text);
+    return status;
   }
 
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const method = request.method ?? "GET";
     const ctx = { route: "(unmatched)" };
     let status = 500;
+    let failure: { errorClass?: string; errorCode?: string } = {};
     try {
       if (method !== "GET" && method !== "HEAD") {
         status = 405;
@@ -229,18 +246,20 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
         const q = raw.indexOf("?");
         const path = q === -1 ? raw : raw.slice(0, q);
         const result = await dispatch(path, new URLSearchParams(q === -1 ? "" : raw.slice(q + 1)), ctx);
-        status = result.status;
-        send(request, response, result.status, result.body, result.cache);
+        status = send(request, response, result.status, result.body, result.cache);
       }
     } catch (error) {
       if (error instanceof HttpError) {
-        status = error.status;
-        send(request, response, status, { error: error.code }, "no-store");
+        status = send(request, response, error.status, { error: error.code }, "no-store");
       } else {
-        status = 500;
-        send(request, response, 500, { error: "internal" }, "no-store");
+        status = send(request, response, 500, { error: "internal" }, "no-store");
+        failure = describeFailure(error);
       }
     }
-    options.log?.({ method, route: ctx.route, status });
+    try {
+      options.log?.({ method, route: ctx.route, status, ...failure });
+    } catch {
+      // A throwing logger must not take the process down.
+    }
   };
 }

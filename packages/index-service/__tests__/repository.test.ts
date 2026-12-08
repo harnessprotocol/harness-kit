@@ -149,6 +149,16 @@ for (const harness of harnesses) {
       expect((await repo.searchItems({ idPrefix: "gh:", limit: 10, offset: 0 })).total).toBe(3);
     });
 
+    it("searchItems idScope matches the id itself and paths below it, not a longer sibling name", async () => {
+      await repo.upsertItem({ ...item("kit", 1), id: "gh:acme/kit" });
+      await repo.upsertItem({ ...item("sub", 1), id: "gh:acme/kit/skills/a" });
+      await repo.upsertItem({ ...item("foo", 1), id: "gh:acme/kit-foo/x" });
+      await repo.upsertItem({ ...item("pct", 1), id: "gh:acme/kit_/x" });
+      const res = await repo.searchItems({ idScope: "gh:acme/kit", limit: 10, offset: 0 });
+      expect(res.items.map((i) => i.id).sort()).toEqual(["gh:acme/kit", "gh:acme/kit/skills/a"]);
+      expect(res.total).toBe(2);
+    });
+
     it("events are gap-free", async () => {
       const seqs: number[] = [];
       for (const type of ["new-item", "new-version", "missing"] as const) {

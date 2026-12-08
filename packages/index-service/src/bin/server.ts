@@ -31,7 +31,7 @@ const DRAIN_MS = 10_000;
 
 /** Env: DATABASE_URL (index_reader), SIGNING_KEY_ID (no default), PORT (default 8080). */
 export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOptions = {}): Promise<ServerHandle> {
-  const keyId = env.SIGNING_KEY_ID;
+  const keyId = env.SIGNING_KEY_ID?.trim();
   if (!keyId) throw new Error("SIGNING_KEY_ID is required");
   const port = env.PORT === undefined || env.PORT === "" ? 8080 : Number(env.PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer from 0 to 65535");

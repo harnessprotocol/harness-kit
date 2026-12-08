@@ -68,6 +68,7 @@ export class MemoryIndexRepository implements IndexRepository {
       if (item.status !== "active") continue;
       if (q.kind && item.kind !== q.kind) continue;
       if (q.idPrefix !== undefined && !item.id.startsWith(q.idPrefix)) continue;
+      if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
       if (queryTokens.length > 0) {
         const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
