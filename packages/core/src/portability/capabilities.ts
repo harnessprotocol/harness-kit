@@ -4,6 +4,7 @@ import { isCompileSurface } from "../surfaces/types.js";
 import { SURFACES } from "../surfaces/registry.js";
 import { getSurfaceFrom } from "../surfaces/resolve.js";
 import type { SurfaceDescriptor } from "../surfaces/types.js";
+import { hasProjectMcpStore } from "../compile/mcp-servers.js";
 import { HARNESS_RESOURCE_KINDS } from "./types.js";
 import type {
   CapabilityLevel,
@@ -71,9 +72,10 @@ function legacyCompileCapability(target: CompileSurfaceId, resource: HarnessReso
         : "plugin-contained portable resources are translated individually";
       break;
     case "mcp-server":
-      capture = targetMeta.mcpConfigFile ? "native" : "source-only";
-      apply = targetMeta.mcpConfigFile ? "native" : "source-only";
-      note = targetMeta.mcpConfigFile ? undefined : "no project-scoped native MCP file is managed for this target";
+      // The same predicate compile uses, so the matrix cannot claim less than compile writes.
+      capture = hasProjectMcpStore(target) ? "native" : "source-only";
+      apply = hasProjectMcpStore(target) ? "native" : "source-only";
+      note = hasProjectMcpStore(target) ? undefined : "no project-scoped native MCP file is managed for this target";
       break;
     case "permissions":
       capture = target === "claude-code" ? "native" : "source-only";

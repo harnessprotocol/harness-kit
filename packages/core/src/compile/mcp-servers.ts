@@ -8,7 +8,7 @@ import type {
 import { isRecord } from "../utils/is-record.js";
 import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "../codecs/json-opencode.js";
 import { readMcpMap } from "../codecs/mcp-file.js";
-import { planStoreWrite, resolveWriteStore } from "../write/write-store.js";
+import { isWritableStore, planStoreWrite, resolveWriteStore } from "../write/write-store.js";
 import { getSurface } from "../surfaces/registry.js";
 import type { ConfigStore } from "../surfaces/types.js";
 import { getTarget } from "./targets.js";
@@ -90,7 +90,7 @@ export function migrateLegacyMcpRoot(
 }
 
 /** Reads see the content already planned for a path; everything else falls through. */
-function planningOverlay(fs: FsProvider, pending: Map<string, string>): FsProvider {
+export function planningOverlay(fs: FsProvider, pending: Map<string, string>): FsProvider {
   const overlay = Object.create(fs) as FsProvider;
   overlay.readFile = async (path) => (pending.has(path) ? pending.get(path)! : fs.readFile(path));
   overlay.exists = async (path) => pending.has(path) || fs.exists(path);
@@ -124,6 +124,39 @@ function existingServerNames(store: ConfigStore, text: string): { names: string[
 }
 
 /**
+ * Whether compile writes a project-scoped MCP file for this surface. The one
+ * predicate the capability matrix and `compileMcpServers` agree on: a project
+ * `mcp-server` store harness-kit can write, other than Codex's trust-gated
+ * TOML (which stays global-only).
+ */
+export function hasProjectMcpStore(target: SurfaceId): boolean {
+  return getSurface(target).stores.some(
+    (s) =>
+      s.kind === "mcp-server" &&
+      s.scope === "project" &&
+      isWritableStore(s) &&
+      s.formatId !== "toml-codex",
+  );
+}
+
+/**
+ * The project MCP store compile writes for `target`. Without a platform the
+ * caller cannot say where a gated store's condition file lives, so gated
+ * stores are not taken (never a guessed darwin path).
+ */
+export async function resolveProjectMcpStore(
+  target: SurfaceId,
+  fs: FsProvider,
+  home: string,
+  platform?: "darwin" | "win32" | "linux",
+): Promise<ConfigStore | null> {
+  const surface = getSurface(target);
+  if (platform !== undefined) return resolveWriteStore(surface, "mcp-server", "project", fs, home, platform);
+  const ungated = { ...surface, stores: surface.stores.filter((s) => s.writeWhen === undefined) };
+  return resolveWriteStore(ungated, "mcp-server", "project", fs, home, "darwin");
+}
+
+/**
  * Write each surface's project MCP servers through that surface's own store
  * and dialect (the same writers Machine sync uses), so a compiled entry is
  * byte-identical to a synced one and fields the user added by hand survive.
@@ -135,7 +168,7 @@ export async function compileMcpServers(
   config: HarnessConfig,
   targets: SurfaceId[],
   fs: FsProvider,
-  platform: "darwin" | "win32" | "linux" = "darwin",
+  platform?: "darwin" | "win32" | "linux",
 ): Promise<{ files: FileAction[]; warnings: string[] }> {
   const mcpServers = config["mcp-servers"];
   if (!mcpServers || Object.keys(mcpServers).length === 0) {
@@ -154,7 +187,7 @@ export async function compileMcpServers(
 
   for (const target of targets) {
     const integration = getTarget(target);
-    const store = await resolveWriteStore(getSurface(target), "mcp-server", "project", fs, home, platform);
+    const store = await resolveProjectMcpStore(target, fs, home, platform);
     // Codex keeps project MCP in a trust-gated TOML file; compile does not write it.
     if (!store || store.formatId === "toml-codex") {
       // Tool uses global MCP config (e.g. Windsurf) — skip project-level write

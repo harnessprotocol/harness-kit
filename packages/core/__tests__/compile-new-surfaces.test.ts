@@ -179,3 +179,55 @@ describe("compile MCP through each surface's dialect", () => {
     ).rejects.toThrow(/placeholder/);
   });
 });
+
+describe("compile platform, fingerprint and shared MCP files", () => {
+  const MCP_YAML = `version: "1"
+metadata:
+  name: demo
+  description: demo
+mcp-servers:
+  docs:
+    transport: stdio
+    command: uvx
+  live:
+    transport: ws
+    url: wss://example.test/ws
+`;
+  const SETTINGS_ON = JSON.stringify({ "chat.mcp.workspaceRootConfig.enabled": true });
+  const LINUX_SETTINGS = "/home/user/.config/Code/User/settings.json";
+  const MAC_SETTINGS = "/home/user/Library/Application Support/Code/User/settings.json";
+
+  it("reads Copilot's gate at the injected platform's settings path", async () => {
+    const fs = new MockFsProvider({ [LINUX_SETTINGS]: SETTINGS_ON });
+    const linux = await compile(MCP_YAML, ["copilot-vscode"], fs, { dryRun: true, platform: "linux" });
+    expect(linux.files.map((f) => f.path)).toContain(".mcp.json");
+    const darwin = await compile(MCP_YAML, ["copilot-vscode"], fs, { dryRun: true, platform: "darwin" });
+    expect(darwin.files.map((f) => f.path)).toContain(".vscode/mcp.json");
+    const unknown = await compile(MCP_YAML, ["copilot-vscode"], fs, { dryRun: true });
+    expect(unknown.files.map((f) => f.path)).toContain(".vscode/mcp.json");
+  });
+
+  it("recompiles when the setting moves Copilot's MCP target", async () => {
+    const fs = new MockFsProvider({ [LINUX_SETTINGS]: JSON.stringify({}) });
+    const first = await compile(MCP_YAML, ["copilot-vscode"], fs, { platform: "linux" });
+    expect(first.upToDate).toBe(false);
+    const again = await compile(MCP_YAML, ["copilot-vscode"], fs, { platform: "linux" });
+    expect(again.upToDate).toBe(true);
+    await fs.writeFile(LINUX_SETTINGS, SETTINGS_ON);
+    const moved = await compile(MCP_YAML, ["copilot-vscode"], fs, { platform: "linux" });
+    expect(moved.upToDate).toBe(false);
+    expect(moved.files.map((f) => f.path)).toContain(".mcp.json");
+  });
+
+  it("emits one .mcp.json holding both surfaces' entries when two surfaces share it", async () => {
+    const fs = new MockFsProvider({ [MAC_SETTINGS]: SETTINGS_ON });
+    const result = await compile(MCP_YAML, ["claude-code", "copilot-vscode"], fs, { dryRun: true, platform: "darwin" });
+    const shared = result.files.filter((f) => f.path === ".mcp.json" && f.slot === "mcp-servers");
+    expect(shared).toHaveLength(1);
+    const servers = JSON.parse(shared[0]!.content).mcpServers;
+    // claude-code takes the ws server, copilot refuses it; both take docs.
+    expect(Object.keys(servers).sort()).toEqual(["docs", "live"]);
+    expect(shared[0]!.action).toBe("create");
+    expect(result.warnings.join("\n")).toMatch(/GitHub Copilot.*'live'/);
+  });
+});

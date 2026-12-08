@@ -65,6 +65,8 @@ export interface AdapterContext {
   projectRoot: string;
   /** Absolute path to the user's home directory (for global-scope reads/writes). */
   homeRoot: string;
+  /** Host platform for platform-dependent paths and gates; absent = unknown. */
+  platform?: "darwin" | "win32" | "linux";
   /**
    * For adapters that internally cover more than one compile-target surface
    * (i.e. `agents-md`, which spans codex/opencode/windsurf/gemini/junie):

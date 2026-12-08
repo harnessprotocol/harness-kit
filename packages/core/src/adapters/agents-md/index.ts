@@ -137,7 +137,7 @@ async function exportConfig(
     }
   }
 
-  const mcpResult = await compileMcpServers(config, requested, ctx.fs);
+  const mcpResult = await compileMcpServers(config, requested, ctx.fs, ctx.platform);
   files.push(...mcpResult.files);
   warnings.push(...mcpResult.warnings);
 

@@ -26,6 +26,7 @@ import type {
 import { NodeFsProvider } from "@harness-kit/core/node";
 import {
   buildReconciliationContext,
+  currentPlatform,
   configWithResolvedLocalSources,
   parseResolutions,
   readOptional,
@@ -192,6 +193,7 @@ async function planNativeFiles(
     const result = await compile(stringify(compileConfig, { lineWidth: 0 }), [target], fs, {
       dryRun: true,
       force: true,
+      platform: currentPlatform(),
     });
     warnings.push(...result.warnings, ...result.skippedPlugins);
     for (const file of result.files) {
