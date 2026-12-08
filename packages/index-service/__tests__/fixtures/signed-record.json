@@ -1,10 +1,11 @@
 {
-  "_comment": "Signed bytes = UTF-8(prefix + canonicalJson(record)). Signature is base64 DER ECDSA P-256 over SHA-256 of those bytes. Object keys are ASCII. scanStatus is no-findings | warnings | critical | not-scanned; not-scanned means unknown, not clean. Public key only; the private key was discarded.",
+  "_comment": "Signed bytes = UTF-8(prefix + canonicalJson(record)). Signature is base64 DER ECDSA P-256 over SHA-256 of those bytes. Object keys are ASCII. A version record carries kind: plugin | skill | workflow | mcp-server. scanStatus is no-findings | warnings | critical | not-scanned; not-scanned means unknown, not clean. Public key only; the private key was discarded.",
   "version": {
     "prefix": "harness-kit-index/v1/version\n",
-    "canonicalJson": "{\"commit\":\"0123456789abcdef0123456789abcdef01234567\",\"criticalCount\":1,\"digest\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"installedDigest\":\"f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f\",\"itemId\":\"gh:acme/pdf-tools/skills/pdf\",\"license\":\"MIT\",\"path\":\"skills/pdf\",\"repo\":\"acme/pdf-tools\",\"scanLabel\":\"1 critical\",\"scanStatus\":\"critical\",\"scannedFiles\":11,\"signedAt\":\"2026-12-07T09:30:00.000Z\",\"totalFiles\":12,\"warningCount\":2}",
+    "canonicalJson": "{\"commit\":\"0123456789abcdef0123456789abcdef01234567\",\"criticalCount\":1,\"digest\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"installedDigest\":\"f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f\",\"itemId\":\"gh:acme/pdf-tools/skills/pdf\",\"kind\":\"skill\",\"license\":\"MIT\",\"path\":\"skills/pdf\",\"repo\":\"acme/pdf-tools\",\"scanLabel\":\"1 critical\",\"scanStatus\":\"critical\",\"scannedFiles\":11,\"signedAt\":\"2026-12-07T09:30:00.000Z\",\"totalFiles\":12,\"warningCount\":2}",
     "record": {
       "itemId": "gh:acme/pdf-tools/skills/pdf",
+      "kind": "skill",
       "repo": "acme/pdf-tools",
       "path": "skills/pdf",
       "commit": "0123456789abcdef0123456789abcdef01234567",
@@ -19,9 +20,9 @@
       "license": "MIT",
       "signedAt": "2026-12-07T09:30:00.000Z"
     },
-    "signature": "MEQCIHBdmGHdbsWBfdwJznxj264a4/ioFuWmy1SXuwI2P5d4AiBQlNLrP7RmjWOjl+4MhdEVJpTRX/RatCu6osmijmQHjw==",
-    "keyId": "fixture-key-2",
-    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETpzV2ndBbK7WHtLClm5i/H3CaNvD\ni+ijIRKNeXLSC3GQK+orBPzXPwR9gGSU/5tpSDRO6aoGNgKwLCbrEtc78A==\n-----END PUBLIC KEY-----\n"
+    "signature": "MEYCIQCoWq2XyI7p5RImH67ZTf4MJhlExstUYtTrD0Ag/CEV1wIhAKCQHVJYad/D8SHHVlPxc9b+3cspNxaBp8FxWquGe1Hc",
+    "keyId": "fixture-key-3",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHSlt7LeU6WHl5mIPvct0xsOb+II6\nJrVWnighHCZuHrOPEwHHbzbd3qD4KF5hAALPiQplmsGi8hytruaoUpbJdQ==\n-----END PUBLIC KEY-----\n"
   },
   "blocklist": {
     "prefix": "harness-kit-index/v1/blocklist\n",
@@ -43,8 +44,8 @@
       "signedAt": "2026-12-07T09:30:00.000Z",
       "expiresAt": "2026-12-14T09:30:00.000Z"
     },
-    "signature": "MEQCIGRxdZE3Ia/KH0ywjBlLHkKgQ1UxNl6YWiCyi043IX3pAiA9KtkAanDibGZcp+d6EAmAxHO72d3g4qB21u2XDnKxyA==",
-    "keyId": "fixture-key-2",
-    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETpzV2ndBbK7WHtLClm5i/H3CaNvD\ni+ijIRKNeXLSC3GQK+orBPzXPwR9gGSU/5tpSDRO6aoGNgKwLCbrEtc78A==\n-----END PUBLIC KEY-----\n"
+    "signature": "MEUCIHwS7mC02rDQ6js55KoXchnPKAnMO3H6Mu+s1udWtqf5AiEAtovh1MQzFfmPJUsO2og9sSfnMzaUSu28rTJIux69y6I=",
+    "keyId": "fixture-key-3",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHSlt7LeU6WHl5mIPvct0xsOb+II6\nJrVWnighHCZuHrOPEwHHbzbd3qD4KF5hAALPiQplmsGi8hytruaoUpbJdQ==\n-----END PUBLIC KEY-----\n"
   }
 }

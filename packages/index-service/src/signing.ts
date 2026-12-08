@@ -29,18 +29,23 @@
  *     instances (Date, Map, ...), sparse arrays, lone surrogates, a `__proto__` key,
  *     cycles and nesting deeper than 64
  *
- * A version record omits fields it does not have (repo, path, commit, license); it never
- * carries null or undefined for them. scanStatus is "no-findings" | "warnings" | "critical" |
+ * A version record carries the item's kind ("plugin" | "skill" | "workflow" | "mcp-server")
+ * and omits fields it does not have (repo, path, commit, license); it never carries null or
+ * undefined for them. scanStatus is "no-findings" | "warnings" | "critical" |
  * "not-scanned" (from the scan report's passed | warnings | failed | not_scanned). A client
  * must treat "not-scanned" as unknown, not as clean: criticalCount is 0 for it.
  *
  * verifyRecord models the app: the caller looks the public key up by keyId in a pinned map,
- * rejects unknown ids, and passes both; an envelope whose keyId differs fails.
+ * rejects unknown ids, and passes both; an envelope whose keyId differs fails, and so does a
+ * version record without a known kind.
  */
 import { createHash, createPrivateKey, createPublicKey, createSign, createVerify } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import { itemId as ghItemId } from "./crawl/items.js";
+import { isValidItemId } from "./ids.js";
 import type { IndexRepository } from "./repository.js";
-import type { BlockEntry, SignatureKind } from "./types.js";
+import { REPO_RE } from "./sources/common.js";
+import type { BlockEntry, Item, ItemKind, SignatureKind, Version } from "./types.js";
 
 export const SIGNING_PREFIX: Record<SignatureKind, string> = {
   version: "harness-kit-index/v1/version\n",
@@ -111,8 +116,11 @@ export function scanStatusOf(status: string): ScanStatus | undefined {
   return Object.hasOwn(SCAN_STATUS, status) ? SCAN_STATUS[status] : undefined;
 }
 
+const ITEM_KINDS: ReadonlySet<string> = new Set<ItemKind>(["plugin", "skill", "workflow", "mcp-server"]);
+
 export interface SignedVersionRecord {
   itemId: string;
+  kind: ItemKind;
   repo?: string;
   path?: string;
   commit?: string;
@@ -172,6 +180,10 @@ export function verifyRecord<T>(
 ): boolean {
   try {
     if (envelope.keyId !== expectedKeyId) return false;
+    if (kind === "version") {
+      const record = envelope.record as { kind?: unknown } | null;
+      if (typeof record?.kind !== "string" || !ITEM_KINDS.has(record.kind)) return false;
+    }
     const der = Buffer.from(envelope.signature, "base64");
     if (der.length === 0 || der.toString("base64") !== envelope.signature) return false;
     const key = createPublicKey(publicKeyPem);
@@ -307,7 +319,40 @@ export interface SignJobDeps {
   repo: IndexRepository;
   signer: Signer;
   now?: () => number;
+  /** Unsigned versions read per query. Default 200. */
+  batchSize?: number;
 }
+
+const DEFAULT_BATCH_SIZE = 200;
+const HEX_DIGEST = /^[0-9a-f]{64}$/;
+const GIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * Why a stored version must not be signed, or undefined when it may be. The crawler is not
+ * trusted: the signed repo and path must be the ones the item id names, so a forged row
+ * cannot attach a trusted item id to another repo's content.
+ */
+function recordProblem(item: Item, version: Version): string | undefined {
+  if (!ITEM_KINDS.has(item.kind)) return "unknown item kind";
+  if (version.itemId !== item.id) return "version belongs to another item";
+  if (!isValidItemId(item.id)) return "invalid item id";
+  if (item.id.startsWith("gh:")) {
+    if (item.repo === undefined || !REPO_RE.test(item.repo)) return "repo is missing or not owner/name";
+    if (item.path === "") return "path is empty";
+    if (ghItemId(item.repo, item.path ?? "") !== item.id) return "item id does not match repo and path";
+  } else {
+    // mcp:<name> items come from the MCP Registry: an optional GitHub repo, never a path.
+    if (item.path !== undefined) return "mcp item has a path";
+    if (item.repo !== undefined && !REPO_RE.test(item.repo)) return "repo is not owner/name";
+  }
+  if (!HEX_DIGEST.test(version.digest)) return "digest is not 64 lowercase hex";
+  if (!HEX_DIGEST.test(version.installedDigest)) return "installed digest is not 64 lowercase hex";
+  if (version.commit !== undefined && !GIT_SHA.test(version.commit)) return "commit is not a git sha";
+  return undefined;
+}
+
+/** A version the job refused to sign; its message is safe to log. */
+class RecordRejected extends Error {}
 
 export interface SignJobResult {
   versionsSigned: number;
@@ -323,59 +368,20 @@ function byEntry(a: BlockEntry, b: BlockEntry): number {
 }
 
 /**
- * Signs every scanned version of a listed item that has no signature for the signer's key,
- * then the blocklist when it changed, when none exists for this key, or when it is older than
- * a day (the app treats a blocklist past expiresAt as stale). Never throws for one bad version
- * record. A blocklist whose signature fails self-verification does throw, after the versions
- * are signed, so the run fails and the scheduler alerts.
+ * Signs the blocklist first, when it changed, when none exists for this key, or when it is
+ * older than a day (the app treats a blocklist past expiresAt as stale). A blocklist whose
+ * signature fails self-verification throws, so the run fails and the scheduler alerts.
+ * Then signs every scanned version of a listed item that has no signature for the signer's
+ * key, reading them `batchSize` at a time. A version whose record is inconsistent (id not
+ * matching repo and path, malformed digest or commit, unknown kind) or cannot be signed is
+ * skipped, logged and counted; one bad version never stops the rest. A failure reading or
+ * storing versions throws after the blocklist is already stored.
  */
 export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
   const { repo, signer } = deps;
   const now = deps.now ?? Date.now;
+  const batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE;
   const result: SignJobResult = { versionsSigned: 0, versionsFailed: 0, blocklistSigned: false };
-
-  for (const unsigned of await repo.listUnsignedVersions(signer.keyId)) {
-    const { item, version, scanLabel } = unsigned;
-    try {
-      const scanStatus = scanStatusOf(unsigned.scanStatus);
-      for (const n of [unsigned.criticalCount, unsigned.warningCount, unsigned.scannedFiles, unsigned.totalFiles]) {
-        if (!Number.isSafeInteger(n) || n < 0) throw new Error("stored scan report is missing counts");
-      }
-      if (!scanStatus) throw new Error("stored scan report has no known status");
-      const record: SignedVersionRecord = {
-        itemId: item.id,
-        ...(item.repo !== undefined ? { repo: item.repo } : {}),
-        ...(item.path !== undefined ? { path: item.path } : {}),
-        ...(version.commit !== undefined ? { commit: version.commit } : {}),
-        digest: version.digest,
-        installedDigest: version.installedDigest,
-        scanLabel,
-        scanStatus,
-        criticalCount: unsigned.criticalCount,
-        warningCount: unsigned.warningCount,
-        scannedFiles: unsigned.scannedFiles,
-        totalFiles: unsigned.totalFiles,
-        ...(item.license !== undefined ? { license: item.license } : {}),
-        signedAt: new Date(now()).toISOString(),
-      };
-      const envelope = await signRecord("version", record, signer);
-      if (!verifyRecord("version", envelope, signer.publicKeyPem, signer.keyId)) {
-        throw new Error("signature does not verify against the signer's public key");
-      }
-      const stored = await repo.putSignature({
-        kind: "version",
-        subject: `${item.id}|${version.digest}`,
-        keyId: envelope.keyId,
-        payload: envelope.record,
-        signature: envelope.signature,
-        signedAt: record.signedAt,
-      });
-      // false: the item was delisted while the job ran, so nothing was stored.
-      if (stored) result.versionsSigned++;
-    } catch {
-      result.versionsFailed++;
-    }
-  }
 
   const entries = (await repo.blocklist()).sort(byEntry);
   const existing = await repo.getSignature("blocklist", "blocklist", signer.keyId);
@@ -405,6 +411,70 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
       signedAt: payload.signedAt,
     });
     result.blocklistSigned = true;
+  }
+
+  // Every subject handled this run. Skipped ones stay unsigned and keep coming back at the
+  // front of the listing, so each query asks for that many more rows; a row seen before
+  // is never handled twice, and a batch with nothing new ends the run.
+  const handled = new Set<string>();
+  let skipped = 0;
+  for (;;) {
+    const batch = await repo.listUnsignedVersions(signer.keyId, batchSize + skipped);
+    const fresh = batch.filter((u) => !handled.has(`${u.item.id}|${u.version.digest}`));
+    if (fresh.length === 0) break;
+    for (const unsigned of fresh) {
+      const { item, version, scanLabel } = unsigned;
+      const subject = `${item.id}|${version.digest}`;
+      handled.add(subject);
+      try {
+        const problem = recordProblem(item, version);
+        if (problem) throw new RecordRejected(problem);
+        const scanStatus = scanStatusOf(unsigned.scanStatus);
+        for (const n of [unsigned.criticalCount, unsigned.warningCount, unsigned.scannedFiles, unsigned.totalFiles]) {
+          if (!Number.isSafeInteger(n) || n < 0) throw new RecordRejected("stored scan report is missing counts");
+        }
+        if (!scanStatus) throw new RecordRejected("stored scan report has no known status");
+        const record: SignedVersionRecord = {
+          itemId: item.id,
+          kind: item.kind,
+          ...(item.repo !== undefined ? { repo: item.repo } : {}),
+          ...(item.path !== undefined ? { path: item.path } : {}),
+          ...(version.commit !== undefined ? { commit: version.commit } : {}),
+          digest: version.digest,
+          installedDigest: version.installedDigest,
+          scanLabel,
+          scanStatus,
+          criticalCount: unsigned.criticalCount,
+          warningCount: unsigned.warningCount,
+          scannedFiles: unsigned.scannedFiles,
+          totalFiles: unsigned.totalFiles,
+          ...(item.license !== undefined ? { license: item.license } : {}),
+          signedAt: new Date(now()).toISOString(),
+        };
+        const envelope = await signRecord("version", record, signer);
+        if (!verifyRecord("version", envelope, signer.publicKeyPem, signer.keyId)) {
+          throw new RecordRejected("signature does not verify against the signer's public key");
+        }
+        const stored = await repo.putSignature({
+          kind: "version",
+          subject,
+          keyId: envelope.keyId,
+          payload: envelope.record,
+          signature: envelope.signature,
+          signedAt: record.signedAt,
+        });
+        // false: the item was delisted while the job ran, so nothing was stored.
+        if (stored) result.versionsSigned++;
+        else skipped++;
+      } catch (error) {
+        skipped++;
+        result.versionsFailed++;
+        // The id is JSON-quoted so a stored control character cannot forge a log line. Only
+        // this job's own reasons are logged; other errors (KMS, database) log their name.
+        const reason = error instanceof RecordRejected ? error.message : error instanceof Error ? error.name : "error";
+        console.error(`version not signed: ${JSON.stringify(item.id)} ${String(version.digest).slice(0, 12)} ${reason}`);
+      }
+    }
   }
   return result;
 }

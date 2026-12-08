@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, createSign, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BLOCKLIST_TTL_MS,
   KmsSigner,
@@ -14,7 +14,7 @@ import {
   signedBytes,
   verifyRecord,
 } from "../src/index.js";
-import type { BlocklistPayload, KmsClientLike, SignedVersionRecord } from "../src/index.js";
+import type { BlocklistPayload, Item, KmsClientLike, SignedVersionRecord } from "../src/index.js";
 
 function keyPair() {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -26,7 +26,8 @@ function keyPair() {
 
 const DIGEST = "a".repeat(64);
 const record: SignedVersionRecord = {
-  itemId: "gh:acme/pdf",
+  itemId: "gh:acme/pdf/skills/pdf",
+  kind: "skill",
   repo: "acme/pdf",
   path: "skills/pdf",
   commit: "c".repeat(40),
@@ -115,6 +116,7 @@ describe("signing", () => {
       ["scanLabel", "Clean "],
       ["license", "GPL"],
       ["signedAt", "2026-12-07T00:00:01.000Z"],
+      ["kind", "plugin"],
     ] as const) {
       const changed = { ...envelope, record: { ...envelope.record, [field]: value } };
       expect(verifyRecord("version", changed, publicPem, "k"), field).toBe(false);
@@ -159,6 +161,16 @@ describe("signing", () => {
     const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" }).toString();
     expect(verifyRecord("version", envelope, p384, "k")).toBe(false);
     expect(verifyRecord("version", envelope, rsa, "k")).toBe(false);
+  });
+
+  it("verifyRecord rejects a version record without a known item kind", async () => {
+    const { privatePem, publicPem } = keyPair();
+    const signer = new LocalSigner(privatePem, "k");
+    const { kind: _kind, ...noKind } = record;
+    for (const bad of [noKind, { ...record, kind: "rootkit" }, { ...record, kind: 1 }]) {
+      const envelope = await signRecord("version", bad as never, signer);
+      expect(verifyRecord("version", envelope, publicPem, "k")).toBe(false);
+    }
   });
 
   it("LocalSigner rejects a non-P-256 key", () => {
@@ -219,6 +231,11 @@ describe("fixture envelopes (the Rust twin reads this file)", () => {
     });
   }
 
+  it("version fixture carries the item kind", () => {
+    expect((fixture.version.record as SignedVersionRecord).kind).toBe("skill");
+    expect(fixture.version.canonicalJson).toContain('"kind":"skill"');
+  });
+
   it("blocklist fixture carries expiresAt = signedAt + 7 days", () => {
     const payload = fixture.blocklist.record as BlocklistPayload;
     expect(Date.parse(payload.expiresAt) - Date.parse(payload.signedAt)).toBe(BLOCKLIST_TTL_MS);
@@ -244,7 +261,7 @@ describe("runSignJob", () => {
     const { privatePem, publicPem } = keyPair();
     const signer = new LocalSigner(privatePem, "key-1");
     await repo.upsertItem({
-      id: "gh:acme/pdf", kind: "skill", name: "pdf", description: "", repo: "acme/pdf", path: "skills/pdf",
+      id: "gh:acme/pdf", kind: "skill", name: "pdf", description: "", repo: "acme/pdf",
       license: "MIT", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active",
     });
     await repo.addVersion({
@@ -261,7 +278,7 @@ describe("runSignJob", () => {
     expect(first.versionsSigned).toBe(1);
     const stored = await repo.getSignature("version", `gh:acme/pdf|${DIGEST}`, "key-1");
     expect(stored?.payload).toEqual({
-      itemId: "gh:acme/pdf", repo: "acme/pdf", path: "skills/pdf", commit: "c".repeat(40), digest: DIGEST,
+      itemId: "gh:acme/pdf", kind: "skill", repo: "acme/pdf", commit: "c".repeat(40), digest: DIGEST,
       installedDigest: "b".repeat(64), scanLabel: "2 critical", scanStatus: "warnings", criticalCount: 2,
       warningCount: 3, scannedFiles: 7, totalFiles: 9, license: "MIT", signedAt: "2026-12-07T00:00:00.000Z",
     });
@@ -272,12 +289,12 @@ describe("runSignJob", () => {
 
   it("skips unscanned versions and delisted items; signs not_scanned", async () => {
     const { repo, signer } = await seeded();
-    await repo.upsertItem({ id: "gh:acme/new", kind: "skill", name: "new", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+    await repo.upsertItem({ id: "gh:acme/new", repo: "acme/new", kind: "skill", name: "new", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
     await repo.addVersion({ itemId: "gh:acme/new", digest: "d".repeat(64), installedDigest: "d".repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
-    await repo.upsertItem({ id: "gh:acme/gone", kind: "skill", name: "gone", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "delisted" });
+    await repo.upsertItem({ id: "gh:acme/gone", repo: "acme/gone", kind: "skill", name: "gone", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "delisted" });
     await repo.addVersion({ itemId: "gh:acme/gone", digest: "e".repeat(64), installedDigest: "e".repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
     await repo.putScan({ itemId: "gh:acme/gone", digest: "e".repeat(64), report: report(0), label: "Clean" });
-    await repo.upsertItem({ id: "gh:acme/ns", kind: "skill", name: "ns", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+    await repo.upsertItem({ id: "gh:acme/ns", repo: "acme/ns", kind: "skill", name: "ns", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
     await repo.addVersion({ itemId: "gh:acme/ns", digest: "f".repeat(64), installedDigest: "f".repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
     await repo.putScan({ itemId: "gh:acme/ns", digest: "f".repeat(64), report: report(0, "not_scanned"), label: "Not scanned" });
 
@@ -327,11 +344,11 @@ describe("runSignJob", () => {
 
   it("counts a failing record and keeps going", async () => {
     const { repo, signer } = await seeded();
-    await repo.upsertItem({ id: "gh:acme/bad", kind: "skill", name: "bad", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+    await repo.upsertItem({ id: "gh:acme/bad", repo: "acme/bad", kind: "skill", name: "bad", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
     await repo.addVersion({ itemId: "gh:acme/bad", digest: "9".repeat(64), installedDigest: "9".repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
     await repo.putScan({ itemId: "gh:acme/bad", digest: "9".repeat(64), report: {} as never, label: "broken" });
     // A report from before warning_count and the file counts existed.
-    await repo.upsertItem({ id: "gh:acme/old", kind: "skill", name: "old", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+    await repo.upsertItem({ id: "gh:acme/old", repo: "acme/old", kind: "skill", name: "old", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
     await repo.addVersion({ itemId: "gh:acme/old", digest: "8".repeat(64), installedDigest: "8".repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
     await repo.putScan({ itemId: "gh:acme/old", digest: "8".repeat(64), report: { scan_status: "passed", critical_count: 0 } as never, label: "Clean" });
     const result = await runSignJob({ repo, signer, now: () => T0 });
@@ -344,7 +361,7 @@ describe("runSignJob", () => {
     const { repo, signer } = await seeded();
     for (const [n, status] of ["__proto__", "toString", "constructor"].entries()) {
       const id = `gh:acme/proto${n}`;
-      await repo.upsertItem({ id, kind: "skill", name: id, description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+      await repo.upsertItem({ id, repo: `acme/proto${n}`, kind: "skill", name: id, description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
       await repo.addVersion({ itemId: id, digest: `${n}`.repeat(64), installedDigest: `${n}`.repeat(64), files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
       await repo.putScan({ itemId: id, digest: `${n}`.repeat(64), report: report(0, status), label: "x" });
       expect(scanStatusOf(status)).toBeUndefined();
@@ -360,7 +377,7 @@ describe("runSignJob", () => {
     let n = 0;
     for (const status of Object.keys(expected)) {
       const digest = String(n++).repeat(64);
-      await repo.upsertItem({ id: `gh:acme/s${n}`, kind: "skill", name: `s${n}`, description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+      await repo.upsertItem({ id: `gh:acme/s${n}`, repo: `acme/s${n}`, kind: "skill", name: `s${n}`, description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
       await repo.addVersion({ itemId: `gh:acme/s${n}`, digest, installedDigest: digest, files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
       await repo.putScan({ itemId: `gh:acme/s${n}`, digest, report: report(0, status), label: "x" });
       await runSignJob({ repo, signer, now: () => T0 });
@@ -368,7 +385,7 @@ describe("runSignJob", () => {
       expect((stored?.payload as SignedVersionRecord).scanStatus).toBe(expected[status]);
     }
     const bogus = "7".repeat(64);
-    await repo.upsertItem({ id: "gh:acme/bogus", kind: "skill", name: "bogus", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+    await repo.upsertItem({ id: "gh:acme/bogus", repo: "acme/bogus", kind: "skill", name: "bogus", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
     await repo.addVersion({ itemId: "gh:acme/bogus", digest: bogus, installedDigest: bogus, files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
     await repo.putScan({ itemId: "gh:acme/bogus", digest: bogus, report: report(0, "mystery"), label: "x" });
     expect((await runSignJob({ repo, signer, now: () => T0 })).versionsFailed).toBe(1);
@@ -403,6 +420,126 @@ describe("runSignJob", () => {
     const result = await runSignJob({ repo, signer: racing, now: () => T0 });
     expect(result.versionsSigned).toBe(0);
     expect(await repo.getSignature("version", `gh:acme/pdf|${DIGEST}`, "key-1")).toBeNull();
+  });
+});
+
+describe("runSignJob record checks", () => {
+  const T0 = Date.parse("2026-12-07T00:00:00.000Z");
+  const scanned = { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 1, total_files: 1 } as never;
+
+  async function withVersion(
+    repo: MemoryIndexRepository,
+    item: Partial<Item> & { id: string },
+    version: { digest?: string; installedDigest?: string; commit?: string } = {},
+  ) {
+    const digest = version.digest ?? "a".repeat(64);
+    await repo.upsertItem({ kind: "skill", name: "x", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active", ...item });
+    await repo.addVersion({
+      itemId: item.id, digest, installedDigest: version.installedDigest ?? "b".repeat(64),
+      ...(version.commit !== undefined ? { commit: version.commit } : {}), files: 1, indexedAt: "2026-12-01T00:00:00.000Z",
+    });
+    await repo.putScan({ itemId: item.id, digest, report: scanned, label: "No known patterns found" });
+    return `${item.id}|${digest}`;
+  }
+
+  it("signs the item kind and a consistent nested gh id", async () => {
+    const repo = new MemoryIndexRepository();
+    const signer = new LocalSigner(keyPair().privatePem, "key-1");
+    const subject = await withVersion(repo, { id: "gh:acme/tools/skills/pdf", repo: "acme/tools", path: "skills/pdf", kind: "plugin" }, { commit: "1".repeat(40) });
+    expect((await runSignJob({ repo, signer, now: () => T0 })).versionsSigned).toBe(1);
+    const stored = await repo.getSignature("version", subject, "key-1");
+    expect((stored?.payload as SignedVersionRecord).kind).toBe("plugin");
+  });
+
+  it("skips and logs a version whose id does not match its repo and path, or whose digests or commit are malformed", async () => {
+    const repo = new MemoryIndexRepository();
+    const signer = new LocalSigner(keyPair().privatePem, "key-1");
+    const bad = [
+      await withVersion(repo, { id: "gh:acme/pdf", repo: "evil/pdf" }),
+      await withVersion(repo, { id: "gh:acme/pdf2", repo: "acme/pdf2", path: "skills/other" }),
+      await withVersion(repo, { id: "gh:acme/pdf3/skills/a", repo: "acme/pdf3", path: "skills/b" }),
+      await withVersion(repo, { id: "gh:acme/norepo" }),
+      await withVersion(repo, { id: "gh:acme/d1", repo: "acme/d1" }, { digest: "A".repeat(64) }),
+      await withVersion(repo, { id: "gh:acme/d2", repo: "acme/d2" }, { digest: "a".repeat(63) }),
+      await withVersion(repo, { id: "gh:acme/d3", repo: "acme/d3" }, { installedDigest: "zz" }),
+      await withVersion(repo, { id: "gh:acme/c1", repo: "acme/c1" }, { commit: "main" }),
+      await withVersion(repo, { id: "gh:acme/c2", repo: "acme/c2" }, { commit: "g".repeat(40) }),
+      await withVersion(repo, { id: "mcp:io.example/srv", path: "x" }),
+      await withVersion(repo, { id: "mcp:io.example/srv2", repo: "not a repo" }),
+      await withVersion(repo, { id: "gh:acme/k1", repo: "acme/k1", kind: "rootkit" as never }),
+    ];
+    const good = [
+      await withVersion(repo, { id: "gh:acme/ok", repo: "acme/ok" }, { commit: "f".repeat(40) }),
+      await withVersion(repo, { id: "mcp:io.example/fine", repo: "acme/fine", kind: "mcp-server" }),
+    ];
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await runSignJob({ repo, signer, now: () => T0 });
+    const logged = error.mock.calls.map((c) => String(c[0]));
+    error.mockRestore();
+    expect(result.versionsSigned).toBe(good.length);
+    expect(result.versionsFailed).toBe(bad.length);
+    for (const subject of bad) expect(await repo.getSignature("version", subject, "key-1"), subject).toBeNull();
+    for (const subject of good) expect(await repo.getSignature("version", subject, "key-1"), subject).not.toBeNull();
+    expect(logged.length).toBe(bad.length);
+    expect(logged.join("\n")).not.toContain("PRIVATE KEY");
+  });
+});
+
+describe("runSignJob batching and order", () => {
+  const T0 = Date.parse("2026-12-07T00:00:00.000Z");
+
+  async function many(repo: MemoryIndexRepository, n: number, status = "passed", prefix = "v") {
+    for (let i = 0; i < n; i++) {
+      const id = `gh:acme/${prefix}${i}`;
+      const digest = createHash("sha256").update(id).digest("hex");
+      await repo.upsertItem({ id, repo: `acme/${prefix}${i}`, kind: "skill", name: id, description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+      await repo.addVersion({ itemId: id, digest, installedDigest: digest, files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
+      await repo.putScan({ itemId: id, digest, report: { scan_status: status, critical_count: 0, warning_count: 0, scanned_files: 1, total_files: 1 } as never, label: "x" });
+    }
+  }
+
+  it("lists unsigned versions in bounded batches and signs them all", async () => {
+    const repo = new MemoryIndexRepository();
+    await many(repo, 7);
+    const limits: Array<number | undefined> = [];
+    const real = repo.listUnsignedVersions.bind(repo);
+    repo.listUnsignedVersions = async (keyId: string, limit?: number) => {
+      limits.push(limit);
+      const rows = await real(keyId, limit);
+      expect(rows.length).toBeLessThanOrEqual(limit!);
+      return rows;
+    };
+    const result = await runSignJob({ repo, signer: new LocalSigner(keyPair().privatePem, "key-1"), now: () => T0, batchSize: 3 });
+    expect(result.versionsSigned).toBe(7);
+    expect(limits.length).toBeGreaterThan(1);
+    expect(limits.every((l) => typeof l === "number" && l >= 3)).toBe(true);
+  });
+
+  it("failing versions ahead of good ones neither loop forever nor starve the rest", async () => {
+    const repo = new MemoryIndexRepository();
+    await many(repo, 5, "mystery", "bad");
+    await many(repo, 4, "passed", "good");
+    const result = await runSignJob({ repo, signer: new LocalSigner(keyPair().privatePem, "key-1"), now: () => T0, batchSize: 2 });
+    expect(result.versionsFailed).toBe(5);
+    expect(result.versionsSigned).toBe(4);
+  });
+
+  it("signs the blocklist before versions, so a version listing failure cannot stop it", async () => {
+    const repo = new MemoryIndexRepository();
+    await repo.block({ itemId: "gh:bad/z", reason: "malware", at: "2026-12-07T01:00:00.000Z" });
+    repo.listUnsignedVersions = async () => {
+      throw new Error("canceling statement due to statement timeout");
+    };
+    await expect(runSignJob({ repo, signer: new LocalSigner(keyPair().privatePem, "key-1"), now: () => T0 })).rejects.toThrow(/statement timeout/);
+    const sig = await repo.getSignature("blocklist", "blocklist", "key-1");
+    expect((sig?.payload as BlocklistPayload).entries.map((e) => e.itemId)).toEqual(["gh:bad/z"]);
+  });
+
+  it("memory listUnsignedVersions honours the limit", async () => {
+    const repo = new MemoryIndexRepository();
+    await many(repo, 5);
+    expect((await repo.listUnsignedVersions("key-1", 2)).length).toBe(2);
+    expect((await repo.listUnsignedVersions("key-1", 100)).length).toBe(5);
   });
 });
 
@@ -472,7 +609,7 @@ describe("KmsSigner", () => {
     const { client } = fake({ sign: { signature: garbage, signatureCrc32c: { value: String(crc32c(garbage)) } } });
     const signer = await KmsSigner.create(keyName, client);
     const repo = new MemoryIndexRepository();
-    await repo.upsertItem({ id: "gh:acme/pdf", kind: "skill", name: "pdf", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
+    await repo.upsertItem({ id: "gh:acme/pdf", repo: "acme/pdf", kind: "skill", name: "pdf", description: "", sources: [], firstSeen: "2026-12-01T00:00:00.000Z", status: "active" });
     await repo.addVersion({ itemId: "gh:acme/pdf", digest: DIGEST, installedDigest: DIGEST, files: 1, indexedAt: "2026-12-01T00:00:00.000Z" });
     await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST, report: { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 1, total_files: 1 } as never, label: "Clean" });
     await expect(runSignJob({ repo, signer, now: () => 0 })).rejects.toThrow(/blocklist signature/);

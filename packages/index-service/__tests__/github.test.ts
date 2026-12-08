@@ -79,6 +79,21 @@ describe("GitHubClient", () => {
     expect(await c.repoMeta("o/r")).toEqual({ stars: 7, license: "MIT", pushedAt: "p", createdAt: "c", fork: true, parent: "x/y" });
   });
 
+  it("repoMeta keeps the numeric repo id", async () => {
+    const s = stub([json({ id: 42, stargazers_count: 1, pushed_at: "p", created_at: "c", fork: false })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.repoMeta("o/r")).toEqual({ id: 42, stars: 1, pushedAt: "p", createdAt: "c", fork: false });
+  });
+
+  it("hasFile asks the contents API at a commit and maps 200 and 404", async () => {
+    const s = stub([json({ type: "file" }), new Response("", { status: 404 }), new Response("", { status: 500 })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.hasFile("o/r", "abc", ".harness-noindex")).toBe(true);
+    expect(s.calls[0].url).toBe("https://api.github.com/repos/o/r/contents/.harness-noindex?ref=abc");
+    expect(await c.hasFile("o/r", "abc", ".harness-noindex")).toBe(false);
+    await expect(c.hasFile("o/r", "abc", ".harness-noindex")).rejects.toThrow(/500/);
+  });
+
   it("archive returns bytes and searchCode returns unique repos", async () => {
     const s = stub([new Response(new Uint8Array([1, 2, 3])), json({ items: [{ repository: { full_name: "a/b" } }, { repository: { full_name: "a/b" } }, { repository: { full_name: "c/d" } }] })]);
     const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });

@@ -21,7 +21,19 @@ export interface McpPage {
   skipped: number;
 }
 
-function githubRepo(repository: unknown): string | undefined {
+/**
+ * The entry's declared GitHub repo, served only when the registry name proves the owner:
+ * `io.github.<owner>/...` with the repo under that same owner (case-insensitive). Any other
+ * entry could point at someone else's repo, so its declaration is dropped.
+ */
+function githubRepo(name: string, repository: unknown): string | undefined {
+  const owner = /^io\.github\.([^/]+)\//i.exec(name)?.[1];
+  if (owner === undefined) return undefined;
+  const repo = declaredRepo(repository);
+  return repo !== undefined && repo.split("/")[0]!.toLowerCase() === owner.toLowerCase() ? repo : undefined;
+}
+
+function declaredRepo(repository: unknown): string | undefined {
   if (!repository || typeof repository !== "object") return undefined;
   const url = (repository as Record<string, unknown>).url;
   if (typeof url !== "string") return undefined;
@@ -72,7 +84,7 @@ export async function fetchMcpRegistry(
       continue;
     }
     seen.add(name);
-    const repo = githubRepo(r.repository);
+    const repo = githubRepo(name, r.repository);
     servers.push({
       id: `mcp:${name}`,
       name,

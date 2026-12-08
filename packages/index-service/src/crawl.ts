@@ -9,13 +9,17 @@ import { findItemsInRepo, loadSeeds } from "./sources/index.js";
 import type { Item } from "./types.js";
 import { planItem, type PlannedItem } from "./crawl/items.js";
 import { crawlMcp } from "./crawl/mcp.js";
-import { addSource, clearEtag, delist, markMissing, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
+import { addSource, clearEtag, delist, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
 import { packFiles } from "./crawl/pack.js";
-import { readJson, writeState, type Location, type RepoState } from "./crawl/state.js";
+import { readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
 export const SEARCH_QUERIES = ["filename:marketplace.json path:.claude-plugin", "filename:SKILL.md"];
 export const MAX_SEARCH_PAGES = 10;
 export const ITEM_TIMEOUT_MS = 120_000;
+/** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
+export const MAX_REPO_ITEMS = 500;
+/** Most repos kept in `repos:discovered`; past it new names are counted as `cap:discovered`. */
+export const MAX_DISCOVERED = 10_000;
 const NOINDEX_FILE = ".harness-noindex";
 
 export interface CrawlDeps {
@@ -38,6 +42,8 @@ export interface CrawlDeps {
   itemTimeoutMs?: number;
   /** Run-level abort; treated like the deadline. */
   signal?: AbortSignal;
+  /** Defaults to MAX_DISCOVERED. */
+  maxDiscovered?: number;
 }
 
 export type StopReason = "rate-limit" | "deadline" | "paused";
@@ -100,13 +106,27 @@ function reportKey(reason: string): string {
 }
 
 type Fetched =
-  | { ok: true; meta: RepoMeta; files: ExtractedFile[]; plans: PlannedItem[]; referencedRepos: string[]; noindex: boolean; errors: string[] }
-  | { ok: false; reason: string; retry: boolean };
+  | {
+      ok: true;
+      meta: RepoMeta;
+      files: ExtractedFile[];
+      plans: PlannedItem[];
+      /** Items past MAX_REPO_ITEMS, not planned. */
+      overflow: number;
+      referencedRepos: string[];
+      noindex: boolean;
+      errors: string[];
+    }
+  | { ok: false; reason: string; retry: boolean; noindex?: boolean };
 
 class Crawler {
   readonly queue: string[] = [];
   readonly queued = new Set<string>();
   discovered: string[] = [];
+  readonly discoveredKeys = new Set<string>();
+  discoveredDirty = false;
+  /** Repos (lowercased) whose etags releaseCopies cleared while the current repo was processed. */
+  released = new Set<string>();
   next = 0;
 
   constructor(
@@ -141,14 +161,38 @@ class Crawler {
     return true;
   }
 
-  /** Remembers a repo found by reference or search, so later runs re-check it. */
-  async discover(name: string): Promise<boolean> {
-    if (!this.enqueue(name)) return false;
-    if (!this.discovered.some((d) => d.toLowerCase() === name.toLowerCase())) {
+  /**
+   * Remembers a repo found by reference or search, so later runs re-check it, and queues it.
+   * The list is written by flushDiscovered. Past maxDiscovered, a new name is neither kept nor queued.
+   */
+  discover(name: string): boolean {
+    if (!REPO_RE.test(name) || this.queued.has(name.toLowerCase())) return false;
+    const key = name.toLowerCase();
+    if (!this.discoveredKeys.has(key)) {
+      if (this.discovered.length >= (this.deps.maxDiscovered ?? MAX_DISCOVERED)) {
+        this.count("cap:discovered");
+        return false;
+      }
+      this.discoveredKeys.add(key);
       this.discovered.push(name);
-      await writeState(this.repo, "repos:discovered", this.at(), { cursor: JSON.stringify(this.discovered) });
+      this.discoveredDirty = true;
     }
-    return true;
+    return this.enqueue(name);
+  }
+
+  async flushDiscovered(): Promise<void> {
+    if (!this.discoveredDirty) return;
+    await writeState(this.repo, "repos:discovered", this.at(), { cursor: JSON.stringify(this.discovered) });
+    this.discoveredDirty = false;
+  }
+
+  /** Drops a repo from the discovered list. Seeds are never in it. */
+  async forget(name: string): Promise<void> {
+    const key = name.toLowerCase();
+    if (!this.discoveredKeys.delete(key)) return;
+    this.discovered = this.discovered.filter((d) => d.toLowerCase() !== key);
+    this.discoveredDirty = true;
+    await this.flushDiscovered();
   }
 
   async savePosition(name: string | undefined): Promise<void> {
@@ -177,6 +221,7 @@ class Crawler {
 
   async walkRepos(): Promise<void> {
     this.discovered = (await readJson<string[]>(this.repo, "repos:discovered")).value?.filter((r) => typeof r === "string") ?? [];
+    for (const d of this.discovered) this.discoveredKeys.add(d.toLowerCase());
     const initial: string[] = [];
     const keys = new Set<string>();
     for (const r of [...(this.deps.seeds ?? loadSeeds()), ...this.discovered]) {
@@ -208,7 +253,8 @@ class Crawler {
             this.count("error:search");
             break;
           }
-          for (const r of repos) await this.discover(r);
+          for (const r of repos) this.discover(r);
+          await this.flushDiscovered();
           await this.drain();
         } catch (e) {
           if (e instanceof Stop) await writeState(this.repo, key, this.at(), { cursor: String(page) });
@@ -221,33 +267,48 @@ class Crawler {
     }
   }
 
+  /** Whether the repo holds the opt-out marker at `commit`, asked without its archive. Unknown counts as no. */
+  async noindexAt(name: string, commit: string): Promise<boolean> {
+    try {
+      return await this.deps.github.hasFile(name, commit, NOINDEX_FILE);
+    } catch (e) {
+      if (e instanceof RateLimited) throw e;
+      return false;
+    }
+  }
+
   async fetchRepo(name: string, commit: string, signal: AbortSignal): Promise<Fetched> {
     const meta = await this.deps.github.repoMeta(name);
     let tgz: Uint8Array;
     try {
       tgz = await this.deps.github.archive(name, commit, signal);
     } catch (e) {
-      if (e instanceof ArchiveTooLarge) return { ok: false, reason: "cap:archive", retry: false };
+      if (e instanceof ArchiveTooLarge) return { ok: false, reason: "cap:archive", retry: false, noindex: await this.noindexAt(name, commit) };
       throw e;
     }
     const extracted = await extractRepoArchive(tgz, this.deps.repoBounds ?? DEFAULT_REPO_BOUNDS);
-    if (!extracted.ok) return { ok: false, reason: extracted.reason, retry: false };
+    // A repo over a bound can still opt out: the marker is looked up on its own.
+    if (!extracted.ok) return { ok: false, reason: extracted.reason, retry: false, noindex: await this.noindexAt(name, commit) };
     const found = findItemsInRepo(name, extracted.files);
     // The opt-out counts even when the marker is a link or too large to keep.
     const noindex =
       found.noindex || extracted.large.some((f) => f.path === NOINDEX_FILE) || extracted.links.some((l) => l.path === NOINDEX_FILE);
     const licensed = licenseAllowsExcerpt(meta.license);
     const plans: PlannedItem[] = [];
-    const locs = new Set<string>();
+    let overflow = 0;
     if (!noindex) {
-      for (const d of found.items) {
-        const plan = planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS);
-        if (locs.has(plan.loc)) continue;
-        locs.add(plan.loc);
-        plans.push(plan);
+      // Path order (stable, so the first adapter to find a path still wins it) makes the same
+      // items fit under MAX_REPO_ITEMS every run. An item's id is fixed by its path.
+      const items = [...found.items].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      const paths = new Set<string>();
+      for (const d of items) {
+        if (paths.has(d.path)) continue;
+        paths.add(d.path);
+        if (plans.length >= MAX_REPO_ITEMS) overflow++;
+        else plans.push(planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS));
       }
     }
-    return { ok: true, meta, files: extracted.files, plans, referencedRepos: found.referencedRepos, noindex, errors: found.errors };
+    return { ok: true, meta, files: extracted.files, plans, overflow, referencedRepos: found.referencedRepos, noindex, errors: found.errors };
   }
 
   async processRepo(requested: string): Promise<void> {
@@ -256,8 +317,18 @@ class Crawler {
     const { value } = await readJson<RepoState>(this.repo, key);
     const state: RepoState = value && typeof value.name === "string" && value.locations ? value : { name: requested, locations: {} };
     const name = state.name;
-    const save = (etag: string | undefined, locations: Record<string, Location>) =>
-      writeState(this.repo, key, this.at(), { cursor: JSON.stringify({ name, locations } satisfies RepoState), ...(etag ? { etag } : {}) });
+    let identity = state.identity;
+    const save = (etag: string | undefined, locations: Record<string, Location>, goneSince?: string) =>
+      writeState(this.repo, key, this.at(), {
+        cursor: JSON.stringify({
+          name,
+          locations,
+          ...(identity ? { identity } : {}),
+          ...(goneSince !== undefined ? { goneSince } : {}),
+        } satisfies RepoState),
+        ...(etag ? { etag } : {}),
+      });
+    this.released = new Set();
 
     let fetched: Fetched;
     let head;
@@ -276,8 +347,11 @@ class Crawler {
           if (l.item === loc) await this.primaryMissing(loc, this.at());
           else await removeSource(this.repo, l.item, loc);
         }
-        // Keep the locations so a repo that comes back revives its items; drop the etag so it is re-checked in full.
-        await save(undefined, state.locations);
+        // A repo found by reference or search that was already gone last run stops being checked.
+        if (state.goneSince !== undefined) await this.forget(name);
+        // Keep the locations so a repo that comes back revives its items (when it is the same GitHub repo);
+        // drop the etag so it is re-checked in full.
+        await save(undefined, state.locations, state.goneSince ?? this.at());
         return;
       }
       this.report.reposChanged++;
@@ -295,12 +369,17 @@ class Crawler {
     }
 
     // Writes only from here on: nothing below calls GitHub, so a stop never leaves a partial version.
+    // A deadline can still stop between items; the repo is then left unsaved and redone next run.
     const at = this.at();
     if (!fetched.ok) {
       this.count(reportKey(fetched.reason));
       if (fetched.retry) {
         // Transient (timeout, GitHub error): nothing durable; the old etag makes the next run retry this commit.
         await save(prev?.etag, state.locations);
+        return;
+      }
+      if (fetched.noindex) {
+        await save(head.etag, await this.applyNoindex(state.locations, at));
         return;
       }
       // A deterministic repo-level failure: no version for this commit. The reason is kept on the
@@ -321,33 +400,53 @@ class Crawler {
       await writeState(this.repo, `repo-skip:${name.toLowerCase()}`, at, {});
     }
     for (const err of fetched.errors) this.count(reportKey(err));
+    if (fetched.overflow > 0) this.count("cap:repoItems", fetched.overflow);
     for (const r of fetched.referencedRepos) await this.addReferrer(r, name);
+    await this.flushDiscovered();
+
+    // The same name on a different GitHub repo (deleted or renamed, then re-registered) is a new
+    // repo: its items start fresh rather than reviving the old ones.
+    const current: RepoIdentity = { createdAt: fetched.meta.createdAt, ...(fetched.meta.id !== undefined ? { id: fetched.meta.id } : {}) };
+    const fresh = identity !== undefined && !sameRepo(identity, current);
+    identity = current;
+    if (fresh) {
+      for (const [loc, l] of Object.entries(state.locations)) if (l.item !== loc) await removeSource(this.repo, l.item, loc);
+    }
 
     if (fetched.noindex) {
-      const kept: Record<string, Location> = {};
-      for (const [loc, l] of Object.entries(state.locations)) {
-        if (l.item === loc) {
-          if (await delist(this.repo, loc, NOINDEX, at)) await this.releaseCopies(loc);
-          kept[loc] = l;
-        } else {
-          await removeSource(this.repo, l.item, loc);
-        }
-      }
-      await save(head.etag, kept);
+      await save(head.etag, await this.applyNoindex(state.locations, at));
       return;
     }
 
     const listedBy = ((await readJson<string[]>(this.repo, `referrers:${name.toLowerCase()}`)).value ?? []).map((m) => `listed-by:gh:${m}`);
     const locations: Record<string, Location> = {};
-    for (const plan of fetched.plans) {
-      locations[plan.loc] = await this.recordItem(plan, state.locations[plan.loc], fetched.meta, name, head.commit, at, listedBy);
+    for (const [i, plan] of fetched.plans.entries()) {
+      // Stop between items: this repo's state is not saved, so the next run redoes it (events are at-least-once).
+      if (i > 0 && this.deadlineHit()) throw new Stop("deadline");
+      const prevLoc = fresh ? undefined : state.locations[plan.loc];
+      locations[plan.loc] = await this.recordItem(plan, prevLoc, fetched.meta, name, head.commit, at, listedBy, fresh);
     }
     for (const [loc, l] of Object.entries(state.locations)) {
       if (locations[loc]) continue;
       if (l.item === loc) await this.primaryMissing(loc, at);
       else await removeSource(this.repo, l.item, loc);
     }
-    await save(head.etag, locations);
+    // A location of this repo was released while the repo was processed: leave the etag so the next run re-judges it.
+    await save(this.released.has(name.toLowerCase()) ? undefined : head.etag, locations);
+  }
+
+  /** The `.harness-noindex` opt-out: delists this repo's items, drops its copies. Returns the locations to keep. */
+  async applyNoindex(previous: Record<string, Location>, at: string): Promise<Record<string, Location>> {
+    const kept: Record<string, Location> = {};
+    for (const [loc, l] of Object.entries(previous)) {
+      if (l.item === loc) {
+        if (await delist(this.repo, loc, NOINDEX, at)) await this.releaseCopies(loc);
+        kept[loc] = l;
+      } else {
+        await removeSource(this.repo, l.item, loc);
+      }
+    }
+    return kept;
   }
 
   async primaryMissing(id: string, at: string): Promise<void> {
@@ -355,7 +454,7 @@ class Crawler {
   }
 
   async releaseCopies(id: string): Promise<void> {
-    await releaseCopies(this.repo, id, this.at());
+    for (const r of await releaseCopies(this.repo, id, this.at())) this.released.add(r);
   }
 
   async clearEtag(repoName: string): Promise<void> {
@@ -372,7 +471,14 @@ class Crawler {
       await writeState(this.repo, key, this.at(), { cursor: JSON.stringify(list) });
       await this.clearEtag(target);
     }
-    await this.discover(target);
+    this.discover(target);
+  }
+
+  /** Whether item `id` is active and its current version is the tree `digest`. */
+  async holds(id: string, digest: string): Promise<boolean> {
+    if ((await this.repo.getItem(id))?.status !== "active") return false;
+    // Both reads: latestVersion is stale after a revert, currentDigest after a README-only change.
+    return (await this.repo.latestVersion(id))?.digest === digest && (await this.repo.currentDigest(id)) === digest;
   }
 
   async recordItem(
@@ -383,23 +489,28 @@ class Crawler {
     commit: string,
     at: string,
     listedBy: string[],
+    /** The repo is a new one under a known name: an existing row for this id belongs to the old one. */
+    fresh = false,
   ): Promise<Location> {
     if (plan.skip === "unsupported-path") {
       // No row for an id the API and admin CLI cannot address: it could never be listed or delisted.
       this.count(reportKey(plan.skip));
       return prevLoc ?? { item: plan.loc };
     }
-    const own = await this.repo.getItem(plan.loc);
+    const existing = await this.repo.getItem(plan.loc);
+    const own = fresh ? null : existing;
     let canonical = plan.loc;
-    if (!own && plan.skip === undefined) {
+    if (!existing && plan.skip === undefined) {
       const target = (await this.repo.getCrawlState(`digest:${plan.digest}`))?.cursor;
-      if (target && target !== plan.loc && (await this.repo.getItem(target))?.status === "active") canonical = target;
+      if (target && target !== plan.loc && (await this.holds(target, plan.digest))) canonical = target;
     }
     if (prevLoc && prevLoc.item !== plan.loc && prevLoc.item !== canonical) await removeSource(this.repo, prevLoc.item, plan.loc);
     if (canonical !== plan.loc) {
-      await addSource(this.repo, canonical, plan.loc);
+      if (!(await addSource(this.repo, canonical, plan.loc))) this.count("cap:sources");
       return { item: canonical };
     }
+    // The old repo's copies were judged against its tree, not this one.
+    if (fresh && existing) await this.releaseCopies(plan.loc);
 
     // Events are decided from repo state, which is saved only after every write for the repo,
     // so a crash anywhere in between re-emits on the next run (at-least-once, never lost).
@@ -407,11 +518,13 @@ class Crawler {
     const isNew = !own || (await this.repo.getCrawlState(pendingKey))?.cursor === "1";
     if (!own) await writeState(this.repo, pendingKey, at, { cursor: "1" });
     const latest = await this.repo.latestVersion(plan.loc);
-    const lastInstalled = prevLoc?.item === plan.loc && prevLoc.installed !== undefined ? prevLoc.installed : latest?.installedDigest;
+    const ownPrev = prevLoc?.item === plan.loc ? prevLoc : undefined;
+    const lastInstalled = ownPrev?.installed !== undefined ? ownPrev.installed : latest?.installedDigest;
+    const lastDigest = ownPrev?.digest ?? latest?.digest;
 
     const sources = own ? [...own.sources] : [];
     if (!sources.includes(plan.loc)) sources.unshift(plan.loc);
-    for (const s of listedBy) if (!sources.includes(s)) sources.push(s);
+    for (const s of listedBy) if (sources.length < MAX_SOURCES && !sources.includes(s)) sources.push(s);
     const item: Item = {
       id: plan.loc,
       kind: plan.kind,
@@ -424,7 +537,7 @@ class Crawler {
       stars: meta.stars,
       firstSeen: own?.firstSeen ?? at,
       lastActivity: meta.pushedAt,
-      ...revivedStatus(own),
+      ...revivedStatus(existing),
       ...(plan.excerpt !== undefined ? { excerpt: plan.excerpt } : {}),
     };
 
@@ -434,7 +547,11 @@ class Crawler {
       // raises new-item.
       this.count(reportKey(plan.skip));
       await this.repo.upsertItem({ ...item, lastSkip: { reason: plan.skip, commit, at } });
-      return { item: plan.loc, ...(prevLoc?.item === plan.loc && prevLoc.installed !== undefined ? { installed: prevLoc.installed } : {}) };
+      return {
+        item: plan.loc,
+        ...(ownPrev?.installed !== undefined ? { installed: ownPrev.installed } : {}),
+        ...(ownPrev?.digest !== undefined ? { digest: ownPrev.digest } : {}),
+      };
     }
 
     if (latest?.digest !== plan.digest) {
@@ -463,10 +580,20 @@ class Crawler {
     } else if (lastInstalled !== undefined && lastInstalled !== plan.installedDigest) {
       await this.repo.appendEvent({ at, type: "new-version", itemId: plan.loc, digest: plan.digest });
     }
-    const indexKey = `digest:${plan.digest}`;
-    if (!(await this.repo.getCrawlState(indexKey))) await writeState(this.repo, indexKey, at, { cursor: plan.loc });
 
-    return { item: plan.loc, installed: plan.installedDigest };
+    // This item no longer holds its old tree: copies of that tree must stop pointing here.
+    if (lastDigest !== undefined && lastDigest !== plan.digest) {
+      const oldKey = `digest:${lastDigest}`;
+      if ((await this.repo.getCrawlState(oldKey))?.cursor === plan.loc) await writeState(this.repo, oldKey, at, {});
+      await this.releaseCopies(plan.loc);
+    }
+    const indexKey = `digest:${plan.digest}`;
+    const indexed = (await this.repo.getCrawlState(indexKey))?.cursor;
+    if (indexed !== plan.loc && (!indexed || !(await this.holds(indexed, plan.digest)))) {
+      await writeState(this.repo, indexKey, at, { cursor: plan.loc });
+    }
+
+    return { item: plan.loc, installed: plan.installedDigest, digest: plan.digest };
   }
 }
 

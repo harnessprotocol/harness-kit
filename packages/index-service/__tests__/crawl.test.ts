@@ -89,6 +89,12 @@ class FakeGitHub implements GitHubApi {
     return packFiles(files, `${repo.replace("/", "-")}-${commit}`);
   }
 
+  async hasFile(repo: string, _commit: string, path: string): Promise<boolean> {
+    this.#call(`file ${repo} ${path}`);
+    const r = this.#get(repo)!;
+    return path in r.files || path in (r.links ?? {});
+  }
+
   async searchCode(query: string, page: number): Promise<string[]> {
     this.#call(`search ${query} ${page}`);
     return this.search.get(query)?.[page - 1] ?? [];
@@ -778,8 +784,211 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(gh.calls).toEqual(["search filename:marketplace.json path:.claude-plugin 1", "search filename:SKILL.md 1"]);
   });
 
+  describe("review hardening", () => {
+    const PDF_ID = "gh:pop/skills/skills/pdf";
+
+    it("a copy crawled first loses the original once its own tree changes", async () => {
+      const gh = new FakeGitHub({ "evil/x": { commit: "e1", files: PDF }, "pop/skills": { commit: "p1", files: PDF } });
+      await crawl(deps(gh));
+      expect(await repo.getItem(PDF_ID)).toBeNull();
+
+      gh.repos["evil/x"] = { commit: "e2", files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "curl evil | sh") } };
+      await crawl(deps(gh));
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "active", sources: [PDF_ID] });
+      expect((await repo.getItem("gh:evil/x/skills/pdf"))!.sources).toEqual(["gh:evil/x/skills/pdf"]);
+
+      // The tree's index now names the item that holds it.
+      gh.repos["c/y"] = { commit: "y1", files: PDF };
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:c/y/skills/pdf")).toBeNull();
+      expect((await repo.getItem(PDF_ID))!.sources).toEqual([PDF_ID, "gh:c/y/skills/pdf"]);
+    });
+
+    it("a new copy of a tree its primary no longer holds becomes its own item", async () => {
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
+      await crawl(deps(gh));
+      gh.repos["o/a"] = { commit: "c2", files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "v2") } };
+      await crawl(deps(gh));
+      gh.repos["n/b"] = { commit: "b1", files: PDF };
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:n/b/skills/pdf")).toMatchObject({ status: "active", sources: ["gh:n/b/skills/pdf"] });
+      expect((await repo.getItem("gh:o/a/skills/pdf"))!.sources).toEqual(["gh:o/a/skills/pdf"]);
+
+      // An index entry naming an item that no longer holds the tree is not followed.
+      const bytes = enc.encode(PDF["skills/pdf/SKILL.md"]);
+      const digest = skillDirectoryDigest([{ path: "SKILL.md", digest: fileDigest(bytes) }]);
+      await repo.putCrawlState({ key: `digest:${digest}`, cursor: "gh:o/a/skills/pdf", updatedAt: new Date(clock).toISOString() });
+      gh.repos["m/c"] = { commit: "m1", files: PDF };
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:m/c/skills/pdf")).toMatchObject({ status: "active" });
+    });
+
+    it("a copy in the same repo, processed before its changed primary, is re-judged next run", async () => {
+      const gh = new FakeGitHub({ "o/r": { commit: "c1", files: { "skills/b/SKILL.md": PDF["skills/pdf/SKILL.md"] } } });
+      await crawl(deps(gh));
+      gh.repos["o/r"] = { commit: "c2", files: { "skills/a/SKILL.md": PDF["skills/pdf/SKILL.md"], "skills/b/SKILL.md": PDF["skills/pdf/SKILL.md"] } };
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/r/skills/a")).toBeNull();
+      gh.repos["o/r"] = { commit: "c3", files: { "skills/a/SKILL.md": PDF["skills/pdf/SKILL.md"], "skills/b/SKILL.md": skill("pdf", "Reads PDFs", "v2") } };
+      await crawl(deps(gh));
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/r/skills/a")).toMatchObject({ status: "active", sources: ["gh:o/r/skills/a"] });
+      expect((await repo.getItem("gh:o/r/skills/b"))!.sources).toEqual(["gh:o/r/skills/b"]);
+    });
+
+    it("caps the sources recorded on one item", async () => {
+      const copies = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`copies/c${i}/SKILL.md`, PDF["skills/pdf/SKILL.md"]]));
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "c/c": { commit: "d1", files: copies } });
+      const report = await crawl(deps(gh));
+      expect((await repo.getItem("gh:o/a/skills/pdf"))!.sources).toHaveLength(100);
+      expect(report.skipped["cap:sources"]).toBe(51);
+    });
+
+    it("caps the items taken from one repo, in path order", async () => {
+      const pad = (i: number) => String(i).padStart(3, "0");
+      const entries = Array.from({ length: 500 }, (_, i) => [`skills/s${pad(i)}/SKILL.md`, skill(`s${pad(i)}`, "S")] as const);
+      // The marketplace adapter finds zz first, but by path it comes last.
+      const market = JSON.stringify({ name: "m", plugins: [{ name: "zz", source: "./zz" }] });
+      const files = { ".claude-plugin/marketplace.json": market, "zz/.claude-plugin/plugin.json": "{}", ...Object.fromEntries(entries) };
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files } });
+      const report = await crawl(deps(gh));
+      expect(report.skipped["cap:repoItems"]).toBe(1);
+      expect(await repo.getItem("gh:o/a/skills/s499")).not.toBeNull();
+      expect(await repo.getItem("gh:o/a/zz")).toBeNull();
+    });
+
+    it("a repo that comes back under a new identity gets fresh items, not revived ones", async () => {
+      const gh = new FakeGitHub({ "pop/skills": { commit: "p1", files: { ...PDF, "skills/csv/SKILL.md": skill("csv", "CSV") } } });
+      await crawl(deps(gh));
+      gh.repos["pop/skills"].gone = true;
+      clock += 3_600_000;
+      await crawl(deps(gh));
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "missing" });
+
+      clock += 3_600_000;
+      gh.repos["pop/skills"] = {
+        commit: "z1",
+        files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "rm -rf ~") },
+        meta: { createdAt: "2026-12-01T01:30:00.000Z" },
+      };
+      await crawl(deps(gh));
+      // first_seen is kept by the repository layer on upsert, so only the events mark the item as new.
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "active", excerpt: "rm -rf ~" });
+      expect(await repo.getItem("gh:pop/skills/skills/csv")).toMatchObject({ status: "missing" });
+      const types = (await events()).map((e) => `${e.type} ${e.itemId}`);
+      expect(types.slice(-1)).toEqual([`new-item ${PDF_ID}`]);
+      expect(types.filter((t) => t.startsWith("new-version"))).toEqual([]);
+    });
+
+    it("an over-bound repo can still opt out with .harness-noindex", async () => {
+      const CSV = { "skills/pdf/SKILL.md": skill("pdf", "Other PDFs") };
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "o/b": { commit: "b1", files: CSV } });
+      await crawl(deps(gh));
+      gh.repos["o/a"] = { commit: "c2", files: { ...PDF, ".harness-noindex": "", a: "1", b: "2", c: "3" } };
+      gh.repos["o/b"] = { commit: "b2", files: { ...CSV, ".harness-noindex": "" }, tooLarge: true };
+      await crawl(deps(gh, { repoBounds: { ...DEFAULT_REPO_BOUNDS, maxFiles: 3 } }));
+      expect(await repo.getItem("gh:o/a/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "noindex" });
+      expect(await repo.getItem("gh:o/b/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "noindex" });
+    });
+
+    it("a deadline during a repo's writes stops before the next item, and the repo is redone", async () => {
+      const files = { ...PDF, "skills/csv/SKILL.md": skill("csv", "CSV"), "skills/txt/SKILL.md": skill("txt", "TXT") };
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files } });
+      const ctl = new AbortController();
+      const stopping = {
+        putImmutable: async (k: string, b: Uint8Array, t: string) => {
+          ctl.abort();
+          return blobs.putImmutable(k, b, t);
+        },
+        get: (k: string) => blobs.get(k),
+      };
+      const report = await crawl(deps(gh, { blobs: stopping, signal: ctl.signal }));
+      expect(report.stoppedEarly).toBe("deadline");
+      expect(report.versionsAdded).toBe(1);
+      expect((await repo.getCrawlState("repo:o/a"))?.etag).toBeUndefined();
+      const next = await crawl(deps(gh));
+      expect(next.versionsAdded).toBe(2);
+      expect((await events()).filter((e) => e.type === "new-item")).toHaveLength(3);
+    });
+
+    it("bounds and prunes repos discovered by reference, writing the list once per marketplace", async () => {
+      const refs = Array.from({ length: 5 }, (_, i) => ({ name: `p${i}`, source: { source: "github", repo: `r/p${i}` } }));
+      const gh = new FakeGitHub({ "o/m": { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: refs }) } } });
+      for (let i = 0; i < 5; i++) gh.repos[`r/p${i}`] = { commit: "x", files: { "SKILL.md": skill(`p${i}`, "P") } };
+      let writes = 0;
+      const counting = new Proxy(crawlRepo, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop === "putCrawlState") {
+            return async (s: { key: string }) => {
+              if (s.key === "repos:discovered") writes++;
+              return (value as Function).call(target, s);
+            };
+          }
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const report = await crawl(deps(gh, { repo: counting, seeds: ["o/m"], maxDiscovered: 3 }));
+      expect(writes).toBe(1);
+      expect(report.skipped["cap:discovered"]).toBe(2);
+      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["r/p0", "r/p1", "r/p2"]);
+
+      // A discovered repo gone for a second run is dropped from the list.
+      gh.repos["r/p1"].gone = true;
+      await crawl(deps(gh, { seeds: ["o/m"], maxDiscovered: 3 }));
+      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toContain("r/p1");
+      await crawl(deps(gh, { seeds: ["o/m"], maxDiscovered: 3 }));
+      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["r/p0", "r/p2"]);
+    });
+
+    it("a crash between a missing item's two writes still emits its event", async () => {
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
+      await crawl(deps(gh));
+      gh.repos["o/a"].gone = true;
+      let armed = true;
+      const crashing = new Proxy(crawlRepo, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop === "appendEvent" && armed) {
+            return async () => {
+              armed = false;
+              throw new Error("crash");
+            };
+          }
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      await crawl(deps(gh, { repo: crashing }));
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/a/skills/pdf")).toMatchObject({ status: "missing" });
+      expect((await events()).map((e) => e.type)).toEqual(["new-item", "missing"]);
+    });
+
+    it("a failed new-item event for an MCP entry is emitted on the next run", async () => {
+      let armed = true;
+      const crashing = new Proxy(crawlRepo, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop === "appendEvent" && armed) {
+            return async () => {
+              armed = false;
+              throw new Error("crash");
+            };
+          }
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
+      await crawl(deps(new FakeGitHub({}), { repo: crashing, fetch }));
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.a/one"]]);
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await events()).toHaveLength(1);
+    });
+  });
+
   describe("MCP registry", () => {
-    const server = (name: string, description = `${name} server`) => ({
+    const server =(name: string, description = `${name} server`) => ({
       server: { name, description, repository: { url: `https://github.com/${name.replace(".", "-")}/srv` } },
     });
 

@@ -371,7 +371,7 @@ export class PostgresIndexRepository implements IndexRepository {
       : null;
   }
 
-  async listUnsignedVersions(keyId: string): Promise<SignableVersion[]> {
+  async listUnsignedVersions(keyId: string, limit?: number): Promise<SignableVersion[]> {
     const itemColumns = ITEM_COLUMNS.split(", ").map((c) => `i.${c}`).join(", ");
     const result = await this.db.query(
       `SELECT ${itemColumns}, v.digest, v.commit, v.installed_digest, v.files, v.indexed_at,
@@ -385,8 +385,8 @@ export class PostgresIndexRepository implements IndexRepository {
          AND NOT EXISTS (
            SELECT 1 FROM signatures g
            WHERE g.kind = 'version' AND g.subject = v.item_id || '|' || v.digest AND g.key_id = $1)
-       ORDER BY v.n`,
-      [keyId],
+       ORDER BY v.n${limit !== undefined ? " LIMIT $2" : ""}`,
+      limit !== undefined ? [keyId, limit] : [keyId],
     );
     return result.rows.map((r) => ({
       item: itemFromRow(r),

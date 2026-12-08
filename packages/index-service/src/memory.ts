@@ -210,12 +210,14 @@ export class MemoryIndexRepository implements IndexRepository {
     return sig ? structuredClone(sig) : null;
   }
 
-  async listUnsignedVersions(keyId: string): Promise<SignableVersion[]> {
+  async listUnsignedVersions(keyId: string, limit = Infinity): Promise<SignableVersion[]> {
     const out: SignableVersion[] = [];
     for (const [itemId, list] of this.versions) {
+      if (out.length >= limit) break;
       const item = this.items.get(itemId);
       if (!item || item.status === "delisted") continue;
       for (const version of list) {
+        if (out.length >= limit) break;
         const scan = this.scans.get(`${itemId}\n${version.digest}`);
         if (!scan) continue;
         if (this.signatures.has(`version\n${itemId}|${version.digest}\n${keyId}`)) continue;

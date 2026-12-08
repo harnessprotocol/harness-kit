@@ -37,6 +37,8 @@ async function readCapped(res: Response, max: number): Promise<string> {
 }
 
 export interface RepoMeta {
+  /** GitHub's numeric repo id: unlike the name, it never moves to a new repo. */
+  id?: number;
   stars: number;
   license?: string;
   pushedAt: string;
@@ -54,6 +56,8 @@ export interface GitHubApi {
   headCommit(repo: string, etag?: string): Promise<HeadResult>;
   repoMeta(repo: string): Promise<RepoMeta>;
   archive(repo: string, commit: string, signal?: AbortSignal): Promise<Uint8Array>;
+  /** Whether `path` (a file, link or folder) exists in the repo at `commit`. */
+  hasFile(repo: string, commit: string, path: string): Promise<boolean>;
   searchCode(query: string, page: number): Promise<string[]>;
   callsUsed(): number;
 }
@@ -142,6 +146,7 @@ export class GitHubClient implements GitHubApi {
     const res = await this.#call(`/repos/${repo}`);
     if (!res.ok) this.#fail("repoMeta", res);
     const b = (await res.json()) as {
+      id?: unknown;
       stargazers_count: number;
       license?: { spdx_id?: string } | null;
       pushed_at: string;
@@ -149,7 +154,13 @@ export class GitHubClient implements GitHubApi {
       fork: boolean;
       parent?: { full_name: string };
     };
-    const out: RepoMeta = { stars: b.stargazers_count, pushedAt: b.pushed_at, createdAt: b.created_at, fork: b.fork };
+    const out: RepoMeta = {
+      ...(typeof b.id === "number" && Number.isSafeInteger(b.id) ? { id: b.id } : {}),
+      stars: b.stargazers_count,
+      pushedAt: b.pushed_at,
+      createdAt: b.created_at,
+      fork: b.fork,
+    };
     if (b.license?.spdx_id) out.license = b.license.spdx_id;
     if (b.parent?.full_name) out.parent = b.parent.full_name;
     return out;
@@ -188,6 +199,14 @@ export class GitHubClient implements GitHubApi {
       off += c.length;
     }
     return out;
+  }
+
+  async hasFile(repo: string, commit: string, path: string): Promise<boolean> {
+    const res = await this.#call(`/repos/${repo}/contents/${path}?ref=${encodeURIComponent(commit)}`);
+    await res.body?.cancel().catch(() => {});
+    if (res.status === 404) return false;
+    if (!res.ok) this.#fail("hasFile", res);
+    return true;
   }
 
   async searchCode(query: string, page: number): Promise<string[]> {

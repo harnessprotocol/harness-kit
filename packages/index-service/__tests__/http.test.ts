@@ -67,7 +67,7 @@ const PDF_URL = "/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fpdf";
 
 async function seeded() {
   const repo = new MemoryIndexRepository();
-  await repo.upsertItem(item(PDF, { excerpt: "Use this skill to read pdf files." }));
+  await repo.upsertItem(item(PDF, { path: "skills/pdf", excerpt: "Use this skill to read pdf files." }));
   await addVersion(repo, PDF, D1, { status: "passed", label: "No findings" });
   return repo;
 }
@@ -217,6 +217,19 @@ describe("search", () => {
       stars: 5, firstSeen: AT, scanLabel: "No findings", scanStatus: "no-findings", license: "MIT",
       excerpt: "Use this skill to read pdf files.",
     });
+  });
+
+  it("lists at most 100 sources, with the total when there are more", async () => {
+    const repo = await seeded();
+    const many = Array.from({ length: 150 }, (_, i) => `gh:c/c/copies/c${i}`);
+    await repo.upsertItem(item(PDF, { sources: many }));
+    const get = await start(repo);
+    const [summary] = (await get("/api/v1/items?q=pdf")).body.items;
+    expect(summary.sources).toEqual(many.slice(0, 100));
+    expect(summary.sourcesTotal).toBe(150);
+    const detail = (await get(PDF_URL)).body.item;
+    expect(detail.sources).toHaveLength(100);
+    expect(detail.sourcesTotal).toBe(150);
   });
 
   it("an item with no scan is not-scanned, and no scanLabel says passed or safe", async () => {

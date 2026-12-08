@@ -2,6 +2,8 @@ import type { ExtractedFile } from "../archive.js";
 import { REPO_RE, filesUnder, str, text, type DiscoveredItem } from "./common.js";
 
 export const MARKETPLACE_PATH = ".claude-plugin/marketplace.json";
+/** Most other repos one marketplace may reference; the rest are dropped with one `cap:references` error. */
+export const MAX_REFERENCES = 100;
 
 export interface MarketplaceResult {
   items: DiscoveredItem[];
@@ -84,6 +86,7 @@ export function readMarketplace(repo: string, files: ExtractedFile[]): Marketpla
   }
 
   const seenRepos = new Set<string>();
+  let overReferences = false;
   const seenDirs = new Set<string>();
   plugins.forEach((entry, index) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
@@ -102,7 +105,11 @@ export function readMarketplace(repo: string, files: ExtractedFile[]): Marketpla
     } else if (resolved.type === "repo") {
       if (resolved.repo !== repo && !seenRepos.has(resolved.repo)) {
         seenRepos.add(resolved.repo);
-        result.referencedRepos.push(resolved.repo);
+        if (result.referencedRepos.length < MAX_REFERENCES) result.referencedRepos.push(resolved.repo);
+        else if (!overReferences) {
+          overReferences = true;
+          result.errors.push("cap:references");
+        }
       }
     } else {
       const under = filesUnder(files, resolved.path);

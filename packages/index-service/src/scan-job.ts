@@ -1,4 +1,4 @@
-import { scanDirectory, scanLabel } from "@harness-kit/core";
+import { fileDigest, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
 import type { SecurityReport } from "@harness-kit/shared";
 import { ArchiveFs } from "./archive-fs.js";
 import { DEFAULT_CAPS, extractArchive } from "./archive.js";
@@ -57,6 +57,11 @@ async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> 
   if (!archive) throw new Error(`archive blob missing: ${job.archiveKey}`);
   const extracted = await extractArchive(archive, DEFAULT_CAPS);
   if (!extracted.ok) throw new Error(`archive unreadable: ${extracted.reason}`);
+  // The crawler is not trusted to have stored the archive it claims: recompute the folder
+  // digest the way crawl/items.ts planItem does (root-relative paths, every file) and scan
+  // only an archive whose content is the version being labelled.
+  const actual = skillDirectoryDigest(extracted.files.map((f) => ({ path: f.path, digest: fileDigest(f.bytes) })));
+  if (actual !== job.digest) throw new Error("archive folder digest does not match the queued version digest");
   // The scanner role cannot read items, so the kind comes from the content: a plugin
   // manifest makes it a plugin, anything else is scanned as a skill folder.
   const kind = extracted.files.some((f) => f.path === MANIFEST) ? "plugin" : "skill";
@@ -80,12 +85,12 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Scans queued archives in memory. A missing or unreadable archive, a scanner throw, a
- * timeout, or a job claimed more than 3 times is recorded as a `not_scanned` result and
- * completed, so one bad archive cannot be retried forever. A storage error is not
- * recorded: scans are first-write-wins, so the job stays claimed and stale reclaim
- * retries it (the attempts bound ends it). A database error on one job is logged and
- * the run moves on.
+ * Scans queued archives in memory. A missing or unreadable archive, an archive whose folder
+ * digest is not the job's, a scanner throw, a timeout, or a job claimed more than 3 times
+ * is recorded as a `not_scanned` result and completed, so one bad archive cannot be
+ * retried forever. A storage error is not recorded: scans are first-write-wins, so the
+ * job stays claimed and stale reclaim retries it (the attempts bound ends it). A
+ * database error on one job is logged and the run moves on.
  */
 export async function runScanJob(deps: ScanJobDeps): Promise<{ scanned: number; failed: number }> {
   const timeoutMs = deps.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS;

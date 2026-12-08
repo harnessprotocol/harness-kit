@@ -6,7 +6,8 @@ import type { IndexRepository } from "../repository.js";
  * - `repos:discovered`: cursor = JSON array of repos found by references and code search
  * - `crawl:position`: cursor = lowercased repo the last run stopped at
  * - `search:<query>`: cursor = next code-search page (1-10)
- * - `digest:<digest>`: cursor = id of the item that first held this tree (dedupe)
+ * - `digest:<digest>`: cursor = id of an item that held this tree when it was indexed (dedupe);
+ *   a copy joins it only while that item is active and its current version is still this tree
  * - `mcp:ids`: cursor = JSON array of MCP item ids seen
  * - `referrers:<owner/repo lowercased>`: cursor = JSON array of marketplace repos listing it
  * - `pending-new:<item id>`: cursor "1" between writing a new item and its new-item event
@@ -16,6 +17,21 @@ export interface RepoState {
   name: string;
   /** Item locations in this repo, by their own id. */
   locations: Record<string, Location>;
+  /** The GitHub repo these locations came from. A different one under the same name is a new repo. */
+  identity?: RepoIdentity;
+  /** When the repo was first found gone, cleared when it answers again. */
+  goneSince?: string;
+}
+
+export interface RepoIdentity {
+  createdAt: string;
+  /** GitHub's numeric repo id, when the API gave one. */
+  id?: number;
+}
+
+/** Same repo when the numeric ids match; with either id unknown, when the creation times match. */
+export function sameRepo(a: RepoIdentity, b: RepoIdentity): boolean {
+  return a.id !== undefined && b.id !== undefined ? a.id === b.id : a.createdAt === b.createdAt;
 }
 
 export interface Location {
@@ -23,6 +39,8 @@ export interface Location {
   item: string;
   /** Last good installed digest, kept for locations that are their own item. */
   installed?: string;
+  /** Tree digest of the last version recorded, kept for locations that are their own item. */
+  digest?: string;
 }
 
 export async function readJson<T>(repo: IndexRepository, key: string): Promise<{ value: T | undefined; etag?: string }> {

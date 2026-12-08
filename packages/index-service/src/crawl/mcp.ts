@@ -70,6 +70,11 @@ export async function crawlMcp(opts: {
     }
     try {
       const existing = await repo.getItem(s.id);
+      // As on the GitHub path: a marker between the row and its new-item event, so a failed
+      // event write is retried next run instead of lost behind the now-existing row.
+      const pendingKey = `pending-new:${s.id}`;
+      const isNew = !existing || (await repo.getCrawlState(pendingKey))?.cursor === "1";
+      if (!existing) await writeState(repo, pendingKey, at, { cursor: "1" });
       const item: Item = {
         id: s.id,
         kind: "mcp-server",
@@ -81,7 +86,10 @@ export async function crawlMcp(opts: {
         ...revivedStatus(existing),
       };
       await repo.upsertItem(item);
-      if (!existing) await repo.appendEvent({ at, type: "new-item", itemId: s.id });
+      if (isNew) {
+        await repo.appendEvent({ at, type: "new-item", itemId: s.id });
+        await writeState(repo, pendingKey, at, {});
+      }
     } catch {
       // One bad entry must not stop the rest; it is retried next run.
       opts.count("error:db");

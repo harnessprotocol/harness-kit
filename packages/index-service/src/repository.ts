@@ -65,9 +65,9 @@ export interface IndexRepository {
   getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null>;
   /**
    * Versions that have a scan record, belong to an item that is not delisted, and have no
-   * version signature for `keyId`, oldest first.
+   * version signature for `keyId`, oldest first. At most `limit` rows when given.
    */
-  listUnsignedVersions(keyId: string): Promise<SignableVersion[]>;
+  listUnsignedVersions(keyId: string, limit?: number): Promise<SignableVersion[]>;
   getFlags(): Promise<Flags>;
   setFlag(name: FlagName, value: boolean): Promise<void>;
 }

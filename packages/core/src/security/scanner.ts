@@ -5,34 +5,26 @@ import type {
   SecurityPermissionsSummary,
   SecurityScanStatus,
 } from "@harness-kit/shared";
-import { readJsonOrDefault } from "../utils/read-json.js";
 import { findingId } from "./rules.js";
 import { runSecurityRules } from "./rules.js";
 
 // ── Plugin manifest types ───────────────────────────────────────
 
+/**
+ * The manifest fields the scanner uses, after type checks. plugin.json is untrusted input:
+ * a field of the wrong type is dropped and recorded in `problems`, never trusted.
+ */
 interface PluginManifest {
   name: string;
   version: string;
-  description?: string;
-  requires?: {
-    env?: Array<{
-      name: string;
-      description: string;
-      required?: boolean;
-      sensitive?: boolean;
-    }>;
-    permissions?: {
-      tools?: string[];
-      paths?: {
-        writable?: string[];
-        readonly?: string[];
-      };
-      network?: {
-        "allowed-hosts"?: string[];
-      };
-    };
-  };
+  writable: string[];
+  readonly: string[];
+  /** `requires.permissions.network` is present. */
+  network: boolean;
+  /** `requires.permissions.network["allowed-hosts"]` is present. */
+  allowedHosts: boolean;
+  env: Array<{ name: string; sensitive: boolean }>;
+  problems: string[];
 }
 
 // ── Scanner options ─────────────────────────────────────────────
@@ -70,7 +62,9 @@ export async function scanPlugin(options: ScanOptions): Promise<SecurityReport> 
 /**
  * Scans every file under `dir`. Files the rules cannot read as text (binary, invalid
  * UTF-8, unreadable, symlinks) still count toward `total_files`, so a report never
- * claims more coverage than it had. Fetched content is only read, never executed.
+ * claims more coverage than it had. Markdown and plugin.json are always read as text.
+ * A malformed manifest is a warning finding, never a throw; only a missing manifest
+ * for kind "plugin" throws. Fetched content is only read, never executed.
  */
 export async function scanDirectory(options: ScanDirectoryOptions): Promise<SecurityReport> {
   const { dir, fs, kind, includeInfo = true } = options;
@@ -78,16 +72,15 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   let manifest: PluginManifest;
   if (kind === "plugin") {
     const manifestPath = fs.joinPath(dir, MANIFEST_PATH);
-    const { data, existed } = await readJsonOrDefault<PluginManifest>(fs, manifestPath, {
-      name: "unknown",
-      version: "0.0.0",
-    });
-    if (!existed) {
+    let raw: string;
+    try {
+      raw = await fs.readFile(manifestPath);
+    } catch {
       throw new Error(`Plugin manifest not found: ${manifestPath}`);
     }
-    manifest = data;
+    manifest = parseManifest(raw);
   } else {
-    manifest = { name: await skillName(dir, fs), version: "0.0.0" };
+    manifest = { ...emptyManifest(), name: await skillName(dir, fs) };
   }
 
   const findings: SecurityFinding[] = [];
@@ -97,7 +90,7 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   for (const filePath of files) {
     // A symlink may point outside the folder; count it, never read through it.
     if (symlinks.has(filePath) || unreadable.has(filePath)) continue;
-    const content = await readText(fs, fs.joinPath(dir, filePath));
+    const content = await readText(fs, fs.joinPath(dir, filePath), isInstructionFile(filePath));
     if (content === null) continue;
     scannedFiles++;
 
@@ -116,6 +109,8 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   if (kind === "plugin") {
     findings.push(...analyzeManifestPermissions(manifest, MANIFEST_PATH));
   }
+  // Manifest analysis never throws: the content rules above always ran, so a malformed
+  // manifest cannot turn a critical finding elsewhere into a not-scanned report.
 
   // Collapse repeats of the same issue in the same file. A single pattern (e.g. a glob)
   // matched on many lines of one file is one finding, not many — repeated identical
@@ -177,10 +172,22 @@ async function skillName(dir: string, fs: FsProvider): Promise<string> {
   }
 }
 
-/** File content when it is text (valid UTF-8, no NUL in the first 8 KiB); else null. */
-async function readText(fs: FsProvider, path: string): Promise<string | null> {
+/**
+ * Markdown and the plugin manifest are instructions to an agent or to the installer. They
+ * are always read as text, so a NUL byte cannot make the scanner skip them.
+ */
+function isInstructionFile(relPath: string): boolean {
+  return relPath === MANIFEST_PATH || relPath.toLowerCase().endsWith(".md");
+}
+
+/**
+ * File content when it is text (no NUL in the first 8 KiB); else null. An instruction file
+ * is always text: its NULs are removed so the rules see what an agent would read.
+ */
+async function readText(fs: FsProvider, path: string, instruction: boolean): Promise<string | null> {
   try {
     const content = await fs.readFile(path);
+    if (instruction) return content.replaceAll("\u0000", "");
     // Judge text vs binary from the first window only (NUL = binary); a text file runs
     // the rules over all of its content. U+FFFD is valid text and cannot be told from
     // a decoder's replacement for bad bytes, so it does not mark a file binary.
@@ -189,6 +196,94 @@ async function readText(fs: FsProvider, path: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+function emptyManifest(): PluginManifest {
+  return { name: "unknown", version: "0.0.0", writable: [], readonly: [], network: false, allowedHosts: false, env: [], problems: [] };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Parses plugin.json without trusting any field's type. Never throws. */
+function parseManifest(raw: string): PluginManifest {
+  const m = emptyManifest();
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    m.problems.push("not valid JSON");
+    return m;
+  }
+  if (!isRecord(data)) {
+    m.problems.push("not a JSON object");
+    return m;
+  }
+  if (typeof data.name === "string") m.name = data.name;
+  else if (data.name !== undefined) m.problems.push("name is not a string");
+  if (typeof data.version === "string") m.version = data.version;
+  else if (data.version !== undefined) m.problems.push("version is not a string");
+
+  const strings = (value: unknown, field: string): string[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) {
+      m.problems.push(`${field} is not an array`);
+      return [];
+    }
+    const out = value.filter((v): v is string => typeof v === "string");
+    if (out.length !== value.length) m.problems.push(`${field} has entries that are not strings`);
+    return out;
+  };
+
+  const requires = data.requires;
+  if (requires === undefined) return m;
+  if (!isRecord(requires)) {
+    m.problems.push("requires is not an object");
+    return m;
+  }
+
+  const permissions = requires.permissions;
+  if (isRecord(permissions)) {
+    const paths = permissions.paths;
+    if (isRecord(paths)) {
+      m.writable = strings(paths.writable, "requires.permissions.paths.writable");
+      m.readonly = strings(paths.readonly, "requires.permissions.paths.readonly");
+    } else if (paths !== undefined) {
+      m.problems.push("requires.permissions.paths is not an object");
+    }
+    const network = permissions.network;
+    if (network !== undefined) {
+      m.network = true;
+      if (isRecord(network)) {
+        const hosts = network["allowed-hosts"];
+        if (hosts !== undefined) {
+          strings(hosts, 'requires.permissions.network["allowed-hosts"]');
+          m.allowedHosts = Array.isArray(hosts);
+        }
+      } else {
+        m.problems.push("requires.permissions.network is not an object");
+      }
+    }
+    if (permissions.tools !== undefined) strings(permissions.tools, "requires.permissions.tools");
+  } else if (permissions !== undefined) {
+    m.problems.push("requires.permissions is not an object");
+  }
+
+  const env = requires.env;
+  if (Array.isArray(env)) {
+    for (const entry of env) {
+      if (isRecord(entry) && typeof entry.name === "string") {
+        m.env.push({ name: entry.name, sensitive: entry.sensitive === true });
+      } else {
+        m.problems.push("requires.env has an entry without a string name");
+      }
+    }
+  } else if (env !== undefined) {
+    m.problems.push("requires.env is not an array");
+  }
+  m.problems = Array.from(new Set(m.problems));
+  return m;
 }
 
 /**
@@ -263,39 +358,47 @@ function analyzeManifestPermissions(
 ): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
 
-  // Check for excessive permission requests
-  const permissions = manifest.requires?.permissions;
+  if (manifest.problems.length > 0) {
+    findings.push({
+      id: findingId(),
+      severity: "warning",
+      category: "permission_request",
+      message: `Plugin manifest is malformed: ${manifest.problems.slice(0, 5).join("; ")}`,
+      file_path: manifestPath,
+      recommendation:
+        "Fix plugin.json so every field has the documented type. Declared permissions that could not be read are not shown.",
+    });
+  }
 
-  if (permissions?.paths?.writable) {
-    for (const path of permissions.paths.writable) {
-      // Flag root or home directory write access as critical.
-      // startsWith("~") covers "~", "~/", and named expansions like "~root".
-      if (path === "/" || path.startsWith("~")) {
-        findings.push({
-          id: findingId(),
-          severity: "critical",
-          category: "permission_request",
-          message: `Plugin requests write access to sensitive path: ${path}`,
-          file_path: manifestPath,
-          recommendation:
-            "Limit write access to specific subdirectories needed by the plugin. Requesting write access to / or ~ is dangerous.",
-        });
-      } else if (path.includes("**")) {
-        findings.push({
-          id: findingId(),
-          severity: "warning",
-          category: "permission_request",
-          message: `Plugin requests broad recursive write access: ${path}`,
-          file_path: manifestPath,
-          recommendation:
-            "Consider limiting the scope of file system access to specific directories.",
-        });
-      }
+  // Check for excessive permission requests
+  for (const path of manifest.writable) {
+    // Flag root or home directory write access as critical.
+    // startsWith("~") covers "~", "~/", and named expansions like "~root".
+    if (path === "/" || path.startsWith("~")) {
+      findings.push({
+        id: findingId(),
+        severity: "critical",
+        category: "permission_request",
+        message: `Plugin requests write access to sensitive path: ${path}`,
+        file_path: manifestPath,
+        recommendation:
+          "Limit write access to specific subdirectories needed by the plugin. Requesting write access to / or ~ is dangerous.",
+      });
+    } else if (path.includes("**")) {
+      findings.push({
+        id: findingId(),
+        severity: "warning",
+        category: "permission_request",
+        message: `Plugin requests broad recursive write access: ${path}`,
+        file_path: manifestPath,
+        recommendation:
+          "Consider limiting the scope of file system access to specific directories.",
+      });
     }
   }
 
   // Check for network permissions with no host restrictions
-  if (permissions?.network && !permissions.network["allowed-hosts"]) {
+  if (manifest.network && !manifest.allowedHosts) {
     findings.push({
       id: findingId(),
       severity: "info",
@@ -308,8 +411,7 @@ function analyzeManifestPermissions(
   }
 
   // Check for sensitive environment variables
-  const envVars = manifest.requires?.env || [];
-  for (const envVar of envVars) {
+  for (const envVar of manifest.env) {
     if (envVar.sensitive) {
       findings.push({
         id: findingId(),
@@ -330,7 +432,7 @@ function buildPermissionsSummary(
   findings: SecurityFinding[],
 ): SecurityPermissionsSummary {
   // Check for network access from manifest
-  const hasNetworkPermission = !!manifest.requires?.permissions?.network;
+  const hasNetworkPermission = manifest.network;
 
   // Check for network access from findings
   const hasNetworkFindings = findings.some((f) => f.category === "network_access");
@@ -339,16 +441,14 @@ function buildPermissionsSummary(
   const networkAccess = hasNetworkPermission || hasNetworkFindings || hasExternalUrls;
 
   // Check for file writes from manifest
-  const hasFileWritePermission =
-    !!manifest.requires?.permissions?.paths?.writable &&
-    manifest.requires.permissions.paths.writable.length > 0;
+  const hasFileWritePermission = manifest.writable.length > 0;
 
   const fileWrites = hasFileWritePermission;
 
   // Collect environment variable reads
   const envVarReads = Array.from(
     new Set([
-      ...(manifest.requires?.env?.map((e) => e.name) || []),
+      ...manifest.env.map((e) => e.name),
       ...findings
         .filter((f) => f.category === "env_var_exfiltration")
         .map((f) => {
@@ -376,8 +476,8 @@ function buildPermissionsSummary(
 
   // Collect filesystem patterns from manifest
   const filesystemPatterns = [
-    ...(manifest.requires?.permissions?.paths?.writable || []),
-    ...(manifest.requires?.permissions?.paths?.readonly || []),
+    ...manifest.writable,
+    ...manifest.readonly,
   ];
 
   return {

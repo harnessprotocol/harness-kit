@@ -100,7 +100,7 @@ docker stop idx-pg-test
 All responses are JSON, `GET`/`HEAD` only, CORS open. Errors are `{ "error": "<code>" }` with `Cache-Control: no-store`.
 
 - `GET /health`
-- `GET /api/v1/items?q=&kind=&limit=&offset=` and `GET /api/v1/plugins`: active items with a scan label. `limit` max 100, default 24.
+- `GET /api/v1/items?q=&kind=&limit=&offset=` and `GET /api/v1/plugins`: active items with a scan label. `limit` max 100, default 24. An item lists at most 100 `sources`; `sourcesTotal` gives the full count when there are more.
 - `GET /api/v1/items/:id`: `{ item, current, blocked, signed, latest, scan }`. `latest` holds the signed record, signature and key id. `blocked` is true when the blocklist has an entry for the item with no digest or with the current digest.
 - `GET /api/v1/items/:id/versions`: versions newest first, each with `current` and `blocked`.
 - `GET /api/v1/events?since=&limit=`: event log (`new-item`, `new-version`, `delisted`, `blocked`, `unblocked`, `missing`) with `next` cursor.

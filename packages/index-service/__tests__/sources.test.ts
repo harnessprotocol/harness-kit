@@ -3,6 +3,7 @@ import { findItemsInRepo } from "../src/sources/index.js";
 import { fetchMcpRegistry } from "../src/sources/mcp-registry.js";
 import { loadSeeds } from "../src/sources/seeds.js";
 import { REPO_RE } from "../src/sources/common.js";
+import { cleanText } from "../src/text.js";
 import type { ExtractedFile } from "../src/archive.js";
 
 const enc = new TextEncoder();
@@ -107,6 +108,14 @@ describe("findItemsInRepo", () => {
     expect(r.items.filter((i) => i.kind === "workflow")).toEqual([]);
   });
 
+  it("caps the repos one marketplace may reference", () => {
+    const refs = Array.from({ length: 150 }, (_, i) => ({ name: `p${i}`, source: { source: "github", repo: `r/p${i}` } }));
+    const r = findItemsInRepo("o/r", [manifest(refs)]);
+    expect(r.referencedRepos).toHaveLength(100);
+    expect(r.referencedRepos.at(-1)).toBe("r/p99");
+    expect(r.errors).toEqual(["cap:references"]);
+  });
+
   it("empty file list does not throw", () => {
     expect(findItemsInRepo("o/r", [])).toEqual({ items: [], referencedRepos: [], noindex: false, errors: [] });
   });
@@ -152,6 +161,22 @@ describe("fetchMcpRegistry", () => {
     expect(p2.servers.map((x) => x.id)).toEqual(["mcp:io.github.c/three"]);
   });
 
+  it("serves a declared repository only when it belongs to the io.github namespace owner", async () => {
+    const repo = (url: string) => ({ repository: { url, source: "github" } });
+    const s = stub([
+      {
+        servers: [
+          entry("io.github.Pop/srv", repo("https://github.com/pop/srv")),
+          entry("io.github.evil/srv", repo("https://github.com/pop/srv")),
+          entry("com.example/srv", repo("https://github.com/example/srv")),
+        ],
+        metadata: { count: 3 },
+      },
+    ]);
+    const page = await fetchMcpRegistry(s.fetch);
+    expect(page.servers.map((x) => x.repo)).toEqual(["pop/srv", undefined, undefined]);
+  });
+
   it("throws on non-200 and on a body without a servers array", async () => {
     const bad = (async () => new Response("no", { status: 500 })) as unknown as typeof globalThis.fetch;
     await expect(fetchMcpRegistry(bad)).rejects.toThrow(/500/);
@@ -169,5 +194,12 @@ describe("REPO_RE", () => {
   it("accepts owner/repo and rejects dot names and .git suffixes", () => {
     for (const ok of ["o/r", "o-1/r.js", "o/.github", "o/r_x-y.z"]) expect(REPO_RE.test(ok), ok).toBe(true);
     for (const bad of ["o/.", "o/..", "o/r.git", "o/r.GIT", "o", "o/r/x"]) expect(REPO_RE.test(bad), bad).toBe(false);
+  });
+});
+
+describe("cleanText", () => {
+  it("strips bidi controls and zero-width characters, keeping emoji joiners", () => {
+    expect(cleanText("a\u202Eb\u200Bc\u2066d\u2069e\uFEFFf\u200Eg\u2060h")).toBe("abcdefgh");
+    expect(cleanText("dev \u{1F469}\u200D\u{1F4BB} ok\tline\n")).toBe("dev \u{1F469}\u200D\u{1F4BB} ok\tline\n");
   });
 });

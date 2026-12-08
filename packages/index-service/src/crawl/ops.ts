@@ -4,6 +4,8 @@ import type { Item, ItemStatus } from "../types.js";
 import { writeState } from "./state.js";
 
 export const NOINDEX = "noindex";
+/** Most sources stored on one item. Copies past it are not recorded (`cap:sources`). */
+export const MAX_SOURCES = 100;
 
 /** Missing items, and items the author delisted with `.harness-noindex`, come back when found again. Other delistings stand. */
 export function revivedStatus(existing: Item | null): Pick<Item, "status" | "delistReason"> {
@@ -19,12 +21,13 @@ function withStatus(item: Item, status: ItemStatus, delistReason?: string): Item
   return { ...rest, status, ...(delistReason !== undefined ? { delistReason } : {}) };
 }
 
-/** Active → missing, with one event. Already missing or delisted items are left alone. Returns true on a change. */
+/** Active → missing, with an event. Already missing or delisted items are left alone. Returns true on a change. */
 export async function markMissing(repo: IndexRepository, id: string, at: string): Promise<boolean> {
   const item = await repo.getItem(id);
   if (!item || item.status !== "active") return false;
-  await repo.upsertItem(withStatus(item, "missing"));
+  // Event first, for the reason given in delist.
   await repo.appendEvent({ at, type: "missing", itemId: id });
+  await repo.upsertItem(withStatus(item, "missing"));
   return true;
 }
 
@@ -41,10 +44,13 @@ export async function delist(repo: IndexRepository, id: string, reason: string, 
   return wasActive;
 }
 
-export async function addSource(repo: IndexRepository, id: string, source: string): Promise<void> {
+/** Returns false when the item already holds MAX_SOURCES sources and `source` was not added. */
+export async function addSource(repo: IndexRepository, id: string, source: string): Promise<boolean> {
   const item = await repo.getItem(id);
-  if (!item || item.sources.includes(source)) return;
+  if (!item || item.sources.includes(source)) return true;
+  if (item.sources.length >= MAX_SOURCES) return false;
   await repo.upsertItem({ ...item, sources: [...item.sources, source] });
+  return true;
 }
 
 export async function removeSource(repo: IndexRepository, id: string, source: string): Promise<void> {
@@ -70,16 +76,22 @@ export async function clearEtag(repo: IndexRepository, repoName: string, at: str
 }
 
 /**
- * A primary left active: the other repos stored as sources on it must be judged
- * on their own again. Clearing their etags makes the next run re-process them,
- * and recordItem then makes each its own item.
+ * A primary left active, or no longer holds the tree its copies share: the other repos
+ * stored as sources on it must be judged on their own again. Clearing their etags makes
+ * the next run re-process them, and recordItem then makes each its own item.
+ * Returns the repos whose etags were cleared, lowercased.
  */
-export async function releaseCopies(repo: IndexRepository, id: string, at: string): Promise<void> {
+export async function releaseCopies(repo: IndexRepository, id: string, at: string): Promise<Set<string>> {
+  const released = new Set<string>();
   const item = await repo.getItem(id);
-  if (!item) return;
+  if (!item) return released;
   for (const source of item.sources) {
     if (source === id) continue;
     const repoName = repoOfLocation(source);
-    if (repoName) await clearEtag(repo, repoName, at);
+    if (repoName && !released.has(repoName.toLowerCase())) {
+      released.add(repoName.toLowerCase());
+      await clearEtag(repo, repoName, at);
+    }
   }
+  return released;
 }

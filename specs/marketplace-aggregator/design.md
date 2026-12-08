@@ -72,7 +72,7 @@ The read API follows HEP-8's shapes where they overlap (`/api/v1/plugins`, `/ver
 
 1. **Crawler** (Cloud Run job, Cloud Scheduler). Discovers candidates, fetches metadata and archives, computes tree hashes, records versions and events. Holds the GitHub token and database write access.
 2. **Scanner** (separate Cloud Run job). Receives archives from the crawler through a bucket, runs the scanner, writes results back through a narrow queue table. Holds no GitHub token and no database login beyond that table.
-3. **Signer** (separate step with a Cloud KMS asymmetric key). Signs each item version record: item id, repo, path, commit, tree hash, scan summary, license. The crawler and API service accounts have no KMS sign permission.
+3. **Signer** (separate step with a Cloud KMS asymmetric key). Signs each item version record: item id, item kind, repo, path, commit, tree hash, scan summary, license. The crawler and API service accounts have no KMS sign permission.
 4. **Index database** (Cloud SQL Postgres). Items, versions, scans, sources, events, blocklist. Postgres full-text search for v1.
 5. **Read API** (Cloud Run service). Read-only, public, edge-cached. Serves signed records, search, the event feed, and the signed blocklist.
 6. **Website.** `RemoteSource` reads the API. This is a page rework, not a drop-in: nothing calls `getMarketplace()` today, pages read generated JSON at build time, and item pages are prerendered (`output: 'export'` + `generateStaticParams`). The build also prerenders the top-ranked items and emits a sitemap from the API. Other remote item pages render client-side. If the API is down, the site shows our catalog and the last cached response with a banner. `MarketplaceSource` types widen to cover skills and MCP servers.

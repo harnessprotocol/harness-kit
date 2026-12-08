@@ -6,6 +6,8 @@ import type { ScanStatus } from "../signing.js";
 import type { Item, ItemKind, ScanRecord, Version } from "../types.js";
 
 export const MAX_FINDINGS = 100;
+/** Sources listed per item; `sourcesTotal` gives the full count when there are more. */
+export const MAX_SOURCES = 100;
 const MAX_MESSAGE = 500;
 const MAX_FILE_PATH = 300;
 const MAX_NOTE = 300;
@@ -25,6 +27,7 @@ export interface ItemSummary {
   description: string;
   repo?: string;
   sources: string[];
+  sourcesTotal?: number;
   stars?: number;
   firstSeen: string;
   scanLabel: string;
@@ -76,7 +79,8 @@ export function summarize(item: Item, scan?: { label: string; status: string }):
     name: item.name,
     description: item.description,
     ...(item.repo !== undefined ? { repo: item.repo } : {}),
-    sources: item.sources,
+    sources: item.sources.slice(0, MAX_SOURCES),
+    ...(item.sources.length > MAX_SOURCES ? { sourcesTotal: item.sources.length } : {}),
     ...(item.stars !== undefined ? { stars: item.stars } : {}),
     firstSeen: item.firstSeen,
     scanLabel: labelFor(scan?.label, scanStatus),
