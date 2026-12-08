@@ -136,7 +136,7 @@ describe("runScanJob", () => {
   });
 
   it("an unreadable archive records not_scanned with a capped error and completes the job", async () => {
-    const { repo, blobs, digest } = await queue([{ path: "SKILL.md", text: "x" }]);
+    const { repo, blobs } = await queue([{ path: "SKILL.md", text: "x" }]);
     await blobs.putImmutable("archives/bad", enc("not a tarball"), "application/gzip");
     await repo.enqueueScan("gh:acme/bad", DIGEST, "archives/bad");
     const result = await runScanJob({ repo, blobs, maxJobs: 5 });
@@ -166,7 +166,7 @@ describe("runScanJob", () => {
     const saved = process.env.GITHUB_TOKEN;
     delete process.env.GITHUB_TOKEN;
     try {
-      const { repo, blobs, digest } = await queue([{ path: "SKILL.md", text: "x" }]);
+      const { repo, blobs } = await queue([{ path: "SKILL.md", text: "x" }]);
       expect((await runScanJob({ repo, blobs, maxJobs: 1 })).scanned).toBe(1);
     } finally {
       if (saved !== undefined) process.env.GITHUB_TOKEN = saved;
