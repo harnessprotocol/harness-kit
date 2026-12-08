@@ -5,7 +5,6 @@
   ],
   "harnessName": "my-harness",
   "warnings": [
-    "Devin: MCP config is global-only, skipping project-level write",
     "permissions.tools.deny is not machine-enforceable for target 'devin'.\n  Denied tools: mcp__postgres__drop_table\n  Instructions have been updated to describe the intended permissions,\n  but manual tool configuration is required."
   ],
   "skippedPlugins": [
@@ -13,6 +12,13 @@
     "research: skipped (no SKILL.md found — checked inline declaration, source dir, and legacy paths)"
   ],
   "files": [
+    {
+      "path": ".devin/mcp_config.json",
+      "platform": "devin",
+      "slot": "mcp-servers",
+      "action": "create",
+      "content": "{\n  \"mcpServers\": {\n    \"postgres\": {\n      \"command\": \"uvx\",\n      \"args\": [\n        \"mcp-server-postgres\",\n        \"${env:DB_CONNECTION_STRING}\"\n      ]\n    }\n  }\n}\n"
+    },
     {
       "path": "AGENTS.md",
       "platform": "devin",

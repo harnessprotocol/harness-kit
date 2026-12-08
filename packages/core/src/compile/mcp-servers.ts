@@ -5,7 +5,12 @@ import type {
   McpServer,
   SurfaceId,
 } from "../types.js";
-import { readJsonOrDefault } from "../utils/read-json.js";
+import { isRecord } from "../utils/is-record.js";
+import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "../codecs/json-opencode.js";
+import { readMcpMap } from "../codecs/mcp-file.js";
+import { planStoreWrite, resolveWriteStore } from "../write/write-store.js";
+import { getSurface } from "../surfaces/registry.js";
+import type { ConfigStore } from "../surfaces/types.js";
 import { getTarget } from "./targets.js";
 import type { EnvRefDialect } from "./env-refs.js";
 import { CLAUDE_DIALECT, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
@@ -84,10 +89,53 @@ export function migrateLegacyMcpRoot(
   };
 }
 
+/** Reads see the content already planned for a path; everything else falls through. */
+function planningOverlay(fs: FsProvider, pending: Map<string, string>): FsProvider {
+  const overlay = Object.create(fs) as FsProvider;
+  overlay.readFile = async (path) => (pending.has(path) ? pending.get(path)! : fs.readFile(path));
+  overlay.exists = async (path) => pending.has(path) || fs.exists(path);
+  return overlay;
+}
+
+/** Names of the servers a store's file already holds (empty when it is missing or unreadable). */
+function existingServerNames(store: ConfigStore, text: string): { names: string[]; moved: number } {
+  try {
+    if (store.formatId === "json-mcpservers") {
+      const rootKey = store.shape?.rootKey ?? "mcpServers";
+      const parsed: unknown = JSON.parse(text);
+      if (!isRecord(parsed)) return { names: [], moved: 0 };
+      const { doc, moved } = migrateLegacyMcpRoot(parsed, rootKey);
+      const servers = doc[rootKey];
+      return { names: isRecord(servers) ? Object.keys(servers) : [], moved };
+    }
+    if (store.formatId === "json-opencode") {
+      const parsed = parseOpencodeDocument(text);
+      if (parsed.error !== undefined || !isRecord(parsed.doc)) return { names: [], moved: 0 };
+      const root = opencodeDialectFor(detectOpencodeShape(parsed.doc)).root;
+      return { names: Object.keys(readMcpMap(text, "jsonc", root).entries), moved: 0 };
+    }
+    if (store.mcp) {
+      return { names: Object.keys(readMcpMap(text, store.syntax ?? "json", store.mcp.root).entries), moved: 0 };
+    }
+  } catch {
+    // An unreadable file is reported by the write plan below.
+  }
+  return { names: [], moved: 0 };
+}
+
+/**
+ * Write each surface's project MCP servers through that surface's own store
+ * and dialect (the same writers Machine sync uses), so a compiled entry is
+ * byte-identical to a synced one and fields the user added by hand survive.
+ * A server the surface cannot take (unsupported transport, `${NAME}` where
+ * the harness expands none, an unreadable file) becomes a warning for that
+ * server; the rest of the run continues.
+ */
 export async function compileMcpServers(
   config: HarnessConfig,
   targets: SurfaceId[],
   fs: FsProvider,
+  platform: "darwin" | "win32" | "linux" = "darwin",
 ): Promise<{ files: FileAction[]; warnings: string[] }> {
   const mcpServers = config["mcp-servers"];
   if (!mcpServers || Object.keys(mcpServers).length === 0) {
@@ -102,63 +150,63 @@ export async function compileMcpServers(
     assertNoSecretPlaceholder(name, server);
   }
 
+  const home = await fs.homedir();
+
   for (const target of targets) {
     const integration = getTarget(target);
-    const filePath = integration.mcpConfigFile;
-    if (!filePath) {
+    const store = await resolveWriteStore(getSurface(target), "mcp-server", "project", fs, home, platform);
+    // Codex keeps project MCP in a trust-gated TOML file; compile does not write it.
+    if (!store || store.formatId === "toml-codex") {
       // Tool uses global MCP config (e.g. Windsurf) — skip project-level write
       warnings.push(`${integration.label}: MCP config is global-only, skipping project-level write`);
       continue;
     }
-    const fullPath = fs.joinPath(cwd, filePath);
-    const rootKey = integration.mcpRootKey ?? "mcpServers";
-    const dialect = integration.envRefDialect ?? "plain";
-    const translated: Record<string, McpJsonEntry> = {};
-    for (const [name, server] of Object.entries(mcpServers)) {
-      translated[name] = translateServer(server, dialect);
-    }
+    const fullPath = fs.joinPath(cwd, store.path);
+    const relative = (path: string) => (path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path);
 
-    const { data: rawExisting, existed } = await readJsonOrDefault<Record<string, Record<string, unknown>>>(
-      fs, fullPath, {},
-    );
-    const { doc: existing, moved } = migrateLegacyMcpRoot(rawExisting, rootKey) as {
-      doc: Record<string, Record<string, unknown>>;
-      moved: number;
-    };
+    const originalText = (await fs.exists(fullPath)) ? await fs.readFile(fullPath) : "";
+    const { names: existingNames, moved } = existingServerNames(store, originalText);
     if (moved > 0) {
       warnings.push(
-        `Moved ${moved} server(s) from "mcpServers" to "${rootKey}" in ${filePath} (VS Code reads only "${rootKey}").`,
+        `Moved ${moved} server(s) from "mcpServers" to "${store.shape?.rootKey ?? "mcpServers"}" in ${store.path} (VS Code reads only "${store.shape?.rootKey ?? "mcpServers"}").`,
       );
     }
 
-    const existingServers =
-      (existing[rootKey] as Record<string, unknown> | undefined) ?? {};
-
-    // Merge: add new servers, keep existing ones
-    const merged = { ...existingServers };
+    const pending = new Map<string, string>();
+    const before = new Map<string, string | null>();
+    const planFs = planningOverlay(fs, pending);
     let serverCount = 0;
 
-    for (const [name, entry] of Object.entries(translated)) {
-      if (name in existingServers) {
+    for (const [name, server] of Object.entries(mcpServers)) {
+      const plan = await planStoreWrite(planFs, store, fullPath, { kind: "mcp-server", name, value: server });
+      if (!plan.supported) {
+        warnings.push(`${integration.label}: skipped MCP server '${name}': ${plan.reason}`);
+        continue;
+      }
+      if (existingNames.includes(name)) {
         warnings.push(
-          `${filePath} already defines server '${name}'. The reconciled harness definition will replace it.`,
+          `${store.path} already defines server '${name}'. The reconciled harness definition will replace it.`,
         );
       }
-      merged[name] = entry;
+      for (const change of plan.changes) {
+        if (!before.has(change.path)) before.set(change.path, change.before);
+        if (change.after !== null) pending.set(change.path, change.after);
+      }
       serverCount++;
     }
 
-    const output = { ...existing, [rootKey]: merged };
-    const content = JSON.stringify(output, null, 2) + "\n";
-
-    files.push({
-      path: filePath,
-      content,
-      action: existed ? "update" : "create",
-      platform: target,
-      slot: "mcp-servers",
-      linesAdded: serverCount,
-    });
+    for (const [path, content] of pending) {
+      const created = before.get(path) === null;
+      files.push({
+        path: relative(path),
+        // A new file ends in a newline; the entry writer leaves none on JSONC.
+        content: created && !content.endsWith("\n") ? `${content}\n` : content,
+        action: created ? "create" : "update",
+        platform: target,
+        slot: "mcp-servers",
+        linesAdded: serverCount,
+      });
+    }
   }
 
   return { files, warnings };

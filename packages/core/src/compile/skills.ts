@@ -25,6 +25,16 @@ const SKILL_TARGET_DIR: Record<CompileSurfaceId, string | null> = {
   devin: ".windsurf/skills",
   gemini: ".gemini/skills",
   junie: ".junie/skills",
+  // The AGENTS.md family: one shared skills directory, written once (D6).
+  "grok-cli": ".agents/skills",
+  antigravity: ".agents/skills",
+  zed: ".agents/skills",
+  cline: ".agents/skills",
+  goose: ".agents/skills",
+  kilo: ".agents/skills",
+  kiro: ".agents/skills",
+  qwen: ".agents/skills",
+  amp: ".agents/skills",
 };
 
 // Legacy deployed-location search paths — kept until harness install provides a populated cache.

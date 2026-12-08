@@ -98,7 +98,7 @@ program
   .argument("[path]", "Path to harness.yaml", "harness.yaml")
   .option(
     "--target <targets>",
-    "Target platforms: claude-code, grok-build, copilot-vscode, codex, opencode, devin, gemini, junie, agents-md (alias of codex: AGENTS.md and .agents/skills); cursor and windsurf are accepted aliases of grok-build and devin (comma-separated), or all",
+    "Target platforms: claude-code, grok-build, copilot-vscode, codex, opencode, devin, gemini, junie, grok-cli, antigravity, zed, cline, goose, kilo, kiro, qwen, amp, agents-md (alias of codex: AGENTS.md and .agents/skills); cursor and windsurf are accepted aliases of grok-build and devin (comma-separated), or all",
   )
   .option("--dry-run", "Preview output without writing files")
   .option("--clean", "Remove orphaned marker blocks from previous compilations")

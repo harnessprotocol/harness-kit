@@ -53,6 +53,15 @@ export const COMPILE_SURFACE_IDS = [
   "devin",
   "gemini",
   "junie",
+  "grok-cli",
+  "antigravity",
+  "zed",
+  "cline",
+  "goose",
+  "kilo",
+  "kiro",
+  "qwen",
+  "amp",
 ] as const;
 
 export type CompileSurfaceId = (typeof COMPILE_SURFACE_IDS)[number];

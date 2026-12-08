@@ -120,6 +120,12 @@ async function exportConfig(
     return { files, warnings, skippedPlugins };
   }
 
+  // Qwen Code's default context file is QWEN.md; AGENTS.md is read only when
+  // context.fileName lists it. Compile still writes the skills and MCP.
+  if (requested.includes("qwen")) {
+    warnings.push("Qwen Code reads QWEN.md; set context.fileName to include AGENTS.md");
+  }
+
   const instrResult = await compileInstructions(config, requested, ctx.fs);
   files.push(...instrResult.files);
   warnings.push(...instrResult.warnings);

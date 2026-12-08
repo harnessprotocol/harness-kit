@@ -610,6 +610,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   // where a vendor page confirms its path and shape (C13); kinds left out
   // render "unmanaged locally". Plugin cells stay read-only: no installer.
   "grok-cli": {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
     label: "Grok Build CLI",
     verifiedAt: "2026-12-07",
     docs: ["https://docs.grok.com/build/features/mcp-servers"],
@@ -637,6 +640,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   antigravity: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
     label: "Antigravity",
     verifiedAt: "2026-12-07",
     docs: ["https://antigravity.google/docs/mcp", "https://github.com/google-gemini/gemini-cli/discussions/27274"],
@@ -659,6 +665,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   zed: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
+    compileGlobalSkillsDir: ".agents/skills",
     label: "Zed",
     verifiedAt: "2026-12-07",
     docs: ["https://zed.dev/docs/ai/mcp", "https://zed.dev/docs/configuring-zed"],
@@ -687,6 +697,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   cline: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
+    compileGlobalSkillsDir: ".agents/skills",
     label: "Cline",
     verifiedAt: "2026-12-07",
     docs: ["https://docs.cline.bot/cline-cli/mcp-servers", "https://docs.cline.bot/cline-cli/overview"],
@@ -709,6 +723,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   goose: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
+    compileGlobalSkillsDir: ".agents/skills",
     label: "Goose",
     verifiedAt: "2026-12-07",
     docs: ["https://goose-docs.ai/docs/guides/config-files", "https://goose-docs.ai/docs/getting-started/using-extensions"],
@@ -739,6 +757,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   kilo: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
+    compileGlobalSkillsDir: ".agents/skills",
     label: "Kilo Code",
     verifiedAt: "2026-12-07",
     docs: ["https://kilo.ai/docs/automate/mcp/using-in-kilo-code", "https://kilo.ai/docs/cli"],
@@ -761,6 +783,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   kiro: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
     label: "Kiro",
     verifiedAt: "2026-12-07",
     docs: ["https://kiro.dev/docs/mcp/configuration/", "https://kiro.dev/docs/skills/", "https://kiro.dev/docs/cli/"],
@@ -782,6 +807,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   qwen: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
+    compileGlobalSkillsDir: ".agents/skills",
     label: "Qwen Code",
     verifiedAt: "2026-12-07",
     docs: [
@@ -805,6 +834,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     notApplicable: [],
   },
   amp: {
+    // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
+    compileInstructionFile: "AGENTS.md",
+    compileSkillsDir: ".agents/skills",
     label: "Amp",
     verifiedAt: "2026-12-07",
     docs: [

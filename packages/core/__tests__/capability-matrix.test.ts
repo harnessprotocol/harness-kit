@@ -53,8 +53,9 @@ describe("capability matrix re-keyed to surfaces (Task 11)", () => {
       );
       expect(cell, `${legacyCell.target}/${legacyCell.resource}`).toEqual({ ...legacyCell, target });
     }
-    // ...and the fixture covers exactly the compile-surface set.
-    expect(new Set(legacyMatrix.map((cell) => resolveSurfaceAlias(cell.target)))).toEqual(new Set(COMPILE_SURFACE_IDS));
+    // ...and the fixture covers exactly the legacy compile-surface set: the
+    // first eight ids. Surfaces added to COMPILE_SURFACE_IDS later are not in it.
+    expect(new Set(legacyMatrix.map((cell) => resolveSurfaceAlias(cell.target)))).toEqual(new Set(COMPILE_SURFACE_IDS.slice(0, 8)));
   });
 
   it("marks kinds the harness has no concept of as not-applicable everywhere", () => {

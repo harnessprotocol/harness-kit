@@ -37,6 +37,15 @@ const RESOURCE_DIRECTORIES: Record<CompileSurfaceId, string[]> = {
   devin: [".windsurf/agents", ".windsurf/workflows", ".windsurf/hooks"],
   gemini: [".gemini/agents", ".gemini/commands"],
   junie: [".junie/agents", ".junie/commands"],
+  "grok-cli": [],
+  antigravity: [],
+  zed: [],
+  cline: [],
+  goose: [],
+  kilo: [],
+  kiro: [],
+  qwen: [],
+  amp: [],
 };
 
 const EXTRA_SETTING_FILES: Partial<Record<SurfaceId, Array<{ path: string; omit: string[] }>>> = {

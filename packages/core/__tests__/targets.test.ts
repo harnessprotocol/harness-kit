@@ -21,7 +21,8 @@ const LEGACY_TARGETS: IntegrationTarget[] = [
 
 describe("TARGETS is derived from the registry", () => {
   it("keeps the legacy values and order for every compile surface", () => {
-    expect(TARGETS).toStrictEqual(LEGACY_TARGETS);
+    // The nine AGENTS.md-family surfaces follow the legacy eight (Task 10).
+    expect(TARGETS.slice(0, LEGACY_TARGETS.length)).toStrictEqual(LEGACY_TARGETS);
     for (const legacy of LEGACY_TARGETS) {
       expect(getTarget(legacy.id)).toStrictEqual(legacy);
     }
@@ -74,11 +75,12 @@ describe("TARGETS is derived from the registry", () => {
 });
 
 describe("TARGETS registry", () => {
-  it("contains all 8 platforms", () => {
+  it("contains the 8 legacy platforms and the 9 AGENTS.md-family surfaces", () => {
     const ids = TARGETS.map((t) => t.id);
     const expected: SurfaceId[] = [
       "claude-code", "grok-build", "copilot-vscode",
       "codex", "opencode", "devin", "gemini", "junie",
+      "grok-cli", "antigravity", "zed", "cline", "goose", "kilo", "kiro", "qwen", "amp",
     ];
     expect(ids).toEqual(expected);
   });
@@ -137,7 +139,10 @@ describe("TARGETS registry", () => {
 
 describe("AGENTS_MD_TARGETS", () => {
   it("includes codex, opencode, windsurf, gemini, junie", () => {
-    const expected: SurfaceId[] = ["codex", "opencode", "devin", "gemini", "junie"];
+    const expected: SurfaceId[] = [
+      "codex", "opencode", "devin", "gemini", "junie",
+      "grok-cli", "antigravity", "zed", "cline", "goose", "kilo", "kiro", "qwen", "amp",
+    ];
     for (const id of expected) {
       expect(AGENTS_MD_TARGETS).toContain(id);
     }

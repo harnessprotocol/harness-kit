@@ -56,6 +56,15 @@ const LEGACY_TARGET_TO_ADAPTER: Record<CompileSurfaceId, AdapterId> = {
   devin: "agents-md",
   gemini: "agents-md",
   junie: "agents-md",
+  "grok-cli": "agents-md",
+  antigravity: "agents-md",
+  zed: "agents-md",
+  cline: "agents-md",
+  goose: "agents-md",
+  kilo: "agents-md",
+  kiro: "agents-md",
+  qwen: "agents-md",
+  amp: "agents-md",
 };
 
 // Sanity check the derived map agrees with AGENTS_MD_TARGETS at module load.
