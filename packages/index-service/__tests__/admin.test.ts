@@ -224,6 +224,20 @@ describe("admin argument validation", () => {
     await run(["block", "gh:acme/pdf/skills/a", "--reason", "r"], repo);
   });
 
+  it("accepts the ids the crawler stores: spaces, Unicode, up to 500 characters", async () => {
+    const repo = await setup();
+    const long = `gh:acme/pdf/${"p".repeat(500 - "gh:acme/pdf/".length)}`;
+    for (const id of ["gh:acme/pdf/skills/My Tool", "gh:acme/pdf/skills/工具", long]) {
+      await repo.upsertItem(item(id));
+      await run(["delist", id, "--reason", "r"], repo);
+      expect((await repo.getItem(id))?.status, id).toBe("delisted");
+      await run(["block", id, "--reason", "r"], repo);
+    }
+    for (const id of [`${long}x`, "gh:acme/pdf/a\u0085b", "gh:acme/pdf/a\u0007b"]) {
+      await expect(run(["delist", id, "--reason", "r"], repo), id).rejects.toThrow("invalid item id");
+    }
+  });
+
   it("rejects unknown commands, flags, duplicates and extra arguments with usage", async () => {
     const repo = await setup();
     for (const argv of [

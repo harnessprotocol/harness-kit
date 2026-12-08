@@ -455,6 +455,27 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await real.getItem("mcp:io.a/two")).not.toBeNull();
   });
 
+  it("indexes paths with spaces and Unicode; an id over 500 characters is kept with lastSkip unsupported-path", async () => {
+    const longDir = ["a", "b", "c"].map((c) => c.repeat(170)).join("/");
+    const gh = new FakeGitHub({
+      "o/a": {
+        commit: "c1",
+        files: {
+          "skills/My Tool/SKILL.md": skill("my-tool", "Spaced"),
+          "skills/工具/SKILL.md": skill("gongju", "Unicode"),
+          [`${longDir}/SKILL.md`]: skill("long", "Long"),
+        },
+      },
+    });
+    await crawl(deps(gh));
+    expect(await repo.latestVersion("gh:o/a/skills/My Tool")).toMatchObject({ commit: "c1" });
+    expect(await repo.latestVersion("gh:o/a/skills/工具")).toMatchObject({ commit: "c1" });
+    const longId = `gh:o/a/${longDir}`;
+    expect(longId.length).toBeGreaterThan(500);
+    expect((await repo.getItem(longId))!.lastSkip).toMatchObject({ reason: "unsupported-path" });
+    expect(await repo.latestVersion(longId)).toBeNull();
+  });
+
   it("noindex delists with an event", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
     await crawl(deps(gh));

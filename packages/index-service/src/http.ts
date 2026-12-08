@@ -4,6 +4,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IndexRepository } from "./repository.js";
 import type { ItemKind } from "./types.js";
+import { isValidItemId, MAX_ID_LENGTH } from "./ids.js";
 import { currentView, scanView, summarize } from "./http/views.js";
 import type { ItemSummary } from "./http/views.js";
 
@@ -11,7 +12,6 @@ export const FIRST_PARTY_PREFIX = "gh:harnessprotocol/harness-kit";
 
 const KINDS: readonly string[] = ["plugin", "skill", "workflow", "mcp-server"];
 const MAX_BODY_BYTES = 1024 * 1024;
-const MAX_ID = 300;
 const MAX_Q = 200;
 const MAX_OFFSET = 10_000;
 const MAX_LIMIT = 100;
@@ -78,7 +78,7 @@ function decodeId(segment: string): string {
   } catch {
     throw new HttpError(400, "invalid-id");
   }
-  if (id === "" || id.length > MAX_ID || id.includes("\u0000")) throw new HttpError(400, "invalid-id");
+  if (!isValidItemId(id)) throw new HttpError(400, "invalid-id");
   return id;
 }
 
@@ -172,9 +172,10 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
   }
 
   async function verify(params: URLSearchParams): Promise<Result> {
-    const itemId = textParam(params, "item", MAX_ID);
+    const itemId = textParam(params, "item", MAX_ID_LENGTH);
     const digest = textParam(params, "digest", 100);
     if (itemId === undefined || digest === undefined) throw new HttpError(400, "item-and-digest-required");
+    if (!isValidItemId(itemId)) throw new HttpError(400, "invalid-item");
     if (!/^[0-9a-f]{64}$/.test(digest)) return ok({ match: false, blocked: false }, 300);
     const [item, flags] = await Promise.all([repo.getItem(itemId), repo.getFlags()]);
     if (!item || !visible(item, flags.firstPartyOnly)) return ok({ match: false, blocked: false }, 300);

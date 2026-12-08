@@ -10,6 +10,7 @@ import { delist, releaseCopies } from "../crawl/ops.js";
 import { PostgresIndexRepository } from "../postgres.js";
 import type { IndexRepository } from "../repository.js";
 import type { FlagName } from "../types.js";
+import { isValidItemId, MAX_ID_LENGTH } from "../ids.js";
 
 const USAGE = `usage:
   admin delist <itemId> --reason <text>
@@ -21,7 +22,6 @@ Item ids: gh:<owner>/<repo>[/<path>] or mcp:<name>. Digests: 64 lowercase hex ch
 Reasons: 1 to 500 characters.`;
 
 const REASON_MAX = 500;
-const ID_MAX = 300;
 const RESIGN_NOTE = "The signer re-signs the blocklist on its next run.";
 
 class AdminError extends Error {}
@@ -31,19 +31,13 @@ class UsageError extends AdminError {
   }
 }
 
-const GH_ID = /^gh:[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}(\/[A-Za-z0-9._-]{1,100})*$/;
-const MCP_ID = /^mcp:[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 
 function validId(raw: string | undefined): string {
   if (raw === undefined) throw new UsageError("missing item id");
-  const segments = raw.split("/");
-  const ok =
-    raw.length <= ID_MAX &&
-    (GH_ID.test(raw) || MCP_ID.test(raw)) &&
-    !segments.some((s) => s === "." || s === ".." || s === "") &&
-    !raw.includes("..");
-  if (!ok) throw new AdminError("invalid item id: expected gh:<owner>/<repo>[/<path>] or mcp:<name>");
+  if (!isValidItemId(raw)) {
+    throw new AdminError(`invalid item id: expected gh:<owner>/<repo>[/<path>] or mcp:<name>, at most ${MAX_ID_LENGTH} characters, no control characters`);
+  }
   return raw;
 }
 

@@ -2,6 +2,7 @@ import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
 import { DEFAULT_CAPS, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
 import { basename, type DiscoveredItem } from "../sources/common.js";
 import { cleanText } from "../text.js";
+import { isValidItemId } from "../ids.js";
 import type { ItemKind } from "../types.js";
 
 export const NAME_MAX = 200;
@@ -103,11 +104,13 @@ export function planItem(
   caps: Caps = DEFAULT_CAPS,
 ): PlannedItem {
   const files = rootFiles(item);
-  const skip = itemCapBreach(item, files, extras, caps);
+  const loc = itemId(repo, item.path);
+  // An id the API and admin CLI could not address is kept as a record but never versioned.
+  const skip = isValidItemId(loc) ? itemCapBreach(item, files, extras, caps) : "unsupported-path";
   const entries = files.map((f) => ({ path: f.path, digest: fileDigest(f.bytes) }));
   const excerpt = licensed ? excerptOf(files) : undefined;
   return {
-    loc: itemId(repo, item.path),
+    loc,
     kind: item.kind,
     name: clamp(cleanText(item.name), NAME_MAX),
     description: describe(cleanText(item.description), licensed),

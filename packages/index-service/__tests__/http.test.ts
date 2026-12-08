@@ -300,9 +300,29 @@ describe("item detail", () => {
     const get = await start(repo);
     expect((await get("/api/v1/items/%E0%A4%A")).status).toBe(400);
     expect((await get("/api/v1/items/gh%3Ax%00")).status).toBe(400);
-    expect((await get("/api/v1/items/gh%253Ax%252Fy%252Fskills%252Fpdf")).status).toBe(404);
+    // Decoded once: a double-encoded id stays "gh%3A...", which is not an id.
+    expect((await get("/api/v1/items/gh%253Ax%252Fy%252Fskills%252Fpdf")).status).toBe(400);
     expect((await get("/api/v1/items/gh%3Ax%2Fnope")).status).toBe(404);
     expect((await get("/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fgone")).status).toBe(404);
+  });
+
+  it("accepts ids with spaces, Unicode and up to 500 characters; rejects longer ones and controls", async () => {
+    const repo = await seeded();
+    const spaced = "gh:x/y/skills/My Tool";
+    const unicode = "gh:x/y/skills/工具";
+    const long = `gh:x/y/${"p".repeat(500 - "gh:x/y/".length)}`;
+    for (const id of [spaced, unicode, long]) await repo.upsertItem(item(id));
+    const get = await start(repo);
+    for (const id of [spaced, unicode, long]) {
+      const res = await get(`/api/v1/items/${encodeURIComponent(id)}`);
+      expect(res.status, id).toBe(200);
+      expect(res.body.item.id).toBe(id);
+    }
+    expect((await get(`/api/v1/items/${encodeURIComponent(`${long}x`)}`)).status).toBe(400);
+    expect((await get(`/api/v1/items/${encodeURIComponent("gh:x/y/a\u0085b")}`)).status).toBe(400);
+    expect((await get(`/api/v1/items/${encodeURIComponent("gh:x/y/./b")}`)).status).toBe(400);
+    expect((await get(`/api/v1/verify?item=${encodeURIComponent(spaced)}&digest=${D1}`)).status).toBe(200);
+    expect((await get(`/api/v1/verify?item=${encodeURIComponent(`${long}x`)}&digest=${D1}`)).status).toBe(400);
   });
 
   it("current is the newest new-version event's digest, not latestVersion, after a revert", async () => {
