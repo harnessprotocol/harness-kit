@@ -29,8 +29,10 @@ export const MOCK_RESPONSES: Record<string, unknown> = {
   detect_harnesses: [
     { id: "claude", name: "Claude Code", command: "claude", available: true, authenticated: true, version: "1.5.0", mode: "supported", models: ["claude-sonnet-5", "claude-opus-5"], defaultModel: "claude-sonnet-5" },
     { id: "gh-copilot", name: "GitHub Copilot", command: "copilot", available: true, authenticated: true, version: "1.0.0", mode: "supported", models: ["gpt-5.6"], defaultModel: "gpt-5.6" },
-    { id: "cursor", name: "Cursor", command: "cursor", available: false, authenticated: false, models: [] },
+    { id: "grok-cli", name: "Grok Build CLI", command: "grok", available: false, authenticated: false, models: [] },
   ],
+  // Shape must match InstalledTools (commands/read_scope.rs).
+  detect_installed_tools: { appBundles: [], binaries: [] },
   get_harness_recommendations: [],
   tag_comparison_task_type: null,
   // Shape must match ComparisonSummary (@harness-kit/shared): flat harnessNames +
