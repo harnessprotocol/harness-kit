@@ -5,7 +5,28 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(root, 'out', 'index.html'), 'utf8');
-const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+// Visible text only: cut script/style blocks, then drop tags with a scanner (a text check, not sanitization).
+function cut(src, open, close) {
+  let out = '', i = 0;
+  const low = src.toLowerCase();
+  for (;;) {
+    const a = low.indexOf(open, i);
+    if (a < 0) return out + src.slice(i);
+    out += src.slice(i, a);
+    const b = low.indexOf(close, a);
+    if (b < 0) return out;
+    i = b + close.length;
+  }
+}
+function visibleText(src) {
+  const body = cut(cut(src, '<script', '</script>'), '<style', '</style>');
+  let out = '', inTag = false;
+  for (const ch of body) {
+    if (ch === '<') { inTag = true; out += ' '; } else if (ch === '>' && inTag) inTag = false; else if (!inTag) out += ch;
+  }
+  return out.split(/\s+/).filter(Boolean).join(' ');
+}
+const text = visibleText(html);
 const market = JSON.parse(readFileSync(join(root, 'lib/marketplace/marketplace.generated.json'), 'utf8'));
 const problems = [];
 const need = (cond, msg) => { if (!cond) problems.push(msg); };
