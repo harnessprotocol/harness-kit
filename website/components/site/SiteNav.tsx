@@ -7,8 +7,9 @@ import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
 
 const navLinks = [
   { href: '/docs', label: 'Docs' },
-  { href: '/explore', label: 'Explore' },
   { href: '/marketplace', label: 'Marketplace' },
+  { href: '/explore', label: 'Explore' },
+  { href: '/docs/changelog', label: 'Changelog' },
   { href: 'https://github.com/harnessprotocol/harness-kit', label: 'GitHub', external: true },
 ];
 
@@ -40,17 +41,17 @@ export function SiteNav() {
   );
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-fd-border/30 bg-fd-background/80 backdrop-blur-xl">
+    <nav className="sticky top-0 z-50 bg-fd-background/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-6 sm:py-4">
         <Link href="/" className="flex items-center gap-2.5 font-bold text-fd-foreground no-underline">
-          <HarnessKitLogo glow />
+          <HarnessKitLogo />
           <span className="font-display">Harness Kit</span>
         </Link>
 
         {/* Desktop links */}
         <div className="flex items-center gap-6 text-sm max-sm:hidden">
           {navLinks.map(({ href, label, external }) => {
-            const isActive = !external && pathname.startsWith(href);
+            const isActive = !external && (pathname === href || pathname.startsWith(href + "/"));
             if (external) {
               return (
                 <a
@@ -108,11 +109,11 @@ export function SiteNav() {
       {menuOpen && (
         <div
           id="site-nav-mobile-menu"
-          className="border-t border-fd-border/30 bg-fd-background/95 backdrop-blur-xl sm:hidden"
+          className="bg-fd-background/95 backdrop-blur-xl sm:hidden"
         >
           <div className="mx-auto flex max-w-6xl flex-col px-5 py-2">
             {navLinks.map(({ href, label, external }) => {
-              const isActive = !external && pathname.startsWith(href);
+              const isActive = !external && (pathname === href || pathname.startsWith(href + "/"));
               const className = `flex min-h-11 items-center rounded-md px-3 text-sm no-underline transition-colors ${
                 isActive
                   ? 'font-medium text-fd-foreground'

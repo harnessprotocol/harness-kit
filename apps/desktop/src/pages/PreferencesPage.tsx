@@ -19,7 +19,9 @@ import {
 import { getTheme, setTheme, toggledTheme } from "../lib/theme";
 import { useRegisterCommands } from "../lib/commands";
 import { Toggle } from "@harness-kit/ui";
+import { TELEMETRY_FIELDS } from "@harness-kit/core";
 import FeedbackModal from "../components/FeedbackModal";
+import { TELEMETRY_CHANGE_EVENT, getTelemetryState, isTelemetryChosenOn, setTelemetryEnabled } from "../lib/telemetry";
 
 // Security surfaces are re-homed under Settings (DESIGN.md §5) — lazy-loaded
 // so the General tab's bundle stays light. Permissions moved out to its own
@@ -161,6 +163,13 @@ function GeneralTab({ onOpenFeedback }: { onOpenFeedback: () => void }) {
   const [markdownFont, setMarkdownFontState] = useState(getMarkdownFont);
   const [confirmSave, setConfirmSaveState] = useState(getConfirmSave);
   const [configFilesDetail, setConfigFilesDetailState] = useState(getConfigFilesDetailLevel);
+  const [telemetryOn, setTelemetryOn] = useState(isTelemetryChosenOn);
+  const telemetryLocked = getTelemetryState().locked;
+  useEffect(() => {
+    const sync = () => setTelemetryOn(isTelemetryChosenOn());
+    window.addEventListener(TELEMETRY_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(TELEMETRY_CHANGE_EVENT, sync);
+  }, []);
 
   function handleSetTheme(t: "light" | "dark" | "system") {
     setTheme(t);
@@ -372,6 +381,26 @@ function GeneralTab({ onOpenFeedback }: { onOpenFeedback: () => void }) {
             ]}
             value={confirmSave}
             onChange={handleSetConfirmSave}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label="Anonymous usage data"
+          description={
+            telemetryLocked
+              ? "Off in development builds: nothing is sent. Your choice is still saved."
+              : `One anonymous event per day: ${TELEMETRY_FIELDS.join(", ")}. No paths or file content.`
+          }
+        >
+          <Toggle
+            id="telemetry-toggle"
+            checked={telemetryOn}
+            disabled={telemetryLocked}
+            aria-label="Anonymous usage data"
+            onChange={(on) => {
+              setTelemetryEnabled(on);
+              setTelemetryOn(on);
+            }}
           />
         </SettingRow>
 

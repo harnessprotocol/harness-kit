@@ -1,0 +1,50 @@
+/* Docs shell polish on top of fumadocs: type, sidebar, TOC, callouts, steps. No borders. */
+#nd-page h1 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  font-size: clamp(2.2rem, 4vw, 3.2rem);
+  line-height: 1.06;
+}
+#nd-page > p:first-of-type { color: var(--site-ink-2); font-size: 1.15rem; line-height: 1.5; }
+#nd-page .prose { max-width: 70ch; }
+#nd-page .prose h2 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-size: 1.8rem;
+  margin-top: 3rem;
+}
+#nd-page .prose h3 { font-weight: 600; letter-spacing: -0.01em; }
+#nd-page .prose p, #nd-page .prose li { line-height: 1.7; }
+#nd-page .prose :not(pre) > code {
+  background: var(--site-surface-2);
+  border: none;
+  border-radius: 6px;
+  padding: 0.1em 0.4em;
+  font-size: 0.88em;
+}
+
+/* Sidebar: active item sits on a soft surface. */
+#nd-sidebar a[data-active='true'] {
+  background: var(--site-surface-2);
+  color: var(--site-ink);
+  font-weight: 600;
+}
+#nd-sidebar a { border-radius: 8px; }
+
+/* Table of contents: left rule, accent when active. */
+#nd-toc a { color: var(--site-ink-2); }
+#nd-toc a[data-active='true'] { color: var(--site-accent); }
+
+/* Callouts and tables sit on soft surfaces. */
+#nd-page [role='alert'], #nd-page [data-callout] {
+  background: color-mix(in oklch, var(--site-accent) 12%, var(--site-surface));
+  border: none;
+  box-shadow: inset 3px 0 0 var(--site-accent);
+  border-radius: 10px;
+}
+#nd-page .prose table { border: none; }
+
+/* Code blocks scroll in their box, never the page. */
+#nd-page pre { max-width: 100%; overflow-x: auto; }

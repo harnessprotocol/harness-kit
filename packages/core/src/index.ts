@@ -593,3 +593,23 @@ export {
   collectCapsuleFiles,
 } from "./portability/capsule.js";
 export type { CapsuleFile } from "./portability/capsule.js";
+
+// ── Telemetry (pure) ─────────────────────────────────────────
+//
+// Opt-out resolution, event builder and validator. No node: imports, so the
+// desktop webview and functions/t.ts can use them. File state is in ./node.
+export type {
+  TelemetryApp,
+  TelemetryArch,
+  TelemetryEvent,
+  TelemetryOs,
+  TelemetryReason,
+  TelemetryState,
+} from "./telemetry/index.js";
+export {
+  TELEMETRY_FIELDS,
+  buildEvent,
+  resolveTelemetry,
+  utcDay,
+  validateEvent,
+} from "./telemetry/index.js";

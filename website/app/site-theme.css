@@ -1,0 +1,46 @@
+/* Site-only theme layer. Dark is the default; :root holds the light variant.
+   Not part of packages/design-tokens: the desktop app does not use this ground. */
+:root {
+  --site-bg: oklch(96.5% 0.012 80);
+  --site-surface: oklch(98.5% 0.006 80);
+  --site-surface-2: oklch(93% 0.016 80);
+  --site-ink: oklch(24% 0.02 60);
+  --site-ink-2: oklch(42% 0.02 60);
+  --site-accent: oklch(50% 0.14 245);
+  --site-ok: oklch(40% 0.12 155);
+  --site-warn: oklch(48% 0.09 75);
+  --site-line: oklch(24% 0.02 60 / 0.1);
+}
+
+.dark {
+  --site-bg: oklch(16.5% 0.012 60);
+  --site-surface: oklch(21% 0.014 60);
+  --site-surface-2: oklch(24% 0.016 60);
+  --site-ink: oklch(94% 0.012 80);
+  --site-ink-2: oklch(72% 0.016 75);
+  --site-accent: oklch(76% 0.12 240);
+  --site-ok: oklch(80% 0.13 160);
+  --site-warn: oklch(78% 0.1 75);
+  --site-line: oklch(94% 0.012 80 / 0.1);
+}
+
+/* Fumadocs 16 reads --color-fd-* as complete colours. */
+:root,
+.dark {
+  --color-fd-background: var(--site-bg);
+  --color-fd-foreground: var(--site-ink);
+  --color-fd-card: var(--site-surface);
+  --color-fd-card-foreground: var(--site-ink);
+  --color-fd-popover: var(--site-surface);
+  --color-fd-popover-foreground: var(--site-ink);
+  --color-fd-muted: var(--site-surface-2);
+  --color-fd-muted-foreground: var(--site-ink-2);
+  --color-fd-secondary: var(--site-surface-2);
+  --color-fd-secondary-foreground: var(--site-ink);
+  --color-fd-accent: var(--site-surface-2);
+  --color-fd-accent-foreground: var(--site-accent);
+  --color-fd-primary: var(--site-accent);
+  --color-fd-primary-foreground: var(--site-bg);
+  --color-fd-border: var(--site-line);
+  --color-fd-ring: var(--site-accent);
+}

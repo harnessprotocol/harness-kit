@@ -1,0 +1,33 @@
+/* Remaps the shared design-token variables to the site ground for the website only.
+   Imported last in global.css so it wins over the generated token blocks.
+   The desktop app does not load this file. */
+:root,
+.dark {
+  --bg-base: var(--site-bg);
+  --bg-surface: var(--site-surface);
+  --bg-elevated: var(--site-surface-2);
+  --bg-sidebar-solid: var(--site-surface);
+  --fg-base: var(--site-ink);
+  --fg-muted: var(--site-ink-2);
+  --fg-subtle: var(--site-ink-2);
+  --accent: var(--site-accent);
+  --accent-fg: var(--site-accent);
+  --accent-text: var(--site-accent);
+  --accent-light: color-mix(in oklch, var(--site-accent) 14%, transparent);
+  --border-base: var(--site-line);
+  --border-strong: var(--site-line);
+  --separator: var(--site-line);
+  --success-text: var(--site-ok);
+  --warning-text: var(--site-warn);
+}
+
+/* Marketplace and explore cards: soft surfaces, no outline. */
+.surface-card, .dark .surface-card {
+  background: var(--site-surface-2);
+  box-shadow: none;
+  border: none;
+}
+.surface-card:hover, .dark .surface-card:hover {
+  background: color-mix(in oklch, var(--site-surface-2) 82%, var(--site-ink));
+  box-shadow: none;
+}

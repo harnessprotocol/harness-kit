@@ -4,6 +4,10 @@
 
 Portable configuration for AI coding tools.
 
+[![Harness Kit desktop app: one grid of every AI tool's config, copying an MCP server from Claude Code to Cursor, fixing drift against harness.yaml, then the profile editor and plugin marketplace (sample data)](docs/media/demo.gif)](docs/media/demo.mp4)
+
+<sub>Sample data on a demo machine. Click for the MP4.</sub>
+
 [![Release](https://img.shields.io/github/v/release/harnessprotocol/harness-kit?style=flat-square)](https://github.com/harnessprotocol/harness-kit/releases)
 [![Validate](https://img.shields.io/github/actions/workflow/status/harnessprotocol/harness-kit/validate.yml?style=flat-square&label=validate)](https://github.com/harnessprotocol/harness-kit/actions/workflows/validate.yml)
 [![Build](https://img.shields.io/github/actions/workflow/status/harnessprotocol/harness-kit/build.yml?style=flat-square&label=build)](https://github.com/harnessprotocol/harness-kit/actions/workflows/build.yml)
@@ -17,7 +21,14 @@ Works with [Claude Code](https://claude.ai/claude-code) · [Cursor](https://curs
 
 ## 🧰 What is harness-kit?
 
-Your AI coding setup — plugins, skills, MCP servers, hooks, conventions — packaged into a single config you can apply to any tool on any machine. Build it once, share it with your team in one file.
+Every AI coding tool keeps its MCP servers, skills, instructions and permissions in its own files and format, so a setup built in one tool has to be rebuilt in the next, and the copies drift apart. harness-kit puts that setup in one `harness.yaml` and compiles it into each tool's native files.
+
+- **See it all in one place.** The desktop app shows every server, skill, plugin and instruction file across your tools in one grid, with the gaps and differences marked.
+- **Copy what's missing.** Copy a server or skill from one tool to another, with a preview before anything is written.
+- **One file, eight tools.** Compile `harness.yaml` into native config for Claude Code, Cursor, Copilot, Codex, OpenCode, Windsurf, Gemini CLI and Junie.
+- **Catch drift.** See which deployed files no longer match `harness.yaml`, fix them, or fail a pull request in CI.
+- **Port a whole setup.** Capture the config you already have and apply it to another tool or machine, with rollback.
+- **17 plugins.** Skills for code explanation, review, research and more, installed from the harness-kit marketplace for Claude Code.
 
 ## 📦 Install
 

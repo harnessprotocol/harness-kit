@@ -34,5 +34,7 @@ export default defineConfig({
   },
   define: {
     __CLI_VERSION__: JSON.stringify(version),
+    // Only the release workflow sets HARNESS_RELEASE=1; a local build never sends telemetry.
+    __CLI_RELEASE__: JSON.stringify(process.env.HARNESS_RELEASE === "1"),
   },
 });

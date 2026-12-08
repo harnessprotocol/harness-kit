@@ -15,6 +15,7 @@ import { CommandPalette } from "../components/CommandPalette";
 import { useClaudeFileList } from "../hooks/useClaudeFileList";
 import { PageBoundary, pageBoundaryKey } from "../components/PageBoundary";
 import { ToastProvider } from "../components/ToastProvider";
+import { TelemetryBanner } from "../components/TelemetryBanner";
 import { ProjectSelector } from "../components/ProjectSelector";
 import { NAV, SETTINGS, visibleNav, type NavEntry } from "../nav";
 
@@ -188,6 +189,7 @@ export default function AppLayout() {
   return (
     <ToastProvider>
       <AppShell />
+      <TelemetryBanner />
     </ToastProvider>
   );
 }

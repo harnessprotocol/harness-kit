@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { SiteNav } from '@/components/site/SiteNav';
 import { SiteFooter } from '@/components/site/SiteFooter';
-import { HeroGlow } from '@/components/site/HeroGlow';
 import { MarketplaceBrowser } from '@/components/marketplace/MarketplaceBrowser';
 import { ProfileCard } from '@/components/marketplace/ProfileCard';
 import { SupportedAgents } from '@/components/marketplace/SupportedAgents';
@@ -30,16 +29,9 @@ export default function MarketplacePage() {
 
       {/* Hero */}
       <section className="relative overflow-hidden">
-        <HeroGlow />
         <div className="relative mx-auto max-w-4xl px-6 pb-10 pt-20 text-center">
-          <div
-            className="mb-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
-            style={{ color: 'var(--accent)', background: 'var(--accent-light)' }}
-          >
-            Harness Protocol
-          </div>
-          <h1 className="font-display mb-4 text-4xl font-bold tracking-tight text-fd-foreground sm:text-5xl">
-            Plugin Marketplace
+          <h1 className="font-display mb-4 text-4xl tracking-tight text-fd-foreground sm:text-6xl">
+            {plugins.length} plugins and {profiles.length} profiles
           </h1>
           <p className="mx-auto mb-6 max-w-xl text-base leading-relaxed text-fd-muted-foreground">
             Curated profiles for how you work, and {plugins.length} security-scanned plugins — all
@@ -83,15 +75,9 @@ export default function MarketplacePage() {
       {/* Profiles — the standout feature, in its own subtly accent-tinted band */}
       <section
         className="relative"
-        style={{ background: 'color-mix(in srgb, var(--accent) 5%, var(--bg-base))' }}
+        style={{ background: 'var(--bg-base)' }}
         aria-labelledby="profiles-heading"
       >
-        {/* Top hairline gradient marks the band */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-px"
-          style={{ background: 'linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 35%, transparent), transparent)' }}
-          aria-hidden="true"
-        />
         <div className="mx-auto max-w-5xl px-6 py-14">
           <div className="mb-7 max-w-2xl">
             <div className="mb-2 text-xs font-semibold uppercase tracking-[0.1em]" style={{ color: 'var(--accent)' }}>
