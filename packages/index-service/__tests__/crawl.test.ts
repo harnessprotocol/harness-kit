@@ -1018,6 +1018,37 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["r/p0", "r/p2"]);
     });
 
+    it("one account cannot take more than its share of the discovered slots", async () => {
+      // Account "x" is listed 5 times and found by search; "r" and "s" come after it.
+      const refs = [
+        ...Array.from({ length: 5 }, (_, i) => `x/p${i}`),
+        "r/a",
+        "s/b",
+      ].map((repo, i) => ({ name: `n${i}`, source: { source: "github", repo } }));
+      const gh = new FakeGitHub({ "o/m": { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: refs }) } } });
+      for (const r of refs) gh.repos[r.source.repo] = { commit: "x", files: { "SKILL.md": skill(r.name, "P") } };
+      gh.repos["X/p9"] = { commit: "x", files: { "SKILL.md": skill("p9", "P") } };
+      gh.search.set("filename:SKILL.md", [["X/p9", "t/c"]]);
+      gh.repos["t/c"] = { commit: "x", files: { "SKILL.md": skill("c", "P") } };
+      const opts = { seeds: ["o/m"], searchQueries: ["filename:SKILL.md"], maxDiscovered: 10, maxDiscoveredPerOwner: 2 };
+      const report = await crawl(deps(gh, opts));
+      expect(report.skipped["cap:discoveredOwner"]).toBe(4);
+      expect(report.skipped["cap:discovered"]).toBeUndefined();
+      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["x/p0", "x/p1", "r/a", "s/b", "t/c"]);
+
+      // The quota holds across runs: the saved list counts toward it. The marketplace is
+      // unchanged, so only the search hit is offered again.
+      const next = await crawl(deps(gh, opts));
+      expect(next.skipped["cap:discoveredOwner"]).toBe(1);
+      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["x/p0", "x/p1", "r/a", "s/b", "t/c"]);
+
+      // A slot freed by a repo gone two runs goes back to its account.
+      gh.repos["x/p0"].gone = true;
+      await crawl(deps(gh, opts));
+      await crawl(deps(gh, opts));
+      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["x/p1", "r/a", "s/b", "t/c", "X/p9"]);
+    });
+
     it("a crash between a missing item's two writes still emits its event", async () => {
       const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
       await crawl(deps(gh));
