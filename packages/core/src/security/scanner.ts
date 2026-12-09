@@ -62,7 +62,8 @@ export async function scanPlugin(options: ScanOptions): Promise<SecurityReport> 
 /**
  * Scans every file under `dir`. Files the rules cannot read as text (binary, invalid
  * UTF-8, unreadable, symlinks) still count toward `total_files`, so a report never
- * claims more coverage than it had. Markdown and plugin.json are always read as text.
+ * claims more coverage than it had. Markdown, plugin.json and executable text (scripts,
+ * hooks, shebang files) are always read as text, NULs removed.
  * A malformed manifest is a warning finding, never a throw; only a missing manifest
  * for kind "plugin" throws. Fetched content is only read, never executed.
  */
@@ -90,7 +91,7 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   for (const filePath of files) {
     // A symlink may point outside the folder; count it, never read through it.
     if (symlinks.has(filePath) || unreadable.has(filePath)) continue;
-    const content = await readText(fs, fs.joinPath(dir, filePath), isInstructionFile(filePath));
+    const content = await readText(fs, fs.joinPath(dir, filePath), alwaysText(filePath));
     if (content === null) continue;
     scannedFiles++;
 
@@ -180,14 +181,38 @@ function isInstructionFile(relPath: string): boolean {
   return relPath === MANIFEST_PATH || relPath.toLowerCase().endsWith(".md");
 }
 
+/** Extensions of files a shell or script engine runs as text even with a NUL inside. */
+const SCRIPT_EXTENSIONS = [".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".py"];
+/** True binaries: skipped as binary even inside hooks/ or scripts/. */
+const BINARY_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz", ".tgz", ".tar", ".woff", ".woff2", ".ttf", ".otf"];
+
 /**
- * File content when it is text (no NUL in the first 8 KiB); else null. An instruction file
- * is always text: its NULs are removed so the rules see what an agent would read.
+ * Executable text: a script by extension, or any file in a hooks/ or scripts/ folder that
+ * is not a known binary type. bash runs a file whose NUL comes after the first newline and
+ * JS engines accept NULs in places, so a NUL must not hide these from the rules.
  */
-async function readText(fs: FsProvider, path: string, instruction: boolean): Promise<string | null> {
+function isExecutableText(relPath: string): boolean {
+  const lower = relPath.toLowerCase();
+  if (SCRIPT_EXTENSIONS.some((ext) => lower.endsWith(ext))) return true;
+  const inScriptDir = lower.split("/").slice(0, -1).some((part) => part === "hooks" || part === "scripts");
+  return inScriptDir && !BINARY_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+/** Files read as text whatever bytes they hold: instructions and executable text. */
+function alwaysText(relPath: string): boolean {
+  return isInstructionFile(relPath) || isExecutableText(relPath);
+}
+
+/**
+ * File content when it is text, with NULs removed; else null. A file is text when
+ * `forceText` is set, when it starts with a `#!` shebang (the kernel runs it as a script),
+ * or when no NUL appears in its first 8 KiB. Removing NULs lets the rules see what a
+ * shell, an engine or an agent would read.
+ */
+async function readText(fs: FsProvider, path: string, forceText: boolean): Promise<string | null> {
   try {
     const content = await fs.readFile(path);
-    if (instruction) return content.replaceAll("\u0000", "");
+    if (forceText || content.startsWith("#!")) return content.replaceAll("\u0000", "");
     // Judge text vs binary from the first window only (NUL = binary); a text file runs
     // the rules over all of its content. U+FFFD is valid text and cannot be told from
     // a decoder's replacement for bad bytes, so it does not mark a file binary.
