@@ -23,13 +23,13 @@
 }
 
 .dark {
-  --site-bg: #0f1f15;
-  --site-surface: #142a1c;
-  --site-surface-2: #1a3424;
+  --site-bg: #070e0a;
+  --site-surface: #0d1812;
+  --site-surface-2: #14241b;
   --site-ink: #eaf3e6;
   --site-ink-2: #a9bcae;
   --site-accent: #c6f06a;
-  --site-code-bg: #0a160e;
+  --site-code-bg: #040906;
   --site-ok: #9ee0a8;
   --site-translated: #8cc8e6;
   --site-warn: #e8bf6a;
