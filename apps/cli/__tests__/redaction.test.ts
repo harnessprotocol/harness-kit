@@ -7,6 +7,8 @@ import { compileCommand } from "../src/commands/compile.js";
 import { diffCommand } from "../src/commands/diff.js";
 import { fixCommand } from "../src/commands/fix.js";
 import { importCommand } from "../src/commands/import.js";
+import { statusCommand } from "../src/commands/status.js";
+import { surfaceSyncCommand } from "../src/commands/surface-sync.js";
 import { CliTestEnv } from "./helpers/cli-test-env.js";
 import { fakeSecret } from "../../../packages/core/__tests__/helpers/fake-secret.js";
 
@@ -110,6 +112,20 @@ describe("commands never print credentials from tool configs", () => {
     write("project/harness.yaml", harness);
     const text = await output(() => fixCommand(undefined, { target: "claude-code", json: true }));
     expect(text).toContain("<redacted>");
+  });
+
+  it("status --json", async () => {
+    write("project/.cursor/mcp.json", JSON.stringify({ mcpServers: { shared: server(tokenB, plainB) } }));
+    const text = await output(() => statusCommand({ json: true }));
+    expect(text).toContain('"diffs"');
+    expect(text).toContain("<redacted>");
+  });
+
+  it("sync --prompt", async () => {
+    const text = await output(() =>
+      surfaceSyncCommand({ from: "claude-code", to: ["grok-build"], scope: "project", prompt: true }));
+    expect(text).toContain("shared");
+    expect(text).toContain("${HARNESS_ENDPOINT_ID}");
   });
 
   it("a YAML syntax error does not echo the source line", async () => {

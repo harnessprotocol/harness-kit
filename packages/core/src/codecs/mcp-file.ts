@@ -1,3 +1,4 @@
+import { parseErrorMessage } from "../portability/redact.js";
 import {
   applyEdits,
   findNodeAtLocation,
@@ -30,7 +31,7 @@ export class McpFileParseError extends Error {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return parseErrorMessage(error);
 }
 
 /** Parse errors for JSON/JSONC (comments and trailing commas allowed in jsonc). */

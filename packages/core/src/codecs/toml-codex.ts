@@ -1,3 +1,4 @@
+import { parseErrorMessage } from "../portability/redact.js";
 import { parse as parseToml } from "smol-toml";
 import type { McpServer } from "../types.js";
 import { isRecord } from "../utils/is-record.js";
@@ -61,7 +62,7 @@ export function readCodexMcp(content: string): CodexMcpReadResult {
   try {
     doc = parseToml(content);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = parseErrorMessage(error);
     return { entries: [], skipped: [{ reason: `invalid TOML: ${message}` }] };
   }
 
@@ -208,7 +209,7 @@ function parseDocument(content: string): { doc: Record<string, unknown> } | { re
   try {
     parsed = parseToml(content);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = parseErrorMessage(error);
     return { reason: `is not valid TOML (${message})` };
   }
   if (!isRecord(parsed)) return { reason: "root is not a TOML table" };
@@ -495,7 +496,7 @@ export function writeTomlManagedTable(
   try {
     doc = parseToml(content);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = parseErrorMessage(error);
     throw new Error(`refusing to edit invalid TOML: ${message}`);
   }
 

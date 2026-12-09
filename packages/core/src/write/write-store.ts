@@ -1,3 +1,4 @@
+import { parseErrorMessage } from "../portability/redact.js";
 import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "../codecs/json-opencode.js";
 import { McpFileParseError, readMcpMap, writeMcpEntry } from "../codecs/mcp-file.js";
 import { UnsupportedTransportError, dialectFromShape, isNonServerEntry, toDialect as toMcpDialect } from "../surfaces/mcp-dialects.js";
@@ -104,7 +105,7 @@ async function writeJsonMcpServers(
       // Refuse rather than clobber: the user's file parses for them even if
       // not for us, and overwriting it would lose real configuration.
       return unsupported(
-        `${path} is not valid JSON (${error instanceof Error ? error.message : String(error)}) — fix it before syncing into it.`,
+        `${path} is not valid JSON (${parseErrorMessage(error)}) — fix it before syncing into it.`,
       );
     }
   }

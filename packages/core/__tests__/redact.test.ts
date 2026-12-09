@@ -4,6 +4,7 @@ import {
   redactFieldForDisplay,
   redactFileContent,
   redactForDisplay,
+  parseErrorMessage,
   redactText,
 } from "../src/portability/redact.js";
 import { fakeSecret } from "./helpers/fake-secret.js";
@@ -103,5 +104,51 @@ describe("redactFileContent", () => {
     const out = redactFileContent(".mcp.json", `{"env": {"X": "${plain}"`);
     expect(out).not.toContain(plain);
     expect(out).toContain("content hidden");
+  });
+});
+
+describe("shapes found in review", () => {
+  // No digits and no token prefix: only position can mark it.
+  const word = fakeSecret("Hunter", "twoabcdef");
+
+  it.each([
+    { args: [`--github-token=${plain}`] },
+    { args: ["--pass", plain] },
+    { args: [`-eNAME=${plain}`, `--env=NAME=${plain}`] },
+    { env: [`NAME=${plain}`] },
+    { env: [{ name: "NAME", value: plain }] },
+    { shell_environment_policy: { set: { DB: plain } } },
+    { extensions: { gh: { envs: { NAME: plain } } } },
+    { inputs: [{ id: "a", password: true, default: plain }] },
+    { auth: { bearer: plain } },
+    { OTEL_EXPORTER_OTLP_HEADERS: `x=${plain}` },
+    { url: `https://x.example.com/u/${fakeSecret("a1b2c3d4", "e5f6a7b8")}/mcp?k=${plain}` },
+    { command: `curl -u admin:${plain} https://example.com` },
+  ])("hides %j", (value) => {
+    const out = JSON.stringify(redactForDisplay(value));
+    expect(out).toContain(REDACTED);
+    expect(out).not.toContain(plain);
+    expect(out).not.toContain("e5f6a7b8");
+  });
+
+  it.each([
+    `Database password: ${word}`,
+    `"apiKey" : "${plain}"`,
+    `API_KEY = ${plain}`,
+    "```json\n{\"env\":{\"A\":\"" + plain + "\"}}\n```",
+  ])("hides a labelled value in prose (%#)", (text) => {
+    const out = redactText(text);
+    expect(out).not.toContain(word);
+    expect(out).not.toContain(plain);
+  });
+
+  it("hides a lone argument delta but names flags", () => {
+    expect(redactFieldForDisplay("args[1]", plain)).toBe(REDACTED);
+    expect(redactFieldForDisplay("args[0]", "--local")).toBe("--local");
+  });
+
+  it("drops the source text a parser quotes", () => {
+    expect(parseErrorMessage(new Error(`bad TOML\n\n3: env = ${plain}`))).toBe("bad TOML");
+    expect(parseErrorMessage(new Error(`Unexpected token, "{${plain}" is not valid JSON`))).toBe("Unexpected token");
   });
 });

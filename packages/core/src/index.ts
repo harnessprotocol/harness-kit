@@ -600,6 +600,7 @@ export {
   redactForDisplay,
   redactFieldForDisplay,
   redactFileContent,
+  parseErrorMessage,
 } from "./portability/redact.js";
 export { buildProfileShare, buildProfilePrompt } from "./portability/share.js";
 export type { ProfileShare } from "./portability/share.js";

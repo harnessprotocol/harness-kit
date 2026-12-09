@@ -5,6 +5,7 @@ import chalk from "chalk";
 import {
   buildFleetReport,
   computeMachineInventory,
+  redactFieldForDisplay,
   getSurface,
   LEGACY_PERSONAL_PROFILE_PATH,
   normalizeObservation,
@@ -96,6 +97,21 @@ function formatTable(report: FleetReport): string {
  * surfaces[].resourceCount, which counts raw entries (scope duplicates and
  * store collisions included).
  */
+/** Structural diffs carry config values, so `--json` prints them redacted. */
+function redactMachine(machine: MachineInventory): MachineInventory {
+  return {
+    ...machine,
+    diffs: machine.diffs.map((diff) => ({
+      ...diff,
+      delta: diff.delta.map((delta) => ({
+        ...delta,
+        ...("left" in delta ? { left: redactFieldForDisplay(delta.path, delta.left) } : {}),
+        ...("right" in delta ? { right: redactFieldForDisplay(delta.path, delta.right) } : {}),
+      })),
+    })),
+  };
+}
+
 function formatMachineSection(machine: MachineInventory): string {
   const lines: string[] = [];
   lines.push(chalk.bold("Machine"));
@@ -305,7 +321,7 @@ export async function statusCommand(flags: StatusFlags): Promise<void> {
       JSON.stringify({
         ...report,
         ...(reconciliation ? { reconciliation } : {}),
-        machine,
+        machine: redactMachine(machine),
         recommendations: recommend(
           machine,
           { baseline: flags.baseline === undefined ? null : await loadBaseline(flags.baseline) },
