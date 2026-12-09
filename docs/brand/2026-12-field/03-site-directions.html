@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"><title>harness-kit directions 3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Familjen+Grotesk:wght@500;600;700&family=Figtree:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#74767b;font-family:Figtree,system-ui,sans-serif}
+.wrap{display:grid;gap:30px;padding:28px;max-width:1300px;margin:0 auto}
+.label{font:600 12px/1.45 'IBM Plex Mono',monospace;letter-spacing:.05em;text-transform:uppercase;color:#fff;margin:0 0 10px;max-width:100ch}
+.panel{border-radius:18px;overflow:hidden;background:var(--bg);color:var(--ink)}
+.nav{display:flex;align-items:center;gap:30px;padding:24px 48px;font-size:15px;color:var(--ink2)}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto;color:var(--ink);font:var(--bf)}
+.brand svg{width:30px;height:30px}
+.nav .cta{background:var(--ink);color:var(--bg);padding:9px 17px;border-radius:999px;font-weight:500}
+.hero{display:grid;grid-template-columns:1.2fr .8fr;gap:48px;padding:64px 48px 56px;align-items:center}
+h1{margin:0;font:var(--hf);letter-spacing:-.032em;font-size:clamp(42px,5.2vw,74px);line-height:1.04;max-width:13.5em}
+h1 em{font-style:normal;color:var(--em)}
+.sub{font-size:19px;line-height:1.55;color:var(--ink2);max-width:33em;margin:26px 0 32px}
+.sub code{font:500 .88em 'IBM Plex Mono',monospace;background:var(--surf);color:var(--ink);padding:2px 7px;border-radius:6px}
+.row{display:flex;gap:18px 22px;align-items:center;flex-wrap:wrap}
+.cmd{display:inline-flex;align-items:center;gap:14px;white-space:nowrap;background:var(--surf);color:var(--ink);font:500 14px 'IBM Plex Mono',monospace;padding:7px 7px 7px 17px;border-radius:999px}
+.cmd i{font-style:normal;color:var(--em)}
+.cmd b{background:var(--accent);color:var(--onaccent);font:600 13px Figtree,sans-serif;padding:10px 17px;border-radius:999px}
+.link{font-weight:500}
+.dia{width:100%;height:auto;color:var(--ink)}
+.meta{display:flex;gap:26px;align-items:center;padding:20px 48px 24px;background:var(--surf);font:500 12px/1.5 'IBM Plex Mono',monospace;color:var(--ink2)}
+.sizes{display:flex;gap:16px;align-items:center;margin-left:auto}
+.tile{width:64px;height:64px;border-radius:15px;display:grid;place-items:center;background:var(--tile);color:var(--tilefg)}
+.tile svg{width:42px;height:42px}
+</style></head><body><div class="wrap">
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="carab" viewBox="0 0 32 32"><g transform="translate(16 16) rotate(32) scale(.9) translate(-16.5 -16)" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5H17A9 9 0 0 1 26 14V18A9 9 0 0 1 17 27H7" stroke="currentColor"/><path d="M7 27V13" stroke="var(--accent)"/></g></symbol>
+<symbol id="star" viewBox="0 0 32 32"><g stroke-width="5.4" stroke-linecap="round" fill="none"><path d="M16 5.5 L16 26.5" stroke="var(--accent)" transform="rotate(30 16 16)"/><path d="M16 5.5 L16 26.5" stroke="currentColor" transform="rotate(90 16 16)"/><path d="M16 5.5 L16 26.5" stroke="currentColor" transform="rotate(150 16 16)"/></g></symbol>
+<symbol id="kith" viewBox="0 0 32 32"><rect x="3" y="3" width="7.6" height="26" rx="3.8" fill="currentColor"/><path d="M17 29V18A5.5 5.5 0 0 1 28 18V29" fill="none" stroke="var(--accent)" stroke-width="6.6" stroke-linecap="butt"/></symbol>
+</defs></svg>
+
+<section><p class="label">1 · Carabiner — the word "harness" taken literally (climbing gear). Deep teal ground, coral gate, Funnel Display.</p>
+<div class="panel" style="--bg:oklch(19% .035 200);--surf:oklch(24.5% .04 200);--ink:oklch(95% .015 190);--ink2:oklch(76% .03 195);--accent:oklch(76% .15 40);--em:oklch(78% .14 40);--onaccent:oklch(20% .04 200);--hf:500 1em 'Funnel Display',sans-serif;--bf:600 19px 'Funnel Display',sans-serif;--tile:oklch(76% .15 40);--tilefg:oklch(20% .04 200)">
+<div class="nav"><span class="brand"><svg><use href="#carab"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span><span class="cta">Install</span></div>
+<div class="hero"><div><h1>One configuration for <em>all your AI coding tools.</em></h1>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd"><i>$</i> brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span class="link">Read the docs</span></div></div>
+<svg class="dia" viewBox="0 0 420 270" fill="none"><g stroke="currentColor" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"><path d="M150 135C215 135 215 45 275 45"/><path d="M150 135H275"/><path d="M150 135C215 135 215 225 275 225"/></g><rect x="0" y="92" width="160" height="86" rx="22" fill="var(--surf)"/><text x="80" y="141" text-anchor="middle" font-family="IBM Plex Mono" font-weight="500" font-size="15" fill="currentColor">harness.yaml</text><g font-family="IBM Plex Mono" font-weight="500" font-size="14"><rect x="275" y="22" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="50" text-anchor="middle" fill="currentColor">.claude/</text><rect x="275" y="112" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="140" text-anchor="middle" fill="currentColor">.cursor/</text><rect x="275" y="202" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="230" text-anchor="middle" fill="currentColor">.codex/</text></g><circle cx="150" cy="135" r="6" fill="var(--accent)"/></svg></div>
+<div class="meta"><span>Mark: a D-ring with its gate open. Gate in the accent, nothing else.</span><div class="sizes"><svg width="16" height="16" style="color:var(--ink)"><use href="#carab"/></svg><svg width="32" height="32" style="color:var(--ink)"><use href="#carab"/></svg><svg width="64" height="64" style="color:var(--ink)"><use href="#carab"/></svg><div class="tile"><svg><use href="#carab"/></svg></div></div></div></div></section>
+
+<section><p class="label">2 · Wildcard — `*` means "all". The mark is a glob star, one arm is the source. Pale mineral ground, sapphire ink, green accent, Bricolage Grotesque.</p>
+<div class="panel" style="--bg:oklch(96.5% .012 200);--surf:oklch(99% .004 200);--ink:oklch(26% .08 255);--ink2:oklch(46% .06 252);--accent:oklch(72% .19 150);--em:oklch(52% .17 150);--onaccent:oklch(22% .07 255);--hf:600 1em 'Bricolage Grotesque',sans-serif;--bf:700 19px 'Bricolage Grotesque',sans-serif;--tile:oklch(26% .08 255);--tilefg:oklch(96.5% .012 200)">
+<div class="nav"><span class="brand"><svg><use href="#star"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span><span class="cta">Install</span></div>
+<div class="hero"><div><h1>One configuration for <em>all your AI coding tools.</em></h1>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd"><i>$</i> brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span class="link">Read the docs</span></div></div>
+<svg class="dia" viewBox="0 0 420 270" fill="none"><g stroke="currentColor" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"><path d="M150 135C215 135 215 45 275 45"/><path d="M150 135H275"/><path d="M150 135C215 135 215 225 275 225"/></g><rect x="0" y="92" width="160" height="86" rx="22" fill="var(--surf)" /><text x="80" y="141" text-anchor="middle" font-family="IBM Plex Mono" font-weight="500" font-size="15" fill="currentColor">harness.yaml</text><g font-family="IBM Plex Mono" font-weight="500" font-size="14"><rect x="275" y="22" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="50" text-anchor="middle" fill="currentColor">.claude/</text><rect x="275" y="112" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="140" text-anchor="middle" fill="currentColor">.cursor/</text><rect x="275" y="202" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="230" text-anchor="middle" fill="currentColor">.codex/</text></g><circle cx="150" cy="135" r="6" fill="var(--accent)"/></svg></div>
+<div class="meta" style="background:oklch(92% .02 200)"><span>Mark: three rounded bars crossing. One in the accent, the other two in ink.</span><div class="sizes"><svg width="16" height="16" style="color:var(--ink)"><use href="#star"/></svg><svg width="32" height="32" style="color:var(--ink)"><use href="#star"/></svg><svg width="64" height="64" style="color:var(--ink)"><use href="#star"/></svg><div class="tile"><svg><use href="#star"/></svg></div></div></div></div></section>
+
+<section><p class="label">3 · Kit of parts — an h built from two separate pieces, a stem and an arch, in different colors. Periwinkle color-field ground, indigo ink, tangerine, Familjen Grotesk.</p>
+<div class="panel" style="--bg:oklch(85% .07 275);--surf:oklch(91% .045 275);--ink:oklch(24% .11 275);--ink2:oklch(36% .1 275);--accent:oklch(73% .17 55);--em:oklch(24% .11 275);--onaccent:oklch(22% .08 275);--hf:600 1em 'Familjen Grotesk',sans-serif;--bf:700 20px 'Familjen Grotesk',sans-serif;--tile:oklch(24% .11 275);--tilefg:oklch(94% .03 275)">
+<div class="nav"><span class="brand"><svg><use href="#kith"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span><span class="cta">Install</span></div>
+<div class="hero"><div><h1>One configuration for <em>all your AI coding tools.</em></h1>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd"><i style="color:var(--ink)">$</i> brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span class="link">Read the docs</span></div></div>
+<svg class="dia" viewBox="0 0 420 270" fill="none"><g stroke="currentColor" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"><path d="M150 135C215 135 215 45 275 45"/><path d="M150 135H275"/><path d="M150 135C215 135 215 225 275 225"/></g><rect x="0" y="92" width="160" height="86" rx="22" fill="var(--surf)"/><text x="80" y="141" text-anchor="middle" font-family="IBM Plex Mono" font-weight="500" font-size="15" fill="currentColor">harness.yaml</text><g font-family="IBM Plex Mono" font-weight="500" font-size="14"><rect x="275" y="22" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="50" text-anchor="middle" fill="currentColor">.claude/</text><rect x="275" y="112" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="140" text-anchor="middle" fill="currentColor">.cursor/</text><rect x="275" y="202" width="145" height="46" rx="23" fill="var(--surf)"/><text x="347" y="230" text-anchor="middle" fill="currentColor">.codex/</text></g><circle cx="150" cy="135" r="6" fill="var(--accent)"/></svg></div>
+<div class="meta" style="background:oklch(80% .08 275)"><span>Mark: a pill stem and a thick arch. Two parts, two colors, one h.</span><div class="sizes"><svg width="16" height="16" style="color:var(--ink)"><use href="#kith"/></svg><svg width="32" height="32" style="color:var(--ink)"><use href="#kith"/></svg><svg width="64" height="64" style="color:var(--ink)"><use href="#kith"/></svg><div class="tile"><svg><use href="#kith"/></svg></div></div></div></div></section>
+
+</div></body></html>

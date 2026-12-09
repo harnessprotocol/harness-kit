@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><title>harness-kit directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#8a8a8a;font-family:Geist,system-ui,sans-serif}
+.wrap{display:grid;gap:28px;padding:28px;max-width:1280px;margin:0 auto}
+.label{font:600 12px/1 'Geist Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#fff;margin:0 0 10px}
+.panel{border-radius:14px;overflow:hidden;background:var(--bg);color:var(--ink)}
+.nav{display:flex;align-items:center;gap:28px;padding:22px 44px;font-size:15px;color:var(--ink2)}
+.nav .brand{display:flex;align-items:center;gap:10px;color:var(--ink);font:var(--brandfont);margin-right:auto}
+.nav .brand svg{width:28px;height:28px}
+.nav .cta{color:var(--bg);background:var(--ink);padding:8px 16px;border-radius:999px;font-weight:500}
+.hero{padding:56px 44px 40px;display:grid;grid-template-columns:1.25fr .75fr;gap:40px;align-items:center}
+h1{font:var(--hfont);letter-spacing:var(--htrack);margin:0;font-size:var(--hsize);line-height:1.04;max-width:14em}
+h1 em{font-style:normal;color:var(--accent)}
+.sub{font-size:19px;line-height:1.55;color:var(--ink2);max-width:34em;margin:24px 0 30px}
+.sub code{font:500 .9em var(--mono);background:var(--surf);padding:2px 7px;border-radius:6px;color:var(--ink)}
+.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.cmd{display:flex;align-items:center;gap:12px;background:var(--surf);border-radius:12px;padding:6px 6px 6px 16px;font:500 14px var(--mono);color:var(--ink)}
+.cmd i{color:var(--accent);font-style:normal}
+.cmd b{background:var(--accent);color:var(--onaccent);font:600 13px Geist,sans-serif;padding:9px 14px;border-radius:8px}
+.link{color:var(--ink);font-weight:500}
+.card{background:var(--surf);border-radius:18px;padding:22px;font:500 13px/1.7 var(--mono);color:var(--ink2)}
+.card .k{color:var(--accent)}.card .d{color:var(--ink)}
+.card .h{font:600 11px Geist,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);margin-bottom:10px;display:block}
+.meta{display:flex;gap:28px;align-items:center;padding:22px 44px 28px;background:var(--surf2)}
+.chips{display:flex;gap:8px}.chips span{width:34px;height:34px;border-radius:9px}
+.sizes{display:flex;gap:14px;align-items:center;margin-left:auto}
+.meta small{font:500 12px 'Geist Mono',monospace;color:var(--ink2);max-width:300px;line-height:1.5}
+</style></head><body><div class="wrap">
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="m1" viewBox="0 0 32 32"><g fill="currentColor"><rect x="6" y="6" width="5" height="20" rx="2.5"/><rect x="21" y="6" width="5" height="20" rx="2.5"/></g><rect x="6" y="13.5" width="20" height="5" rx="2.5" fill="var(--accent)"/></symbol>
+<symbol id="m2" viewBox="0 0 32 32"><rect x="5" y="5" width="10" height="10" rx="3" fill="var(--accent)"/><rect x="17" y="5" width="10" height="10" rx="3" fill="currentColor"/><rect x="5" y="17" width="10" height="10" rx="3" fill="currentColor"/><rect x="17" y="17" width="10" height="10" rx="3" fill="currentColor"/></symbol>
+<symbol id="m3" viewBox="0 0 32 32"><rect x="3" y="21" width="22" height="6" rx="3" fill="currentColor" opacity=".45"/><rect x="5" y="13.5" width="22" height="6" rx="3" fill="currentColor" opacity=".75"/><rect x="7" y="6" width="22" height="6" rx="3" fill="var(--accent)"/></symbol>
+</defs></svg>
+
+<section><p class="label">A · Ink — cool near-black, Geist, blue accent (continuity with today's azure) · mark: H-strap</p>
+<div class="panel" style="--bg:oklch(14.5% .014 262);--surf:oklch(19.5% .016 262);--surf2:oklch(17% .014 262);--ink:oklch(96% .006 250);--ink2:oklch(70% .014 255);--accent:oklch(74% .15 250);--onaccent:oklch(16% .02 255);--mono:'Geist Mono',monospace;--hfont:600 1em Geist,sans-serif;--htrack:-.035em;--hsize:clamp(44px,5.6vw,72px);--brandfont:600 17px Geist,sans-serif">
+<div class="nav"><span class="brand"><svg><use href="#m1"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span><span class="cta">Install</span></div>
+<div class="hero"><div><h1>One configuration for <em>all your AI coding tools.</em></h1>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd"><i>$</i> brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span class="link">Read the docs →</span></div></div>
+<div class="card"><span class="h">harness.yaml</span><span class="k">mcp:</span><br>&nbsp; <span class="d">github, postgres</span><br><span class="k">skills:</span><br>&nbsp; <span class="d">review, research</span><br><span class="k">permissions:</span><br>&nbsp; <span class="d">deny: [rm -rf]</span><br><br><span class="h">writes</span>.claude/ · .cursor/ · .codex/</div></div>
+<div class="meta"><div class="chips"><span style="background:oklch(14.5% .014 262);outline:1px solid #fff3"></span><span style="background:oklch(19.5% .016 262)"></span><span style="background:oklch(96% .006 250)"></span><span style="background:oklch(74% .15 250)"></span></div><small>Two rails, one config bar. Standalone glyph, no tile.</small>
+<div class="sizes"><svg width="16" height="16"><use href="#m1"/></svg><svg width="32" height="32"><use href="#m1"/></svg><svg width="64" height="64"><use href="#m1"/></svg></div></div></div></section>
+
+<section><p class="label">B · Paper — light-first cool white, Bricolage Grotesque, vermilion accent · mark: Quad</p>
+<div class="panel" style="--bg:oklch(98% .004 160);--surf:oklch(94.5% .008 160);--surf2:oklch(95.5% .006 160);--ink:oklch(20% .02 270);--ink2:oklch(45% .02 270);--accent:oklch(60% .21 33);--onaccent:#fff;--mono:'Geist Mono',monospace;--hfont:800 1em 'Bricolage Grotesque',sans-serif;--htrack:-.035em;--hsize:clamp(46px,6vw,78px);--brandfont:700 18px 'Bricolage Grotesque',sans-serif">
+<div class="nav"><span class="brand"><svg><use href="#m2"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span><span class="cta">Install</span></div>
+<div class="hero"><div><h1>One configuration for <em>all your AI coding tools.</em></h1>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd"><i>$</i> brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span class="link">Read the docs →</span></div></div>
+<div class="card"><span class="h">harness.yaml</span><span class="k">mcp:</span><br>&nbsp; <span class="d">github, postgres</span><br><span class="k">skills:</span><br>&nbsp; <span class="d">review, research</span><br><span class="k">permissions:</span><br>&nbsp; <span class="d">deny: [rm -rf]</span><br><br><span class="h">writes</span>.claude/ · .cursor/ · .codex/</div></div>
+<div class="meta"><div class="chips"><span style="background:oklch(98% .004 160);outline:1px solid #0002"></span><span style="background:oklch(94.5% .008 160)"></span><span style="background:oklch(20% .02 270)"></span><span style="background:oklch(60% .21 33)"></span></div><small>One source tile, three targets. Dark theme keeps the accent on an ink ground.</small>
+<div class="sizes"><svg width="16" height="16"><use href="#m2"/></svg><svg width="32" height="32"><use href="#m2"/></svg><svg width="64" height="64"><use href="#m2"/></svg></div></div></div></section>
+
+<section><p class="label">C · Signal — midnight navy, JetBrains Mono headline, lime accent · mark: Layers</p>
+<div class="panel" style="--bg:oklch(17% .045 268);--surf:oklch(22% .05 268);--surf2:oklch(20% .047 268);--ink:oklch(96% .01 250);--ink2:oklch(72% .035 262);--accent:oklch(88% .2 125);--onaccent:oklch(20% .05 268);--mono:'JetBrains Mono',monospace;--hfont:700 1em 'JetBrains Mono',monospace;--htrack:-.045em;--hsize:clamp(34px,4.2vw,54px);--brandfont:700 16px 'JetBrains Mono',monospace">
+<div class="nav"><span class="brand"><svg><use href="#m3"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span><span class="cta">Install</span></div>
+<div class="hero"><div><h1>One configuration for <em>all your AI coding tools.</em></h1>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd"><i>$</i> brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span class="link">Read the docs →</span></div></div>
+<div class="card"><span class="h">harness.yaml</span><span class="k">mcp:</span><br>&nbsp; <span class="d">github, postgres</span><br><span class="k">skills:</span><br>&nbsp; <span class="d">review, research</span><br><span class="k">permissions:</span><br>&nbsp; <span class="d">deny: [rm -rf]</span><br><br><span class="h">writes</span>.claude/ · .cursor/ · .codex/</div></div>
+<div class="meta"><div class="chips"><span style="background:oklch(17% .045 268);outline:1px solid #fff3"></span><span style="background:oklch(22% .05 268)"></span><span style="background:oklch(96% .01 250)"></span><span style="background:oklch(88% .2 125)"></span></div><small>Stacked configs, newest on top in accent.</small>
+<div class="sizes"><svg width="16" height="16"><use href="#m3"/></svg><svg width="32" height="32"><use href="#m3"/></svg><svg width="64" height="64"><use href="#m3"/></svg></div></div></div></section>
+
+</div></body></html>
