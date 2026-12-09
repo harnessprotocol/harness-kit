@@ -10,6 +10,7 @@ import {
   findOrphanedMarkerBlocks,
   getAllInstructionFilePaths,
   parseHarness,
+  redactFileContent,
   removeOrphanedBlocks,
   resolveTargetAlias,
   validateHarness,
@@ -189,7 +190,7 @@ async function runCompileOnce(
   if (flags.dryRun) {
     for (const file of result.files) {
       if (file.action !== "skip") {
-        console.log(formatDryRunFile(file.path, file.content));
+        console.log(formatDryRunFile(file.path, redactFileContent(file.path, file.content)));
         console.log("");
       }
     }
