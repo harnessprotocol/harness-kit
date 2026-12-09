@@ -36,6 +36,8 @@ export interface CrawlDeps {
   searchQueries?: string[];
   /** Per-item caps. Defaults to DEFAULT_CAPS. */
   caps?: Caps;
+  /** Items taken from one repo. Defaults to MAX_REPO_ITEMS; tests lower it. */
+  maxRepoItems?: number;
   /** Whole-repo extraction bounds. Defaults to DEFAULT_REPO_BOUNDS. */
   repoBounds?: RepoBounds;
   /** Per-repo wall-clock for fetch, extraction and item processing. Defaults to 120 s. */
@@ -304,7 +306,7 @@ class Crawler {
       for (const d of items) {
         if (paths.has(d.path)) continue;
         paths.add(d.path);
-        if (plans.length >= MAX_REPO_ITEMS) overflow.push(itemId(name, d.path));
+        if (plans.length >= (this.deps.maxRepoItems ?? MAX_REPO_ITEMS)) overflow.push(itemId(name, d.path));
         else plans.push(planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS));
       }
     }

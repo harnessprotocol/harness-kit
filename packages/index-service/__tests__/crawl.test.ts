@@ -937,26 +937,25 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     it("an item pushed past the per-repo cap is not marked missing and does not flap", async () => {
       const pad = (i: number) => String(i).padStart(3, "0");
-      const entries = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`skills/s${pad(i)}/SKILL.md`, skill(`s${pad(i)}`, "S")]));
+      const entries = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`skills/s${pad(i)}/SKILL.md`, skill(`s${pad(i)}`, "S")]));
       const gh = new FakeGitHub({ "o/a": { commit: "c1", files: entries } });
-      await crawl(deps(gh));
-      const last = "gh:o/a/skills/s499";
+      await crawl(deps(gh, { maxRepoItems: 5 }));
+      const last = "gh:o/a/skills/s004";
       expect(await repo.getItem(last)).toMatchObject({ status: "active" });
 
       gh.repos["o/a"] = { commit: "c2", files: { "skills/a000/SKILL.md": skill("a000", "A"), ...entries } };
-      const report = await crawl(deps(gh));
+      const report = await crawl(deps(gh, { maxRepoItems: 5 }));
       expect(report.skipped["cap:repoItems"]).toBe(1);
       expect(await repo.getItem(last)).toMatchObject({ status: "active" });
 
       gh.repos["o/a"] = { commit: "c3", files: entries };
-      await crawl(deps(gh));
+      await crawl(deps(gh, { maxRepoItems: 5 }));
       expect(await repo.getItem(last)).toMatchObject({ status: "active" });
       gh.repos["o/a"] = { commit: "c4", files: { "skills/a000/SKILL.md": skill("a000", "A"), ...entries } };
-      await crawl(deps(gh));
+      await crawl(deps(gh, { maxRepoItems: 5 }));
       expect(await repo.getItem(last)).toMatchObject({ status: "active" });
       expect((await events()).filter((e) => e.itemId === last).map((e) => e.type)).toEqual(["new-item"]);
-      // Four crawls of 500 items: slow on a Postgres CI runner.
-    }, 120_000);
+    });
 
     it("an over-bound repo can still opt out with .harness-noindex", async () => {
       const CSV = { "skills/pdf/SKILL.md": skill("pdf", "Other PDFs") };
