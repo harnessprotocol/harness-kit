@@ -1,0 +1,109 @@
+<!doctype html><html><head><meta charset="utf-8"><title>harness-kit directions 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Big+Shoulders+Display:wght@800;900&family=Unbounded:wght@600;800;900&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#77777c;font-family:'Instrument Sans',system-ui,sans-serif}
+.wrap{display:grid;gap:30px;padding:28px;max-width:1300px;margin:0 auto}
+.label{font:600 12px/1.4 'IBM Plex Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:#fff;margin:0 0 10px;max-width:90ch}
+.panel{border-radius:16px;overflow:hidden;position:relative}
+.nav{display:flex;align-items:center;gap:28px;padding:22px 44px;font-size:15px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand svg{width:30px;height:30px}
+.sub{font-size:18px;line-height:1.55;max-width:36em;margin:0 0 26px}
+.sub code{font:500 .88em 'IBM Plex Mono',monospace;padding:2px 6px;border-radius:5px}
+.cmd{display:inline-flex;align-items:center;gap:14px;font:500 14px 'IBM Plex Mono',monospace;padding:7px 7px 7px 16px;border-radius:10px}
+.cmd b{font:600 13px 'Instrument Sans',sans-serif;padding:9px 14px;border-radius:7px}
+.meta{display:flex;gap:24px;align-items:center;padding:18px 44px 22px;font:500 12px/1.5 'IBM Plex Mono',monospace}
+.sizes{display:flex;gap:14px;align-items:center;margin-left:auto}
+.row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+
+/* 1 BOARD */
+.p1{background:oklch(13% .01 250);color:oklch(90% .02 85)}
+.p1 .nav{color:oklch(70% .03 85)} .p1 .brand{color:oklch(88% .12 85);font:600 18px 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.p1 .brand svg{color:oklch(82% .16 85)}
+.p1 .inner{padding:30px 44px 20px}
+.flaprow{display:flex;gap:4px;margin-bottom:8px}
+.cell{width:clamp(36px,4.4vw,58px);height:clamp(54px,6.6vw,86px);border-radius:5px;position:relative;font:600 clamp(40px,4.9vw,64px)/clamp(54px,6.6vw,86px) 'Barlow Condensed',sans-serif;text-align:center;color:oklch(84% .16 85);background:linear-gradient(oklch(21% .012 250) 50%,oklch(17% .01 250) 50%);text-transform:uppercase}
+.cell::after{content:"";position:absolute;left:0;right:0;top:calc(50% - 1.5px);height:3px;background:oklch(9% .005 250)}
+.cell.sp{background:none}.cell.sp::after{display:none}
+.board{margin:34px 0 26px;font:500 15px/1 'IBM Plex Mono',monospace;max-width:760px}
+.board div{display:grid;grid-template-columns:200px 200px 1fr;padding:12px 0;color:oklch(84% .16 85);letter-spacing:.04em;background:linear-gradient(90deg,oklch(17% .01 250),oklch(17% .01 250)) bottom/100% 3px no-repeat}
+.board div:first-child{color:oklch(60% .03 85);font-size:12px}
+.board i{font-style:normal;color:oklch(78% .15 150)}
+.p1 .sub{color:oklch(74% .03 85)} .p1 .sub code{background:oklch(20% .012 250);color:oklch(88% .1 85)}
+.p1 .cmd{background:oklch(20% .012 250);color:oklch(90% .02 85)} .p1 .cmd b{background:oklch(84% .16 85);color:oklch(14% .01 250)}
+.p1 .meta{background:oklch(10.5% .008 250);color:oklch(64% .03 85)}
+
+/* 2 GLITCH */
+.p2{background:oklch(41% .22 268);color:oklch(94% .035 268)}
+.p2 .brand{font:800 22px 'Big Shoulders Display',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.p2 .nav{color:oklch(86% .06 268)}
+.p2 .inner{padding:70px 44px 30px 120px}
+.g{position:relative;display:block;font:900 clamp(78px,11.2vw,150px)/.84 'Big Shoulders Display',sans-serif;text-transform:uppercase;letter-spacing:-.005em;white-space:nowrap}
+.g::before,.g::after{content:attr(data-t);position:absolute;left:0;top:0;white-space:nowrap}
+.g{isolation:isolate}.g::before{z-index:-1;color:oklch(78% .15 215);transform:translateX(9px);clip-path:inset(var(--a1) 0 var(--b1) 0)}
+.g::after{z-index:-1;color:oklch(24% .14 270);transform:translateX(-8px);clip-path:inset(var(--a2) 0 var(--b2) 0)}
+.g:nth-child(1){--a1:20%;--b1:62%;--a2:64%;--b2:14%}
+.g:nth-child(2){--a1:55%;--b1:25%;--a2:10%;--b2:74%;margin-left:-70px}
+.g:nth-child(3){--a1:34%;--b1:48%;--a2:70%;--b2:8%;margin-left:48px}
+.p2 .lower{display:grid;grid-template-columns:1.5fr .5fr;gap:40px;margin-top:46px;align-items:end;padding-left:0}
+.p2 .sub{color:oklch(88% .05 268);margin:0 0 22px} .p2 .sub code{background:oklch(33% .2 268);color:#fff}
+.p2 .cmd{white-space:nowrap;background:oklch(94% .035 268);color:oklch(25% .16 268)} .p2 .cmd b{background:oklch(41% .22 268);color:#fff}
+.p2 .tools{font:500 13px/2 'IBM Plex Mono',monospace;color:oklch(86% .06 268)} .p2 .tools span{color:oklch(94% .035 268)}
+.p2 .meta{background:oklch(33% .2 268);color:oklch(84% .07 268)}
+.p2 .brand svg,.p2 .sizes svg{color:oklch(94% .035 268)}
+
+/* 3 INFLATABLE */
+.p3{background:oklch(95.5% .035 355);color:oklch(30% .13 355)}
+.p3 .brand{font:800 17px Unbounded,sans-serif} .p3 .nav{color:oklch(42% .12 355)}
+.p3 .inner{padding:40px 44px 14px}
+h3.big{margin:0;font:900 clamp(34px,5.1vw,70px)/1.08 Unbounded,sans-serif;letter-spacing:-.02em;max-width:18ch;background:linear-gradient(180deg,oklch(78% .2 355) 0%,oklch(60% .26 355) 46%,oklch(47% .24 355) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 8px 0 oklch(80% .12 355 / .55))}
+.p3 .sub{color:oklch(36% .1 355);margin:30px 0 24px} .p3 .sub code{background:oklch(90% .06 355);color:oklch(36% .15 355)}
+.p3 .cmd{background:oklch(60% .26 355);color:#fff} .p3 .cmd b{background:#fff;color:oklch(45% .24 355)}
+.pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px;max-width:900px}
+.pill{font:700 14px Unbounded,sans-serif;padding:13px 22px;border-radius:999px;color:#fff;background:radial-gradient(120% 140% at 30% 12%,oklch(80% .17 355) 0 8%,oklch(62% .25 355) 40%,oklch(48% .24 355) 100%);box-shadow:0 6px 0 oklch(80% .12 355 / .6)}
+.pill.o{background:oklch(98% .02 355);color:oklch(48% .22 355);box-shadow:0 6px 0 oklch(86% .08 355)}
+.p3 .meta{background:oklch(90% .06 355);color:oklch(40% .12 355)}
+</style></head><body><div class="wrap">
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff82b6"/><stop offset=".5" stop-color="#e8266f"/><stop offset="1" stop-color="#b0124f"/></linearGradient>
+<clipPath id="c1"><rect y="0" width="40" height="11.5"/></clipPath><clipPath id="c2"><rect y="11.5" width="40" height="7.5"/></clipPath><clipPath id="c3"><rect y="19" width="40" height="13"/></clipPath>
+<g id="hh"><rect x="6" y="3" width="7.5" height="26"/><rect x="18.5" y="3" width="7.5" height="26"/><rect x="6" y="12.5" width="20" height="7"/></g>
+<symbol id="l1" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="currentColor"/><g fill="none" stroke="#0e0f11" stroke-width="3.6"><path d="M11.5 5.5V26.5"/><path d="M11.5 18.5C11.5 11 21 11 21 18.5V26.5"/></g><rect y="15.2" width="32" height="1.6" fill="#0e0f11"/></symbol>
+<symbol id="l2" viewBox="0 0 32 32"><g fill="currentColor"><g clip-path="url(#c1)"><use href="#hh"/></g><g clip-path="url(#c2)"><use href="#hh" x="3.5"/></g><g clip-path="url(#c3)"><use href="#hh" x="-1"/></g></g></symbol>
+<symbol id="l3" viewBox="0 0 32 32"><g fill="url(#pg)"><rect x="3" y="3" width="9" height="26" rx="4.5"/><rect x="20" y="3" width="9" height="26" rx="4.5"/><rect x="7" y="12" width="18" height="8.5" rx="4.25"/></g><g fill="#fff" opacity=".6"><rect x="5.3" y="5.5" width="2.2" height="9" rx="1.1"/><rect x="22.3" y="5.5" width="2.2" height="9" rx="1.1"/><rect x="10" y="13.5" width="8" height="2" rx="1"/></g></symbol>
+</defs></svg>
+
+<section><p class="label">1 · Departure board — screen method, board's own colors, one big shape. The config is the flight; each tool is a gate.</p>
+<div class="panel p1">
+<div class="nav"><span class="brand"><svg><use href="#l1"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span></div>
+<div class="inner"><div id="flaps"></div>
+<div class="board"><div><span>Tool</span><span>Writes to</span><span>Status</span></div><div><span>Claude Code</span><span>.claude/</span><i>Written</i></div><div><span>Cursor</span><span>.cursor/</span><i>Written</i></div><div><span>Codex</span><span>.codex/</span><i>Written</i></div></div>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="row"><div class="cmd">$ brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div><span>Read the docs</span></div></div>
+<div class="meta"><span>Mark: a flap cell with the h split at the hinge. Amber tile, ink letter, no outline.</span><div class="sizes" style="color:oklch(82% .16 85)"><svg width="16" height="16"><use href="#l1"/></svg><svg width="32" height="32"><use href="#l1"/></svg><svg width="64" height="64"><use href="#l1"/></svg></div></div></div></section>
+
+<section><p class="label">2 · Glitched frame — one hue in charge, tall condensed type, low and off center. One file, rendered once per tool, each copy slipped a little.</p>
+<div class="panel p2">
+<div class="nav"><span class="brand"><svg><use href="#l2"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span></div>
+<div class="inner"><span class="g" data-t="One configuration">One configuration</span><span class="g" data-t="for all your">for all your</span><span class="g" data-t="AI coding tools.">AI coding tools.</span>
+<div class="lower"><div><p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="cmd">$ brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div></div>
+<div class="tools">harness.yaml<br>&nbsp;&nbsp;→ <span>.claude/</span><br>&nbsp;&nbsp;→ <span>.cursor/</span><br>&nbsp;&nbsp;→ <span>.codex/</span></div></div></div>
+<div class="meta"><span>Mark: condensed H cut in three bands, the middle band slipped right.</span><div class="sizes"><svg width="16" height="16"><use href="#l2"/></svg><svg width="32" height="32"><use href="#l2"/></svg><svg width="64" height="64"><use href="#l2"/></svg></div></div></div></section>
+
+<section><p class="label">3 · Inflatable — one ink, very wide type, a crowd of small parts. The harness is padded webbing; the tools get sorted into pillows.</p>
+<div class="panel p3">
+<div class="nav"><span class="brand"><svg><use href="#l3"/></svg>harness-kit</span><span>Docs</span><span>Marketplace</span><span>Explore</span></div>
+<div class="inner"><h3 class="big">One configuration for all your AI coding tools.</h3>
+<p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+<div class="cmd">$ brew install --cask harnessprotocol/tap/harness-kit <b>Copy</b></div>
+<div class="pills"><span class="pill o">harness.yaml</span><span class="pill">Claude Code</span><span class="pill">Cursor</span><span class="pill">Codex</span><span class="pill">Gemini CLI</span><span class="pill">Copilot</span><span class="pill">Windsurf</span></div></div>
+<div class="meta" style="margin-top:34px"><span>Mark: the H-strap as padded webbing, two rails and a bar.</span><div class="sizes"><svg width="16" height="16"><use href="#l3"/></svg><svg width="32" height="32"><use href="#l3"/></svg><svg width="64" height="64"><use href="#l3"/></svg></div></div></div></section>
+
+</div>
+<script>
+const rows=["One configuration","for all your AI","coding tools."],box=document.getElementById('flaps');
+for(const r of rows){const d=document.createElement('div');d.className='flaprow';for(const ch of r){const c=document.createElement('span');c.className='cell'+(ch===' '?' sp':'');c.textContent=ch===' '?'':ch;d.appendChild(c)}box.appendChild(d)}
+</script></body></html>

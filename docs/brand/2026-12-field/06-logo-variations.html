@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harness-kit: logo variations in Field</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e6ebe3; color: #0f1f15; font: 15px/1.5 'Schibsted Grotesk', system-ui, sans-serif; }
+  .page { max-width: 1400px; margin: 0 auto; padding: 40px 32px 80px; }
+  .page > h1 { font-weight: 700; font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .page > p { margin: 0 0 28px; color: #43544a; max-width: 80ch; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #f2f5f0; border-radius: 16px; padding: 22px; display: grid; gap: 18px; color: #0f1f15; --acc: #0f7a45; }
+  .lock { display: flex; align-items: center; gap: 10px; }
+  .lock svg { width: 30px; height: 30px; }
+  .lock span { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+  .sizes { display: flex; align-items: end; gap: 18px; }
+  .tile { width: 88px; height: 88px; border-radius: 20px; background: #0f1f15; color: #eaf3e6; --acc: #c6f06a; display: grid; place-items: center; }
+  .tile svg { width: 60px; height: 60px; }
+  .tile.lime { background: #c6f06a; color: #0f1f15; --acc: #0f7a45; }
+  .fav { display: flex; align-items: center; gap: 6px; background: #fff; border-radius: 8px; padding: 6px 10px; font-size: 12px; color: #43544a; }
+  .card h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .card p { margin: 2px 0 0; color: #43544a; font-size: 14px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- 1. Carabiner H, as in round 6 -->
+  <symbol id="m1" viewBox="0 0 40 40">
+    <rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="currentColor" stroke-width="4"/>
+    <path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path d="M16 20 H24" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 2. Carabiner H, the open gate in accent -->
+  <symbol id="m2" viewBox="0 0 40 40">
+    <rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="currentColor" stroke-width="4"/>
+    <path d="M24 24 V29.5 a5.5 5.5 0 0 0 11 0 v-19 a5.5 5.5 0 0 0 -11 0 V12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path d="M16 20 H21" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path d="M24 24 L29.5 14" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <!-- 3. One D carabiner, gate swung open -->
+  <symbol id="m3" viewBox="0 0 40 40">
+    <path d="M9 25 V28 a6 6 0 0 0 6 6 H22 a10 10 0 0 0 10 -10 V16 a10 10 0 0 0 -10 -10 H15 a6 6 0 0 0 -6 6 V13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M9 25 L16 15" stroke="var(--acc)" stroke-width="4.5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 4. Locking carabiner, screw sleeve in accent -->
+  <symbol id="m4" viewBox="0 0 40 40">
+    <path d="M15 6 H22 a10 10 0 0 1 10 10 V24 a10 10 0 0 1 -10 10 H15 a6 6 0 0 1 -6 -6 V12 a6 6 0 0 1 6 -6 Z" fill="none" stroke="currentColor" stroke-width="4.5"/>
+    <rect x="5" y="15" width="8" height="12" rx="2.5" fill="var(--acc)"/>
+  </symbol>
+  <!-- 5. Quickdraw: two carabiners and a sling -->
+  <symbol id="m5" viewBox="0 0 40 40">
+    <rect x="12" y="2.5" width="16" height="12" rx="6" fill="none" stroke="currentColor" stroke-width="3.6"/>
+    <rect x="16" y="11" width="8" height="18" rx="3" fill="var(--acc)"/>
+    <path d="M12 31 v1 a6 6 0 0 0 6 6 h4 a6 6 0 0 0 6 -6 v-1 a6 6 0 0 0 -6 -6 h-4" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>
+  </symbol>
+  <!-- 6. Two carabiners clipped together -->
+  <symbol id="m6" viewBox="0 0 40 40">
+    <rect x="3" y="11" width="22" height="18" rx="9" fill="none" stroke="currentColor" stroke-width="4"/>
+    <rect x="15" y="11" width="22" height="18" rx="9" fill="none" stroke="var(--acc)" stroke-width="4"/>
+    <path d="M16.78 11.03 A9 9 0 0 1 22.36 13.64" fill="none" stroke="currentColor" stroke-width="4"/>
+  </symbol>
+  <!-- 7. Webbing H with a bartack stitch -->
+  <symbol id="m7" viewBox="0 0 40 40">
+    <rect x="6" y="5" width="9" height="30" rx="2.5" fill="currentColor"/>
+    <rect x="25" y="5" width="9" height="30" rx="2.5" fill="currentColor"/>
+    <rect x="14" y="15" width="12" height="10" fill="currentColor"/>
+    <polyline points="15,17 17,23 19,17 21,23 23,17 25,23" fill="none" stroke="var(--acc)" stroke-width="1.8" stroke-linejoin="round"/>
+  </symbol>
+  <!-- 8. Lowercase h whose right leg is the gate -->
+  <symbol id="m8" viewBox="0 0 40 40">
+    <path d="M11 4 V36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M11 21 a9 9 0 0 1 18 0 V24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M29 29.5 V36" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 9. Carabiner k: the stem and a gate leaning out -->
+  <symbol id="m9" viewBox="0 0 40 40">
+    <path d="M10 5 V35" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M10 22 L22 22 a7 7 0 0 0 7 -7 V12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M17 22 L29 35" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<div class="page">
+  <h1>Logo variations for Field</h1>
+  <p>All in the B palette and type. Each card shows the nav lockup, the favicon at 16px and 24px, and the app icon on pine and on lime. Most stay with the carabiner; 7 to 9 try other gear and letterforms.</p>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+  const marks = [
+    ['m1', '1. Carabiner H', 'Round 6 as drawn: two carabiners and a bar, right gate open.'],
+    ['m2', '2. H, gate swinging', 'Same H, the open gate drawn swinging in the accent colour.'],
+    ['m3', '3. Single carabiner', 'One D-shaped carabiner, gate open. Simplest of the set.'],
+    ['m4', '4. Locking carabiner', 'Closed D with the screw sleeve in the accent. Reads as locked, safe.'],
+    ['m5', '5. Quickdraw', 'Two carabiners joined by a sling: the piece that connects rope to wall.'],
+    ['m6', '6. Clipped pair', 'Two carabiners linked, one in each colour.'],
+    ['m7', '7. Webbing H', 'An H cut from strap webbing, with the zigzag stitch that holds a harness together.'],
+    ['m8', '8. Gate h', 'A lowercase h whose right leg is a gate, in the accent colour.'],
+    ['m9', '9. Gate k', 'A lowercase k: the stem and a gate leaning out.'],
+  ];
+  const use = (id, size) => `<svg viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  document.getElementById('grid').innerHTML = marks.map(([id, name, note]) => `
+    <div class="card">
+      <div class="lock">${use(id, 30)}<span>harness-kit</span></div>
+      <div class="sizes">
+        <div class="fav">${use(id, 16)} ${use(id, 24)}</div>
+        <div class="tile">${use(id, 60)}</div>
+        <div class="tile lime">${use(id, 60)}</div>
+      </div>
+      <div><h2>${name}</h2><p>${note}</p></div>
+    </div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harness-kit: new directions (round 9)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e6ebe3; color: #0f1f15; font: 15px/1.5 'Schibsted Grotesk', system-ui, sans-serif; }
+  .page { max-width: 1440px; margin: 0 auto; padding: 40px 32px 80px; }
+  .page > h1 { font-weight: 700; font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .page > p { margin: 0 0 32px; color: #43544a; max-width: 80ch; }
+  .fam { margin: 0 0 40px; }
+  .fam-head { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+  .fam-head .orig { width: 40px; height: 40px; border-radius: 10px; background: #f2f5f0; display: grid; place-items: center; color: #0f1f15; --acc: #0f7a45; }
+  .fam-head .orig svg { width: 28px; height: 28px; }
+  .fam-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .fam-head span { color: #43544a; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 1200px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #f2f5f0; border-radius: 16px; overflow: hidden; color: #0f1f15; --acc: #0f7a45; display: grid; align-content: start; }
+  .hero { display: grid; place-items: center; height: 168px; }
+  .hero svg { width: 112px; height: 112px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; }
+  .lock { display: flex; align-items: center; gap: 9px; }
+  .lock svg { width: 28px; height: 28px; }
+  .lock span { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+  .dark { background: #0f1f15; color: #eaf3e6; --acc: #c6f06a; }
+  .sizes { display: flex; align-items: center; gap: 10px; padding: 14px 18px 4px; }
+  .fav { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 8px; padding: 7px 10px; }
+  .tile { width: 52px; height: 52px; border-radius: 13px; background: #0f1f15; color: #eaf3e6; --acc: #c6f06a; display: grid; place-items: center; }
+  .tile svg { width: 36px; height: 36px; }
+  .tile.lime { background: #c6f06a; color: #0f1f15; --acc: #0f7a45; }
+  .meta { padding: 10px 18px 18px; }
+  .meta h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .meta p { margin: 2px 0 0; color: #43544a; font-size: 13.5px; line-height: 1.45; }
+
+  .card, .fav { --acc2: #5fae4e; --cut: #f2f5f0; --band: #c6f06a; }
+  .fav { --cut: #fff; }
+  .dark, .tile { --acc2: #3f9d63; --cut: #0f1f15; --band: #0f7a45; }
+  .tile.lime { --acc2: #f2f5f0; --cut: #c6f06a; --band: #f2f5f0; }
+  .word { font-weight: 800; font-size: 19px; letter-spacing: -0.02em; display: inline-flex; align-items: center; }
+  .word i { display: inline-block; width: 15px; height: 7px; border-radius: 4px; background: var(--acc); margin: 2px 3px 0; }
+  .hero .word { font-size: 40px; } .hero .word i { width: 30px; height: 13px; border-radius: 7px; margin: 5px 5px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hy" viewBox="0 0 40 40"><rect x="5" y="14" width="30" height="12" rx="6" fill="var(--acc)"/></symbol>
+  <symbol id="tg" viewBox="0 0 40 40">
+    <g fill="currentColor">
+      <path d="M6.50 5.50 L33.50 5.50 L20.00 19.00 Z"/><path d="M5.50 6.50 L19.00 20.00 L5.50 33.50 Z"/><path d="M34.30 21.40 L34.30 34.30 L21.40 34.30 Z"/><path d="M6.50 34.50 L12.50 28.50 L18.50 34.50 Z"/><path d="M21.00 20.00 L27.00 14.00 L27.00 26.00 Z"/><path d="M34.48 6.57 L34.48 19.48 L28.02 25.93 L28.02 13.03 Z"/>
+    </g>
+    <path d="M20.00 21.31 L26.15 27.46 L20.00 33.61 L13.85 27.46 Z" fill="var(--acc)"/>
+  </symbol>
+  <symbol id="st" viewBox="0 0 40 40">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+      <path d="M7 5 V35" stroke="currentColor"/>
+      <path d="M11.8 16.6 C13 15.6 14.3 15 15.6 15 C18.4 15 19.5 17.2 19.5 20.5 V35" stroke="currentColor"/>
+      <path d="M25.5 5 V35" stroke="currentColor"/>
+      <path d="M30 22.5 L35.5 15.5" stroke="var(--acc)"/>
+      <path d="M30.2 26.5 L35.5 35" stroke="var(--acc)"/>
+    </g>
+  </symbol>
+  <symbol id="pr" viewBox="0 0 40 40">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 23.5 L12.4 21" stroke="currentColor" stroke-width="3.2"/>
+      <path d="M20 7.5 L32.5 30.5 H7.5 Z" stroke="currentColor" stroke-width="4"/>
+      <path d="M25.6 17 L37.5 11.5" stroke="currentColor" stroke-width="3.2"/>
+      <path d="M27.6 21 H37.5" stroke="var(--acc)" stroke-width="3.2"/>
+      <path d="M29.6 25 L37.5 30.5" stroke="var(--acc2)" stroke-width="3.2"/>
+    </g>
+  </symbol>
+  <symbol id="tf" viewBox="0 0 40 40">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 5.5 V17 a6 6 0 0 0 12 0 V5.5" stroke="currentColor" stroke-width="4.5"/>
+      <path d="M20 23 V35" stroke="currentColor" stroke-width="5.5"/>
+      <path d="M8.5 7 Q6 11.25 8.5 15.5 M31.5 7 Q34 11.25 31.5 15.5" stroke="var(--acc)" stroke-width="2.8"/>
+    </g>
+  </symbol>
+  <symbol id="ws" viewBox="0 0 40 40">
+    <path d="M36.90 20.00 L36.72 20.88 L36.23 21.71 L35.53 22.46 L34.74 23.13 L34.02 23.76 L33.48 24.38 L33.18 25.06 L33.13 25.84 L33.24 26.75 L33.42 27.75 L33.53 28.79 L33.46 29.78 L33.12 30.62 L32.51 31.26 L31.66 31.66 L30.66 31.84 L29.62 31.88 L28.63 31.87 L27.76 31.95 L27.05 32.21 L26.47 32.70 L25.97 33.41 L25.48 34.27 L24.92 35.15 L24.27 35.93 L23.50 36.46 L22.64 36.67 L21.74 36.54 L20.84 36.11 L20.00 35.50 L19.22 34.84 L18.50 34.29 L17.79 33.94 L17.05 33.86 L16.24 34.02 L15.34 34.33 L14.37 34.67 L13.36 34.91 L12.40 34.92 L11.55 34.64 L10.88 34.05 L10.41 33.21 L10.11 32.22 L9.92 31.20 L9.74 30.26 L9.47 29.48 L9.03 28.88 L8.38 28.44 L7.53 28.10 L6.58 27.75 L5.62 27.33 L4.81 26.77 L4.24 26.05 L3.99 25.20 L4.07 24.27 L4.42 23.31 L4.91 22.39 L5.40 21.53 L5.77 20.75 L5.90 20.00 L5.77 19.25 L5.40 18.47 L4.91 17.61 L4.42 16.69 L4.07 15.73 L3.99 14.80 L4.24 13.95 L4.81 13.23 L5.62 12.67 L6.58 12.25 L7.53 11.90 L8.38 11.56 L9.03 11.12 L9.47 10.52 L9.74 9.74 L9.92 8.80 L10.11 7.78 L10.41 6.79 L10.88 5.95 L11.55 5.36 L12.40 5.08 L13.36 5.09 L14.37 5.33 L15.34 5.67 L16.24 5.98 L17.05 6.14 L17.79 6.06 L18.50 5.71 L19.22 5.16 L20.00 4.50 L20.84 3.89 L21.74 3.46 L22.64 3.33 L23.50 3.54 L24.27 4.07 L24.92 4.85 L25.48 5.73 L25.97 6.59 L26.47 7.30 L27.05 7.79 L27.76 8.05 L28.63 8.13 L29.62 8.12 L30.66 8.16 L31.66 8.34 L32.51 8.74 L33.12 9.38 L33.46 10.22 L33.53 11.21 L33.42 12.25 L33.24 13.25 L33.13 14.16 L33.18 14.94 L33.48 15.62 L34.02 16.24 L34.74 16.87 L35.53 17.54 L36.23 18.29 L36.72 19.12 Z" fill="var(--acc)"/>
+    <circle cx="20" cy="20" r="9.5" fill="none" stroke="var(--cut)" stroke-width="2"/>
+    <circle cx="20" cy="16.2" r="2.2" fill="var(--cut)"/><circle cx="20" cy="23.8" r="2.2" fill="var(--cut)"/>
+  </symbol>
+  <symbol id="ac" viewBox="0 0 40 40">
+    <g stroke-linejoin="round" stroke-width="1.5">
+      <path d="M4 9 L15 13 V33 L4 29 Z" fill="currentColor" stroke="currentColor"/>
+      <path d="M15 13 L26 9 V29 L15 33 Z" fill="var(--acc)" stroke="var(--acc)"/>
+      <path d="M26 9 L37 13 V33 L26 29 Z" fill="currentColor" stroke="currentColor"/>
+    </g>
+  </symbol>
+  <symbol id="us" viewBox="0 0 40 40">
+    <circle cx="20" cy="20" r="16" fill="currentColor"/>
+    <circle cx="13" cy="15.5" r="3.4" fill="var(--cut)"/>
+    <rect x="23.6" y="10" width="4.4" height="11" rx="2.2" fill="var(--cut)"/>
+    <path d="M14 24.5 V29.5 H25" fill="none" stroke="var(--acc2)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="bd" viewBox="0 0 40 40">
+    <rect x="13" y="4" width="23" height="16" rx="4" fill="var(--acc2)"/>
+    <rect x="8.5" y="11.5" width="23" height="16" rx="4" fill="var(--acc)"/>
+    <rect x="4" y="19" width="23" height="16" rx="4" fill="currentColor"/>
+    <path d="M19 3 V37" stroke="var(--band)" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="mc" viewBox="0 0 40 40">
+    <path d="M20 6.5 C30.5 6.5 35.5 12 35.5 22 C35.5 31.5 29.5 35.5 20 35.5 C10.5 35.5 4.5 31.5 4.5 22 C4.5 12 9.5 6.5 20 6.5 Z" fill="currentColor"/>
+    <rect x="18" y="15" width="4.4" height="9" rx="2.2" fill="var(--cut)"/>
+    <rect x="26" y="15" width="4.4" height="9" rx="2.2" fill="var(--cut)"/>
+    <path d="M14 7 Q15 3.5 19 2.8" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="mt" viewBox="0 0 40 40">
+    <rect x="-3.25" y="-22" width="6.5" height="24" rx="3.25" fill="var(--acc2)" transform="translate(8 30) rotate(62)"/>
+    <rect x="-3.25" y="-22" width="6.5" height="24" rx="3.25" fill="var(--acc)" transform="translate(8 30) rotate(28)"/>
+    <rect x="3" y="25" width="34" height="10" rx="5" fill="currentColor"/>
+    <circle cx="8" cy="30" r="2" fill="var(--cut)"/>
+  </symbol>
+  <symbol id="eh" viewBox="0 0 40 40">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+      <g stroke="var(--acc2)" transform="translate(5 -3)"><path d="M10 6 V33"/><path d="M10 20.5 C10 15.5 13.5 12.5 17.75 12.5 S25.5 15.5 25.5 20.5 V33"/></g>
+      <g stroke="var(--acc)" transform="translate(2.5 -1.5)"><path d="M10 6 V33"/><path d="M10 20.5 C10 15.5 13.5 12.5 17.75 12.5 S25.5 15.5 25.5 20.5 V33"/></g>
+      <g stroke="currentColor"><path d="M10 6 V33"/><path d="M10 20.5 C10 15.5 13.5 12.5 17.75 12.5 S25.5 15.5 25.5 20.5 V33"/></g>
+    </g>
+  </symbol>
+</svg>
+<div class="page">
+  <h1>New directions, round 9</h1>
+  <p>No climbing gear. Twelve ideas from different starting points: type, objects, geometry, a character. Each says the same thing its own way: one file, written out to each of your AI coding tools.</p>
+  <div id="fams"></div>
+</div>
+<script>
+  const fams = [
+    ['Type', 'The name and the file do the work.', [
+      ['hy', 'Hyphen', 'The hyphen in harness-kit becomes the mark: the piece that joins two things. No separate symbol.'],
+      ['st', 'Stencil hk', 'h and k cut as a stencil. A stencil makes the same shape every time you use it.'],
+      ['eh', 'Echo h', 'One h printed three times, slightly off register. One file, written out again and again.'],
+      ['ws', 'Seal', 'A wax seal with a yaml colon pressed in. The source of truth, signed.'],
+    ]],
+    ['Objects', 'Something you could hold.', [
+      ['tf', 'Tuning fork', 'Strike it once and everything nearby rings at the same pitch. Keeps your tools in tune.'],
+      ['mt', 'Multi-tool', 'One handle, several blades. A kit in one piece.'],
+      ['us', 'Universal socket', 'Three different holes in one face: one fitting for each tool.'],
+      ['bd', 'Bundle', 'Three cards held by one band. Literally a kit.'],
+    ]],
+    ['Geometry and character', 'Abstract shapes, and one with a face.', [
+      ['tg', 'Tangram', 'Seven pieces that can make any shape. One set, laid out to fit each tool.'],
+      ['pr', 'Prism', 'One line in, three out.'],
+      ['ac', 'Fold', 'One sheet folded three ways. The same file, seen from each side.'],
+      ['mc', 'Kit, a character', 'A small creature with a sprout. Gives the brand a face for docs, errors and empty states.'],
+    ]],
+  ];
+  const use = (id, s) => `<svg viewBox="0 0 40 40" width="${s}" height="${s}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  const lock = id => id === 'hy' ? `<span class="word">harness<i></i>kit</span>` : `<div class="lock">${use(id, 28)}<span>harness-kit</span></div>`;
+  document.getElementById('fams').innerHTML = fams.map(([title, sub, marks]) => `
+    <section class="fam">
+      <div class="fam-head"><h2>${title}</h2><span>${sub}</span></div>
+      <div class="grid">${marks.map(([id, name, note]) => `
+        <div class="card">
+          <div class="hero">${id === 'hy' ? lock(id) : use(id, 112)}</div>
+          <div class="row">${lock(id)}</div>
+          <div class="row dark">${lock(id)}</div>
+          <div class="sizes">
+            <div class="fav">${use(id, 16)}${use(id, 24)}${use(id, 32)}</div>
+            <div class="tile">${use(id, 36)}</div>
+            <div class="tile lime">${use(id, 36)}</div>
+          </div>
+          <div class="meta"><h3>${name}</h3><p>${note}</p></div>
+        </div>`).join('')}
+      </div>
+    </section>`).join('');
+</script>
+</body>
+</html>

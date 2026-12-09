@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harness-kit: logo refinements (round 7)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e6ebe3; color: #0f1f15; font: 15px/1.5 'Schibsted Grotesk', system-ui, sans-serif; }
+  .page { max-width: 1440px; margin: 0 auto; padding: 40px 32px 80px; }
+  .page > h1 { font-weight: 700; font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .page > p { margin: 0 0 32px; color: #43544a; max-width: 80ch; }
+  .fam { margin: 0 0 40px; }
+  .fam-head { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+  .fam-head .orig { width: 40px; height: 40px; border-radius: 10px; background: #f2f5f0; display: grid; place-items: center; color: #0f1f15; --acc: #0f7a45; }
+  .fam-head .orig svg { width: 28px; height: 28px; }
+  .fam-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .fam-head span { color: #43544a; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 1200px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #f2f5f0; border-radius: 16px; overflow: hidden; color: #0f1f15; --acc: #0f7a45; display: grid; align-content: start; }
+  .hero { display: grid; place-items: center; height: 168px; }
+  .hero svg { width: 112px; height: 112px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; }
+  .lock { display: flex; align-items: center; gap: 9px; }
+  .lock svg { width: 28px; height: 28px; }
+  .lock span { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+  .dark { background: #0f1f15; color: #eaf3e6; --acc: #c6f06a; }
+  .sizes { display: flex; align-items: center; gap: 10px; padding: 14px 18px 4px; }
+  .fav { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 8px; padding: 7px 10px; }
+  .tile { width: 52px; height: 52px; border-radius: 13px; background: #0f1f15; color: #eaf3e6; --acc: #c6f06a; display: grid; place-items: center; }
+  .tile svg { width: 36px; height: 36px; }
+  .tile.lime { background: #c6f06a; color: #0f1f15; --acc: #0f7a45; }
+  .meta { padding: 10px 18px 18px; }
+  .meta h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .meta p { margin: 2px 0 0; color: #43544a; font-size: 13.5px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="c6a"><circle cx="15.3" cy="26" r="4.2"/></clipPath>
+    <clipPath id="c6b"><circle cx="23" cy="16" r="4"/></clipPath>
+    <clipPath id="c6c"><circle cx="18.1" cy="28.4" r="4.2"/></clipPath>
+    <clipPath id="cx1"><circle cx="20" cy="24" r="3.4"/></clipPath>
+    <clipPath id="c8d"><rect x="20" y="24" width="20" height="5"/></clipPath>
+  </defs>
+
+  <!-- originals for reference -->
+  <symbol id="o1" viewBox="0 0 40 40">
+    <rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="currentColor" stroke-width="4"/>
+    <path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path d="M16 20 H24" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="o6" viewBox="0 0 40 40">
+    <rect x="3" y="11" width="22" height="18" rx="9" fill="none" stroke="currentColor" stroke-width="4"/>
+    <rect x="15" y="11" width="22" height="18" rx="9" fill="none" stroke="var(--acc)" stroke-width="4"/>
+    <path d="M16.78 11.03 A9 9 0 0 1 22.36 13.64" fill="none" stroke="currentColor" stroke-width="4"/>
+  </symbol>
+  <symbol id="o8" viewBox="0 0 40 40">
+    <path d="M11 4 V36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M11 21 a9 9 0 0 1 18 0 V24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M29 29.5 V36" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- 1a. D-shaped legs, gate on the outside edge, swung in -->
+  <symbol id="a1" viewBox="0 0 40 40">
+    <path d="M10 4.5 H12.5 A3 3 0 0 1 15.5 7.5 V32.5 A3 3 0 0 1 12.5 35.5 H10 A5.5 5.5 0 0 1 4.5 30 V10 A5.5 5.5 0 0 1 10 4.5 Z" fill="none" stroke="currentColor" stroke-width="4"/>
+    <path d="M35.5 30 A5.5 5.5 0 0 1 30 35.5 H27.5 A3 3 0 0 1 24.5 32.5 V7.5 A3 3 0 0 1 27.5 4.5 H30 A5.5 5.5 0 0 1 35.5 10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path d="M35.5 30 L33 12.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    <path d="M15.5 20 H24.5" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 1b. Leaning H -->
+  <symbol id="a2" viewBox="0 0 40 40">
+    <g transform="translate(3.6 0) skewX(-10)">
+      <rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="currentColor" stroke-width="4"/>
+      <path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      <path d="M16 20 H24" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </symbol>
+  <!-- 1c. H on a sling: a strap passes through two carabiners -->
+  <symbol id="a3" viewBox="0 0 40 40">
+    <rect x="8.5" y="16" width="23" height="8" rx="1.5" fill="var(--acc)"/>
+    <rect x="5" y="4.5" width="11" height="31" rx="5.5" fill="none" stroke="currentColor" stroke-width="4"/>
+    <path d="M35 12.5 V10 a5.5 5.5 0 0 0 -11 0 v20 a5.5 5.5 0 0 0 11 0 V17" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <!-- 1d. Solid H -->
+  <symbol id="a4" viewBox="0 0 40 40">
+    <path fill="currentColor" fill-rule="evenodd" d="M10.5 3.5 a6.5 6.5 0 0 1 6.5 6.5 V30 a6.5 6.5 0 0 1 -13 0 V10 a6.5 6.5 0 0 1 6.5 -6.5 Z M10.5 10 a2 2 0 0 0 -2 2 V28 a2 2 0 0 0 4 0 V12 a2 2 0 0 0 -2 -2 Z"/>
+    <path fill="currentColor" fill-rule="evenodd" d="M29.5 3.5 a6.5 6.5 0 0 1 6.5 6.5 V30 a6.5 6.5 0 0 1 -13 0 V10 a6.5 6.5 0 0 1 6.5 -6.5 Z M29.5 10 a2 2 0 0 0 -2 2 V28 a2 2 0 0 0 4 0 V12 a2 2 0 0 0 -2 -2 Z"/>
+    <rect x="15" y="17" width="10" height="6" rx="1.5" fill="var(--acc)"/>
+  </symbol>
+
+  <!-- 6a. Clipped pair, staggered, real over-under -->
+  <symbol id="b1" viewBox="0 0 40 40">
+    <path d="M3 18 V16 a7 7 0 0 1 7 -7 H18 a7 7 0 0 1 7 7 V19 a7 7 0 0 1 -7 7 H10 a7 7 0 0 1 -7 -7" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <rect x="15" y="14" width="22" height="17" rx="7" fill="none" stroke="var(--acc)" stroke-width="4"/>
+    <g clip-path="url(#c6a)"><rect x="3" y="9" width="22" height="17" rx="7" fill="none" stroke="currentColor" stroke-width="4"/></g>
+  </symbol>
+  <!-- 6b. Hanging pair -->
+  <symbol id="b2" viewBox="0 0 40 40">
+    <rect x="17" y="16" width="14" height="22" rx="7" fill="none" stroke="var(--acc)" stroke-width="4"/>
+    <path d="M9 13 V9 a7 7 0 0 1 14 0 V17 a7 7 0 0 1 -14 0 V17.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <g clip-path="url(#c6b)"><rect x="17" y="16" width="14" height="22" rx="7" fill="none" stroke="var(--acc)" stroke-width="4"/></g>
+  </symbol>
+  <!-- 6c. Clip through a ring -->
+  <symbol id="b3" viewBox="0 0 40 40">
+    <path d="M8 14 V9 a6 6 0 0 1 12 0 V24 a6 6 0 0 1 -12 0 V19" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="26" cy="24" r="9" fill="none" stroke="var(--acc)" stroke-width="4"/>
+    <g clip-path="url(#c6c)"><path d="M20 9 V24 a6 6 0 0 1 -12 0" fill="none" stroke="currentColor" stroke-width="4"/></g>
+  </symbol>
+  <!-- X. Linked H: stems with a two-link bar -->
+  <symbol id="b4" viewBox="0 0 40 40">
+    <path d="M7.5 5 V35 M32.5 5 V35" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <rect x="9" y="15" width="14" height="10" rx="5" fill="none" stroke="currentColor" stroke-width="3.4"/>
+    <rect x="17" y="15" width="14" height="10" rx="5" fill="none" stroke="var(--acc)" stroke-width="3.4"/>
+    <g clip-path="url(#cx1)"><rect x="9" y="15" width="14" height="10" rx="5" fill="none" stroke="currentColor" stroke-width="3.4"/></g>
+  </symbol>
+
+  <!-- 8a. Gate h, refined weights -->
+  <symbol id="c1" viewBox="0 0 40 40">
+    <path d="M10.5 4 V36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M10.5 21.5 C10.5 16 14.5 12.5 19.75 12.5 S29 16 29 21.5 V22.5" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M29 28.5 V36" stroke="var(--acc)" stroke-width="5.5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 8b. Gate h, swung open -->
+  <symbol id="c2" viewBox="0 0 40 40">
+    <path d="M10.5 4 V36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M10.5 21.5 C10.5 16 14.5 12.5 19.75 12.5 S29 16 29 21.5 V23" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M29 36 L22.5 27.5" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 8c. Hook h: the right leg ends in a carabiner nose -->
+  <symbol id="c3" viewBox="0 0 40 40">
+    <path d="M10.5 4 V36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M10.5 21.5 C10.5 16 14.5 12.5 19.75 12.5 S29 16 29 21.5 V25" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M29 25 V30 a4.75 4.75 0 0 1 -9.5 0 V28.5" fill="none" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+  <!-- 8d. h with a clip hanging off it -->
+  <symbol id="c4" viewBox="0 0 40 40">
+    <path d="M9 4 V36" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M9 21.5 C9 16 13 12.5 18 12.5 S27 16 27 21.5 V29" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+    <rect x="22.5" y="26.5" width="13" height="11" rx="5.5" fill="none" stroke="var(--acc)" stroke-width="3.4"/>
+    <g clip-path="url(#c8d)"><path d="M27 21.5 V29" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/></g>
+  </symbol>
+</svg>
+
+<div class="page">
+  <h1>Logo refinements, round 7</h1>
+  <p>Built only from your three picks: 1 (Carabiner H), 6 (Clipped pair) and 8 (Gate h). Each row starts from one of them. Every card shows the mark large, the nav lockup on paper and on pine, the favicon at 16, 24 and 32px, and the app icon on pine and lime.</p>
+  <div id="fams"></div>
+</div>
+
+<script>
+  const fams = [
+    ['o1', 'From 1: Carabiner H', 'Keep the H, make the gear read as gear.', [
+      ['a1', '1a. D-shaped H', 'Legs drawn as real D carabiners. The gate sits on the outside edge, swung in, so the H itself stays clean.'],
+      ['a2', '1b. Leaning H', 'The original H with a forward lean. Same parts, more motion.'],
+      ['a3', '1c. H on a sling', 'The crossbar becomes a strap threaded through both carabiners.'],
+      ['a4', '1d. Solid H', 'Two filled carabiners and a short bar. Heaviest of the set, built for 16px.'],
+    ]],
+    ['o6', 'From 6: Clipped pair', 'Keep the link, lose the generic chain-link icon look.', [
+      ['b1', '6a. Staggered pair', 'Offset links with a true over-under. The ink link has an open gate.'],
+      ['b2', '6b. Hanging pair', 'Stacked as they hang from a harness loop. Taller, more like gear.'],
+      ['b3', '6c. Clip and ring', 'A carabiner through a ring: one tool clipping into another.'],
+      ['b4', '1 + 6. Linked H', 'Two stems joined by a pair of clipped links in place of the crossbar.'],
+    ]],
+    ['o8', 'From 8: Gate h', 'Keep the letter, push the gate idea further.', [
+      ['c1', '8a. Gate h, refined', 'Heavier strokes and a rounder shoulder. The gap reads clearer at small sizes.'],
+      ['c2', '8b. Gate h, open', 'The gate leg swung in toward the stem, mid-clip.'],
+      ['c3', '8c. Hook h', 'The right leg curls into a carabiner nose.'],
+      ['c4', '8d. h with a clip', 'A plain h with a small carabiner hanging off its leg.'],
+    ]],
+  ];
+  const use = (id, s) => `<svg viewBox="0 0 40 40" width="${s}" height="${s}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  document.getElementById('fams').innerHTML = fams.map(([orig, title, sub, marks]) => `
+    <section class="fam">
+      <div class="fam-head"><div class="orig">${use(orig, 28)}</div><h2>${title}</h2><span>${sub}</span></div>
+      <div class="grid">${marks.map(([id, name, note]) => `
+        <div class="card">
+          <div class="hero">${use(id, 112)}</div>
+          <div class="row"><div class="lock">${use(id, 28)}<span>harness-kit</span></div></div>
+          <div class="row dark"><div class="lock">${use(id, 28)}<span>harness-kit</span></div></div>
+          <div class="sizes">
+            <div class="fav">${use(id, 16)}${use(id, 24)}${use(id, 32)}</div>
+            <div class="tile">${use(id, 36)}</div>
+            <div class="tile lime">${use(id, 36)}</div>
+          </div>
+          <div class="meta"><h3>${name}</h3><p>${note}</p></div>
+        </div>`).join('')}
+      </div>
+    </section>`).join('');
+</script>
+</body>
+</html>

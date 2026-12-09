@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harnesskit.ai: round 6, type-led directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,800&family=Schibsted+Grotesk:wght@400;500;700;800&family=Unbounded:wght@500;700&family=Manrope:wght@400;500;600&family=Syne:wght@600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=Funnel+Display:wght@500;700;800&family=Funnel+Sans:wght@400;500&family=Familjen+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e9e6; color: #1a1a1a; font: 15px/1.5 system-ui, sans-serif; }
+  .page { max-width: 1480px; margin: 0 auto; padding: 40px 32px 80px; }
+  .page > h1 { font: 600 22px/1.2 system-ui, sans-serif; margin: 0 0 6px; }
+  .page > p { margin: 0 0 28px; color: #555; max-width: 80ch; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+  figure { margin: 0; }
+  figcaption { margin-top: 12px; display: grid; gap: 2px; font-size: 13.5px; color: #444; }
+  figcaption b { font-size: 15px; color: #111; }
+
+  /* A shared hero skeleton; each direction restyles it. */
+  .site { border-radius: 16px; overflow: hidden; padding: 22px 40px 44px; min-height: 520px; display: flex; flex-direction: column; box-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.35); }
+  .nav { display: flex; align-items: center; gap: 10px; margin-bottom: 64px; }
+  .nav svg { width: 30px; height: 30px; flex: none; }
+  .wm { font-size: 17px; }
+  .nav nav { margin-left: auto; display: flex; gap: 22px; font-size: 14px; opacity: 0.75; }
+  .site h2 { margin: 0; max-width: 14ch; }
+  .sub { margin: 22px 0 0; max-width: 50ch; font-size: 16.5px; line-height: 1.55; }
+  .sub code, .cmd code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .sub code { font-size: 0.9em; padding: 1px 6px; border-radius: 5px; }
+  .cmd { margin-top: 30px; display: inline-flex; align-items: stretch; border-radius: 10px; overflow: hidden; width: fit-content; max-width: 100%; }
+  .cmd code { padding: 13px 16px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmd span { padding: 0 14px; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+  .tools { margin: auto 0 0; padding: 40px 0 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; }
+
+  /* A. Bricolage: crisp paper, ink, tomato marker */
+  .a { background: #fbfaf7; color: #121212; font-family: 'Bricolage Grotesque', sans-serif; }
+  .a .wm { font-weight: 800; letter-spacing: -0.02em; }
+  .a h2 { font: 800 64px/0.98 'Bricolage Grotesque', sans-serif; font-variation-settings: 'opsz' 96; letter-spacing: -0.035em; }
+  .a h2 em { font-style: normal; background: linear-gradient(transparent 58%, #ffb39c 58%, #ffb39c 92%, transparent 92%); }
+  .a .sub { color: #4a4a4a; } .a .sub code { background: #f0ede6; }
+  .a .cmd { background: #121212; color: #fbfaf7; } .a .cmd span { background: #ff4f1f; color: #121212; }
+  .a .tools { color: #6a6a6a; }
+
+  /* B. Schibsted: green ink on cool paper, lime highlight */
+  .b { background: #f2f5f0; color: #0f1f15; font-family: 'Schibsted Grotesk', sans-serif; }
+  .b .wm { font-weight: 700; }
+  .b h2 { font: 800 62px/1 'Schibsted Grotesk', sans-serif; letter-spacing: -0.03em; }
+  .b h2 em { font-style: normal; color: #0f7a45; }
+  .b .sub { color: #43544a; } .b .sub code { background: #e1e9de; }
+  .b .cmd { background: #0f1f15; color: #eaf3e6; } .b .cmd span { background: #c6f06a; color: #0f1f15; }
+  .b .tools li::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #0f7a45; margin-right: 8px; vertical-align: 1px; }
+
+  /* C. Unbounded: wide and playful on lilac */
+  .c { background: #f3f0ff; color: #1a1033; font-family: 'Manrope', sans-serif; }
+  .c .wm { font: 700 16px 'Unbounded', sans-serif; letter-spacing: -0.01em; }
+  .c h2 { font: 700 50px/1.04 'Unbounded', sans-serif; letter-spacing: -0.03em; max-width: 15ch; }
+  .c h2 em { font-style: normal; color: #6c3cff; }
+  .c .sub { color: #4c4466; } .c .sub code { background: #e5defe; }
+  .c .cmd { background: #6c3cff; color: #fff; border-radius: 999px; } .c .cmd code { padding-left: 22px; } .c .cmd span { background: #ffb21e; color: #1a1033; padding: 0 20px; }
+  .c .tools li { background: #e5defe; padding: 4px 12px; border-radius: 999px; }
+
+  /* D. Syne: neutral near-black, acid accent */
+  .d { background: #0f1012; color: #f2f2ee; font-family: 'DM Sans', sans-serif; }
+  .d .wm { font: 800 18px 'Syne', sans-serif; }
+  .d h2 { font: 800 50px/1.02 'Syne', sans-serif; letter-spacing: -0.02em; }
+  .d h2 em { font-style: normal; color: #d7ff3a; }
+  .d .sub { color: #a9aaa4; } .d .sub code { background: #22242a; color: #f2f2ee; }
+  .d .cmd { background: #1d1f24; color: #f2f2ee; } .d .cmd span { background: #d7ff3a; color: #0f1012; }
+  .d .tools { color: #8d8e89; }
+
+  /* E. Funnel: white, cobalt, soft panels */
+  .e { background: #ffffff; color: #121212; font-family: 'Funnel Sans', sans-serif; }
+  .e .wm { font: 700 18px 'Funnel Display', sans-serif; }
+  .e h2 { font: 800 64px/0.98 'Funnel Display', sans-serif; letter-spacing: -0.03em; }
+  .e h2 em { font-style: normal; color: #2338ff; }
+  .e .sub { color: #4d4d55; } .e .sub code { background: #eef0ff; color: #1b2bd1; }
+  .e .cmd { background: #eef0ff; color: #121212; } .e .cmd span { background: #2338ff; color: #fff; }
+  .e .tools { color: #2338ff; font-weight: 500; }
+
+  /* F. Familjen: deep teal ground, warm yellow */
+  .f { background: #0c2b2b; color: #e8f4f1; font-family: 'Familjen Grotesk', sans-serif; }
+  .f .wm { font-weight: 700; }
+  .f h2 { font: 700 64px/0.98 'Familjen Grotesk', sans-serif; letter-spacing: -0.035em; }
+  .f h2 em { font-style: normal; color: #ffd166; }
+  .f .sub { color: #a6c4bf; } .f .sub code { background: #154040; color: #e8f4f1; }
+  .f .cmd { background: #e8f4f1; color: #0c2b2b; } .f .cmd span { background: #ffd166; color: #0c2b2b; }
+  .f .tools { color: #7fa8a1; }
+
+  /* Logo sheet */
+  .marks { margin-top: 56px; }
+  .marks h2 { font: 600 18px system-ui, sans-serif; margin: 0 0 14px; }
+  .mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  @media (max-width: 900px) { .mgrid { grid-template-columns: 1fr; } }
+  .mk { background: #fff; border-radius: 14px; padding: 20px; display: grid; gap: 14px; }
+  .mk .row { display: flex; align-items: end; gap: 22px; }
+  .mk .tile { border-radius: 14px; padding: 14px; display: grid; place-items: center; }
+  .mk p { margin: 0; font-size: 13.5px; color: #444; } .mk p b { color: #111; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Round 6: type, colour and logo, no illustrated concept</h1>
+  <p>Same real copy in every direction. No diagram in the hero: each one stands on its typeface, its colour and its mark. The logos come from climbing harness gear, after the carabiner from round 3.</p>
+
+  <div class="grid">
+
+    <figure>
+      <div class="site a">
+        <div class="nav">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#ff4f1f" stroke-width="4.5" stroke-linecap="round" transform="translate(2.4 1.4)"/><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#121212" stroke-width="4.5" stroke-linecap="round"/></svg>
+          <span class="wm">harness-kit</span>
+          <nav><span>Docs</span><span>Marketplace</span><span>GitHub</span></nav>
+        </div>
+        <h2>One configuration for <em>all your AI coding tools.</em></h2>
+        <p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+        <div class="cmd"><code>$ brew install --cask harnessprotocol/tap/harness-kit</code><span>Copy</span></div>
+        <ul class="tools"><li>Claude Code</li><li>Cursor</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>GitHub Copilot</li><li>Windsurf</li></ul>
+      </div>
+      <figcaption><b>A. Marker</b><span>Bricolage Grotesque 800 throughout. Paper white, ink, one tomato accent used as a highlighter stroke. Logo: a figure-eight knot, the knot that ties a climber into the harness, drawn as two strands.</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="site b">
+        <div class="nav">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="#0f1f15" stroke-width="4"/><path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="#0f1f15" stroke-width="4" stroke-linecap="round"/><path d="M16 20 H24" stroke="#0f7a45" stroke-width="5" stroke-linecap="round"/></svg>
+          <span class="wm">harness-kit</span>
+          <nav><span>Docs</span><span>Marketplace</span><span>GitHub</span></nav>
+        </div>
+        <h2>One configuration for <em>all your AI coding tools.</em></h2>
+        <p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+        <div class="cmd"><code>$ brew install --cask harnessprotocol/tap/harness-kit</code><span>Copy</span></div>
+        <ul class="tools"><li>Claude Code</li><li>Cursor</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>GitHub Copilot</li><li>Windsurf</li></ul>
+      </div>
+      <figcaption><b>B. Field</b><span>Schibsted Grotesk, a newsroom grotesk. Pine ink on cool paper, a lime copy button. Logo: two carabiners joined by a bar so they read as an H; the right one has its gate open.</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="site c">
+        <div class="nav">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="15" cy="20" r="9" fill="none" stroke="#1a1033" stroke-width="4.5"/><circle cx="25" cy="20" r="9" fill="none" stroke="#6c3cff" stroke-width="4.5"/><path d="M17.33 11.31 A9 9 0 0 1 21.89 14.21" fill="none" stroke="#1a1033" stroke-width="4.5"/></svg>
+          <span class="wm">harness-kit</span>
+          <nav><span>Docs</span><span>Marketplace</span><span>GitHub</span></nav>
+        </div>
+        <h2>One configuration for <em>all your AI coding tools.</em></h2>
+        <p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+        <div class="cmd"><code>$ brew install --cask harnessprotocol/tap/harness-kit</code><span>Copy</span></div>
+        <ul class="tools"><li>Claude Code</li><li>Cursor</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>GitHub Copilot</li><li>Windsurf</li></ul>
+      </div>
+      <figcaption><b>C. Linked</b><span>Unbounded for headings (wide, rounded), Manrope for text. Lilac ground, violet and marigold, pill shapes. Logo: two interlocked rings, one config linked to each tool.</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="site d">
+        <div class="nav">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="16" width="36" height="8" rx="2" fill="#d7ff3a"/><rect x="7" y="10" width="26" height="20" rx="6" fill="none" stroke="#f2f2ee" stroke-width="4"/><path d="M20 10 V30" stroke="#f2f2ee" stroke-width="4"/><rect x="22" y="16" width="16" height="8" rx="2" fill="#d7ff3a"/></svg>
+          <span class="wm">harness-kit</span>
+          <nav><span>Docs</span><span>Marketplace</span><span>GitHub</span></nav>
+        </div>
+        <h2>One configuration for <em>all your AI coding tools.</em></h2>
+        <p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+        <div class="cmd"><code>$ brew install --cask harnessprotocol/tap/harness-kit</code><span>Copy</span></div>
+        <ul class="tools"><li>Claude Code</li><li>Cursor</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>GitHub Copilot</li><li>Windsurf</li></ul>
+      </div>
+      <figcaption><b>D. Buckle</b><span>Syne 800 headings, DM Sans text. Neutral near-black (no brown), off-white, one acid-lime accent. Logo: a harness buckle with the strap woven through it.</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="site e">
+        <div class="nav">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 4 V36" stroke="#121212" stroke-width="7" stroke-linecap="round"/><path d="M11 22 C11 11 29 11 29 22 V36" fill="none" stroke="#2338ff" stroke-width="7" stroke-linecap="round"/></svg>
+          <span class="wm">harness-kit</span>
+          <nav><span>Docs</span><span>Marketplace</span><span>GitHub</span></nav>
+        </div>
+        <h2>One configuration for <em>all your AI coding tools.</em></h2>
+        <p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+        <div class="cmd"><code>$ brew install --cask harnessprotocol/tap/harness-kit</code><span>Copy</span></div>
+        <ul class="tools"><li>Claude Code</li><li>Cursor</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>GitHub Copilot</li><li>Windsurf</li></ul>
+      </div>
+      <figcaption><b>E. Strap</b><span>Funnel Display and Funnel Sans (2024, soft and round). Pure white, black, one cobalt. Logo: a lowercase h made of two thick straps, the arch in cobalt.</span></figcaption>
+    </figure>
+
+    <figure>
+      <div class="site f">
+        <div class="nav">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="14" r="9" fill="none" stroke="#e8f4f1" stroke-width="4"/><rect x="8" y="26" width="6" height="11" rx="3" fill="#ffd166"/><rect x="17" y="27" width="6" height="11" rx="3" fill="#ffd166"/><rect x="26" y="26" width="6" height="11" rx="3" fill="#ffd166"/></svg>
+          <span class="wm">harness-kit</span>
+          <nav><span>Docs</span><span>Marketplace</span><span>GitHub</span></nav>
+        </div>
+        <h2>One configuration for <em>all your AI coding tools.</em></h2>
+        <p class="sub">Claude Code, Cursor, Codex and the rest each keep their own harness: MCP servers, skills, instructions and permissions in their own files. harness-kit keeps one <code>harness.yaml</code> and writes each tool's files from it.</p>
+        <div class="cmd"><code>$ brew install --cask harnessprotocol/tap/harness-kit</code><span>Copy</span></div>
+        <ul class="tools"><li>Claude Code</li><li>Cursor</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>GitHub Copilot</li><li>Windsurf</li></ul>
+      </div>
+      <figcaption><b>F. Gear loop</b><span>Familjen Grotesk, a Swedish grotesk with tight curves. Deep teal ground, mint text, warm yellow. Logo: a waist loop with three tools clipped below it.</span></figcaption>
+    </figure>
+
+  </div>
+
+  <section class="marks">
+    <h2>The six marks at favicon, nav and app-icon size</h2>
+    <div class="mgrid">
+      <div class="mk"><div class="row">
+        <svg width="16" height="16" viewBox="0 0 40 40"><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#121212" stroke-width="5.5" stroke-linecap="round"/></svg>
+        <svg width="32" height="32" viewBox="0 0 40 40"><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#ff4f1f" stroke-width="4.5" stroke-linecap="round" transform="translate(2.4 1.4)"/><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#121212" stroke-width="4.5" stroke-linecap="round"/></svg>
+        <div class="tile" style="background:#121212"><svg width="72" height="72" viewBox="0 0 40 40"><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#ff4f1f" stroke-width="4.5" stroke-linecap="round" transform="translate(2.4 1.4)"/><path d="M20 20 C 30 14 30 4 20 4 C 10 4 10 14 20 20 C 30 26 30 36 20 36 C 10 36 10 26 20 20" fill="none" stroke="#fbfaf7" stroke-width="4.5" stroke-linecap="round"/></svg></div>
+      </div><p><b>A. Figure-eight knot.</b> The tie-in knot: one rope, followed through.</p></div>
+
+      <div class="mk"><div class="row">
+        <svg width="16" height="16" viewBox="0 0 40 40"><rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="#0f1f15" stroke-width="5"/><path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="#0f1f15" stroke-width="5" stroke-linecap="round"/><path d="M16 20 H24" stroke="#0f7a45" stroke-width="6" stroke-linecap="round"/></svg>
+        <svg width="32" height="32" viewBox="0 0 40 40"><rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="#0f1f15" stroke-width="4"/><path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="#0f1f15" stroke-width="4" stroke-linecap="round"/><path d="M16 20 H24" stroke="#0f7a45" stroke-width="5" stroke-linecap="round"/></svg>
+        <div class="tile" style="background:#0f1f15"><svg width="72" height="72" viewBox="0 0 40 40"><rect x="5" y="5" width="11" height="30" rx="5.5" fill="none" stroke="#eaf3e6" stroke-width="4"/><path d="M24 13 V10.5 a5.5 5.5 0 0 1 11 0 v19 a5.5 5.5 0 0 1 -11 0 V18" fill="none" stroke="#eaf3e6" stroke-width="4" stroke-linecap="round"/><path d="M16 20 H24" stroke="#c6f06a" stroke-width="5" stroke-linecap="round"/></svg></div>
+      </div><p><b>B. Carabiner H.</b> Two carabiners and a bar; one gate open.</p></div>
+
+      <div class="mk"><div class="row">
+        <svg width="16" height="16" viewBox="0 0 40 40"><circle cx="15" cy="20" r="9" fill="none" stroke="#1a1033" stroke-width="5.5"/><circle cx="25" cy="20" r="9" fill="none" stroke="#6c3cff" stroke-width="5.5"/><path d="M17.33 11.31 A9 9 0 0 1 21.89 14.21" fill="none" stroke="#1a1033" stroke-width="5.5"/></svg>
+        <svg width="32" height="32" viewBox="0 0 40 40"><circle cx="15" cy="20" r="9" fill="none" stroke="#1a1033" stroke-width="4.5"/><circle cx="25" cy="20" r="9" fill="none" stroke="#6c3cff" stroke-width="4.5"/><path d="M17.33 11.31 A9 9 0 0 1 21.89 14.21" fill="none" stroke="#1a1033" stroke-width="4.5"/></svg>
+        <div class="tile" style="background:#6c3cff"><svg width="72" height="72" viewBox="0 0 40 40"><circle cx="15" cy="20" r="9" fill="none" stroke="#ffffff" stroke-width="4.5"/><circle cx="25" cy="20" r="9" fill="none" stroke="#ffb21e" stroke-width="4.5"/><path d="M17.33 11.31 A9 9 0 0 1 21.89 14.21" fill="none" stroke="#ffffff" stroke-width="4.5"/></svg></div>
+      </div><p><b>C. Linked rings.</b> One ring through another.</p></div>
+
+      <div class="mk"><div class="row">
+        <svg width="16" height="16" viewBox="0 0 40 40"><rect x="2" y="16" width="36" height="8" rx="2" fill="#9bbd00"/><rect x="7" y="10" width="26" height="20" rx="6" fill="none" stroke="#0f1012" stroke-width="5"/><path d="M20 10 V30" stroke="#0f1012" stroke-width="5"/><rect x="22" y="16" width="16" height="8" rx="2" fill="#9bbd00"/></svg>
+        <svg width="32" height="32" viewBox="0 0 40 40"><rect x="2" y="16" width="36" height="8" rx="2" fill="#9bbd00"/><rect x="7" y="10" width="26" height="20" rx="6" fill="none" stroke="#0f1012" stroke-width="4"/><path d="M20 10 V30" stroke="#0f1012" stroke-width="4"/><rect x="22" y="16" width="16" height="8" rx="2" fill="#9bbd00"/></svg>
+        <div class="tile" style="background:#0f1012"><svg width="72" height="72" viewBox="0 0 40 40"><rect x="2" y="16" width="36" height="8" rx="2" fill="#d7ff3a"/><rect x="7" y="10" width="26" height="20" rx="6" fill="none" stroke="#f2f2ee" stroke-width="4"/><path d="M20 10 V30" stroke="#f2f2ee" stroke-width="4"/><rect x="22" y="16" width="16" height="8" rx="2" fill="#d7ff3a"/></svg></div>
+      </div><p><b>D. Buckle.</b> A strap woven over and under the bar.</p></div>
+
+      <div class="mk"><div class="row">
+        <svg width="16" height="16" viewBox="0 0 40 40"><path d="M11 4 V36" stroke="#121212" stroke-width="8" stroke-linecap="round"/><path d="M11 22 C11 11 29 11 29 22 V36" fill="none" stroke="#2338ff" stroke-width="8" stroke-linecap="round"/></svg>
+        <svg width="32" height="32" viewBox="0 0 40 40"><path d="M11 4 V36" stroke="#121212" stroke-width="7" stroke-linecap="round"/><path d="M11 22 C11 11 29 11 29 22 V36" fill="none" stroke="#2338ff" stroke-width="7" stroke-linecap="round"/></svg>
+        <div class="tile" style="background:#2338ff"><svg width="72" height="72" viewBox="0 0 40 40"><path d="M11 4 V36" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/><path d="M11 22 C11 11 29 11 29 22 V36" fill="none" stroke="#9fb0ff" stroke-width="7" stroke-linecap="round"/></svg></div>
+      </div><p><b>E. Strap h.</b> A lowercase h in two straps.</p></div>
+
+      <div class="mk"><div class="row">
+        <svg width="16" height="16" viewBox="0 0 40 40"><circle cx="20" cy="14" r="9" fill="none" stroke="#0c2b2b" stroke-width="5"/><rect x="8" y="26" width="6" height="11" rx="3" fill="#e0a800"/><rect x="17" y="27" width="6" height="11" rx="3" fill="#e0a800"/><rect x="26" y="26" width="6" height="11" rx="3" fill="#e0a800"/></svg>
+        <svg width="32" height="32" viewBox="0 0 40 40"><circle cx="20" cy="14" r="9" fill="none" stroke="#0c2b2b" stroke-width="4"/><rect x="8" y="26" width="6" height="11" rx="3" fill="#e0a800"/><rect x="17" y="27" width="6" height="11" rx="3" fill="#e0a800"/><rect x="26" y="26" width="6" height="11" rx="3" fill="#e0a800"/></svg>
+        <div class="tile" style="background:#0c2b2b"><svg width="72" height="72" viewBox="0 0 40 40"><circle cx="20" cy="14" r="9" fill="none" stroke="#e8f4f1" stroke-width="4"/><rect x="8" y="26" width="6" height="11" rx="3" fill="#ffd166"/><rect x="17" y="27" width="6" height="11" rx="3" fill="#ffd166"/><rect x="26" y="26" width="6" height="11" rx="3" fill="#ffd166"/></svg></div>
+      </div><p><b>F. Gear loop.</b> One loop, tools clipped below.</p></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
