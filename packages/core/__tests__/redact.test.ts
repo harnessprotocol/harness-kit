@@ -42,6 +42,11 @@ describe("redactForDisplay", () => {
     expect(out.args).toEqual(["-H", `X-Thing:  ${REDACTED}`, "-e", `NAME=${REDACTED}`]);
   });
 
+  it("hides multi-line values attached to a flag", () => {
+    const out = redactForDisplay({ args: [`--header=X-Thing: a\n${plain}`, `-eNAME=a\n${plain}`] });
+    expect(out.args).toEqual([`--header=X-Thing: ${REDACTED}`, `-eNAME=${REDACTED}`]);
+  });
+
   it("hides credentials carried in args and URLs", () => {
     const out = redactForDisplay({
       args: ["--token", plain, "--header", `X-Key: ${plain}`, "-e", `NAME=${plain}`, `--api-key=${plain}`, token],

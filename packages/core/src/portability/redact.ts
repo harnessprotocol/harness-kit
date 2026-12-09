@@ -92,26 +92,33 @@ export function redactText(text: string): string {
 }
 
 /** `--header "Name: value"` and `-e NAME=value` carry the same maps on a command line. */
+/**
+ * `Name: value` or `NAME=value` with the value hidden, or null when it is neither.
+ * The value takes the rest of the string, newlines included. Spaces are trimmed
+ * outside the pattern: a `\s*` beside it backtracks polynomially.
+ */
+function hidePair(text: string, separator = /^([^:=]+[:=])([\s\S]+)$/): string | null {
+  const pair = text.match(separator);
+  if (!pair) return null;
+  const value = pair[2].trimStart();
+  return `${pair[1]}${pair[2].slice(0, pair[2].length - value.length)}${hide(value)}`;
+}
+
 function redactArgs(args: string[]): string[] {
   return sanitizeCommandArgs(args, REDACTED).map((arg, index) => {
     // `--flag=value`, including `--env=NAME=value` and the attached `-eNAME=value`.
     const inline = arg.match(/^(--[^=\s]+=|-e(?=[A-Za-z_]\w*=))(.*)$/s);
     if (inline) {
       const [, flag, rest] = inline;
-      const pair = /^(?:--env=|--header=|-e)$/.test(flag) ? rest.match(/^([^:=]+[:=]\s*)(.+)$/) : null;
-      if (pair) return `${flag}${pair[1]}${hide(pair[2])}`;
+      const pair = /^(?:--env=|--header=|-e)$/.test(flag) ? hidePair(rest) : null;
+      if (pair !== null) return `${flag}${pair}`;
       if (isSensitiveName(flag.slice(0, -1))) return `${flag}${hide(rest)}`;
     }
     const previous = index > 0 ? args[index - 1] : "";
-    // The value takes the rest of the string, newlines included. Spaces are trimmed
-    // outside the pattern: a `\s*` beside it backtracks polynomially.
-    const header = /^(?:-H|--header)$/.test(previous) ? arg.match(/^([^:=]+[:=])([\s\S]+)$/) : null;
-    if (header) {
-      const value = header[2].trimStart();
-      return `${header[1]}${header[2].slice(0, header[2].length - value.length)}${hide(value)}`;
-    }
-    const assignment = /^(?:-e|--env)$/.test(previous) ? arg.match(/^([^=]+=)([\s\S]+)$/) : null;
-    if (assignment) return `${assignment[1]}${hide(assignment[2])}`;
+    const header = /^(?:-H|--header)$/.test(previous) ? hidePair(arg) : null;
+    if (header !== null) return header;
+    const assignment = /^(?:-e|--env)$/.test(previous) ? hidePair(arg, /^([^=]+=)([\s\S]+)$/) : null;
+    if (assignment !== null) return assignment;
     // Wider than SENSITIVE_FLAG: any flag whose name reads as a credential.
     if (previous.startsWith("-") && !previous.includes("=") && isSensitiveName(previous) && !arg.startsWith("-")) {
       return hide(arg);
@@ -122,10 +129,7 @@ function redactArgs(args: string[]): string[] {
 
 /** One item of an env or header list: `"NAME=value"` or `{ name, value }`. */
 function redactEntry(item: unknown): unknown {
-  if (typeof item === "string") {
-    const pair = item.match(/^([^:=]+[:=]\s*)(.*)$/s);
-    return pair ? `${pair[1]}${hide(pair[2])}` : item;
-  }
+  if (typeof item === "string") return hidePair(item) ?? item;
   if (item === null || typeof item !== "object") return item;
   return Object.fromEntries(Object.entries(item as Record<string, unknown>).map(([key, child]) =>
     [key, (key === "value" || key === "default") && typeof child === "string" ? hide(child) : redactNode(child, key, false)]));
