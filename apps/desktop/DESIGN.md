@@ -7,16 +7,16 @@ Product framing (why the UI looks the way it does): Harness Kit v2 is **the cont
 
 ---
 
-## 0. Direction A "Instrument" — the one-line brief
+## 0. Direction "Field" — the one-line brief
 
-Warm graphite base + a single azure accent. Linear/Warp lineage but **warm-tinted, not cool slate** — the warm neutral is the whole differentiator; drifting to blue-grey slate makes it generic. Data is mono, dense, and calm. Azure appears only on the active nav rail, primary actions, links, focus, and accented numerals. Everything else is quiet.
+Pine ground + a green accent (lime on dark), shared with harnesskit.ai (`website/DESIGN.md`). Linear/Warp lineage. Data is mono, dense, and calm. The accent appears only on the active nav rail, primary actions, links, focus, and accented numerals. Everything else is quiet. Token values live in `packages/design-tokens/src/tokens.ts`.
 
 ---
 
 ## 1. Anti-slop rules (hard rejects in review)
 
 Reject any UI that contains:
-- Cool blue-grey **slate** neutrals (this direction is warm graphite — `#131215`, not `#0f172a`). Purple/indigo/violet accents. Purple→blue gradients.
+- Cool blue-grey **slate** neutrals (neutrals here are pine-tinted — `#070E0A`, not `#0f172a`). Blue or purple accents. Purple→blue gradients.
 - Glassmorphism, gradient hero text, glow-on-everything, floating 3D blobs.
 - **Emoji as icons.** Icons are Lucide only, `viewBox="0 0 24 24"`, stroke 1.7, `w:16` default (20 for headers). One set, consistent stroke.
 - Visible 1px neutral borders as the default separator. **Borderless is a core principle** — separate with background elevation steps + spacing + soft shadow. `--border-*` alphas are deliberately near-invisible; use them only as hairline reinforcement, never as the primary divider. Not yet true everywhere: many pages still draw 1px borders as separators. New and touched code follows the rule; do not copy the old pattern.
@@ -30,47 +30,47 @@ Reject any UI that contains:
 
 ## 2. Color tokens (map onto existing var names)
 
-Status colors are **shared across themes** and are NOT the accent. Only azure is the accent.
+Status colors are **shared across themes** and are NOT the accent. Only the green/lime accent is the accent; success is a separate green and always carries a label or dot.
 
 ### Dark (default)
 ```
---bg-base:        #131215   /* warm graphite — NOT slate */
---bg-surface:     #1B191E   /* panels, cards, table body */
---bg-elevated:    #242128   /* header rows, chips, hover targets */
---bg-sidebar:     rgba(27,25,30,0.85)
---fg-base:        #EDEAE6   /* warm off-white */
---fg-muted:       #A29C95
---fg-subtle:      #968F88   /* 5.9:1 on --bg-base, AA on surface and elevated */
---fg-placeholder: #8A847D   /* 5.1:1 on --bg-base */
+--bg-base:        #070E0A
+--bg-surface:     #0D1812
+--bg-elevated:    #17261D
+--bg-sidebar:     rgba(13,24,18,0.85)
+--fg-base:        #EAF3E6
+--fg-muted:       #A9BCAE
+--fg-subtle:      #93A89A
+--fg-placeholder: #829789
 --border-base:    rgba(255,255,255,0.05)
 --border-strong:  rgba(255,255,255,0.09)
 --border-subtle:  rgba(255,255,255,0.03)
---accent:         #2E9BE6   /* azure — active nav, primary btn, links, focus */
---accent-light:   rgba(46,155,230,0.14)   /* accent tint bg (active nav, hover rows) */
---accent-text:    #6BC0F5   /* azure text on dark, AA on --bg-base */
---accent-glow:    rgba(46,155,230,0.35)   /* focus ring / soft accent shadow */
+--accent:         #A6D94F
+--accent-light:   rgba(198,240,106,0.12)
+--accent-text:    #C6F06A
+--accent-glow:    rgba(198,240,106,0.28)
 --hover-bg:       rgba(255,255,255,0.04)
 --active-bg:      rgba(255,255,255,0.07)
 ```
 
 ### Light
 ```
---bg-base:        #F4F2EF   /* warm paper-neutral — NOT pure #fff, NOT cool grey */
+--bg-base:        #F2F5F0
 --bg-surface:     #FFFFFF
---bg-elevated:    #ECEAE5
---bg-sidebar:     rgba(244,242,239,0.85)
---fg-base:        #1A1714
---fg-muted:       #57514A
---fg-subtle:      #655F55   /* 5.7:1 on --bg-base, AA on surface and elevated */
---fg-placeholder: #716A60   /* 4.8:1 on --bg-base */
---border-base:    rgba(20,15,10,0.06)
---border-strong:  rgba(20,15,10,0.10)
---border-subtle:  rgba(20,15,10,0.03)
---accent:         #2E9BE6   /* icons / large accents / fills */
---accent-light:   rgba(46,155,230,0.10)
---accent-text:    #1668A6   /* azure TEXT on light must use this (AA on white); #2E9BE6 fails small-text contrast */
---accent-fill:    #1D6FB0   /* fill behind white text (primary button), both themes; #2E9BE6 gives 3.0:1 */
---accent-glow:    rgba(46,155,230,0.25)
+--bg-elevated:    #E6ECE3
+--bg-sidebar:     rgba(242,245,240,0.85)
+--fg-base:        #0F1F15
+--fg-muted:       #43544A
+--fg-subtle:      #526359
+--fg-placeholder: #5B6B61
+--border-base:    rgba(15,31,21,0.06)
+--border-strong:  rgba(15,31,21,0.10)
+--border-subtle:  rgba(15,31,21,0.03)
+--accent:         #0F7A45
+--accent-light:   rgba(15,122,69,0.10)
+--accent-text:    #0B6537
+--accent-fill:    #0F7A45
+--accent-glow:    rgba(15,122,69,0.25)
 --hover-bg:       rgba(20,15,10,0.04)
 --active-bg:      rgba(20,15,10,0.07)
 ```

@@ -4,15 +4,12 @@
  * the website (website/app/global.css) consume these via generated CSS variable
  * blocks. Run `pnpm --filter @harness-kit/design-tokens generate` after editing.
  *
- * Identity: Direction A "Instrument" (see apps/desktop/DESIGN.md — canonical
- * v2 spec, signed off 2026-07-03). Warm graphite base (`#131215`, NOT cool
- * slate) with a single azure accent (`#2E9BE6`). Elevation via
- * `--bg-base` -> `--bg-surface` -> `--bg-elevated` + soft warm-tinted shadows,
- * never dark drop-shadows. Borders are near-invisible white/black alpha
- * overlays used only as hairline reinforcement — borderless is the default.
- * Status colors (success/warning/danger) are shared across themes and are
- * intentionally NOT part of this accent block; they stay visually distinct
- * from the brand accent.
+ * Identity: "Field", shared with harnesskit.ai (website/DESIGN.md). Pine ink on
+ * cool paper in light, a near-black pine ground in dark, a green accent and
+ * lime on dark. Elevation via `--bg-base` -> `--bg-surface` -> `--bg-elevated`.
+ * Borders are near-invisible alpha overlays; borderless is the default.
+ * Status colors (success/warning/danger) are intentionally NOT part of the
+ * accent block; they stay distinct from the brand accent.
  */
 
 export interface ModeTokens {
@@ -78,25 +75,25 @@ export interface Palette {
 
 export const palette: Palette = {
   light: {
-    bgBase: "#F4F2EF",       // warm paper-neutral — NOT pure #fff, NOT cool grey
+    bgBase: "#F2F5F0",
     bgSurface: "#FFFFFF",
-    bgElevated: "#ECEAE5",
-    bgSidebar: "rgba(244, 242, 239, 0.85)",
+    bgElevated: "#E6ECE3",
+    bgSidebar: "rgba(242, 245, 240, 0.85)",
     bgSidebarSolid: "#FFFFFF",
-    fgBase: "#1A1714",
-    fgMuted: "#57514A",
-    fgSubtle: "#655F55",      // 5.7:1 on bg-base, 6.3 surface, 5.3 elevated (was 3.3)
-    fgPlaceholder: "#716A60", // 4.8:1 on bg-base, 5.3 surface (was 2.5)
-    borderBase: "rgba(20, 15, 10, 0.06)",
-    borderStrong: "rgba(20, 15, 10, 0.10)",
-    borderSubtle: "rgba(20, 15, 10, 0.03)",
-    separator: "rgba(20, 15, 10, 0.06)",
-    accent: "#2E9BE6",        // azure — icons / large accents / fills
-    accentLight: "rgba(46, 155, 230, 0.10)",
-    accentFg: "#1668A6",      // azure TEXT on light must use this (AA on white)
-    accentText: "#1668A6",    // #2E9BE6 fails small-text contrast on light
-    accentGlow: "rgba(46, 155, 230, 0.25)",
-    accentFill: "#1D6FB0",    // white text on it: 5.3:1 (#2E9BE6 gave 3.0:1)
+    fgBase: "#0F1F15",
+    fgMuted: "#43544A",
+    fgSubtle: "#526359",
+    fgPlaceholder: "#5B6B61",
+    borderBase: "rgba(15, 31, 21, 0.06)",
+    borderStrong: "rgba(15, 31, 21, 0.10)",
+    borderSubtle: "rgba(15, 31, 21, 0.03)",
+    separator: "rgba(15, 31, 21, 0.06)",
+    accent: "#0F7A45",
+    accentLight: "rgba(15, 122, 69, 0.10)",
+    accentFg: "#0B6537",
+    accentText: "#0B6537",
+    accentGlow: "rgba(15, 122, 69, 0.25)",
+    accentFill: "#0F7A45",
     successText: "#1B6F47",
     warningText: "#7A5000",
     dangerText: "#B3262C",
@@ -104,11 +101,11 @@ export const palette: Palette = {
     brandMarkBg: "#0f1f15",
     brandMarkFg: "#eaf3e6",
     brandMarkCursor: "#c6f06a",
-    chart1: "#2E9BE6",
+    chart1: "#0F7A45",
     chart2: "#0891B2",
     chart3: "#D97706",
     chart4: "#DC2626",
-    chart5: "#16A34A",
+    chart5: "#65A30D",
     chart6: "#BE185D",
     chart7: "#7C3AED",
     chart8: "#EA580C",
@@ -127,25 +124,25 @@ export const palette: Palette = {
     fileDefault: "#6B7280",
   },
   dark: {
-    bgBase: "#131215",       // warm graphite — NOT slate
-    bgSurface: "#1B191E",
-    bgElevated: "#242128",
-    bgSidebar: "rgba(27, 25, 30, 0.85)",
-    bgSidebarSolid: "#1B191E",
-    fgBase: "#EDEAE6",        // warm off-white
-    fgMuted: "#A29C95",
-    fgSubtle: "#968F88",      // 5.9:1 on bg-base, 5.5 surface, 5.0 elevated (was 3.3)
-    fgPlaceholder: "#8A847D", // 5.1:1 on bg-base, 4.7 surface (was 2.1)
+    bgBase: "#070E0A",
+    bgSurface: "#0D1812",
+    bgElevated: "#17261D",
+    bgSidebar: "rgba(13, 24, 18, 0.85)",
+    bgSidebarSolid: "#0D1812",
+    fgBase: "#EAF3E6",
+    fgMuted: "#A9BCAE",
+    fgSubtle: "#93A89A",
+    fgPlaceholder: "#829789",
     borderBase: "rgba(255, 255, 255, 0.05)",
     borderStrong: "rgba(255, 255, 255, 0.09)",
     borderSubtle: "rgba(255, 255, 255, 0.03)",
     separator: "rgba(255, 255, 255, 0.05)",
-    accent: "#2E9BE6",        // azure — active nav, primary btn, links, focus
-    accentLight: "rgba(46, 155, 230, 0.14)",
-    accentFg: "#6BC0F5",      // azure text on dark, AA on --bg-base
-    accentText: "#6BC0F5",
-    accentGlow: "rgba(46, 155, 230, 0.35)",
-    accentFill: "#1D6FB0",
+    accent: "#A6D94F",
+    accentLight: "rgba(198, 240, 106, 0.12)",
+    accentFg: "#C6F06A",
+    accentText: "#C6F06A",
+    accentGlow: "rgba(198, 240, 106, 0.28)",
+    accentFill: "#1D7A47",
     successText: "#4CC08A",
     warningText: "#E0A33D",
     dangerText: "#FF7A7E",
@@ -153,11 +150,11 @@ export const palette: Palette = {
     brandMarkBg: "#0f1f15",
     brandMarkFg: "#eaf3e6",
     brandMarkCursor: "#c6f06a",
-    chart1: "#2E9BE6",
+    chart1: "#C6F06A",
     chart2: "#22D3EE",
     chart3: "#F59E0B",
     chart4: "#F87171",
-    chart5: "#4ADE80",
+    chart5: "#34D399",
     chart6: "#D08A4A",
     chart7: "#A78BFA",
     chart8: "#FB923C",

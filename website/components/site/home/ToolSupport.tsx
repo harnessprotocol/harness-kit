@@ -22,7 +22,7 @@ export function ToolSupport() {
   const rows = matrix.rows as unknown as Row[];
   return (
     <section className="home-sec">
-      <h2>What each tool can actually take</h2>
+      <h1>What each tool can actually take</h1>
       <p>
         Generated from harness-kit&apos;s own code, so it cannot claim more than is built. Native means harness-kit writes the
         tool&apos;s own format. Translated means it converts to it. harness.yaml only means it stays in harness.yaml and is not written to the tool.

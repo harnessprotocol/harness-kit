@@ -6,7 +6,7 @@ import { buildDemoFsScript } from "./demo-fs";
 
 // A tour of the real app against the demo machine in demo-fs.ts (no real
 // files are read or written): the Machine grid, a server that differs, copying
-// a missing server into Cursor, fixing drift against harness.yaml, then a quick
+// a missing server into Grok Build, fixing drift against harness.yaml, then a quick
 // look at the Profile editor and the Marketplace.
 // Every wait is for the viewer. encode.sh trims everything before the start mark.
 // DEMO_SHOTS=<dir> also saves a still after each step, for checking.
@@ -104,6 +104,8 @@ test("record demo", async ({ appPage: page }, testInfo) => {
   await page.addInitScript(CURSOR_SCRIPT);
   await page.addInitScript(GUARD_SCRIPT);
   await page.addInitScript(() => localStorage.setItem("harness-kit-theme", "dark"));
+  // Marked as already seen: the first-launch usage notice would sit over the grid for the whole clip.
+  await page.addInitScript(() => localStorage.setItem("harness-kit-telemetry", JSON.stringify({ noticeShownAt: "2026-01-01T00:00:00.000Z" })));
   await page.goto("/machine");
   await page.getByTestId("cell-mcp-server:github-codex").waitFor();
   // Warm the lazy routes (Profile editor, Marketplace) by visiting them in-app,
@@ -128,8 +130,8 @@ test("record demo", async ({ appPage: page }, testInfo) => {
   await page.waitForTimeout(1700);
   await still(page, "differs");
 
-  // 3. Postgres is missing from Cursor: copy it from Claude Code, then rescan.
-  await tap(page, page.getByTestId("cell-mcp-server:postgres-cursor"));
+  // 3. Postgres is missing from Grok Build: copy it from Claude Code, then rescan.
+  await tap(page, page.getByTestId("cell-mcp-server:postgres-grok-build"));
   await page.waitForTimeout(700);
   await still(page, "gap");
   await tap(page, page.getByRole("button", { name: "Apply", exact: true }), 450);
@@ -138,7 +140,7 @@ test("record demo", async ({ appPage: page }, testInfo) => {
   // fails the run; record again.
   await page.keyboard.press("Escape");
   await still(page, "closing");
-  await page.getByText("Copied postgres to Cursor").waitFor();
+  await page.getByText("Copied postgres to Grok Build").waitFor();
   await page.waitForTimeout(500);
   await dismissToasts(page);
   await page.waitForTimeout(100);

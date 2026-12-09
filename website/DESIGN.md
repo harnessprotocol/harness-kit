@@ -12,6 +12,8 @@ This is the visual system of harnesskit.ai as it exists in code. Product context
 
 The direction is called "Field". Pine ink sits on cool paper, with one green accent and lime for the action that matters. The headline carries the character; there is no hero illustration.
 
+The home page is deliberately short: headline with two actions, the demo, one line of tool names, one `harness.yaml` beside its outputs, and Install. The support matrix lives at `/tools`. Keep plugin lists and feature grids off the home page.
+
 Light (`:root`) is the default. `.dark` is the pine variant. The theme layer is site-only and is not part of `packages/design-tokens`.
 
 ## Brand
@@ -35,15 +37,16 @@ Light (`:root`) is the default. `.dark` is the pine variant. The theme layer is 
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--site-bg` | `#f2f5f0` | `#0f1f15` | Page ground |
-| `--site-surface` | `#f8faf6` | `#142a1c` | Cards, popovers |
-| `--site-surface-2` | `#e1e9de` | `#1a3424` | Inline code, matrix, file cards, active sidebar item |
+| `--site-bg` | `#f2f5f0` | `#070e0a` | Page ground |
+| `--site-surface` | `#f8faf6` | `#0d1812` | Cards, popovers |
+| `--site-surface-2` | `#e1e9de` | `#14241b` | Inline code, matrix, file cards, active sidebar item |
 | `--site-ink` | `#0f1f15` | `#eaf3e6` | Text |
 | `--site-ink-2` | `#43544a` | `#a9bcae` | Secondary text |
 | `--site-accent` | `#0f7a45` | `#c6f06a` | Headline emphasis, links, the cursor bar, point numerals |
-| `--site-lime` | `#c6f06a` | `#c6f06a` | Copy button fill only |
+| `--site-lime` | `#c6f06a` | `#c6f06a` | Primary button fill and step numbers |
+| `--site-glow` | `#9fd24a` | `#2f7d44` | The soft glow behind the demo and the agent card |
 | `--site-on-lime` | `#0f1f15` | `#0f1f15` | Text on lime |
-| `--site-code-bg` | `#0f1f15` | `#0a160e` | The harness.yaml block |
+| `--site-code-bg` | `#0f1f15` | `#040906` | The harness.yaml block |
 | `--site-code-key` | `#c6f06a` | `#c6f06a` | YAML keys in that block |
 | `--site-ok` | `#0f7a45` | `#9ee0a8` | Matrix: native |
 | `--site-translated` | `#2d6a8a` | `#8cc8e6` | Matrix: translated |
@@ -67,4 +70,4 @@ Rules:
 
 - No borders on elements. Separate with surface steps and spacing.
 - Radii are 10 to 14px on blocks and 6px on inline code.
-- Shadows are only for the YAML block and the demo video, and use `--site-shadow`.
+- Shadows are only for the demo video, and use `--site-shadow`.
