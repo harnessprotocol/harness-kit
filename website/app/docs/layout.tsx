@@ -1,7 +1,7 @@
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import type { ReactNode } from 'react';
 import { source } from '@/lib/source';
-import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
+import { Wordmark } from '@/components/site/HarnessKitLogo';
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
@@ -9,10 +9,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       tree={source.pageTree}
       nav={{
         title: (
-          <span className="flex items-center gap-2 font-bold">
-            <HarnessKitLogo />
-            <span className="font-display">Harness Kit</span>
-          </span>
+          <Wordmark className="text-[18px]" />
         ),
       }}
       links={[

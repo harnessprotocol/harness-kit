@@ -1,22 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1B191E"/>
-      <stop offset="100%" stop-color="#131215"/>
-    </linearGradient>
-    <linearGradient id="glyph" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#4EACEC"/>
-      <stop offset="100%" stop-color="#2E9BE6"/>
-    </linearGradient>
-  </defs>
+  <!-- Master app icon: the prompt mark. Same geometry as website/app/icon.svg (viewBox 40, scaled x25.6).
+       Regenerate the PNG, ICNS and ICO set from apps/desktop with: pnpm tauri icon src-tauri/icons/icon.svg -->
 
-  <rect width="1024" height="1024" rx="230" ry="230" fill="url(#bg)"/>
-
-  <g stroke="url(#glyph)" stroke-width="66" stroke-linecap="round" fill="none">
-    <path d="M340 360 C 540 410, 600 470, 660 500"/>
-    <path d="M340 664 C 540 614, 600 554, 660 524"/>
-  </g>
-  <circle cx="340" cy="360" r="46" fill="url(#glyph)"/>
-  <circle cx="340" cy="664" r="46" fill="url(#glyph)"/>
-  <circle cx="700" cy="512" r="82" fill="url(#glyph)"/>
+  <rect width="1024" height="1024" rx="230" ry="230" fill="#0f1f15"/>
+  <path d="M230 307 L435 512 L230 717" fill="none" stroke="#eaf3e6" stroke-width="115" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="512" y="614" width="307" height="141" rx="70" fill="#c6f06a"/>
 </svg>

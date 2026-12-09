@@ -71,13 +71,13 @@ export async function generateMetadata(props: {
     title,
     description,
     openGraph: {
-      title: `${title} — Harness Kit`,
+      title: `${title} | Harness Kit`,
       description,
       type: 'article',
     },
     twitter: {
       card: 'summary',
-      title: `${title} — Harness Kit`,
+      title: `${title} | Harness Kit`,
       description,
     },
   };

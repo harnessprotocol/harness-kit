@@ -1,21 +1,21 @@
 import './global.css';
 import { RootProvider } from 'fumadocs-ui/provider/next';
-import { Fraunces, Instrument_Sans, JetBrains_Mono } from 'next/font/google';
+import { JetBrains_Mono, Schibsted_Grotesk } from 'next/font/google';
 import type { ReactNode } from 'react';
 
-const display = Fraunces({ subsets: ['latin'], variable: '--font-display', axes: ['opsz'] });
-const sans = Instrument_Sans({ subsets: ['latin'], variable: '--font-sans' });
+// One family for text and display; site-theme.css points --font-display at it.
+const sans = Schibsted_Grotesk({ subsets: ['latin'], variable: '--font-sans' });
 const code = JetBrains_Mono({ subsets: ['latin'], variable: '--font-code' });
 
 export const metadata = {
   metadataBase: new URL('https://harnesskit.ai'),
   title: {
     template: '%s | Harness Kit',
-    default: 'Harness Kit — One configuration for all your AI coding tools',
+    default: 'Harness Kit: One configuration for all your AI coding tools',
   },
   description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
   openGraph: {
-    title: 'Harness Kit — One configuration for all your AI coding tools',
+    title: 'Harness Kit: One configuration for all your AI coding tools',
     description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
     url: 'https://harnesskit.ai',
     siteName: 'Harness Kit',
@@ -23,7 +23,7 @@ export const metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Harness Kit — One configuration for all your AI coding tools',
+    title: 'Harness Kit: One configuration for all your AI coding tools',
     description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
   },
 };
@@ -38,13 +38,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${display.variable} ${sans.variable} ${code.variable}`}
+      className={`${sans.variable} ${code.variable}`}
       suppressHydrationWarning
     >
       <body className="font-sans antialiased">
         <RootProvider
           theme={{
-            defaultTheme: 'dark',
+            defaultTheme: 'light',
             attribute: 'class',
           }}
           search={{

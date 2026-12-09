@@ -27,8 +27,9 @@
   --warning-text: #7A5000;
   --danger-text: #B3262C;
   --scrim: rgba(20, 15, 10, 0.45);
-  --brand-mark-bg: #131215;
-  --brand-mark-fg: #6BC0F5;
+  --brand-mark-bg: #0f1f15;
+  --brand-mark-fg: #eaf3e6;
+  --brand-mark-cursor: #c6f06a;
   --chart-1: #2E9BE6;
   --chart-2: #0891B2;
   --chart-3: #D97706;
@@ -490,8 +491,9 @@
   --warning-text: #E0A33D;
   --danger-text: #FF7A7E;
   --scrim: rgba(0, 0, 0, 0.6);
-  --brand-mark-bg: #131215;
-  --brand-mark-fg: #6BC0F5;
+  --brand-mark-bg: #0f1f15;
+  --brand-mark-fg: #eaf3e6;
+  --brand-mark-cursor: #c6f06a;
   --chart-1: #2E9BE6;
   --chart-2: #22D3EE;
   --chart-3: #F59E0B;

@@ -42,9 +42,10 @@ export interface ModeTokens {
   dangerText: string;
   /** Modal backdrop behind dialogs and palettes. */
   scrim: string;
-  /** Brand mark (app logo) tile and glyph; the same in both themes. */
+  /** Brand mark (the `>_` prompt): pine tile, paper chevron, lime cursor; the same in both themes. */
   brandMarkBg: string;
   brandMarkFg: string;
+  brandMarkCursor: string;
   /** Categorical data-series colours (charts, timelines), distinct hues. */
   chart1: string;
   chart2: string;
@@ -100,8 +101,9 @@ export const palette: Palette = {
     warningText: "#7A5000",
     dangerText: "#B3262C",
     scrim: "rgba(20, 15, 10, 0.45)",
-    brandMarkBg: "#131215",
-    brandMarkFg: "#6BC0F5",
+    brandMarkBg: "#0f1f15",
+    brandMarkFg: "#eaf3e6",
+    brandMarkCursor: "#c6f06a",
     chart1: "#2E9BE6",
     chart2: "#0891B2",
     chart3: "#D97706",
@@ -148,8 +150,9 @@ export const palette: Palette = {
     warningText: "#E0A33D",
     dangerText: "#FF7A7E",
     scrim: "rgba(0, 0, 0, 0.6)",
-    brandMarkBg: "#131215",
-    brandMarkFg: "#6BC0F5",
+    brandMarkBg: "#0f1f15",
+    brandMarkFg: "#eaf3e6",
+    brandMarkCursor: "#c6f06a",
     chart1: "#2E9BE6",
     chart2: "#22D3EE",
     chart3: "#F59E0B",
@@ -201,6 +204,7 @@ export const CSS_VARS: ReadonlyArray<readonly [keyof ModeTokens, string]> = [
   ["scrim", "--scrim"],
   ["brandMarkBg", "--brand-mark-bg"],
   ["brandMarkFg", "--brand-mark-fg"],
+  ["brandMarkCursor", "--brand-mark-cursor"],
   ["chart1", "--chart-1"],
   ["chart2", "--chart-2"],
   ["chart3", "--chart-3"],

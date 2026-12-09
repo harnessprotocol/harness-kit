@@ -12,9 +12,9 @@ export function generateStaticParams() {
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await props.params;
   const profile = getProfile(slug);
-  if (!profile) return { title: 'Profile not found — Harness Kit' };
+  if (!profile) return { title: 'Profile not found' };
   return {
-    title: `${profile.persona} Profile — Harness Kit Marketplace`,
+    title: `${profile.persona} profile · Marketplace`,
     description: profile.description,
   };
 }

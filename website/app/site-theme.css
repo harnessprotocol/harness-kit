@@ -1,27 +1,40 @@
-/* Site-only theme layer. Dark is the default; :root holds the light variant.
+/* Site-only theme layer: "Field". Pine ink on cool paper, a green accent, lime for the
+   one action that matters. Light is the default; .dark is the pine variant.
    Not part of packages/design-tokens: the desktop app does not use this ground. */
 :root {
-  --site-bg: oklch(96.5% 0.012 80);
-  --site-surface: oklch(98.5% 0.006 80);
-  --site-surface-2: oklch(93% 0.016 80);
-  --site-ink: oklch(24% 0.02 60);
-  --site-ink-2: oklch(42% 0.02 60);
-  --site-accent: oklch(50% 0.14 245);
-  --site-ok: oklch(40% 0.12 155);
-  --site-warn: oklch(48% 0.09 75);
-  --site-line: oklch(24% 0.02 60 / 0.1);
+  --font-display: var(--font-sans);
+  --site-bg: #f2f5f0;
+  --site-surface: #f8faf6;
+  --site-surface-2: #e1e9de;
+  --site-ink: #0f1f15;
+  --site-ink-2: #43544a;
+  --site-accent: #0f7a45;
+  --site-lime: #c6f06a;
+  --site-on-lime: #0f1f15;
+  --site-code-bg: #0f1f15;
+  --site-code-ink: #dfeadb;
+  --site-code-key: #c6f06a;
+  --site-code-dim: #8fa596;
+  --site-ok: #0f7a45;
+  --site-translated: #2d6a8a;
+  --site-warn: #8a5a00;
+  --site-line: rgb(15 31 21 / 0.1);
+  --site-shadow: rgb(6 20 11 / 0.45);
 }
 
 .dark {
-  --site-bg: oklch(16.5% 0.012 60);
-  --site-surface: oklch(21% 0.014 60);
-  --site-surface-2: oklch(24% 0.016 60);
-  --site-ink: oklch(94% 0.012 80);
-  --site-ink-2: oklch(72% 0.016 75);
-  --site-accent: oklch(76% 0.12 240);
-  --site-ok: oklch(80% 0.13 160);
-  --site-warn: oklch(78% 0.1 75);
-  --site-line: oklch(94% 0.012 80 / 0.1);
+  --site-bg: #0f1f15;
+  --site-surface: #142a1c;
+  --site-surface-2: #1a3424;
+  --site-ink: #eaf3e6;
+  --site-ink-2: #a9bcae;
+  --site-accent: #c6f06a;
+  --site-code-bg: #0a160e;
+  --site-ok: #9ee0a8;
+  --site-translated: #8cc8e6;
+  --site-warn: #e8bf6a;
+  --site-line: rgb(234 243 230 / 0.1);
+  --site-shadow: rgb(0 0 0 / 0.6);
 }
 
 /* Fumadocs 16 reads --color-fd-* as complete colours. */

@@ -361,20 +361,23 @@ function AppShell() {
               style={{ height: "44px", borderBottom: "1px solid var(--separator)" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                {/* PROVISIONAL mark — mirrors website HarnessKitLogo.tsx; redesign planned (see that file's TODO(brand)) */}
+                {/* Brand mark: the `>_` prompt. Mirrors website/components/site/HarnessKitLogo.tsx. */}
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 32 32"
-                  style={{ width: 22, height: 22, filter: "drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 50%, transparent))", flexShrink: 0 }}
+                  viewBox="0 0 40 40"
+                  aria-hidden="true"
+                  style={{ width: 22, height: 22, flexShrink: 0 }}
                 >
-                  <rect width="32" height="32" rx="7" fill="var(--brand-mark-bg)" />
-                  <g stroke="var(--brand-mark-fg)" strokeWidth="2.8" strokeLinecap="round" fill="none">
-                    <path d="M9 9.5 C 15 11, 17.5 13.5, 19.4 14.9" />
-                    <path d="M9 22.5 C 15 21, 17.5 18.5, 19.4 17.1" />
-                  </g>
-                  <circle cx="9" cy="9.5" r="1.9" fill="var(--brand-mark-fg)" />
-                  <circle cx="9" cy="22.5" r="1.9" fill="var(--brand-mark-fg)" />
-                  <circle cx="22" cy="16" r="3.3" fill="var(--brand-mark-fg)" />
+                  <rect width="40" height="40" rx="9" fill="var(--brand-mark-bg)" />
+                  <path
+                    d="M9 12 L17 20 L9 28"
+                    fill="none"
+                    stroke="var(--brand-mark-fg)"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <rect x="20" y="24" width="12" height="5.5" rx="2.75" fill="var(--brand-mark-cursor)" />
                 </svg>
                 <span style={{ fontSize: "13px", fontWeight: 600, letterSpacing: "-0.1px", color: "var(--fg-base)" }}>
                   Harness Kit
