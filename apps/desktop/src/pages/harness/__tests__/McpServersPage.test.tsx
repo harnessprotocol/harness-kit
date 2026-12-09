@@ -680,7 +680,7 @@ describe("writeMcpServers on the transaction engine", () => {
     files.set(`${HOME}/.claude.json`, JSON.stringify({ mcpServers: { github: STDIO } }));
     render(<MemoryRouter><McpServersPage /><CommandProbe /></MemoryRouter>);
     await screen.findByText("GitHub");
-    const add = screen.getByTestId("cmd-mcp.add-server");
+    const add = await screen.findByTestId("cmd-mcp.add-server");
     expect(add).toHaveTextContent("Add server");
     expect(add).toHaveAttribute("data-disabled", "false");
 
