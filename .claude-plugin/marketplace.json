@@ -111,7 +111,7 @@
       "name": "harness-share",
       "source": "./plugins/harness-share",
       "description": "Compile, export, import, and sync harness configurations across 17 AI coding tools, including Claude Code, Grok Build, GitHub Copilot, Codex, OpenCode, Devin, Gemini CLI and Junie",
-      "version": "0.4.4",
+      "version": "0.5.0",
       "author": { "name": "harnessprotocol" },
       "license": "Apache-2.0",
       "category": "productivity",
