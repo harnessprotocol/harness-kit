@@ -26,14 +26,19 @@ describe("redactForDisplay", () => {
   });
 
   it("keeps references and hides a literal fallback", () => {
-    const env = {
+    const refs = {
       A: "${A}",
       B: "${env:B}",
       C: "Bearer ${C}",
       D: "{env:D}",
       E: `\${E:-${plain}}`,
     };
-    expect(redactForDisplay({ env })).toEqual({ env: { ...env, E: REDACTED } });
+    expect(redactForDisplay({ env: refs })).toEqual({ env: { ...refs, E: REDACTED } });
+  });
+
+  it("hides multi-line header and env values, keeping the spacing", () => {
+    const out = redactForDisplay({ args: ["-H", `X-Thing:  ${plain}\n${plain}`, "-e", `NAME=a\n${plain}`] });
+    expect(out.args).toEqual(["-H", `X-Thing:  ${REDACTED}`, "-e", `NAME=${REDACTED}`]);
   });
 
   it("hides credentials carried in args and URLs", () => {

@@ -60,9 +60,14 @@ export function redactText(text: string): string {
 function redactArgs(args: string[]): string[] {
   return sanitizeCommandArgs(args, REDACTED).map((arg, index) => {
     const previous = index > 0 ? args[index - 1] : "";
-    const header = /^(?:-H|--header)$/.test(previous) ? arg.match(/^([^:=]+[:=]\s*)(.+)$/) : null;
-    if (header) return `${header[1]}${hide(header[2])}`;
-    const assignment = /^(?:-e|--env)$/.test(previous) ? arg.match(/^([^=]+=)(.+)$/) : null;
+    // The value takes the rest of the string, newlines included. Spaces are trimmed
+    // outside the pattern: a `\s*` beside it backtracks polynomially.
+    const header = /^(?:-H|--header)$/.test(previous) ? arg.match(/^([^:=]+[:=])([\s\S]+)$/) : null;
+    if (header) {
+      const value = header[2].trimStart();
+      return `${header[1]}${header[2].slice(0, header[2].length - value.length)}${hide(value)}`;
+    }
+    const assignment = /^(?:-e|--env)$/.test(previous) ? arg.match(/^([^=]+=)([\s\S]+)$/) : null;
     if (assignment) return `${assignment[1]}${hide(assignment[2])}`;
     // Wider than SENSITIVE_FLAG: any flag whose name reads as a credential.
     if (previous.startsWith("-") && !previous.includes("=") && isSensitiveName(previous) && !arg.startsWith("-")) {
