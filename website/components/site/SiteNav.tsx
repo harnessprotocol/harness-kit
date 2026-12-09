@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { useTheme } from 'fumadocs-ui/provider/base';
 import { Wordmark } from '@/components/site/HarnessKitLogo';
 
 const navLinks = [
@@ -13,17 +14,12 @@ const navLinks = [
   { href: 'https://github.com/harnessprotocol/harness-kit', label: 'GitHub', external: true },
 ];
 
-export function SiteNav() {
-  const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  // Close the mobile menu on route change.
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
-
-  const ThemeToggle = () => (
+function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  return (
     <button
+      type="button"
+      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       aria-label="Toggle Theme"
       data-theme-toggle=""
       className="flex size-9 cursor-pointer items-center justify-center rounded-md text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
@@ -39,6 +35,16 @@ export function SiteNav() {
       </svg>
     </button>
   );
+}
+
+export function SiteNav() {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close the mobile menu on route change.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   return (
     <nav className="sticky top-0 z-50 bg-fd-background/85 backdrop-blur-xl">
