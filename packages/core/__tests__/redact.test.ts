@@ -155,5 +155,6 @@ describe("shapes found in review", () => {
   it("drops the source text a parser quotes", () => {
     expect(parseErrorMessage(new Error(`bad TOML\n\n3: env = ${plain}`))).toBe("bad TOML");
     expect(parseErrorMessage(new Error(`Unexpected token, "{${plain}" is not valid JSON`))).toBe("Unexpected token");
+    expect(parseErrorMessage(new Error(`Unexpected token, "{\n ${plain}\n}" is not valid JSON`))).toBe("Unexpected token");
   });
 });

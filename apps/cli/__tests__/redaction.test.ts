@@ -122,6 +122,8 @@ describe("commands never print credentials from tool configs", () => {
   });
 
   it("sync --prompt", async () => {
+    // Marks grok-build as detected without relying on an app installed on this machine.
+    mkdirSync(join(root, "project/.cursor"), { recursive: true });
     const text = await output(() =>
       surfaceSyncCommand({ from: "claude-code", to: ["grok-build"], scope: "project", prompt: true }));
     expect(text).toContain("shared");

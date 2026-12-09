@@ -69,7 +69,16 @@ function displayUrl(url: string): string {
 /** The first line of a parser error without the source text some parsers quote. */
 export function parseErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return redactText(message.split("\n")[0].replace(/, (?:\.\.\.)?".*" is not valid JSON/, ""));
+  return redactText(dropQuotedSource(message).split("\n")[0]);
+}
+
+/** Cut `, "…source…" is not valid JSON`, which can span lines. A regex for it backtracks polynomially. */
+function dropQuotedSource(message: string): string {
+  const open = /, (?:\.\.\.)?"/.exec(message);
+  const suffix = '" is not valid JSON';
+  const end = message.lastIndexOf(suffix);
+  if (!open || end < open.index + open[0].length) return message;
+  return message.slice(0, open.index) + message.slice(end + suffix.length);
 }
 
 /** Hide credential-shaped substrings and sensitive `name=value` pairs in free text. */
