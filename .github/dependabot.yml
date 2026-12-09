@@ -78,13 +78,15 @@ updates:
           - "minor"
           - "patch"
 
-  # Docker base images (both Dockerfiles use floating tags like node:22-alpine, so
-  # this only moves the pinned minor, e.g. nginx 1.29 -> 1.30). Monthly, one PR.
+  # Docker base images. admin-console and registry-service use floating tags like
+  # node:22-alpine, so this only moves the pinned minor (e.g. nginx 1.29 -> 1.30);
+  # index-service pins a digest, which this moves too. Monthly, one PR.
   # The auto-merge workflow skips this ecosystem; a human merges these.
   - package-ecosystem: "docker"
     directories:
       - "/apps/admin-console"
       - "/packages/registry-service"
+      - "/packages/index-service"
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 1

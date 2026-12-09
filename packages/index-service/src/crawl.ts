@@ -20,6 +20,15 @@ export const ITEM_TIMEOUT_MS = 120_000;
 export const MAX_REPO_ITEMS = 500;
 /** Most repos kept in `repos:discovered`; past it new names are counted as `cap:discovered`. */
 export const MAX_DISCOVERED = 10_000;
+/**
+ * Most repos of one GitHub account kept in `repos:discovered` (1% of MAX_DISCOVERED); past it
+ * that account's new names are counted as `cap:discoveredOwner`. Without it one account with
+ * thousands of repos, listed by its own marketplaces or found by code search, fills the list
+ * and every later discovery is dropped. Keyed by the discovered repo's owner, not by who
+ * referred it: code search has no referrer, and an aggregator marketplace may list hundreds
+ * of accounts. Seeds are not in the list and have no quota.
+ */
+export const MAX_DISCOVERED_PER_OWNER = 100;
 const NOINDEX_FILE = ".harness-noindex";
 
 export interface CrawlDeps {
@@ -46,6 +55,8 @@ export interface CrawlDeps {
   signal?: AbortSignal;
   /** Defaults to MAX_DISCOVERED. */
   maxDiscovered?: number;
+  /** Defaults to MAX_DISCOVERED_PER_OWNER. */
+  maxDiscoveredPerOwner?: number;
 }
 
 export type StopReason = "rate-limit" | "deadline" | "paused";
@@ -101,6 +112,11 @@ async function withDeadline<T>(ms: number, outer: AbortSignal | undefined, fn: (
   }
 }
 
+/** The account part of `owner/name`. */
+function ownerOf(repo: string): string {
+  return repo.slice(0, repo.indexOf("/")).toLowerCase();
+}
+
 function reportKey(reason: string): string {
   if (reason.startsWith("cap:")) return reason;
   const i = reason.indexOf(":");
@@ -126,6 +142,8 @@ class Crawler {
   readonly queued = new Set<string>();
   discovered: string[] = [];
   readonly discoveredKeys = new Set<string>();
+  /** Discovered repos per owner (lowercased), for MAX_DISCOVERED_PER_OWNER. */
+  readonly discoveredPerOwner = new Map<string, number>();
   discoveredDirty = false;
   /** Repos (lowercased) whose etags releaseCopies cleared while the current repo was processed. */
   released = new Set<string>();
@@ -165,7 +183,8 @@ class Crawler {
 
   /**
    * Remembers a repo found by reference or search, so later runs re-check it, and queues it.
-   * The list is written by flushDiscovered. Past maxDiscovered, a new name is neither kept nor queued.
+   * The list is written by flushDiscovered. Past maxDiscovered, or past maxDiscoveredPerOwner
+   * for the repo's account, a new name is neither kept nor queued.
    */
   discover(name: string): boolean {
     if (!REPO_RE.test(name) || this.queued.has(name.toLowerCase())) return false;
@@ -175,6 +194,13 @@ class Crawler {
         this.count("cap:discovered");
         return false;
       }
+      const owner = ownerOf(key);
+      const held = this.discoveredPerOwner.get(owner) ?? 0;
+      if (held >= (this.deps.maxDiscoveredPerOwner ?? MAX_DISCOVERED_PER_OWNER)) {
+        this.count("cap:discoveredOwner");
+        return false;
+      }
+      this.discoveredPerOwner.set(owner, held + 1);
       this.discoveredKeys.add(key);
       this.discovered.push(name);
       this.discoveredDirty = true;
@@ -192,6 +218,8 @@ class Crawler {
   async forget(name: string): Promise<void> {
     const key = name.toLowerCase();
     if (!this.discoveredKeys.delete(key)) return;
+    const owner = ownerOf(key);
+    this.discoveredPerOwner.set(owner, (this.discoveredPerOwner.get(owner) ?? 1) - 1);
     this.discovered = this.discovered.filter((d) => d.toLowerCase() !== key);
     this.discoveredDirty = true;
     await this.flushDiscovered();
@@ -223,7 +251,14 @@ class Crawler {
 
   async walkRepos(): Promise<void> {
     this.discovered = (await readJson<string[]>(this.repo, "repos:discovered")).value?.filter((r) => typeof r === "string") ?? [];
-    for (const d of this.discovered) this.discoveredKeys.add(d.toLowerCase());
+    // A list saved before the per-owner quota may hold more than it allows: those entries
+    // stay (they leave as repos go), and the account gets no new ones until it is under.
+    for (const d of this.discovered) {
+      const key = d.toLowerCase();
+      if (this.discoveredKeys.has(key)) continue;
+      this.discoveredKeys.add(key);
+      this.discoveredPerOwner.set(ownerOf(key), (this.discoveredPerOwner.get(ownerOf(key)) ?? 0) + 1);
+    }
     const initial: string[] = [];
     const keys = new Set<string>();
     for (const r of [...(this.deps.seeds ?? loadSeeds()), ...this.discovered]) {
