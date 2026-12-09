@@ -4,25 +4,25 @@
 :root {
   /* design-tokens:light:start */
   /* generated — edit packages/design-tokens/src/tokens.ts, then run generate */
-  --bg-base: #F4F2EF;
+  --bg-base: #F2F5F0;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #ECEAE5;
-  --bg-sidebar: rgba(244, 242, 239, 0.85);
+  --bg-elevated: #E6ECE3;
+  --bg-sidebar: rgba(242, 245, 240, 0.85);
   --bg-sidebar-solid: #FFFFFF;
-  --fg-base: #1A1714;
-  --fg-muted: #57514A;
-  --fg-subtle: #655F55;
-  --fg-placeholder: #716A60;
-  --border-base: rgba(20, 15, 10, 0.06);
-  --border-strong: rgba(20, 15, 10, 0.10);
-  --border-subtle: rgba(20, 15, 10, 0.03);
-  --separator: rgba(20, 15, 10, 0.06);
-  --accent: #2E9BE6;
-  --accent-light: rgba(46, 155, 230, 0.10);
-  --accent-fg: #1668A6;
-  --accent-text: #1668A6;
-  --accent-glow: rgba(46, 155, 230, 0.25);
-  --accent-fill: #1D6FB0;
+  --fg-base: #0F1F15;
+  --fg-muted: #43544A;
+  --fg-subtle: #526359;
+  --fg-placeholder: #5B6B61;
+  --border-base: rgba(15, 31, 21, 0.06);
+  --border-strong: rgba(15, 31, 21, 0.10);
+  --border-subtle: rgba(15, 31, 21, 0.03);
+  --separator: rgba(15, 31, 21, 0.06);
+  --accent: #0F7A45;
+  --accent-light: rgba(15, 122, 69, 0.10);
+  --accent-fg: #0B6537;
+  --accent-text: #0B6537;
+  --accent-glow: rgba(15, 122, 69, 0.25);
+  --accent-fill: #0F7A45;
   --success-text: #1B6F47;
   --warning-text: #7A5000;
   --danger-text: #B3262C;
@@ -30,11 +30,11 @@
   --brand-mark-bg: #0f1f15;
   --brand-mark-fg: #eaf3e6;
   --brand-mark-cursor: #c6f06a;
-  --chart-1: #2E9BE6;
+  --chart-1: #0F7A45;
   --chart-2: #0891B2;
   --chart-3: #D97706;
   --chart-4: #DC2626;
-  --chart-5: #16A34A;
+  --chart-5: #65A30D;
   --chart-6: #BE185D;
   --chart-7: #7C3AED;
   --chart-8: #EA580C;
@@ -468,25 +468,25 @@
 .dark {
   /* design-tokens:dark:start */
   /* generated — edit packages/design-tokens/src/tokens.ts, then run generate */
-  --bg-base: #131215;
-  --bg-surface: #1B191E;
-  --bg-elevated: #242128;
-  --bg-sidebar: rgba(27, 25, 30, 0.85);
-  --bg-sidebar-solid: #1B191E;
-  --fg-base: #EDEAE6;
-  --fg-muted: #A29C95;
-  --fg-subtle: #968F88;
-  --fg-placeholder: #8A847D;
+  --bg-base: #070E0A;
+  --bg-surface: #0D1812;
+  --bg-elevated: #17261D;
+  --bg-sidebar: rgba(13, 24, 18, 0.85);
+  --bg-sidebar-solid: #0D1812;
+  --fg-base: #EAF3E6;
+  --fg-muted: #A9BCAE;
+  --fg-subtle: #93A89A;
+  --fg-placeholder: #829789;
   --border-base: rgba(255, 255, 255, 0.05);
   --border-strong: rgba(255, 255, 255, 0.09);
   --border-subtle: rgba(255, 255, 255, 0.03);
   --separator: rgba(255, 255, 255, 0.05);
-  --accent: #2E9BE6;
-  --accent-light: rgba(46, 155, 230, 0.14);
-  --accent-fg: #6BC0F5;
-  --accent-text: #6BC0F5;
-  --accent-glow: rgba(46, 155, 230, 0.35);
-  --accent-fill: #1D6FB0;
+  --accent: #A6D94F;
+  --accent-light: rgba(198, 240, 106, 0.12);
+  --accent-fg: #C6F06A;
+  --accent-text: #C6F06A;
+  --accent-glow: rgba(198, 240, 106, 0.28);
+  --accent-fill: #1D7A47;
   --success-text: #4CC08A;
   --warning-text: #E0A33D;
   --danger-text: #FF7A7E;
@@ -494,11 +494,11 @@
   --brand-mark-bg: #0f1f15;
   --brand-mark-fg: #eaf3e6;
   --brand-mark-cursor: #c6f06a;
-  --chart-1: #2E9BE6;
+  --chart-1: #C6F06A;
   --chart-2: #22D3EE;
   --chart-3: #F59E0B;
   --chart-4: #F87171;
-  --chart-5: #4ADE80;
+  --chart-5: #34D399;
   --chart-6: #D08A4A;
   --chart-7: #A78BFA;
   --chart-8: #FB923C;
@@ -955,7 +955,7 @@ body {
 .btn-primary {
   font-weight: 600;
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
 }
 
@@ -1334,8 +1334,8 @@ body {
 }
 
 .score-popover-btn.selected {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: #fff;
   font-weight: 700;
 }
@@ -1412,7 +1412,7 @@ body {
   font-weight: 600;
   border: none;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   cursor: pointer;
   transition: background 0.15s, transform 0.1s;

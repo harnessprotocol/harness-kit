@@ -4,6 +4,7 @@
 :root {
   --font-display: var(--font-sans);
   --site-bg: #f2f5f0;
+  --site-glow: #9fd24a;
   --site-surface: #f8faf6;
   --site-surface-2: #e1e9de;
   --site-ink: #0f1f15;
@@ -24,6 +25,7 @@
 
 .dark {
   --site-bg: #070e0a;
+  --site-glow: #2f7d44;
   --site-surface: #0d1812;
   --site-surface-2: #14241b;
   --site-ink: #eaf3e6;
