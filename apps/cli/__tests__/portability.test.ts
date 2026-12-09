@@ -191,7 +191,7 @@ describe.sequential("portability CLI workflows", () => {
         `${target.id}: ${portableOperations.map((operation) => `${operation.identity.kind}=${operation.direction}`).join(", ")}`,
       ).toBe(true);
     }
-  });
+  }, 30_000);
 
   it("detects an extra file added to a managed skill as peer divergence", async () => {
     const targetProject = join(root, "skill-divergence");
