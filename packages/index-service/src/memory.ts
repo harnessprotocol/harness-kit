@@ -114,7 +114,7 @@ export class MemoryIndexRepository implements IndexRepository {
   async currentDigest(itemId: string): Promise<string | null> {
     for (let i = this.events.length - 1; i >= 0; i--) {
       const e = this.events[i]!;
-      if (e.itemId === itemId && e.type === "new-version" && e.digest !== undefined) return e.digest;
+      if (e.itemId === itemId && (e.type === "new-item" || e.type === "new-version") && e.digest !== undefined) return e.digest;
     }
     const list = this.versions.get(itemId);
     return list?.[list.length - 1]?.digest ?? null;

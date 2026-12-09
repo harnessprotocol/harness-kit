@@ -100,7 +100,7 @@ for (const harness of harnesses) {
       expect((await repo.listVersions("gh:acme/pdf", 1)).map((v) => v.digest)).toEqual([DIGEST_B]);
     });
 
-    it("currentDigest follows the newest new-version event, not the latest insertion", async () => {
+    it("currentDigest follows the newest new-item or new-version event, not the latest insertion", async () => {
       const at = "2026-12-01T00:00:00.000Z";
       await repo.upsertItem(item("pdf", 1));
       expect(await repo.currentDigest("gh:acme/pdf")).toBeNull();
@@ -118,6 +118,10 @@ for (const harness of harnesses) {
       await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/other", digest: DIGEST_B });
       expect((await repo.latestVersion("gh:acme/pdf"))?.digest).toBe(DIGEST_B);
       expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+      // A repo re-registered under the name starts over with new-item: the old new-version events stop counting.
+      await repo.appendEvent({ at, type: "new-item", itemId: "gh:acme/pdf", digest: DIGEST_B });
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_B);
+      expect((await repo.currentScanSummaries(["gh:acme/pdf"])).map((s) => s.digest)).not.toContain(DIGEST_A);
     });
 
     it("currentScanSummaries returns the scan of each current version, skipping unscanned items", async () => {

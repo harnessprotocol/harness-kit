@@ -4,6 +4,7 @@ import { fetchMcpRegistry } from "../src/sources/mcp-registry.js";
 import { loadSeeds } from "../src/sources/seeds.js";
 import { REPO_RE } from "../src/sources/common.js";
 import { cleanText } from "../src/text.js";
+import { isValidItemId } from "../src/ids.js";
 import type { ExtractedFile } from "../src/archive.js";
 
 const enc = new TextEncoder();
@@ -201,5 +202,19 @@ describe("cleanText", () => {
   it("strips bidi controls and zero-width characters, keeping emoji joiners", () => {
     expect(cleanText("a\u202Eb\u200Bc\u2066d\u2069e\uFEFFf\u200Eg\u2060h")).toBe("abcdefgh");
     expect(cleanText("dev \u{1F469}\u200D\u{1F4BB} ok\tline\n")).toBe("dev \u{1F469}\u200D\u{1F4BB} ok\tline\n");
+  });
+});
+
+describe("isValidItemId", () => {
+  it("rejects bidi controls and invisible characters that cleanText strips", () => {
+    expect(isValidItemId("gh:o/r/skills/\u202Etxt.exe")).toBe(false);
+    for (const c of ["\u061C", "\u200B", "\u200E", "\u200F", "\u202A", "\u2060", "\u2066", "\u2069", "\uFEFF"]) {
+      expect(isValidItemId(`gh:o/r/skills/a${c}b`), JSON.stringify(c)).toBe(false);
+      expect(isValidItemId(`mcp:io.a/x${c}y`), JSON.stringify(c)).toBe(false);
+    }
+    // Checked twice in a row: a global regex would carry lastIndex over and pass the second call.
+    expect(isValidItemId("gh:o/r/skills/\u202Etxt.exe")).toBe(false);
+    expect(isValidItemId("gh:o/r/skills/txt.exe")).toBe(true);
+    expect(isValidItemId("gh:o/r/skills/dev \u{1F469}\u200D\u{1F4BB}")).toBe(true);
   });
 });

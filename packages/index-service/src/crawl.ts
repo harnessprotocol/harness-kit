@@ -7,9 +7,9 @@ import { REPO_RE } from "./sources/common.js";
 import { cleanText } from "./text.js";
 import { findItemsInRepo, loadSeeds } from "./sources/index.js";
 import type { Item } from "./types.js";
-import { planItem, type PlannedItem } from "./crawl/items.js";
+import { itemId, planItem, type PlannedItem } from "./crawl/items.js";
 import { crawlMcp } from "./crawl/mcp.js";
-import { addSource, clearEtag, delist, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
+import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
 import { packFiles } from "./crawl/pack.js";
 import { readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
@@ -111,8 +111,8 @@ type Fetched =
       meta: RepoMeta;
       files: ExtractedFile[];
       plans: PlannedItem[];
-      /** Items past MAX_REPO_ITEMS, not planned. */
-      overflow: number;
+      /** Ids of the items past MAX_REPO_ITEMS, not planned. */
+      overflow: string[];
       referencedRepos: string[];
       noindex: boolean;
       errors: string[];
@@ -295,7 +295,7 @@ class Crawler {
       found.noindex || extracted.large.some((f) => f.path === NOINDEX_FILE) || extracted.links.some((l) => l.path === NOINDEX_FILE);
     const licensed = licenseAllowsExcerpt(meta.license);
     const plans: PlannedItem[] = [];
-    let overflow = 0;
+    const overflow: string[] = [];
     if (!noindex) {
       // Path order (stable, so the first adapter to find a path still wins it) makes the same
       // items fit under MAX_REPO_ITEMS every run. An item's id is fixed by its path.
@@ -304,7 +304,7 @@ class Crawler {
       for (const d of items) {
         if (paths.has(d.path)) continue;
         paths.add(d.path);
-        if (plans.length >= MAX_REPO_ITEMS) overflow++;
+        if (plans.length >= MAX_REPO_ITEMS) overflow.push(itemId(name, d.path));
         else plans.push(planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS));
       }
     }
@@ -400,17 +400,21 @@ class Crawler {
       await writeState(this.repo, `repo-skip:${name.toLowerCase()}`, at, {});
     }
     for (const err of fetched.errors) this.count(reportKey(err));
-    if (fetched.overflow > 0) this.count("cap:repoItems", fetched.overflow);
+    if (fetched.overflow.length > 0) this.count("cap:repoItems", fetched.overflow.length);
     for (const r of fetched.referencedRepos) await this.addReferrer(r, name);
     await this.flushDiscovered();
 
     // The same name on a different GitHub repo (deleted or renamed, then re-registered) is a new
-    // repo: its items start fresh rather than reviving the old ones.
+    // repo. The old repo's items are delisted (REPO_REPLACED), never revived under their ids with
+    // the new owner's content: an item at the same path stays delisted until an admin relists it.
     const current: RepoIdentity = { createdAt: fetched.meta.createdAt, ...(fetched.meta.id !== undefined ? { id: fetched.meta.id } : {}) };
     const fresh = identity !== undefined && !sameRepo(identity, current);
     identity = current;
     if (fresh) {
-      for (const [loc, l] of Object.entries(state.locations)) if (l.item !== loc) await removeSource(this.repo, l.item, loc);
+      for (const [loc, l] of Object.entries(state.locations)) {
+        if (l.item !== loc) await removeSource(this.repo, l.item, loc);
+        else if (await delistReplaced(this.repo, loc, at)) await this.releaseCopies(loc);
+      }
     }
 
     if (fetched.noindex) {
@@ -425,6 +429,14 @@ class Crawler {
       if (i > 0 && this.deadlineHit()) throw new Stop("deadline");
       const prevLoc = fresh ? undefined : state.locations[plan.loc];
       locations[plan.loc] = await this.recordItem(plan, prevLoc, fetched.meta, name, head.commit, at, listedBy, fresh);
+    }
+    // An item still in the repo but past MAX_REPO_ITEMS this commit keeps its location as it
+    // was: it is not missing, and it must not flap as lower-sorting paths come and go.
+    if (!fresh) {
+      for (const loc of fetched.overflow) {
+        const l = state.locations[loc];
+        if (l && !locations[loc]) locations[loc] = l;
+      }
     }
     for (const [loc, l] of Object.entries(state.locations)) {
       if (locations[loc]) continue;
@@ -506,8 +518,10 @@ class Crawler {
     }
     if (prevLoc && prevLoc.item !== plan.loc && prevLoc.item !== canonical) await removeSource(this.repo, prevLoc.item, plan.loc);
     if (canonical !== plan.loc) {
-      if (!(await addSource(this.repo, canonical, plan.loc))) this.count("cap:sources");
-      return { item: canonical };
+      if (await addSource(this.repo, canonical, plan.loc)) return { item: canonical };
+      // No room on the item: a copy not in its sources would never be released, so it stands alone.
+      this.count("cap:sources");
+      canonical = plan.loc;
     }
     // The old repo's copies were judged against its tree, not this one.
     if (fresh && existing) await this.releaseCopies(plan.loc);

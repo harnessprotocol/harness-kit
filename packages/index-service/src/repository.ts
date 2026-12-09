@@ -28,9 +28,10 @@ export interface IndexRepository {
   /** Newest insertion first. */
   listVersions(itemId: string, limit: number): Promise<Version[]>;
   /**
-   * The digest of the item's current version: the digest of its newest new-version event, since
-   * latestVersion is stale after a revert. With no such event, the most recent version by
-   * insertion. Null when the item has neither.
+   * The digest of the item's current version: the digest of its newest new-item or new-version
+   * event, since latestVersion is stale after a revert. new-item counts so that a repo
+   * re-registered under a known name never keeps the old owner's version current. With no such
+   * event, the most recent version by insertion. Null when the item has neither.
    */
   currentDigest(itemId: string): Promise<string | null>;
   /** Scan label and status of each listed item's current version. Items with no scan are left out. */

@@ -105,9 +105,13 @@ function versionFromRow(r: any): Version {
   };
 }
 
-/** The item's newest new-version event digest, else its newest version by insertion. $1 is the item id. */
+/**
+ * The digest of the item's newest new-item or new-version event, else its newest version by
+ * insertion. new-item counts: a repo re-registered under a known name starts over with one,
+ * and the old owner's new-version events must not stay current. $1 is the item id.
+ */
 const CURRENT_DIGEST_SQL = `coalesce(
-  (SELECT digest FROM events WHERE item_id = $1 AND type = 'new-version' AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
+  (SELECT digest FROM events WHERE item_id = $1 AND type IN ('new-item', 'new-version') AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
   (SELECT digest FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1))`;
 
 interface Queryable {

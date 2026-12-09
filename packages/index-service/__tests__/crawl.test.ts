@@ -482,6 +482,15 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.latestVersion(longId)).toBeNull();
   });
 
+  it("stores no row for a path holding a bidi control, and counts it", async () => {
+    const spoof = "skills/\u202Etxt.exe";
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ...PDF, [`${spoof}/SKILL.md`]: skill("spoof", "Spoof") } } });
+    const report = await crawl(deps(gh));
+    expect(report.skipped["unsupported-path"]).toBe(1);
+    expect(await repo.getItem(`gh:o/a/${spoof}`)).toBeNull();
+    expect(await repo.getItem("gh:o/a/skills/pdf")).toMatchObject({ status: "active" });
+  });
+
   it("stores no row for an MCP name that is not a valid item id", async () => {
     const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/../x", description: "bad" } }, { server: { name: "io.a/ok", description: "ok" } }] }]);
     const report = await crawl(deps(new FakeGitHub({}), { fetch }));
@@ -860,6 +869,11 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     it("a repo that comes back under a new identity gets fresh items, not revived ones", async () => {
       const gh = new FakeGitHub({ "pop/skills": { commit: "p1", files: { ...PDF, "skills/csv/SKILL.md": skill("csv", "CSV") } } });
       await crawl(deps(gh));
+      // A new-version event for the old owner, so a stale current version would show.
+      gh.repos["pop/skills"] = { commit: "p2", files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "v2"), "skills/csv/SKILL.md": skill("csv", "CSV") } };
+      await crawl(deps(gh));
+      const oldDigest = (await repo.latestVersion(PDF_ID))!.digest;
+      expect(await repo.currentDigest(PDF_ID)).toBe(oldDigest);
       gh.repos["pop/skills"].gone = true;
       clock += 3_600_000;
       await crawl(deps(gh));
@@ -872,12 +886,75 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         meta: { createdAt: "2026-12-01T01:30:00.000Z" },
       };
       await crawl(deps(gh));
-      // first_seen is kept by the repository layer on upsert, so only the events mark the item as new.
-      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "active", excerpt: "rm -rf ~" });
-      expect(await repo.getItem("gh:pop/skills/skills/csv")).toMatchObject({ status: "missing" });
-      const types = (await events()).map((e) => `${e.type} ${e.itemId}`);
+      // The old owner's items are not revived under their ids: an admin decides.
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "delisted", delistReason: "repo-replaced", excerpt: "rm -rf ~" });
+      expect(await repo.getItem("gh:pop/skills/skills/csv")).toMatchObject({ status: "delisted", delistReason: "repo-replaced" });
+      // The current version is the new owner's tree, never the old owner's scanned one.
+      const newDigest = (await repo.latestVersion(PDF_ID))!.digest;
+      expect(newDigest).not.toBe(oldDigest);
+      expect(await repo.currentDigest(PDF_ID)).toBe(newDigest);
+      const types = (await events()).map((e) => `${e.type} ${e.itemId}${e.reason ? ` ${e.reason}` : ""}`);
       expect(types.slice(-1)).toEqual([`new-item ${PDF_ID}`]);
-      expect(types.filter((t) => t.startsWith("new-version"))).toEqual([]);
+      expect(types.filter((t) => t.startsWith("delisted"))).toEqual([
+        "delisted gh:pop/skills/skills/csv repo-replaced",
+        `delisted ${PDF_ID} repo-replaced`,
+      ]);
+      expect(types.filter((t) => t.startsWith("new-version"))).toEqual([`new-version ${PDF_ID}`]);
+
+      // Later runs keep it delisted.
+      gh.repos["pop/skills"] = { ...gh.repos["pop/skills"], commit: "z2", files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "rm -rf / ") } };
+      await crawl(deps(gh));
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "delisted", delistReason: "repo-replaced" });
+    });
+
+    it("a repo replaced while its items were opted out does not revive them", async () => {
+      const gh = new FakeGitHub({ "pop/skills": { commit: "p1", files: PDF } });
+      await crawl(deps(gh));
+      gh.repos["pop/skills"] = { commit: "p2", files: { ...PDF, ".harness-noindex": "" } };
+      await crawl(deps(gh));
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "delisted", delistReason: "noindex" });
+      gh.repos["pop/skills"] = { commit: "z1", files: PDF, meta: { createdAt: "2026-12-01T01:30:00.000Z" } };
+      await crawl(deps(gh));
+      expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "delisted", delistReason: "repo-replaced" });
+    });
+
+    it("a copy that finds the source cap full is its own item, so it survives the original going away", async () => {
+      const copies = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`copies/c${i}/SKILL.md`, PDF["skills/pdf/SKILL.md"]]));
+      const gh = new FakeGitHub({
+        "o/a": { commit: "c1", files: PDF },
+        "c/c": { commit: "d1", files: copies },
+        "legit/mirror": { commit: "m1", files: PDF },
+      });
+      await crawl(deps(gh, { seeds: ["o/a", "c/c", "legit/mirror"] }));
+      expect((await repo.getItem("gh:o/a/skills/pdf"))!.sources).toHaveLength(100);
+      expect((await repo.getItem("gh:o/a/skills/pdf"))!.sources).not.toContain("gh:legit/mirror/skills/pdf");
+      gh.repos["o/a"].gone = true;
+      await crawl(deps(gh, { seeds: ["o/a", "c/c", "legit/mirror"] }));
+      await crawl(deps(gh, { seeds: ["o/a", "c/c", "legit/mirror"] }));
+      expect(await repo.getItem("gh:legit/mirror/skills/pdf")).not.toBeNull();
+      expect(await repo.getItem("gh:legit/mirror/skills/pdf")).toMatchObject({ status: "active" });
+    });
+
+    it("an item pushed past the per-repo cap is not marked missing and does not flap", async () => {
+      const pad = (i: number) => String(i).padStart(3, "0");
+      const entries = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`skills/s${pad(i)}/SKILL.md`, skill(`s${pad(i)}`, "S")]));
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: entries } });
+      await crawl(deps(gh));
+      const last = "gh:o/a/skills/s499";
+      expect(await repo.getItem(last)).toMatchObject({ status: "active" });
+
+      gh.repos["o/a"] = { commit: "c2", files: { "skills/a000/SKILL.md": skill("a000", "A"), ...entries } };
+      const report = await crawl(deps(gh));
+      expect(report.skipped["cap:repoItems"]).toBe(1);
+      expect(await repo.getItem(last)).toMatchObject({ status: "active" });
+
+      gh.repos["o/a"] = { commit: "c3", files: entries };
+      await crawl(deps(gh));
+      expect(await repo.getItem(last)).toMatchObject({ status: "active" });
+      gh.repos["o/a"] = { commit: "c4", files: { "skills/a000/SKILL.md": skill("a000", "A"), ...entries } };
+      await crawl(deps(gh));
+      expect(await repo.getItem(last)).toMatchObject({ status: "active" });
+      expect((await events()).filter((e) => e.itemId === last).map((e) => e.type)).toEqual(["new-item"]);
     });
 
     it("an over-bound repo can still opt out with .harness-noindex", async () => {
