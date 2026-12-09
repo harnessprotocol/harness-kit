@@ -1,6 +1,6 @@
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessConfig } from "../types.js";
-import { skillDirectoryDigest } from "../import/read-skills.js";
+import { matchesSkillDirectoryDigest, skillDirectoryDigest } from "../import/read-skills.js";
 import { collectCapsuleFiles } from "../portability/capsule.js";
 import { computeFileHash } from "./check.js";
 import { computeSourceDir } from "./discovery.js";
@@ -21,11 +21,11 @@ async function verifyDirectory(
     throw new Error(`${label} integrity cannot be verified because pinned source bytes are unavailable`);
   }
   const files = await collectCapsuleFiles(fs, directory);
-  const actual = skillDirectoryDigest(files.map((file) => ({
-    path: file.path,
-    digest: computeFileHash(file.content),
-  })));
-  if (actual !== expected) throw new Error(`${label} integrity mismatch: expected ${expected}, got ${actual}`);
+  const entries = files.map((file) => ({ path: file.path, digest: computeFileHash(file.content) }));
+  if (!matchesSkillDirectoryDigest(entries, expected)) {
+    const actual = skillDirectoryDigest(entries);
+    throw new Error(`${label} integrity mismatch: expected ${expected}, got ${actual}`);
+  }
 }
 
 /** Verify policy-required pins and any locally resolvable MCP package bytes before emitting native config. */

@@ -1,0 +1,110 @@
+# @harness-kit/index-service
+
+Crawled, scanned and signed index of installable items (plugins, skills, workflows, MCP servers). Four processes share one Postgres database, each under its own database role (`index_crawler`, `index_scanner`, `index_signer`, `index_reader`, created by `migrations/`), plus an operator CLI that has no dedicated role.
+
+## The API is not an install gate
+
+Consumers (website, desktop app, CLI) must verify the signed record against the pinned key AND check the signed `/api/v1/blocklist` (including `expiresAt`) before installing. `blocked` in API responses is a convenience for display.
+
+## Processes
+
+| Bin | Role | Does |
+|---|---|---|
+| `crawl` | `index_crawler` | Finds items on GitHub and the MCP Registry, stores items, versions, archives and events. |
+| `scan` | `index_scanner` | Claims queued versions, runs the security scanner, stores scan records. |
+| `sign` | `index_signer` | Signs version records and the blocklist with a KMS key. The only process that signs. |
+| `server` | `index_reader` | Read-only HTTP API. No write path, no signing. |
+| `admin` | operator credentials (no dedicated role) | Delist, block, unblock, pause, status. Never signs; the signer re-signs the blocklist on its next run. |
+| `migrate` | owner | Applies `migrations/`. |
+
+Run with `pnpm --filter @harness-kit/index-service <crawl|scan|sign|serve|migrate>` (tsx), or build with `pnpm build` and run `dist/<bin>.js`. The admin CLI is `tsx src/bin/admin.ts <command>`.
+
+## Environment per bin
+
+- `migrate`: `DATABASE_URL`.
+- `crawl`: `DATABASE_URL`, `GITHUB_TOKEN`, `ARCHIVE_BUCKET`; optional `GITHUB_CALL_BUDGET`, `CRAWL_DEADLINE_MS`.
+- `scan`: `DATABASE_URL`, `ARCHIVE_BUCKET`; optional `MAX_JOBS`.
+- `sign`: `DATABASE_URL`, `KMS_KEY_VERSION` (full `cryptoKeyVersions` resource name).
+- `server`: `DATABASE_URL` (reader role), `SIGNING_KEY_ID` (no default); optional `PORT` (default 8080).
+- `admin`: `DATABASE_URL` with an operator's credentials, not a service account.
+
+Nothing here logs a secret, a connection string or a query string.
+
+## Operations
+
+One container image (`packages/index-service/Dockerfile`, built from the repository root) runs every bin. The command picks the entry; the default is the read API. The image runs as the non-root `node` user with `NODE_ENV=production`; its code is owned by root, so the process cannot change it. It holds no secrets: all config comes from env at run time.
+
+| Command | Runs as | Cloud Run resource |
+|---|---|---|
+| `node dist/server.js` (default) | read API on `PORT` (default 8080) | service `index-api` |
+| `node dist/crawl.js` | crawler | job `index-crawl` |
+| `node dist/scan.js` | scanner | job `index-scan` |
+| `node dist/sign.js` | signer | job `index-sign` |
+| `node dist/migrate.js` | schema owner | job `index-migrate` |
+| `node dist/admin.js <command>` | operator | run by an operator, not deployed |
+
+Size `index-crawl` at 2 GiB of memory or more. A repo is held in memory while it is processed: up to 64 MiB of kept file bytes (`keepTotalBytes`; a repo over that is skipped as `cap:repoKeptBytes`, its indexed items kept), plus the compressed archive, the decompressed tar stream and the packed archives. Cloud Run's 512 MiB default is too small.
+
+Required env per bin is listed under "Environment per bin".
+
+Migrations are run manually via the `index-migrate` job. A deploy only swaps images on the service and the four jobs; it never executes a job. After a release that adds a migration, an operator runs `index-migrate` before the new code needs the schema.
+
+`blocked` and `verify` responses are cached for up to 300 seconds (`Cache-Control: public, max-age=300`), as are search results and item pages. Consumers that must act on a block sooner read the signed blocklist.
+
+### Database connections
+
+Every bin opens its pool from a plain `DATABASE_URL` (`src/db.ts`: 10 s connect timeout, statement timeout 10 s, or 5 min for crawl and migrate). Cloud SQL IAM database login does not work with a plain connection string: it needs either password users whose URLs come from Secret Manager, or the Cloud SQL Node connector with IAM auth. The infrastructure step decides which; until then the bins expect a password-bearing `DATABASE_URL`.
+
+### Deploy workflow
+
+`.github/workflows/index-service.yml` runs tests on pull requests and on pushes to `main`. The `deploy` job runs only on `main` (push or manual dispatch) and only when the repository variable `GCP_PROJECT` is set, so the workflow stays green before the infrastructure exists. It authenticates with workload identity federation (no keys, no secrets), pushes an image tagged with the commit SHA to Artifact Registry, and updates the service and jobs to that image by its `sha256` digest. Its checkout keeps no git credentials, and the image never contains the `gha-creds-*.json` file the auth step writes.
+
+Repository variables it expects (names only):
+
+- `GCP_PROJECT`
+- `GCP_REGION`
+- `GCP_WIF_PROVIDER`
+- `GCP_DEPLOYER_SA`
+- `ARTIFACT_REPO`
+
+## Admin commands
+
+```
+admin delist <itemId> --reason <text>
+admin block <itemId> [--digest <digest>] --reason <text>
+admin unblock <itemId> [--digest <digest>] --reason <text>
+admin pause crawl|first-party-only on|off
+admin status
+```
+
+Reasons are 1 to 500 characters; control and format characters are rejected and whitespace is collapsed. Delist hides the item from search and keeps its versions. Events are at-least-once: after a crash, re-running a command completes it and may leave one extra event.
+
+## Tests
+
+Memory only (default, Postgres tests skip):
+
+```
+pnpm --filter @harness-kit/index-service test
+```
+
+With Postgres:
+
+```
+docker run --rm -d --name idx-pg-test -e POSTGRES_PASSWORD=<password> -p 5433:5432 postgres:16
+INDEX_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:5433/postgres npx vitest run --no-file-parallelism
+docker stop idx-pg-test
+```
+
+## API contract
+
+All responses are JSON, `GET`/`HEAD` only, CORS open. Errors are `{ "error": "<code>" }` with `Cache-Control: no-store`.
+
+- `GET /health`
+- `GET /api/v1/items?q=&kind=&limit=&offset=` and `GET /api/v1/plugins`: active items with a scan label. `limit` max 100, default 24. An item lists at most 100 `sources`; `sourcesTotal` gives the full count when there are more.
+- `GET /api/v1/items/:id`: `{ item, current, blocked, signed, latest, scan }`. `latest` holds the signed record, signature and key id. `blocked` is true when the blocklist has an entry for the item with no digest or with the current digest.
+- `GET /api/v1/items/:id/versions`: versions newest first, each with `current` and `blocked`.
+- `GET /api/v1/events?since=&limit=`: event log (`new-item`, `new-version`, `delisted`, `blocked`, `unblocked`, `missing`) with `next` cursor.
+- `GET /api/v1/blocklist`: the signed blocklist envelope; 503 until one is signed.
+- `GET /api/v1/verify?item=&digest=`: `{ match, blocked }` for a listed item and an indexed digest.
+
+When the `firstPartyOnly` flag is on, items and verify are limited to the first-party repo and the ids below it; events and the blocklist are not limited.

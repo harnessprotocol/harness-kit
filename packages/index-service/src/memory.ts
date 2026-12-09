@@ -1,0 +1,246 @@
+import type { IndexRepository } from "./repository.js";
+import type {
+  BlockEntry,
+  CrawlState,
+  FlagName,
+  Flags,
+  IndexEvent,
+  Item,
+  ItemStatus,
+  ScanJob,
+  ScanRecord,
+  ScanSummary,
+  SearchQuery,
+  SignableVersion,
+  SignatureKind,
+  StoredSignature,
+  Version,
+} from "./types.js";
+
+const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
+
+function tokens(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+export interface MemoryIndexOptions {
+  /** A claim older than this is handed out again. Default 15 minutes. */
+  staleClaimMs?: number;
+  /** Clock in epoch milliseconds, for tests. */
+  now?: () => number;
+}
+
+export class MemoryIndexRepository implements IndexRepository {
+  private readonly staleClaimMs: number;
+  private readonly now: () => number;
+
+  constructor(options: MemoryIndexOptions = {}) {
+    this.staleClaimMs = options.staleClaimMs ?? 900_000;
+    this.now = options.now ?? Date.now;
+  }
+
+  private items = new Map<string, Item>();
+  private versions = new Map<string, Version[]>();
+  private scans = new Map<string, ScanRecord>();
+  private queue: Array<ScanJob & { claimedAt: number | null }> = [];
+  private events: IndexEvent[] = [];
+  private blocks = new Map<string, BlockEntry>();
+  private signatures = new Map<string, StoredSignature>();
+  private crawl = new Map<string, CrawlState>();
+  private flags: Flags = { crawlPaused: false, firstPartyOnly: false };
+
+  async upsertItem(item: Item): Promise<void> {
+    const existing = this.items.get(item.id);
+    this.items.set(item.id, { ...item, firstSeen: existing?.firstSeen ?? item.firstSeen });
+  }
+
+  async getItem(id: string): Promise<Item | null> {
+    const item = this.items.get(id);
+    return item ? { ...item } : null;
+  }
+
+  async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
+    const query = (q.q?.trim() ?? "").toLowerCase();
+    const queryTokens = tokens(query);
+    const recentCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const scored: Array<{ item: Item; score: number }> = [];
+    for (const item of this.items.values()) {
+      if (item.status !== "active") continue;
+      if (q.kind && item.kind !== q.kind) continue;
+      if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      if (queryTokens.length > 0) {
+        const all = new Set([...tokens(item.name), ...tokens(item.description)]);
+        if (!queryTokens.every((t) => all.has(t))) continue;
+      }
+      const name = item.name.toLowerCase();
+      const score =
+        (query && name === query ? 1000 : 0) +
+        (query && name.includes(query) ? 100 : 0) +
+        Math.log(1 + (item.stars ?? 0)) +
+        (item.lastActivity && Date.parse(item.lastActivity) > recentCutoff ? 1 : 0);
+      scored.push({ item, score });
+    }
+    // Ties break by id in code-unit order, matching COLLATE "C" in Postgres.
+    scored.sort((a, b) => b.score - a.score || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0));
+    return {
+      items: scored.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
+      total: scored.length,
+    };
+  }
+
+  async addVersion(v: Version): Promise<boolean> {
+    const list = this.versions.get(v.itemId) ?? [];
+    if (list.some((existing) => existing.digest === v.digest)) return false;
+    list.push({ ...v });
+    this.versions.set(v.itemId, list);
+    return true;
+  }
+
+  async latestVersion(itemId: string): Promise<Version | null> {
+    const list = this.versions.get(itemId);
+    const last = list?.[list.length - 1];
+    return last ? { ...last } : null;
+  }
+
+  async getVersion(itemId: string, digest: string): Promise<Version | null> {
+    const found = this.versions.get(itemId)?.find((v) => v.digest === digest);
+    return found ? { ...found } : null;
+  }
+
+  async listVersions(itemId: string, limit: number): Promise<Version[]> {
+    return [...(this.versions.get(itemId) ?? [])].reverse().slice(0, limit).map((v) => ({ ...v }));
+  }
+
+  async currentDigest(itemId: string): Promise<string | null> {
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const e = this.events[i]!;
+      if (e.itemId === itemId && (e.type === "new-item" || e.type === "new-version") && e.digest !== undefined) return e.digest;
+    }
+    const list = this.versions.get(itemId);
+    return list?.[list.length - 1]?.digest ?? null;
+  }
+
+  async currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]> {
+    const out: ScanSummary[] = [];
+    for (const itemId of new Set(itemIds)) {
+      const digest = await this.currentDigest(itemId);
+      const scan = digest === null ? undefined : this.scans.get(`${itemId}\n${digest}`);
+      if (digest !== null && scan) out.push({ itemId, digest, label: scan.label, status: scan.report.scan_status });
+    }
+    return out;
+  }
+
+  async appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent> {
+    if (!EVENT_TYPES.has(e.type)) throw new Error(`invalid event type: ${String(e.type)}`);
+    const event: IndexEvent = { ...e, seq: this.events.length + 1 };
+    this.events.push(event);
+    return { ...event };
+  }
+
+  async eventsSince(seq: number, limit: number): Promise<IndexEvent[]> {
+    return this.events.filter((e) => e.seq > seq).slice(0, limit).map((e) => ({ ...e }));
+  }
+
+  async putScan(scan: ScanRecord): Promise<void> {
+    const key = `${scan.itemId}\n${scan.digest}`;
+    if (!this.scans.has(key)) this.scans.set(key, scan);
+  }
+
+  async getScan(itemId: string, digest: string): Promise<ScanRecord | null> {
+    return this.scans.get(`${itemId}\n${digest}`) ?? null;
+  }
+
+  async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
+    if (this.queue.some((j) => j.itemId === itemId && j.digest === digest)) return;
+    this.queue.push({ itemId, digest, archiveKey, claimedAt: null, attempts: 0 });
+  }
+
+  async claimScan(): Promise<ScanJob | null> {
+    const now = this.now();
+    const job = this.queue.find((j) => j.claimedAt === null || now - j.claimedAt > this.staleClaimMs);
+    if (!job) return null;
+    job.claimedAt = now;
+    job.attempts++;
+    return { itemId: job.itemId, digest: job.digest, archiveKey: job.archiveKey, attempts: job.attempts };
+  }
+
+  async completeScan(itemId: string, digest: string): Promise<void> {
+    this.queue = this.queue.filter((j) => !(j.itemId === itemId && j.digest === digest));
+  }
+
+  async block(entry: BlockEntry): Promise<void> {
+    const { digest, ...rest } = entry;
+    this.blocks.set(`${entry.itemId}\n${digest ?? ""}`, { ...rest, ...(digest !== undefined ? { digest } : {}) });
+  }
+
+  async unblock(itemId: string, digest?: string): Promise<boolean> {
+    return this.blocks.delete(`${itemId}\n${digest ?? ""}`);
+  }
+
+  async countItemsByStatus(): Promise<Record<ItemStatus, number>> {
+    const counts: Record<ItemStatus, number> = { active: 0, missing: 0, delisted: 0 };
+    for (const item of this.items.values()) counts[item.status]++;
+    return counts;
+  }
+
+  async blocklist(): Promise<BlockEntry[]> {
+    return [...this.blocks.values()].map((b) => ({ ...b }));
+  }
+
+  async getCrawlState(key: string): Promise<CrawlState | null> {
+    const state = this.crawl.get(key);
+    return state ? { ...state } : null;
+  }
+
+  async putCrawlState(state: CrawlState): Promise<void> {
+    this.crawl.set(state.key, { ...state });
+  }
+
+  async putSignature(sig: StoredSignature): Promise<boolean> {
+    if (sig.kind === "version") {
+      const item = this.items.get(sig.subject.slice(0, sig.subject.lastIndexOf("|")));
+      if (!item || item.status === "delisted") return false;
+    }
+    this.signatures.set(`${sig.kind}\n${sig.subject}\n${sig.keyId}`, structuredClone(sig));
+    return true;
+  }
+
+  async getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null> {
+    const sig = this.signatures.get(`${kind}\n${subject}\n${keyId}`);
+    return sig ? structuredClone(sig) : null;
+  }
+
+  async listUnsignedVersions(keyId: string, limit = Infinity): Promise<SignableVersion[]> {
+    const out: SignableVersion[] = [];
+    for (const [itemId, list] of this.versions) {
+      if (out.length >= limit) break;
+      const item = this.items.get(itemId);
+      if (!item || item.status === "delisted") continue;
+      for (const version of list) {
+        if (out.length >= limit) break;
+        const scan = this.scans.get(`${itemId}\n${version.digest}`);
+        if (!scan) continue;
+        if (this.signatures.has(`version\n${itemId}|${version.digest}\n${keyId}`)) continue;
+        out.push({
+          item: { ...item },
+          version: { ...version },
+          scanLabel: scan.label,
+          scanStatus: scan.report.scan_status,
+          criticalCount: scan.report.critical_count,
+          warningCount: scan.report.warning_count,
+          scannedFiles: scan.report.scanned_files,
+          totalFiles: scan.report.total_files,
+        });
+      }
+    }
+    return out;
+  }
+
+  async getFlags(): Promise<Flags> {
+    return { ...this.flags };
+  }
+
+  async setFlag(name: FlagName, value: boolean): Promise<void> {
+    this.flags[name] = value;
+  }
+}

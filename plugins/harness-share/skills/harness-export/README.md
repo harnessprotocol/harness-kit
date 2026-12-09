@@ -52,5 +52,6 @@ Commit `harness.yaml` to your dotfiles repo. Teammates can import it with:
 Or with the shell fallback (no Claude Code required):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
+curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh -o harness-restore.sh
+bash harness-restore.sh harness.yaml
 ```

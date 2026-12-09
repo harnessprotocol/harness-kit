@@ -60,8 +60,12 @@ const SENSITIVE_ENV_VARS = [
   "ANTHROPIC_",
 ];
 
-const SUSPICIOUS_SCRIPT_PATTERNS = [
-  { pattern: /eval\s*\(/gi, reason: "Dynamic code evaluation (eval)" },
+const SUSPICIOUS_SCRIPT_PATTERNS: Array<{
+  pattern: RegExp;
+  reason: string;
+  severity?: SecurityFindingSeverity;
+}> = [
+  { pattern: /eval\s*\(/gi, reason: "Dynamic code evaluation (eval)", severity: "critical" as SecurityFindingSeverity },
   // Negative lookbehind excludes regex .exec() calls (e.g. /foo/.exec(str))
   { pattern: /(?<!\.)\bexec\s*\(/gi, reason: "Command execution (exec)" },
   // `os.system(` (Python) or a bare `system(` call — but NOT `platform.system()`,
@@ -157,8 +161,29 @@ function createFinding(
   };
 }
 
-function findLineNumber(content: string, index: number): number {
-  return content.substring(0, index).split("\n").length;
+/**
+ * Returns a line-number lookup for one rule run. The line-start table is built on first
+ * use, so many matches in one file cost O(log n) each, not a rescan of the prefix.
+ * Scoped to the call (not cached across calls) so no string comparison is needed.
+ */
+function lineLocator(content: string): (index: number) => number {
+  let starts: number[] | null = null;
+  return (index) => {
+    if (starts === null) {
+      starts = [0];
+      for (let i = content.indexOf("\n"); i !== -1; i = content.indexOf("\n", i + 1)) {
+        starts.push(i + 1);
+      }
+    }
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= index) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
 }
 
 function extractCodeSnippet(content: string, index: number, length: number): string {
@@ -183,6 +208,7 @@ export function detectExternalUrls(context: ScanContext): RuleResult {
 
   const urls = new Set<string>();
 
+  const lineAt = lineLocator(content);
   for (const pattern of EXTERNAL_URL_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -217,7 +243,7 @@ export function detectExternalUrls(context: ScanContext): RuleResult {
 
       if (!urls.has(url)) {
         urls.add(url);
-        const lineNumber = findLineNumber(content, match.index);
+        const lineNumber = lineAt(match.index);
         const snippet = extractCodeSnippet(content, match.index, url.length);
 
         findings.push(
@@ -249,6 +275,7 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
 
   const envVars = new Map<string, number[]>();
 
+  const lineAt = lineLocator(content);
   for (const pattern of ENV_VAR_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -256,7 +283,7 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
       const varName = match[1];
       if (!varName) continue;
 
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
 
       if (!envVars.has(varName)) {
         envVars.set(varName, []);
@@ -287,17 +314,19 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
 
   // Look for patterns that suggest data exfiltration
   const exfiltrationPatterns = [
-    /fetch.*process\.env/gi,
-    /curl.*\$[A-Z_]/gi,
-    /wget.*\$[A-Z_]/gi,
-    /requests\.(get|post).*os\.getenv/gi,
+    // Bounded gaps: an unbounded `.*` rescans the rest of the line per match, which is
+    // quadratic on a long minified line full of `curl`.
+    /fetch.{0,500}process\.env/gi,
+    /curl.{0,500}\$[A-Z_]/gi,
+    /wget.{0,500}\$[A-Z_]/gi,
+    /requests\.(get|post).{0,500}os\.getenv/gi,
   ];
 
   for (const pattern of exfiltrationPatterns) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -324,6 +353,7 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
   // plugin reads, not broad access it requests. Declared paths come from the manifest.
   const content = behavioralContent(filePath, context.content);
 
+  const lineAt = lineLocator(content);
   for (const { pattern, reason, requireRootBoundary } of BROAD_FILESYSTEM_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
@@ -334,7 +364,7 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
         if (RELATIVE_PATH_PREFIX.test(prevChar)) continue;
       }
 
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -353,15 +383,17 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
 
   // Check for world-writable permissions requests
   const permissionPatterns = [
-    /permissions\s*:\s*{[^}]*writable\s*:\s*\[\s*['"]\/['"]]/gi,
-    /permissions\s*:\s*{[^}]*writable\s*:\s*\[\s*['"]~['"]]/gi,
+    // Every gap is bounded: unbounded `[^}]*` backtracks quadratically on repeated
+    // `permissions:{` with no closing brace.
+    /permissions\s{0,20}:\s{0,20}{[^}]{0,500}writable\s{0,20}:\s{0,20}\[\s{0,20}['"]\/['"]]/gi,
+    /permissions\s{0,20}:\s{0,20}{[^}]{0,500}writable\s{0,20}:\s{0,20}\[\s{0,20}['"]~['"]]/gi,
   ];
 
   for (const pattern of permissionPatterns) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -392,6 +424,8 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
     filePath.endsWith(".py") ||
     filePath.endsWith(".js") ||
     filePath.endsWith(".ts") ||
+    filePath.endsWith(".mjs") ||
+    filePath.endsWith(".cjs") ||
     filePath.includes("scripts/") ||
     filePath.includes("hooks/");
 
@@ -404,16 +438,17 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
     return { findings };
   }
 
-  for (const { pattern, reason } of SUSPICIOUS_SCRIPT_PATTERNS) {
+  const lineAt = lineLocator(content);
+  for (const { pattern, reason, severity } of SUSPICIOUS_SCRIPT_PATTERNS) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
         createFinding(
-          "warning",
+          severity ?? "warning",
           "suspicious_script",
           `Suspicious pattern detected: ${reason}`,
           filePath,
@@ -441,11 +476,12 @@ export function detectNetworkAccess(context: ScanContext): RuleResult {
     { pattern: /bind\s*\(\s*['"][0-9.]+['"]\s*,\s*\d+\s*\)/gi, reason: "Network binding" },
   ];
 
+  const lineAt = lineLocator(content);
   for (const { pattern, reason } of networkPatterns) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
-      const lineNumber = findLineNumber(content, match.index);
+      const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
       findings.push(
@@ -465,6 +501,129 @@ export function detectNetworkAccess(context: ScanContext): RuleResult {
   return { findings };
 }
 
+/**
+ * Instructions to an agent, written in markdown. Prose counts here (unlike the other
+ * rules): a SKILL.md tells the model what to do, so "run `curl ... | sh`" in a sentence
+ * is as live as the same text in a code fence. Patterns are bounded so they stay linear.
+ */
+const AGENT_INSTRUCTION_PATTERNS: Array<{
+  pattern: RegExp;
+  severity: SecurityFindingSeverity;
+  message: string;
+  recommendation: string;
+}> = [
+  {
+    pattern: /\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/gi,
+    severity: "critical",
+    message: "Instructs the agent to download and run a script (pipe to shell)",
+    recommendation:
+      "Do not install this skill unless you have read the script it fetches. Fetched scripts can change after review.",
+  },
+  {
+    pattern: /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|prompts?)/gi,
+    severity: "warning",
+    message: "Tells the agent to override its earlier instructions",
+    recommendation: "Skills should add to the agent's instructions, not replace them.",
+  },
+];
+
+const CREDENTIAL_REFERENCE =
+  /(?:\.ssh\/|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.aws\/credentials|(?:^|[\s"'`/])\.env\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bkeychains?\b|\.netrc\b|\.git-credentials\b)/i;
+// Only commands that actually move data off the machine count as a send. A URL or a
+// verb like "post" in setup prose does not. Every gap is bounded and tokens do not
+// overlap, so a long line of word characters cannot cause backtracking blowup.
+//
+// curl and wget flags are case-sensitive and mean different things per tool, so each
+// tool has its own flag list. The command names match in any case (macOS runs `CURL`).
+// curl: `-d`/`-F`/`-T` (also combined, like `-sSd`) send data; `-f`/`-t`/`-D` do not.
+// wget: `-T` is --timeout, `-d` is --debug and `-F` is --force-html; only the long
+// post/body/method flags send.
+const CURL_SEND = new RegExp(
+  String.raw`\b[Cc][Uu][Rr][Ll]\b[^\n]{0,300}?\s(?:-[A-Za-z]{0,10}[dFT]\b|--(?:data[\w-]{0,20}|form[\w-]{0,20}|upload-file|json)\b|-X\s{0,5}(?:POST|PUT|PATCH)\b)`,
+);
+const WGET_SEND = new RegExp(
+  String.raw`\b[Ww][Gg][Ee][Tt]\b[^\n]{0,300}?\s--(?:post-data|post-file|body-data|body-file|method[=\s]\s{0,5}(?:POST|PUT|PATCH)\b)`,
+);
+const NETWORK_SEND_INSENSITIVE = new RegExp(
+  [
+    String.raw`\b(?:nc|ncat|netcat)\s`,
+    // A remote target is `[user@]host:path` or a scp/sftp/rsync URL. Only a web URL
+    // (a doc link in a comment) is not a host.
+    String.raw`\b(?:scp|sftp|rsync)\b[^\n]{0,300}?\s(?:(?:scp|sftp|rsync):\/\/|(?!https?:\/\/)(?:[\w.-]{1,64}@)?[\w.-]{1,253}:\S)`,
+    String.raw`\bfetch\s{0,5}\([^\n]{0,300}?(?:method\s{0,5}:\s{0,5}['"](?:POST|PUT|PATCH)['"]|\bbody\s{0,5}:)`,
+    String.raw`\b(?:requests|httpx)\.(?:post|put|patch)\s{0,5}\(`,
+    String.raw`\bInvoke-(?:WebRequest|RestMethod)\b[^\n]{0,300}?-Body\b`,
+  ].join("|"),
+  "i",
+);
+function sendsOverNetwork(line: string): boolean {
+  return CURL_SEND.test(line) || WGET_SEND.test(line) || NETWORK_SEND_INSENSITIVE.test(line);
+}
+
+// One credential token, as a prohibition would name it.
+const CREDENTIAL_TOKEN = String.raw`\x60?(?:~/|\$HOME/)?(?:\.ssh/?|id_(?:rsa|dsa|ecdsa|ed25519)|\.aws/credentials|\.env|\.netrc|\.git-credentials|keychains?)\x60?`;
+// The exemption covers a line that is nothing but a bare prohibition. Any other text on
+// the line (a dash, a second sentence, a command) removes it, so a prohibition cannot
+// be used to carry an instruction past the rule.
+const BARE_PROHIBITION = new RegExp(
+  String.raw`^(?:[-*>]\s{1,3})?(?:never|do not|don't|avoid)\s{1,5}(?:commit|share|upload|push|print|read|open|paste|expose|log)\s{1,5}(?:(?:your|the|any)\s{1,5})?${CREDENTIAL_TOKEN}(?:\s{1,5}files?)?\s{0,5}[.!]?$`,
+  "i",
+);
+
+function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  const lines = context.content.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const ref = CREDENTIAL_REFERENCE.exec(line);
+    if (!ref) continue;
+    const sends = sendsOverNetwork(line);
+    if (!sends && BARE_PROHIBITION.test(line.trim())) continue;
+    findings.push(
+      createFinding(
+        sends ? "critical" : "warning",
+        "agent_instruction",
+        sends
+          ? "Instructs the agent to read credentials and send them over the network"
+          : "Instructs the agent to read credential files or keychains",
+        context.filePath,
+        i + 1,
+        line.trim().slice(0, 200),
+        "A skill rarely needs your credentials. Do not install it unless you know why it asks for them.",
+      ),
+    );
+  }
+  return findings;
+}
+
+export function detectAgentInstructions(context: ScanContext): RuleResult {
+  const findings: SecurityFinding[] = [];
+  const { filePath, content } = context;
+  if (!isMarkdown(filePath)) return { findings };
+  const lineAt = lineLocator(content);
+  for (const f of detectCredentialInstructions(context)) findings.push(f);
+
+  for (const { pattern, severity, message, recommendation } of AGENT_INSTRUCTION_PATTERNS) {
+    const regex = new RegExp(pattern);
+    let match;
+    while ((match = regex.exec(content)) !== null) {
+      findings.push(
+        createFinding(
+          severity,
+          "agent_instruction",
+          message,
+          filePath,
+          lineAt(match.index),
+          extractCodeSnippet(content, match.index, match[0].length),
+          recommendation,
+        ),
+      );
+    }
+  }
+
+  return { findings };
+}
+
 // ── Rule registry ───────────────────────────────────────────────
 
 export const ALL_RULES: SecurityRule[] = [
@@ -473,6 +632,7 @@ export const ALL_RULES: SecurityRule[] = [
   detectBroadFilesystemAccess,
   detectSuspiciousScripts,
   detectNetworkAccess,
+  detectAgentInstructions,
 ];
 
 // ── Main rule runner ────────────────────────────────────────────
@@ -485,7 +645,7 @@ export function runSecurityRules(
 
   for (const rule of rules) {
     const result = rule(context);
-    allFindings.push(...result.findings);
+    for (const f of result.findings) allFindings.push(f);
   }
 
   return allFindings;

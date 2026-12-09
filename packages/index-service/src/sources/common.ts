@@ -1,0 +1,46 @@
+import type { ExtractedFile } from "../archive.js";
+import type { ItemKind } from "../types.js";
+import { cleanText } from "../text.js";
+
+export type DiscoveredItem = {
+  kind: ItemKind;
+  name: string;
+  description: string;
+  repo: string;
+  /** Repo-relative folder or file path, no leading slash. Empty string means the repo root. */
+  path: string;
+  files: ExtractedFile[];
+  via: string;
+};
+
+/** owner/repo as GitHub allows it; the repo part is never "." or "..", and never ends in ".git" (a clone URL, not a name). */
+export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/(?!\.\.?$)(?!.*\.[gG][iI][tT]$)[A-Za-z0-9._-]{1,100}$/;
+
+const decoder = new TextDecoder("utf-8");
+export function text(file: ExtractedFile): string {
+  return decoder.decode(file.bytes);
+}
+
+export function dirname(path: string): string {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "" : path.slice(0, i);
+}
+
+export function basename(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+export function isUnder(path: string, dir: string): boolean {
+  return dir === "" || path === dir || path.startsWith(`${dir}/`);
+}
+
+export function filesUnder(files: ExtractedFile[], dir: string): ExtractedFile[] {
+  return files.filter((f) => isUnder(f.path, dir));
+}
+
+/** A non-empty, trimmed string with control characters stripped (see cleanText), else undefined. */
+export function str(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = cleanText(v).trim();
+  return t !== "" ? t : undefined;
+}

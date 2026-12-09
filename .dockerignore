@@ -1,0 +1,19 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.env
+**/.env.*
+# Credentials google-github-actions/auth writes into the workspace.
+gha-creds-*.json
+**/gha-creds-*.json
+**/__tests__
+**/coverage
+.git
+.claude
+.superpowers
+.build
+docs
+apps
+website
+plugins
+evals

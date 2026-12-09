@@ -1,0 +1,74 @@
+import type {
+  BlockEntry,
+  CrawlState,
+  FlagName,
+  Flags,
+  IndexEvent,
+  Item,
+  ItemStatus,
+  ScanJob,
+  ScanRecord,
+  ScanSummary,
+  SearchQuery,
+  SignableVersion,
+  SignatureKind,
+  StoredSignature,
+  Version,
+} from "./types.js";
+
+export interface IndexRepository {
+  upsertItem(item: Item): Promise<void>;
+  getItem(id: string): Promise<Item | null>;
+  /** Active items only. Exact name match first, then text rank plus ln(1 + stars). */
+  searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }>;
+  /** Returns false when the digest is already present for the item. */
+  addVersion(v: Version): Promise<boolean>;
+  latestVersion(itemId: string): Promise<Version | null>;
+  getVersion(itemId: string, digest: string): Promise<Version | null>;
+  /** Newest insertion first. */
+  listVersions(itemId: string, limit: number): Promise<Version[]>;
+  /**
+   * The digest of the item's current version: the digest of its newest new-item or new-version
+   * event, since latestVersion is stale after a revert. new-item counts so that a repo
+   * re-registered under a known name never keeps the old owner's version current. With no such
+   * event, the most recent version by insertion. Null when the item has neither.
+   */
+  currentDigest(itemId: string): Promise<string | null>;
+  /** Scan label and status of each listed item's current version. Items with no scan are left out. */
+  currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]>;
+  appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent>;
+  eventsSince(seq: number, limit: number): Promise<IndexEvent[]>;
+  /** First write wins: the scanner role cannot update a stored scan. */
+  putScan(scan: ScanRecord): Promise<void>;
+  getScan(itemId: string, digest: string): Promise<ScanRecord | null>;
+  enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void>;
+  /**
+   * Hands each queued job to exactly one caller, or returns null when none is waiting.
+   * A job whose claim is older than the stale window (default 15 minutes) counts as
+   * abandoned and is handed out again.
+   */
+  claimScan(): Promise<ScanJob | null>;
+  /** Removes a finished job from the queue. A job that is not queued is ignored. */
+  completeScan(itemId: string, digest: string): Promise<void>;
+  block(entry: BlockEntry): Promise<void>;
+  /** Removes the entry for (itemId, digest-or-none). Returns false when there was none. */
+  unblock(itemId: string, digest?: string): Promise<boolean>;
+  blocklist(): Promise<BlockEntry[]>;
+  /** Item counts by status, with every status present. */
+  countItemsByStatus(): Promise<Record<ItemStatus, number>>;
+  getCrawlState(key: string): Promise<CrawlState | null>;
+  putCrawlState(state: CrawlState): Promise<void>;
+  /**
+   * Inserts or replaces the signature for (kind, subject, keyId). A version signature is stored
+   * only while its item exists and is not delisted: returns false, storing nothing, otherwise.
+   */
+  putSignature(sig: StoredSignature): Promise<boolean>;
+  getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null>;
+  /**
+   * Versions that have a scan record, belong to an item that is not delisted, and have no
+   * version signature for `keyId`, oldest first. At most `limit` rows when given.
+   */
+  listUnsignedVersions(keyId: string, limit?: number): Promise<SignableVersion[]>;
+  getFlags(): Promise<Flags>;
+  setFlag(name: FlagName, value: boolean): Promise<void>;
+}

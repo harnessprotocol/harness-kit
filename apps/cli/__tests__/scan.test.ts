@@ -202,10 +202,13 @@ describe("scan command", () => {
       "utf-8",
     );
 
+    // A malformed manifest no longer aborts the scan: content rules still run and the
+    // manifest problem is reported as a warning.
     await expect(scanCommand(TEST_PLUGIN_DIR)).rejects.toThrow();
 
-    expect(env.exitCode).toBe(1);
-    expect(env.getError()).toContain("Security scan failed");
+    expect(env.exitCode).toBe(0);
+    expect(env.getLog()).toContain("Security Scan Report");
+    expect(env.getLog()).toContain("malformed");
   });
 
   it("resolves relative paths correctly", async () => {

@@ -47,6 +47,7 @@ apps/admin-console/dist/
 # Core library
 packages/core/dist/
 packages/registry-service/dist/
+packages/index-service/dist/
 
 # CLI
 apps/cli/dist/
@@ -91,3 +92,6 @@ plugins/*/evals/results/
 evals/results/*.json
 !evals/results/latest.json
 docs/superpowers/plans/
+
+# index-service bins test scratch build
+packages/index-service/.bins-test-*/

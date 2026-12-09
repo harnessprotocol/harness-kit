@@ -167,7 +167,8 @@ export type SecurityFindingCategory =
   | "filesystem_access"
   | "suspicious_script"
   | "permission_request"
-  | "network_access";
+  | "network_access"
+  | "agent_instruction";
 
 export interface SecurityFinding {
   id: string;
@@ -198,6 +199,12 @@ export interface SecurityReport {
   critical_count: number;
   warning_count: number;
   info_count: number;
+  /** Text files the rules ran over. */
+  scanned_files: number;
+  /** Every regular file found, including those the rules could not read. */
+  total_files: number;
+  /** False for folders with no manifest (skills): declared permissions are unknown. */
+  permissions_known: boolean;
 }
 
 // ── Desktop app types ────────────────────────────────────────

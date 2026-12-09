@@ -1,0 +1,100 @@
+[
+  {
+    "name": "ascii",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "contentBase64": "LS0tCm5hbWU6IGRlbW8KLS0tCmJvZHkK"
+      },
+      {
+        "path": "notes.txt",
+        "contentBase64": "aGVsbG8K"
+      }
+    ],
+    "digest": "79b272c43a78bbe32fa83b063aba7a1794bd53e5da03dc9f56b25d53719d777c"
+  },
+  {
+    "name": "mixed-case",
+    "files": [
+      {
+        "path": "a.md",
+        "contentBase64": "bG93ZXI="
+      },
+      {
+        "path": "README.md",
+        "contentBase64": "dXBwZXI="
+      },
+      {
+        "path": "SKILL.md",
+        "contentBase64": "c2tpbGw="
+      },
+      {
+        "path": "B.md",
+        "contentBase64": "Yg=="
+      }
+    ],
+    "digest": "0039b3c2e42526295c6403f1c72890c78789bcfe68a84e9654d9078eb8ab79ab"
+  },
+  {
+    "name": "nested",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "contentBase64": "dG9w"
+      },
+      {
+        "path": "references/guide.md",
+        "contentBase64": "Z3VpZGU="
+      },
+      {
+        "path": "scripts/run.sh",
+        "contentBase64": "ZWNobyBoaQo="
+      },
+      {
+        "path": "references/Api.md",
+        "contentBase64": "YXBp"
+      }
+    ],
+    "digest": "33d2d5770e0df88530b40132a9a34d42a31e70a578c8a8b8dc612f5f1e8dd595"
+  },
+  {
+    "name": "binary",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "contentBase64": "Ymlu"
+      },
+      {
+        "path": "asset.bin",
+        "contentBase64": "//4A"
+      }
+    ],
+    "digest": "ed6e771d041c25d79349cdd7db30e5b8cccf4f4eb64ddb8a40a8189cb8b94d6c"
+  },
+  {
+    "name": "unicode-order",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "contentBase64": "dW5pY29kZQ=="
+      },
+      {
+        "path": "😀.md",
+        "contentBase64": "YXN0cmFs"
+      },
+      {
+        "path": "Ａ.md",
+        "contentBase64": "ZnVsbHdpZHRo"
+      },
+      {
+        "path": "é.md",
+        "contentBase64": "YWNjZW50"
+      },
+      {
+        "path": "q\"uote\\.md",
+        "contentBase64": "ZXNjYXBlcw=="
+      }
+    ],
+    "digest": "ca3ee6e90d0fc5780f50d894e53e1424ef89860a914fe1b949849a159d7a4bfa"
+  }
+]

@@ -18,7 +18,8 @@ harness-kit/
 │   ├── core/                     ← harness.yaml compile/parse/detect logic
 │   ├── shared/                   ← shared TypeScript types used across apps
 │   ├── design-tokens/            ← single source of truth for the shared color identity; generates CSS vars for app + website
-│   └── marketplace-data/         ← build-time generator: git → static marketplace JSON (runs the security scanner)
+│   ├── marketplace-data/         ← build-time generator: git → static marketplace JSON (runs the security scanner)
+│   └── index-service/            ← crawled marketplace index: crawler, scanner, signer, read API (Cloud Run + Postgres)
 ├── functions/                    ← Cloudflare Pages Functions (server-side endpoints, e.g. /feedback proxy)
 ├── website/                      ← documentation site + plugin marketplace (harnesskit.ai)
 ├── homebrew/                     ← Homebrew tap formulae for CLI and desktop app

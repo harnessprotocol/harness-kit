@@ -1,0 +1,182 @@
+import { describe, it, expect } from "vitest";
+import { GitHubClient, RateLimited, ArchiveTooLarge } from "../src/github.js";
+
+type Call = { url: string; init: RequestInit };
+function stub(responses: Array<Response | (() => Response)>) {
+  const calls: Call[] = [];
+  let i = 0;
+  const fetch = (async (url: string | URL, init: RequestInit = {}) => {
+    calls.push({ url: String(url), init });
+    const r = responses[Math.min(i++, responses.length - 1)];
+    return typeof r === "function" ? r() : r;
+  }) as unknown as typeof globalThis.fetch;
+  return { fetch, calls };
+}
+const json = (body: unknown, init: ResponseInit = {}) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" }, ...init });
+
+describe("GitHubClient", () => {
+  it("headCommit sends If-None-Match and maps 304 to unchanged", async () => {
+    const s = stub([new Response(null, { status: 304 })]);
+    const c = new GitHubClient({ token: "test-token", fetch: s.fetch, budget: 5 });
+    expect(await c.headCommit("o/r", 'W/"abc"')).toEqual({ status: "unchanged" });
+    expect((s.calls[0].init.headers as Record<string, string>)["If-None-Match"]).toBe('W/"abc"');
+    expect((s.calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+    expect((s.calls[0].init.headers as Record<string, string>).Accept).toBe("application/vnd.github.sha");
+    // A 304 does not spend the budget.
+    expect(c.callsUsed()).toBe(0);
+  });
+
+  it("304s never exhaust the budget", async () => {
+    const s = stub([() => new Response(null, { status: 304 })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 1 });
+    for (let i = 0; i < 5; i++) expect(await c.headCommit("o/r", "e")).toEqual({ status: "unchanged" });
+    expect(s.calls.length).toBe(5);
+  });
+
+  it("headCommit rejects a body that is not a commit id", async () => {
+    const s = stub([new Response("<html>", { status: 200 })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    await expect(c.headCommit("o/r")).rejects.toThrow("unexpected body");
+  });
+
+  it("headCommit returns changed with commit and etag", async () => {
+    const s = stub([new Response("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", { status: 200, headers: { etag: 'W/"e1"' } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.headCommit("o/r")).toEqual({ status: "changed", commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", etag: 'W/"e1"' });
+  });
+
+  it("maps 404 and 451 to gone", async () => {
+    for (const status of [404, 451]) {
+      const s = stub([new Response("{}", { status })]);
+      const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+      expect(await c.headCommit("o/r")).toEqual({ status: "gone" });
+    }
+  });
+
+  it("budget: third call throws RateLimited", async () => {
+    const s = stub([() => new Response("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", { headers: { etag: "e" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 2 });
+    await c.headCommit("o/r");
+    await c.headCommit("o/r");
+    await expect(c.headCommit("o/r")).rejects.toBeInstanceOf(RateLimited);
+    expect(c.callsUsed()).toBe(2);
+    expect(s.calls.length).toBe(2);
+  });
+
+  it("403 with remaining 0 throws RateLimited with resetAt", async () => {
+    const s = stub([new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1700000000" } })]);
+    const c = new GitHubClient({ token: "secret-xyz", fetch: s.fetch, budget: 5 });
+    const err = await c.headCommit("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    expect(err.resetAt).toBe("2023-11-14T22:13:20.000Z");
+    expect(String(err.message)).not.toContain("secret-xyz");
+  });
+
+  it("repoMeta maps fields", async () => {
+    const s = stub([json({ stargazers_count: 7, license: { spdx_id: "MIT" }, pushed_at: "p", created_at: "c", fork: true, parent: { full_name: "x/y" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.repoMeta("o/r")).toEqual({ stars: 7, license: "MIT", pushedAt: "p", createdAt: "c", fork: true, parent: "x/y" });
+  });
+
+  it("repoMeta keeps the numeric repo id", async () => {
+    const s = stub([json({ id: 42, stargazers_count: 1, pushed_at: "p", created_at: "c", fork: false })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.repoMeta("o/r")).toEqual({ id: 42, stars: 1, pushedAt: "p", createdAt: "c", fork: false });
+  });
+
+  it("hasFile asks the contents API at a commit and maps 200 and 404", async () => {
+    const s = stub([json({ type: "file" }), new Response("", { status: 404 }), new Response("", { status: 500 })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.hasFile("o/r", "abc", ".harness-noindex")).toBe(true);
+    expect(s.calls[0].url).toBe("https://api.github.com/repos/o/r/contents/.harness-noindex?ref=abc");
+    expect(await c.hasFile("o/r", "abc", ".harness-noindex")).toBe(false);
+    await expect(c.hasFile("o/r", "abc", ".harness-noindex")).rejects.toThrow(/500/);
+  });
+
+  it("archive returns bytes and searchCode returns unique repos", async () => {
+    const s = stub([new Response(new Uint8Array([1, 2, 3])), json({ items: [{ repository: { full_name: "a/b" } }, { repository: { full_name: "a/b" } }, { repository: { full_name: "c/d" } }] })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(Array.from(await c.archive("o/r", "abc"))).toEqual([1, 2, 3]);
+    expect(await c.searchCode("filename:SKILL.md", 2)).toEqual(["a/b", "c/d"]);
+    expect(s.calls[1].url).toContain("page=2");
+  });
+
+  it("non-ok errors do not leak the token", async () => {
+    const s = stub([new Response("boom", { status: 500 })]);
+    const c = new GitHubClient({ token: "secret-xyz", fetch: s.fetch, budget: 5 });
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String(err.message)).not.toContain("secret-xyz");
+  });
+
+  it("archive over the cap throws ArchiveTooLarge without reading the rest", async () => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        pulled++;
+        ctl.enqueue(new Uint8Array(1024));
+        if (pulled > 100000) ctl.close();
+      },
+    });
+    const s = stub([new Response(body)]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5, maxArchiveBytes: 4096 });
+    await expect(c.archive("o/r", "abc")).rejects.toBeInstanceOf(ArchiveTooLarge);
+    expect(pulled).toBeLessThan(20);
+  });
+
+  const hang = (() =>
+    ({ fetch: ((_u: string, init: RequestInit) =>
+      new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(init.signal!.reason)))) as unknown as typeof globalThis.fetch }));
+
+  it("a fetch that never resolves rejects within the timeout", async () => {
+    const c = new GitHubClient({ token: "t", fetch: hang().fetch, budget: 5, requestTimeoutMs: 30 });
+    await expect(c.repoMeta("o/r")).rejects.toBeDefined();
+  });
+
+  it("caller abort rejects", async () => {
+    const c = new GitHubClient({ token: "t", fetch: hang().fetch, budget: 5 });
+    const ac = new AbortController();
+    const p = c.archive("o/r", "abc", ac.signal);
+    ac.abort(new Error("deadline"));
+    await expect(p).rejects.toThrow("deadline");
+  });
+
+  it("403 with retry-after is RateLimited, resetAt = now + seconds", async () => {
+    const s = stub([new Response("{}", { status: 403, headers: { "retry-after": "120", "x-ratelimit-remaining": "50" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const t0 = Date.now();
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    const d = Date.parse(err.resetAt) - t0;
+    expect(d).toBeGreaterThanOrEqual(119_000);
+    expect(d).toBeLessThan(125_000);
+  });
+
+  it("403 secondary-rate-limit body without headers is RateLimited, +60s", async () => {
+    const s = stub([new Response(JSON.stringify({ message: "You have exceeded a Secondary Rate Limit." }), { status: 403, headers: { "x-ratelimit-remaining": "50" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const t0 = Date.now();
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    const d = Date.parse(err.resetAt) - t0;
+    expect(d).toBeGreaterThanOrEqual(59_000);
+    expect(d).toBeLessThan(65_000);
+  });
+
+  it("secondary limit uses x-ratelimit-reset when present; abuse detection matches", async () => {
+    const s = stub([new Response("abuse detection mechanism", { status: 403, headers: { "x-ratelimit-remaining": "9", "x-ratelimit-reset": "1700000000" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimited);
+    expect(err.resetAt).toBe("2023-11-14T22:13:20.000Z");
+  });
+
+  it("plain 403 stays a generic error", async () => {
+    const s = stub([new Response("forbidden", { status: 403, headers: { "x-ratelimit-remaining": "50" } })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    const err = await c.repoMeta("o/r").catch((e) => e);
+    expect(err).not.toBeInstanceOf(RateLimited);
+    expect(err.message).toContain("403");
+  });
+});

@@ -1,0 +1,574 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
+import type { IndexRepository, Item, Version } from "../src/index.js";
+
+const databaseUrl = process.env.INDEX_TEST_DATABASE_URL;
+
+function item(name: string, stars: number, extra: Partial<Item> = {}): Item {
+  return {
+    id: `gh:acme/${name}`,
+    kind: "skill",
+    name,
+    description: "",
+    sources: ["topic"],
+    stars,
+    firstSeen: "2026-12-01T00:00:00.000Z",
+    status: "active",
+    ...extra,
+  };
+}
+
+function version(itemId: string, digest: string): Version {
+  return { itemId, digest, installedDigest: digest, files: 3, indexedAt: "2026-12-01T00:00:00.000Z" };
+}
+
+const DIGEST_A = "a".repeat(64);
+const DIGEST_B = "b".repeat(64);
+
+interface Harness {
+  name: string;
+  setup(): Promise<IndexRepository>;
+  /** Makes every current claim look `ms` older. */
+  ageClaims(ms: number): Promise<void>;
+  teardown?(): Promise<void>;
+}
+
+let memoryClock = 0;
+const harnesses: Harness[] = [
+  {
+    name: "memory",
+    setup: async () => {
+      memoryClock = 1_000_000;
+      return new MemoryIndexRepository({ now: () => memoryClock });
+    },
+    ageClaims: async (ms) => {
+      memoryClock += ms;
+    },
+  },
+];
+
+if (databaseUrl) {
+  let pg: PostgresIndexRepository;
+  harnesses.push({
+    name: "postgres",
+    async setup() {
+      pg ??= PostgresIndexRepository.fromConnectionString(databaseUrl);
+      await applyMigrations(pg.pool);
+      await pg.pool.query(
+        "TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures RESTART IDENTITY CASCADE",
+      );
+      await pg.pool.query("UPDATE event_counter SET n = 0");
+      return pg;
+    },
+    async ageClaims(ms) {
+      await pg.pool.query("UPDATE scan_queue SET claimed_at = claimed_at - ($1 || ' milliseconds')::interval", [String(ms)]);
+    },
+    async teardown() {
+      await pg?.pool.end();
+    },
+  });
+}
+
+for (const harness of harnesses) {
+  describe(`IndexRepository (${harness.name})`, () => {
+    let repo: IndexRepository;
+    beforeAll(async () => {
+      repo = await harness.setup();
+    });
+    afterAll(async () => {
+      await harness.teardown?.();
+    });
+    beforeEach(async () => {
+      repo = await harness.setup();
+    });
+
+    it("addVersion is idempotent per digest", async () => {
+      await repo.upsertItem(item("pdf", 1));
+      expect(await repo.addVersion(version("gh:acme/pdf", DIGEST_A))).toBe(true);
+      expect(await repo.addVersion(version("gh:acme/pdf", DIGEST_A))).toBe(false);
+      expect((await repo.latestVersion("gh:acme/pdf"))?.digest).toBe(DIGEST_A);
+    });
+
+    it("getVersion and listVersions read versions, newest insertion first", async () => {
+      await repo.upsertItem(item("pdf", 1));
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_A));
+      await repo.addVersion({ ...version("gh:acme/pdf", DIGEST_B), commit: "c".repeat(40) });
+      expect((await repo.getVersion("gh:acme/pdf", DIGEST_B))?.commit).toBe("c".repeat(40));
+      expect(await repo.getVersion("gh:acme/pdf", "f".repeat(64))).toBeNull();
+      expect(await repo.getVersion("gh:acme/other", DIGEST_A)).toBeNull();
+      expect((await repo.listVersions("gh:acme/pdf", 10)).map((v) => v.digest)).toEqual([DIGEST_B, DIGEST_A]);
+      expect((await repo.listVersions("gh:acme/pdf", 1)).map((v) => v.digest)).toEqual([DIGEST_B]);
+    });
+
+    it("currentDigest follows the newest new-item or new-version event, not the latest insertion", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      await repo.upsertItem(item("pdf", 1));
+      expect(await repo.currentDigest("gh:acme/pdf")).toBeNull();
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_A));
+      // No event yet: the most recent version by insertion.
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_B));
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_B);
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_B });
+      // Revert to A: addVersion is a no-op, the event is the record.
+      expect(await repo.addVersion(version("gh:acme/pdf", DIGEST_A))).toBe(false);
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+      await repo.appendEvent({ at, type: "missing", itemId: "gh:acme/pdf" });
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/other", digest: DIGEST_B });
+      expect((await repo.latestVersion("gh:acme/pdf"))?.digest).toBe(DIGEST_B);
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+      // A repo re-registered under the name starts over with new-item: the old new-version events stop counting.
+      await repo.appendEvent({ at, type: "new-item", itemId: "gh:acme/pdf", digest: DIGEST_B });
+      expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_B);
+      expect((await repo.currentScanSummaries(["gh:acme/pdf"])).map((s) => s.digest)).not.toContain(DIGEST_A);
+    });
+
+    it("currentScanSummaries returns the scan of each current version, skipping unscanned items", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      const report = (scan_status: string) => ({ scan_status, findings: [{ id: "big" }] }) as never;
+      await repo.upsertItem(item("pdf", 1));
+      await repo.upsertItem(item("xls", 1));
+      await repo.upsertItem(item("doc", 1));
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_A));
+      await repo.addVersion(version("gh:acme/pdf", DIGEST_B));
+      await repo.addVersion(version("gh:acme/xls", DIGEST_A));
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: report("passed"), label: "No findings" });
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_B, report: report("failed"), label: "Critical" });
+      await repo.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+      const all = ["gh:acme/pdf", "gh:acme/xls", "gh:acme/doc", "gh:acme/missing"];
+      expect(await repo.currentScanSummaries(all)).toEqual([
+        { itemId: "gh:acme/pdf", digest: DIGEST_A, label: "No findings", status: "passed" },
+      ]);
+      expect(await repo.currentScanSummaries([])).toEqual([]);
+    });
+
+    it("searchItems idScope matches the id itself and paths below it, not a longer sibling name", async () => {
+      await repo.upsertItem({ ...item("kit", 1), id: "gh:acme/kit" });
+      await repo.upsertItem({ ...item("sub", 1), id: "gh:acme/kit/skills/a" });
+      await repo.upsertItem({ ...item("foo", 1), id: "gh:acme/kit-foo/x" });
+      await repo.upsertItem({ ...item("pct", 1), id: "gh:acme/kit_/x" });
+      const res = await repo.searchItems({ idScope: "gh:acme/kit", limit: 10, offset: 0 });
+      expect(res.items.map((i) => i.id).sort()).toEqual(["gh:acme/kit", "gh:acme/kit/skills/a"]);
+      expect(res.total).toBe(2);
+    });
+
+    it("events are gap-free", async () => {
+      const seqs: number[] = [];
+      for (const type of ["new-item", "new-version", "missing"] as const) {
+        seqs.push((await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type, itemId: "gh:acme/pdf" })).seq);
+      }
+      expect(seqs).toEqual([1, 2, 3]);
+      expect((await repo.eventsSince(1, 10)).map((e) => e.seq)).toEqual([2, 3]);
+    });
+
+    it("a failed append burns no seq", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      expect((await repo.appendEvent({ at, type: "new-item", itemId: "gh:acme/pdf" })).seq).toBe(1);
+      await expect(repo.appendEvent({ at, type: "bogus" as never, itemId: "gh:acme/pdf" })).rejects.toThrow();
+      expect((await repo.appendEvent({ at, type: "missing", itemId: "gh:acme/pdf" })).seq).toBe(2);
+      expect((await repo.eventsSince(0, 10)).map((e) => e.seq)).toEqual([1, 2]);
+    });
+
+    it("name match with 10 stars beats description-only match with 20 stars", async () => {
+      await repo.upsertItem(item("reader", 20, { description: "extracts pdf text" }));
+      await repo.upsertItem(item("pdf-tool", 10));
+      const { items } = await repo.searchItems({ q: "pdf", limit: 10, offset: 0 });
+      expect(items.map((i) => i.name)).toEqual(["pdf-tool", "reader"]);
+    });
+
+    it("recent activity adds a boost, and ties break by id in code-unit order", async () => {
+      const recent = new Date().toISOString();
+      await repo.upsertItem(item("a-pdf", 5, { lastActivity: "2020-01-01T00:00:00.000Z" }));
+      await repo.upsertItem(item("b-pdf", 5, { lastActivity: recent }));
+      expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).items.map((i) => i.name)).toEqual([
+        "b-pdf",
+        "a-pdf",
+      ]);
+      await repo.upsertItem(item("a-pdf", 5));
+      await repo.upsertItem(item("b-pdf", 5));
+      await repo.upsertItem(item("Z-pdf", 5));
+      // "gh:acme/Z-pdf" sorts before "gh:acme/a-pdf" in code-unit order.
+      expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).items.map((i) => i.name)).toEqual([
+        "Z-pdf",
+        "a-pdf",
+        "b-pdf",
+      ]);
+    });
+
+    it("search ranks exact name first, then stars", async () => {
+      await repo.upsertItem(item("forms-pdf-tool", 50));
+      await repo.upsertItem(item("pdf-forms", 500));
+      await repo.upsertItem(item("pdf", 10));
+      const { items, total } = await repo.searchItems({ q: "pdf", limit: 10, offset: 0 });
+      expect(items.map((i) => i.name)).toEqual(["pdf", "pdf-forms", "forms-pdf-tool"]);
+      expect(total).toBe(3);
+    });
+
+    it("delisted and missing items are excluded from search", async () => {
+      await repo.upsertItem(item("pdf", 10));
+      await repo.upsertItem(item("pdf-old", 10, { status: "delisted", delistReason: "removed" }));
+      await repo.upsertItem(item("pdf-gone", 10, { status: "missing" }));
+      const { items, total } = await repo.searchItems({ q: "pdf", limit: 10, offset: 0 });
+      expect(items.map((i) => i.name)).toEqual(["pdf"]);
+      expect(total).toBe(1);
+    });
+
+    it("claimScan hands each job out once", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      const [a, b] = await Promise.all([repo.claimScan(), repo.claimScan()]);
+      expect([a, b].filter((j) => j !== null)).toHaveLength(1);
+      expect(await repo.claimScan()).toBeNull();
+    });
+
+    it("claimScan reclaims a claim older than the stale window, not a fresh one", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
+      await harness.ageClaims(899_000);
+      expect(await repo.claimScan()).toBeNull();
+      await harness.ageClaims(2_000);
+      expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
+      expect(await repo.claimScan()).toBeNull();
+    });
+
+    it("completeScan removes the job so it is never claimed again", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      await repo.enqueueScan("gh:acme/pdf", "b".repeat(64), "archives/pdf2");
+      const job = await repo.claimScan();
+      await repo.completeScan(job!.itemId, job!.digest);
+      await harness.ageClaims(2_000_000);
+      expect((await repo.claimScan())?.digest).toBe("b".repeat(64));
+      expect(await repo.claimScan()).toBeNull();
+      await repo.completeScan("gh:acme/pdf", "c".repeat(64));
+    });
+
+    it("claimScan counts attempts, and completeScan after another claimant's stale reclaim removes the job", async () => {
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+      expect((await repo.claimScan())?.attempts).toBe(1);
+      await harness.ageClaims(900_001);
+      const second = await repo.claimScan();
+      expect(second?.attempts).toBe(2);
+      // Documented outcome: the first claimant finishing late still deletes the job (its scan
+      // is first-write-wins), so the second claimant's work is not repeated.
+      await repo.completeScan("gh:acme/pdf", DIGEST_A);
+      await harness.ageClaims(2_000_000);
+      expect(await repo.claimScan()).toBeNull();
+    });
+
+    it("round-trips items, including excerpt, and keeps firstSeen on update", async () => {
+      await repo.upsertItem(
+        item("pdf", 10, {
+          excerpt: "Reads PDFs",
+          repo: "acme/pdf",
+          license: "MIT",
+          path: "skills/pdf",
+          sources: ["topic", "list"],
+          lastSkip: { reason: "cap:maxFiles", commit: "c1", at: "2026-12-01T00:00:00.000Z" },
+        }),
+      );
+      const first = await repo.getItem("gh:acme/pdf");
+      expect(first).toMatchObject({
+        excerpt: "Reads PDFs",
+        repo: "acme/pdf",
+        license: "MIT",
+        path: "skills/pdf",
+        sources: ["topic", "list"],
+        stars: 10,
+        lastSkip: { reason: "cap:maxFiles", commit: "c1", at: "2026-12-01T00:00:00.000Z" },
+      });
+      await repo.upsertItem(item("pdf", 12, { firstSeen: "2026-12-05T00:00:00.000Z" }));
+      const got = await repo.getItem("gh:acme/pdf");
+      expect(got?.firstSeen).toBe("2026-12-01T00:00:00.000Z");
+      expect(got?.stars).toBe(12);
+      expect(got?.excerpt).toBeUndefined();
+      expect(got?.lastSkip).toBeUndefined();
+    });
+
+    it("stores flags, crawl state, blocklist entries and scans", async () => {
+      expect(await repo.getFlags()).toEqual({ crawlPaused: false, firstPartyOnly: false });
+      await repo.setFlag("crawlPaused", true);
+      expect(await repo.getFlags()).toEqual({ crawlPaused: true, firstPartyOnly: false });
+
+      await repo.putCrawlState({ key: "topic", etag: "e1", updatedAt: "2026-12-01T00:00:00.000Z" });
+      expect((await repo.getCrawlState("topic"))?.etag).toBe("e1");
+      expect(await repo.getCrawlState("none")).toBeNull();
+
+      await repo.block({ itemId: "gh:acme/pdf", reason: "bad", at: "2026-12-01T00:00:00.000Z" });
+      await repo.block({ itemId: "gh:acme/pdf", reason: "worse", at: "2026-12-02T00:00:00.000Z" });
+      await repo.block({ itemId: "gh:acme/pdf", digest: DIGEST_A, reason: "one version", at: "2026-12-02T00:00:00.000Z" });
+      expect(await repo.blocklist()).toHaveLength(2);
+
+      const report = { plugin_name: "pdf", scanned_files: 1, total_files: 1, permissions_known: false } as never;
+      await repo.upsertItem(item("pdf", 1));
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "clean" });
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "second write" });
+      expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("clean");
+      expect(await repo.getScan("gh:acme/pdf", "b".repeat(64))).toBeNull();
+    });
+
+    it("unblock removes only the matching entry and reports whether one existed", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      await repo.block({ itemId: "gh:acme/pdf", reason: "all", at });
+      await repo.block({ itemId: "gh:acme/pdf", digest: DIGEST_A, reason: "one", at });
+      expect(await repo.unblock("gh:acme/pdf", DIGEST_B)).toBe(false);
+      expect(await repo.unblock("gh:acme/pdf", DIGEST_A)).toBe(true);
+      expect((await repo.blocklist()).map((b) => b.digest)).toEqual([undefined]);
+      expect(await repo.unblock("gh:acme/pdf")).toBe(true);
+      expect(await repo.unblock("gh:acme/pdf")).toBe(false);
+      expect(await repo.blocklist()).toEqual([]);
+    });
+
+    it("accepts the unblocked event type and counts items by status", async () => {
+      const event = await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type: "unblocked", itemId: "gh:acme/pdf", reason: "r" });
+      expect(event.type).toBe("unblocked");
+      expect(await repo.countItemsByStatus()).toEqual({ active: 0, missing: 0, delisted: 0 });
+      await repo.upsertItem(item("a", 1));
+      await repo.upsertItem(item("b", 1, { status: "delisted" }));
+      await repo.upsertItem(item("c", 1, { status: "delisted" }));
+      expect(await repo.countItemsByStatus()).toEqual({ active: 1, missing: 0, delisted: 2 });
+    });
+
+    describe("signatures", () => {
+      const sig = (subject: string, keyId: string, signature = "c2ln") => ({
+        kind: "version" as const,
+        subject,
+        keyId,
+        payload: { itemId: "gh:acme/pdf", n: 1 },
+        signature,
+        signedAt: "2026-12-07T00:00:00.000Z",
+      });
+
+      it("putSignature upserts per (kind, subject, key id) and getSignature reads it back", async () => {
+        expect(await repo.getSignature("version", "gh:acme/pdf|x", "k1")).toBeNull();
+        await repo.upsertItem(item("pdf", 1));
+        await repo.putSignature(sig("gh:acme/pdf|x", "k1"));
+        await repo.putSignature(sig("gh:acme/pdf|x", "k2", "b3RoZXI="));
+        expect((await repo.getSignature("version", "gh:acme/pdf|x", "k1"))?.signature).toBe("c2ln");
+        expect((await repo.getSignature("version", "gh:acme/pdf|x", "k2"))?.signature).toBe("b3RoZXI=");
+        await repo.putSignature({ ...sig("gh:acme/pdf|x", "k1", "bmV3"), signedAt: "2026-12-08T00:00:00.000Z" });
+        const again = await repo.getSignature("version", "gh:acme/pdf|x", "k1");
+        expect(again?.signature).toBe("bmV3");
+        expect(again?.signedAt).toBe("2026-12-08T00:00:00.000Z");
+        expect(again?.payload).toEqual({ itemId: "gh:acme/pdf", n: 1 });
+        expect(await repo.getSignature("blocklist", "gh:acme/pdf|x", "k1")).toBeNull();
+      });
+
+      it("putSignature refuses a version of a delisted or unknown item, but not the blocklist", async () => {
+        await repo.upsertItem(item("live", 1));
+        await repo.upsertItem(item("dead", 1, { status: "delisted" }));
+        expect(await repo.putSignature(sig(`gh:acme/live|${"1".repeat(64)}`, "k1"))).toBe(true);
+        expect(await repo.putSignature(sig(`gh:acme/dead|${"1".repeat(64)}`, "k1"))).toBe(false);
+        expect(await repo.putSignature(sig(`gh:acme/none|${"1".repeat(64)}`, "k1"))).toBe(false);
+        expect(await repo.getSignature("version", `gh:acme/dead|${"1".repeat(64)}`, "k1")).toBeNull();
+        expect(await repo.putSignature({ ...sig("blocklist", "k1"), kind: "blocklist" })).toBe(true);
+      });
+
+      it("listUnsignedVersions returns scanned versions of non-delisted items lacking a signature for the key", async () => {
+        const scanned = async (name: string, digest: string, label: string, status: Item["status"] = "active") => {
+          await repo.upsertItem(item(name, 1, { status, license: "MIT", repo: `acme/${name}`, path: `skills/${name}` }));
+          await repo.addVersion({ ...version(`gh:acme/${name}`, digest), commit: "c".repeat(40) });
+          await repo.putScan({ itemId: `gh:acme/${name}`, digest, report: { scan_status: "warnings", critical_count: 3, warning_count: 2, scanned_files: 5, total_files: 6 } as never, label });
+        };
+        await scanned("one", "1".repeat(64), "Clean");
+        await scanned("two", "2".repeat(64), "Not scanned");
+        await scanned("gone", "3".repeat(64), "Clean", "delisted");
+        await repo.upsertItem(item("unscanned", 1));
+        await repo.addVersion(version("gh:acme/unscanned", "4".repeat(64)));
+
+        const all = await repo.listUnsignedVersions("k1");
+        expect(all.map((s) => s.version.digest).sort()).toEqual(["1".repeat(64), "2".repeat(64)]);
+        const one = all.find((s) => s.item.id === "gh:acme/one")!;
+        expect(one).toMatchObject({ scanLabel: "Clean", scanStatus: "warnings", criticalCount: 3, warningCount: 2, scannedFiles: 5, totalFiles: 6, item: { license: "MIT", repo: "acme/one", path: "skills/one" }, version: { commit: "c".repeat(40) } });
+
+        await repo.putSignature(sig(`gh:acme/one|${"1".repeat(64)}`, "k1"));
+        expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id)).toEqual(["gh:acme/two"]);
+        expect((await repo.listUnsignedVersions("k2")).length).toBe(2);
+      });
+    });
+  });
+}
+
+describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
+  let pg: PostgresIndexRepository;
+  beforeAll(async () => {
+    pg = PostgresIndexRepository.fromConnectionString(databaseUrl!);
+    await applyMigrations(pg.pool);
+    await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures CASCADE");
+    await pg.upsertItem(item("pdf", 10));
+    await pg.putCrawlState({ key: "topic", updatedAt: "2026-12-01T00:00:00.000Z" });
+  });
+  afterAll(async () => {
+    await pg.pool.end();
+  });
+
+  /** Runs fn on one client in a transaction under `role`, then rolls back. */
+  async function asRole<T>(role: string, fn: (repo: PostgresIndexRepository, run: (sql: string) => Promise<unknown>) => Promise<T>): Promise<T> {
+    const client = await pg.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL ROLE ${role}`);
+      return await fn(pg.onClient(client), (sql) => client.query(sql));
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  }
+
+  it("index_scanner can claim and put scans but cannot read items", async () => {
+    await pg.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/pdf");
+    await asRole("index_scanner", async (repo) => {
+      expect((await repo.claimScan())?.digest).toBe(DIGEST_A);
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: {} as never, label: "clean" });
+      await repo.completeScan("gh:acme/pdf", DIGEST_A);
+    });
+    await expect(asRole("index_scanner", (_repo, run) => run("SELECT * FROM items"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("index_crawler writes the crawl's tables and nothing else", async () => {
+    await asRole("index_crawler", async (repo) => {
+      await repo.upsertItem(item("crawled", 1));
+      expect(await repo.getItem("gh:acme/crawled")).not.toBeNull();
+      await repo.enqueueScan("gh:acme/crawled", DIGEST_A, "archives/c");
+      await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type: "new-item", itemId: "gh:acme/crawled" });
+      await repo.putCrawlState({ key: "k", updatedAt: "2026-12-01T00:00:00.000Z" });
+      await repo.getFlags();
+    });
+    for (const sql of [
+      "SELECT * FROM scans",
+      "SELECT archive_key FROM scan_queue",
+      "SELECT * FROM signatures",
+      "SELECT * FROM blocklist",
+      "INSERT INTO blocklist (item_id, reason, at) VALUES ('x', 'r', now())",
+      "INSERT INTO scans (item_id, digest, report, label) VALUES ('x', 'd', '{}', 'l')",
+      "DELETE FROM items",
+      "UPDATE versions SET files = 0",
+      "UPDATE flags SET value = true",
+    ]) {
+      await expect(asRole("index_crawler", (_r, run) => run(sql)), sql).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("index_reader can search but cannot read scan_queue or crawl_state, or write", async () => {
+    await asRole("index_reader", async (repo) => {
+      expect((await repo.searchItems({ q: "pdf", limit: 10, offset: 0 })).total).toBe(1);
+    });
+    await expect(asRole("index_reader", (_r, run) => run("SELECT * FROM scan_queue"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_reader", (_r, run) => run("SELECT * FROM crawl_state"))).rejects.toThrow(/permission denied/);
+    await expect(
+      asRole("index_reader", (_r, run) =>
+        run("INSERT INTO items (id, kind, name, first_seen) VALUES ('x', 'skill', 'x', now())"),
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
+  let pg: PostgresIndexRepository;
+  beforeAll(async () => {
+    pg = PostgresIndexRepository.fromConnectionString(databaseUrl!);
+    await applyMigrations(pg.pool);
+    await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures CASCADE");
+    await pg.upsertItem(item("pdf", 10));
+    await pg.addVersion(version("gh:acme/pdf", DIGEST_A));
+    await pg.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 1, total_files: 1 } as never, label: "Clean" });
+  });
+  afterAll(async () => {
+    await pg.pool.end();
+  });
+
+  async function asRole<T>(role: string, fn: (repo: PostgresIndexRepository, run: (sql: string) => Promise<unknown>) => Promise<T>): Promise<T> {
+    const client = await pg.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL ROLE ${role}`);
+      return await fn(pg.onClient(client), (sql) => client.query(sql));
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  }
+
+  const stored = {
+    kind: "version" as const,
+    subject: `gh:acme/pdf|${DIGEST_A}`,
+    keyId: "k1",
+    payload: { itemId: "gh:acme/pdf" },
+    signature: "c2ln",
+    signedAt: "2026-12-07T00:00:00.000Z",
+  };
+
+  it("index_signer reads the index, signs, and cannot write anything else", async () => {
+    await asRole("index_signer", async (repo) => {
+      expect((await repo.listUnsignedVersions("k1")).length).toBe(1);
+      expect(await repo.blocklist()).toEqual([]);
+      await repo.putSignature(stored);
+      await repo.putSignature({ ...stored, signature: "dXBk" });
+      expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("dXBk");
+      expect((await repo.listUnsignedVersions("k1")).length).toBe(0);
+    });
+    await expect(
+      asRole("index_signer", (_r, run) => run("INSERT INTO items (id, kind, name, first_seen) VALUES ('x', 'skill', 'x', now())")),
+    ).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("DELETE FROM signatures"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("INSERT INTO scans (item_id, digest, report, label) VALUES ('x','y','{}','z')"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("SELECT * FROM scan_queue"))).rejects.toThrow(/permission denied/);
+    await expect(asRole("index_signer", (_r, run) => run("SELECT * FROM crawl_state"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("index_reader reads signatures and cannot write them", async () => {
+    await pg.putSignature(stored);
+    try {
+      await asRole("index_reader", async (repo) => {
+        expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("c2ln");
+      });
+      await expect(asRole("index_reader", (repo) => repo.putSignature({ ...stored, keyId: "k9" }))).rejects.toThrow(/permission denied/);
+      await expect(asRole("index_reader", (_r, run) => run("UPDATE signatures SET signature = 'x'"))).rejects.toThrow(/permission denied/);
+    } finally {
+      await pg.pool.query("TRUNCATE signatures");
+    }
+  });
+
+  it("index_reader runs every repository method the read API uses", async () => {
+    const at = "2026-12-01T00:00:00.000Z";
+    await pg.appendEvent({ at, type: "new-version", itemId: "gh:acme/pdf", digest: DIGEST_A });
+    await pg.setFlag("firstPartyOnly", true);
+    await pg.block({ itemId: "gh:acme/pdf", reason: "r", at });
+    await pg.putSignature({ ...stored, keyId: "k1" });
+    try {
+      await asRole("index_reader", async (repo) => {
+        expect((await repo.getFlags()).firstPartyOnly).toBe(true);
+        expect((await repo.searchItems({ q: "pdf", idScope: "gh:acme/pdf", limit: 5, offset: 0 })).total).toBe(1);
+        expect((await repo.getItem("gh:acme/pdf"))?.id).toBe("gh:acme/pdf");
+        expect(await repo.currentDigest("gh:acme/pdf")).toBe(DIGEST_A);
+        expect((await repo.getVersion("gh:acme/pdf", DIGEST_A))?.digest).toBe(DIGEST_A);
+        expect((await repo.listVersions("gh:acme/pdf", 5)).length).toBe(1);
+        expect((await repo.currentScanSummaries(["gh:acme/pdf"]))[0]?.status).toBe("passed");
+        expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("Clean");
+        expect((await repo.eventsSince(0, 10)).length).toBe(1);
+        expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("c2ln");
+      });
+    } finally {
+      await pg.pool.query("TRUNCATE events, blocklist, flags, signatures");
+      await pg.pool.query("UPDATE event_counter SET n = 0");
+    }
+  });
+
+  it("the migration creates index_signer", async () => {
+    const roles = await pg.pool.query("SELECT rolname FROM pg_roles WHERE rolname = 'index_signer'");
+    expect(roles.rowCount).toBe(1);
+  });
+});
+
+describe("migrate", () => {
+  it.skipIf(!databaseUrl)("is idempotent and creates the roles", async () => {
+    const repo = PostgresIndexRepository.fromConnectionString(databaseUrl!);
+    try {
+      await applyMigrations(repo.pool);
+      expect(await applyMigrations(repo.pool)).toEqual([]);
+      const roles = await repo.pool.query("SELECT rolname FROM pg_roles WHERE rolname IN ('index_scanner','index_reader')");
+      expect(roles.rowCount).toBe(2);
+    } finally {
+      await repo.pool.end();
+    }
+  });
+});

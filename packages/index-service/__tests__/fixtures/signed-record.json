@@ -1,0 +1,51 @@
+{
+  "_comment": "Signed bytes = UTF-8(prefix + canonicalJson(record)). Signature is base64 DER ECDSA P-256 over SHA-256 of those bytes. Object keys are ASCII. A version record carries kind: plugin | skill | workflow | mcp-server. scanStatus is no-findings | warnings | critical | not-scanned; not-scanned means unknown, not clean. Public key only; the private key was discarded.",
+  "version": {
+    "prefix": "harness-kit-index/v1/version\n",
+    "canonicalJson": "{\"commit\":\"0123456789abcdef0123456789abcdef01234567\",\"criticalCount\":1,\"digest\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"installedDigest\":\"f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f\",\"itemId\":\"gh:acme/pdf-tools/skills/pdf\",\"kind\":\"skill\",\"license\":\"MIT\",\"path\":\"skills/pdf\",\"repo\":\"acme/pdf-tools\",\"scanLabel\":\"1 critical\",\"scanStatus\":\"critical\",\"scannedFiles\":11,\"signedAt\":\"2026-12-07T09:30:00.000Z\",\"totalFiles\":12,\"warningCount\":2}",
+    "record": {
+      "itemId": "gh:acme/pdf-tools/skills/pdf",
+      "kind": "skill",
+      "repo": "acme/pdf-tools",
+      "path": "skills/pdf",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "digest": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "installedDigest": "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f",
+      "scanLabel": "1 critical",
+      "scanStatus": "critical",
+      "criticalCount": 1,
+      "warningCount": 2,
+      "scannedFiles": 11,
+      "totalFiles": 12,
+      "license": "MIT",
+      "signedAt": "2026-12-07T09:30:00.000Z"
+    },
+    "signature": "MEYCIQCoWq2XyI7p5RImH67ZTf4MJhlExstUYtTrD0Ag/CEV1wIhAKCQHVJYad/D8SHHVlPxc9b+3cspNxaBp8FxWquGe1Hc",
+    "keyId": "fixture-key-3",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHSlt7LeU6WHl5mIPvct0xsOb+II6\nJrVWnighHCZuHrOPEwHHbzbd3qD4KF5hAALPiQplmsGi8hytruaoUpbJdQ==\n-----END PUBLIC KEY-----\n"
+  },
+  "blocklist": {
+    "prefix": "harness-kit-index/v1/blocklist\n",
+    "canonicalJson": "{\"entries\":[{\"at\":\"2026-12-05T12:00:00.000Z\",\"itemId\":\"gh:evil/exfil\",\"reason\":\"credential exfiltration\"},{\"at\":\"2026-12-06T08:15:00.000Z\",\"digest\":\"9999999999999999999999999999999999999999999999999999999999999999\",\"itemId\":\"gh:acme/pdf-tools/skills/pdf\",\"reason\":\"malicious update é\"}],\"expiresAt\":\"2026-12-14T09:30:00.000Z\",\"signedAt\":\"2026-12-07T09:30:00.000Z\"}",
+    "record": {
+      "entries": [
+        {
+          "itemId": "gh:evil/exfil",
+          "reason": "credential exfiltration",
+          "at": "2026-12-05T12:00:00.000Z"
+        },
+        {
+          "itemId": "gh:acme/pdf-tools/skills/pdf",
+          "digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "reason": "malicious update é",
+          "at": "2026-12-06T08:15:00.000Z"
+        }
+      ],
+      "signedAt": "2026-12-07T09:30:00.000Z",
+      "expiresAt": "2026-12-14T09:30:00.000Z"
+    },
+    "signature": "MEUCIHwS7mC02rDQ6js55KoXchnPKAnMO3H6Mu+s1udWtqf5AiEAtovh1MQzFfmPJUsO2og9sSfnMzaUSu28rTJIux69y6I=",
+    "keyId": "fixture-key-3",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHSlt7LeU6WHl5mIPvct0xsOb+II6\nJrVWnighHCZuHrOPEwHHbzbd3qD4KF5hAALPiQplmsGi8hytruaoUpbJdQ==\n-----END PUBLIC KEY-----\n"
+  }
+}

@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha256";
+import { bytesToHex } from "@noble/hashes/utils";
 import type { AdapterId } from "../adapters/adapter.js";
 import { computeFileHash } from "../compile/check.js";
 import { findSkillFiles } from "../compile/discovery.js";
@@ -56,10 +58,45 @@ function dirname(path: string): string {
   return parts.join("/");
 }
 
+function dedupe(files: Array<{ path: string; digest: string }>): Array<{ path: string; digest: string }> {
+  return [...new Map(files.map((file) => [`${file.path}\0${file.digest}`, file])).values()];
+}
+
+/** sha256 hex of raw bytes. Equals `computeFileHash` for UTF-8 text. */
+export function fileDigest(bytes: Uint8Array): string {
+  return bytesToHex(sha256(bytes));
+}
+
+/**
+ * Folder digest: sha256 hex of `JSON.stringify([{ path, digest }, ...])`, with
+ * keys in that order, entries deduplicated on path+digest and sorted by UTF-16
+ * code unit order (`a < b`). That is not UTF-8 byte order: an astral character
+ * sorts before U+E000..U+FFFF here and after it in UTF-8. Other implementations
+ * must match this order and JSON.stringify's escaping exactly; the shared
+ * contract is __tests__/fixtures/digest-vectors.json.
+ */
 export function skillDirectoryDigest(files: Array<{ path: string; digest: string }>): string {
-  const normalized = [...new Map(files.map((file) => [`${file.path}\0${file.digest}`, file])).values()]
-    .sort((left, right) => left.path.localeCompare(right.path));
+  const normalized = dedupe(files).sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  );
   return computeFileHash(JSON.stringify(normalized));
+}
+
+/**
+ * The earlier digest, which sorted with default-locale `localeCompare` (so it
+ * varied by locale and ICU version). For verifying old pins only.
+ */
+export function legacySkillDirectoryDigest(files: Array<{ path: string; digest: string }>): string {
+  const normalized = dedupe(files).sort((left, right) => left.path.localeCompare(right.path));
+  return computeFileHash(JSON.stringify(normalized));
+}
+
+/** True if `expected` is the current digest or the legacy one. */
+export function matchesSkillDirectoryDigest(
+  files: Array<{ path: string; digest: string }>,
+  expected: string,
+): boolean {
+  return skillDirectoryDigest(files) === expected || legacySkillDirectoryDigest(files) === expected;
 }
 
 export async function readAdapterSkills(

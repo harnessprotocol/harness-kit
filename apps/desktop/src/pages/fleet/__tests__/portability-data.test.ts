@@ -84,3 +84,40 @@ describe("buildDesktopPortabilitySnapshot personal profile path", () => {
     expect(snapshot.layers).toEqual([]);
   });
 });
+
+describe("retainManagedSourceOnlyResources legacy skill pins", () => {
+  it("replaces the current skill with the base when its pin is a legacy localeCompare digest", async () => {
+    const { computeFileHash, legacySkillDirectoryDigest, skillDirectoryDigest } = await import("@harness-kit/core");
+    const { retainManagedSourceOnlyResources } = await import("../portability-data");
+    const contents = { "a.md": "a", "README.md": "r", "SKILL.md": "s" };
+    const entries = Object.entries(contents).map(([path, content]) => ({ path, digest: computeFileHash(content) }));
+    const legacy = legacySkillDirectoryDigest(entries);
+    expect(legacy).not.toBe(skillDirectoryDigest(entries));
+    files.clear();
+    for (const [path, content] of Object.entries(contents)) files.set(`/proj/.claude/skills/review/${path}`, content);
+    const { TauriFsProvider } = await import("../../../lib/harness-fs");
+    const fs = new (TauriFsProvider as unknown as new (cwd: string) => never)("/proj");
+    const resource = (pin: string) => ({
+      identity: { kind: "skill" },
+      alias: "review",
+      scope: "project",
+      value: { integrity: { sha256: pin } },
+    }) as never;
+    const state = {
+      version: 1,
+      lastApplied: [resource("base")],
+      ownership: entries.map((entry) => ({
+        path: `.claude/skills/review/${entry.path}`,
+        target: "claude-code",
+        slot: "skills",
+        digest: `sha256:${entry.digest}`,
+        managed: true,
+      })),
+    } as never;
+    const current = resource(legacy);
+    const result = await retainManagedSourceOnlyResources(fs, [current], state);
+    expect(result[0]).not.toBe(current);
+    const stale = resource("0".repeat(64));
+    expect((await retainManagedSourceOnlyResources(fs, [stale], state))[0]).toBe(stale);
+  });
+});

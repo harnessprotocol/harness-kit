@@ -1,0 +1,49 @@
+// Process entry point for the crawl job. Importing this file runs nothing: the
+// guard below calls main() only when this file is the process's entry script.
+import { Storage } from "@google-cloud/storage";
+import { GcsBlobStore } from "../blobs.js";
+import { crawl, type CrawlReport } from "../crawl.js";
+import { GitHubClient } from "../github.js";
+import { PostgresIndexRepository } from "../postgres.js";
+import { createPool, LONG_STATEMENT_MS } from "../db.js";
+import { isEntryScript, required } from "./util.js";
+
+function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`${name} must be a positive integer`);
+  return n;
+}
+
+/** Env: DATABASE_URL, GITHUB_TOKEN, ARCHIVE_BUCKET; optional GITHUB_CALL_BUDGET, CRAWL_DEADLINE_MS. The token is never logged. */
+export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlReport> {
+  const databaseUrl = required(env, "DATABASE_URL");
+  const token = required(env, "GITHUB_TOKEN");
+  const bucket = required(env, "ARCHIVE_BUCKET");
+  const budget = positiveInt(env, "GITHUB_CALL_BUDGET", 4000);
+  const deadlineMs = positiveInt(env, "CRAWL_DEADLINE_MS", 50 * 60_000);
+
+  const pool = createPool(databaseUrl, { statementTimeoutMs: LONG_STATEMENT_MS });
+  try {
+    const report = await crawl({
+      repo: new PostgresIndexRepository(pool),
+      github: new GitHubClient({ token, budget }),
+      blobs: new GcsBlobStore(new Storage(), bucket),
+      fetch: globalThis.fetch,
+      now: () => new Date(),
+      deadlineMs,
+    });
+    console.log(JSON.stringify(report));
+    return report;
+  } finally {
+    await pool.end();
+  }
+}
+
+if (isEntryScript(import.meta.url)) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? (error.stack ?? error.message) : "crawl failed");
+    process.exitCode = 1;
+  });
+}

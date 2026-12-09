@@ -10,7 +10,7 @@ import type {
 import { isCompileSurface } from "../surfaces/types.js";
 import { findSkillFiles, computeSourceDir } from "./discovery.js";
 import { computeFileHash } from "./check.js";
-import { skillDirectoryDigest } from "../import/read-skills.js";
+import { matchesSkillDirectoryDigest, skillDirectoryDigest } from "../import/read-skills.js";
 import { collectCapsuleFiles } from "../portability/capsule.js";
 
 // Skills directory per target. null = plugin install system handles deployment (claude-code).
@@ -233,11 +233,9 @@ async function resolveDirectSkillFiles(
 
 function verifyDirectSkillIntegrity(skill: HarnessSkillRef, files: DirectSkillFile[]): void {
   if (!skill.integrity?.sha256) return;
-  const actual = skillDirectoryDigest(files.map((file) => ({
-    path: file.path,
-    digest: computeFileHash(file.content),
-  })));
-  if (actual !== skill.integrity.sha256) {
+  const entries = files.map((file) => ({ path: file.path, digest: computeFileHash(file.content) }));
+  if (!matchesSkillDirectoryDigest(entries, skill.integrity.sha256)) {
+    const actual = skillDirectoryDigest(entries);
     throw new Error(`skill '${skill.name}' integrity mismatch: expected ${skill.integrity.sha256}, got ${actual}`);
   }
 }
@@ -279,11 +277,9 @@ async function resolveSkillContent(
   if (sourceDir !== null && (await fs.exists(sourceDir))) {
     if (plugin.integrity?.sha256) {
       const files = await collectCapsuleFiles(fs, sourceDir);
-      const actual = skillDirectoryDigest(files.map((file) => ({
-        path: file.path,
-        digest: computeFileHash(file.content),
-      })));
-      if (actual !== plugin.integrity.sha256) {
+      const entries = files.map((file) => ({ path: file.path, digest: computeFileHash(file.content) }));
+      if (!matchesSkillDirectoryDigest(entries, plugin.integrity.sha256)) {
+        const actual = skillDirectoryDigest(entries);
         throw new Error(`plugin '${plugin.name}' integrity mismatch: expected ${plugin.integrity.sha256}, got ${actual}`);
       }
     }
