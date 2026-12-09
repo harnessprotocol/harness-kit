@@ -521,7 +521,6 @@ class Crawler {
       if (await addSource(this.repo, canonical, plan.loc)) return { item: canonical };
       // No room on the item: a copy not in its sources would never be released, so it stands alone.
       this.count("cap:sources");
-      canonical = plan.loc;
     }
     // The old repo's copies were judged against its tree, not this one.
     if (fresh && existing) await this.releaseCopies(plan.loc);
