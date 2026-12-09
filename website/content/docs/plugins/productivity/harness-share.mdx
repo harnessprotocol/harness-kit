@@ -21,10 +21,11 @@ None — works with any AI tool that supports skill files or instruction blocks.
 
 ## What It Does
 
-harness-share is a multi-skill plugin that manages your AI tool configuration as portable YAML. It includes five skills:
+harness-share is a multi-skill plugin that manages your AI tool configuration as portable YAML. It includes six skills:
 
 | Skill | What it does |
 |-------|-------------|
+| `/harness-setup` | Sets up harness-kit with the CLI, previewing before each write |
 | `/harness-export` | Captures installed plugins into a shareable `harness.yaml` |
 | `/harness-import` | Installs plugins from a shared `harness.yaml` config |
 | `/harness-compile` | Compiles `harness.yaml` into native configs for all 17 supported targets, plus the `agents-md` alias |
@@ -32,6 +33,14 @@ harness-share is a multi-skill plugin that manages your AI tool configuration as
 | `/harness-validate` | Validates a `harness.yaml` before compiling or sharing |
 
 ## Usage
+
+### Set up with the CLI
+
+```
+/harness-setup
+```
+
+Installs the `harness-kit` CLI (Node 24+), detects your tools, imports their configs into `harness.yaml`, and compiles it back. It asks before anything is installed or written.
 
 ### Export your current setup
 

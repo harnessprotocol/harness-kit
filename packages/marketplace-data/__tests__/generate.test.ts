@@ -67,7 +67,7 @@ describe("generateMarketplaceData", () => {
     expect(membrain?.skills.map((s) => s.dir)).toEqual(["memory"]);
 
     const harnessShare = data.plugins.find((p) => p.name === "harness-share");
-    expect(harnessShare?.skills.length).toBe(5);
+    expect(harnessShare?.skills.length).toBe(6);
   });
 
   it("captures mcp servers and env requirements", async () => {
