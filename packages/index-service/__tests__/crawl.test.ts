@@ -955,7 +955,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       await crawl(deps(gh));
       expect(await repo.getItem(last)).toMatchObject({ status: "active" });
       expect((await events()).filter((e) => e.itemId === last).map((e) => e.type)).toEqual(["new-item"]);
-    });
+      // Four crawls of 500 items: slow on a Postgres CI runner.
+    }, 120_000);
 
     it("an over-bound repo can still opt out with .harness-noindex", async () => {
       const CSV = { "skills/pdf/SKILL.md": skill("pdf", "Other PDFs") };
