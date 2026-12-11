@@ -1,7 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import AppLayout from "./layouts/AppLayout";
-import { getDefaultSection, getWelcomeSeen, setWelcomeSeen } from "./lib/preferences";
+import { getDefaultSection } from "./lib/preferences";
 import { ObservatoryProvider } from "./hooks/useObservatoryData";
 import { DriftRedirect } from "./routes/DriftRedirect";
 import { FleetRedirect } from "./routes/FleetRedirect";
@@ -9,7 +9,6 @@ import { QuitGuard } from "./components/QuitGuard";
 
 // Lazy-load all pages so the initial bundle only includes the shell + router
 const PreferencesPage = lazy(() => import("./pages/PreferencesPage"));
-const OnboardingPage = lazy(() => import("./pages/onboarding/OnboardingPage"));
 const HarnessFilePage = lazy(() => import("./pages/harness/HarnessFilePage"));
 const PluginsPage = lazy(() => import("./pages/harness/PluginsPage"));
 const HooksPage = lazy(() => import("./pages/harness/HooksPage"));
@@ -53,23 +52,13 @@ if (import.meta.env.DEV) {
   });
 }
 
+// First launch lands on Machine (the default section), which scans at once
+// and offers creating harness.yaml as its next step (FirstHarnessStep).
 export default function App() {
-  const [showWelcome, setShowWelcome] = useState(() => !getWelcomeSeen());
-
   return (
     <>
       <QuitGuard />
       <ObservatoryProvider>
-        {showWelcome && (
-          <Suspense fallback={null}>
-            <OnboardingPage
-              onFinish={() => {
-                setWelcomeSeen();
-                setShowWelcome(false);
-              }}
-            />
-          </Suspense>
-        )}
         <BrowserRouter>
           <Routes>
             {import.meta.env.DEV && (

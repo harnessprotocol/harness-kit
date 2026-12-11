@@ -11,7 +11,8 @@ import { ONBOARDING_FIXTURE_RESULT, ONBOARDING_FIXTURE_LOW_COUNT } from "../../_
 
 const mockImportMachine = vi.fn();
 
-vi.mock("@harness-kit/core", () => ({
+vi.mock("@harness-kit/core", async (importOriginal) => ({
+  withInventorySections: (await importOriginal<typeof import("@harness-kit/core")>()).withInventorySections,
   importMachine: (...args: unknown[]) => mockImportMachine(...args),
 }));
 
@@ -82,6 +83,14 @@ describe("OnboardingPage", () => {
     expect(preview).toHaveTextContent("fromGrid");
     expect(preview).not.toHaveTextContent("postgres");
     expect(mockImportPersonalHarness).toHaveBeenCalledTimes(1);
+  });
+
+  it("startAt=preview lands on the harness.yaml preview after the scan, skipping the reveal", async () => {
+    mockImportMachine.mockResolvedValue(ONBOARDING_FIXTURE_RESULT);
+    render(<OnboardingPage onFinish={vi.fn()} startAt="preview" />);
+    const preview = await screen.findByTestId("monaco-stub", {}, { timeout: 3000 });
+    expect(preview).toHaveTextContent("fromGrid");
+    expect(screen.queryByText(/They don.t agree\./)).toBeNull();
   });
 
   it("runs the scan step then advances to the sprawl reveal with real counts", async () => {

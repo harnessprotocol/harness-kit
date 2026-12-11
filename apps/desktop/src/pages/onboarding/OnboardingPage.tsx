@@ -16,6 +16,11 @@ import { importPersonalHarness } from "../../lib/personal-inventory";
 export interface OnboardingPageProps {
   /** Called once the user has confirmed (write or explore read-only) — dismisses the wizard. */
   onFinish: () => void;
+  /**
+   * Where a finished scan lands. Machine's first-run step opens the flow at
+   * "preview": the grid behind it already showed what the reveal would.
+   */
+  startAt?: "reveal" | "preview";
 }
 
 /**
@@ -30,7 +35,7 @@ export interface OnboardingPageProps {
 /** Where `write_harness_file` puts the file; the only path onboarding can overwrite. */
 const WRITE_TARGET = "~/.harness/harness.yaml";
 
-export default function OnboardingPage({ onFinish }: OnboardingPageProps) {
+export default function OnboardingPage({ onFinish, startAt = "reveal" }: OnboardingPageProps) {
   const [step, setStep] = useState<OnboardingStep>("scan");
   const [scanSeconds, setScanSeconds] = useState<number | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -106,9 +111,10 @@ export default function OnboardingPage({ onFinish }: OnboardingPageProps) {
   useEffect(() => {
     if (step !== "scan") return;
     if (scanSeconds === null && scanError === null) return;
-    const t = setTimeout(() => setStep("reveal"), scanError ? 0 : 500);
+    // A failed scan always lands on the reveal step, which owns the error.
+    const t = setTimeout(() => setStep(scanError ? "reveal" : startAt), scanError ? 0 : 500);
     return () => clearTimeout(t);
-  }, [step, scanSeconds, scanError]);
+  }, [step, scanSeconds, scanError, startAt]);
 
   const handleAdvance = useCallback(() => {
     setStep((s) => (s === "reveal" ? "preview" : s === "preview" ? "confirm" : s));
