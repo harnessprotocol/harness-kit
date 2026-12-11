@@ -51,7 +51,7 @@ export function parseSkillMarkdown(raw: string): { frontmatter: SkillFrontmatter
 /**
  * Reads every `skills/<dir>/SKILL.md` under a plugin directory. Skill dir names
  * do not always match the plugin name (e.g. membrain → skills/memory, and
- * harness-share has five skills), so we enumerate directories rather than guess.
+ * harness-share has six skills), so we enumerate directories rather than guess.
  */
 export async function readPluginSkills(pluginDir: string): Promise<MarketplaceSkill[]> {
   const skillsRoot = join(pluginDir, "skills");

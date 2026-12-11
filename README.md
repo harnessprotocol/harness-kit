@@ -150,6 +150,7 @@ The existing plugin-oriented workflows remain available:
 |---------|-------------|
 | `/harness-export` | Write `harness.yaml` from your current setup |
 | `/harness-import harness.yaml` | Interactive wizard — pick what to install |
+| `/harness-setup` | Set up harness-kit with the CLI, with a preview before each write |
 | `/harness-compile` | Compile to native configs for all 17 supported targets |
 | `/harness-sync` | Keep supported tool configs aligned |
 | `/harness-validate` | Validate a Harness Protocol profile |

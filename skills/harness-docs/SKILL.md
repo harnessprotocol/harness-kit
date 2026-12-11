@@ -41,7 +41,7 @@ Load with: `Read ${CLAUDE_SKILL_DIR}/references/<filename>.md`
 | merge-pr | `/merge-pr` | Merge a ready PR: verify CI, sync base, squash merge, clean up |
 | pr-sweep | `/pr-sweep` | Cross-repo PR sweep: triage, review, merge, fix CI |
 | dependabot-sweep | `/dependabot-sweep` | End-to-end Dependabot remediation: fetch alerts, fix per ecosystem, verify, open/merge a PR |
-| harness-share | `/harness-export`, `/harness-import` | Compile, export, import, and sync harness configs across 8 AI coding tools |
+| harness-share | `/harness-setup`, `/harness-export`, `/harness-import` | Compile, export, import, and sync harness configs across 8 AI coding tools |
 | stats | `/stats` | Interactive HTML dashboard for Claude Code token and session usage |
 | iterm-notify | — | macOS desktop notifications and iTerm2 badge management for Claude Code events |
 | frontend-design | `/frontend-design` | Production-grade frontend design rules: OKLCH color, typography, motion, accessibility |

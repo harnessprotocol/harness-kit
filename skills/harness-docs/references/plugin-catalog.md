@@ -21,7 +21,7 @@ harness-kit ships 17 plugins across 7 categories.
 | merge-pr | DevOps | `/merge-pr` | `gh` CLI |
 | pr-sweep | DevOps | `/pr-sweep` | `gh` CLI, review plugin |
 | dependabot-sweep | DevOps | `/dependabot-sweep` | `gh` CLI, `GH_TOKEN` |
-| harness-share | Productivity | `/harness-export`, `/harness-import` | None |
+| harness-share | Productivity | `/harness-setup`, `/harness-export`, `/harness-import` | None |
 | stats | Productivity | `/stats` | Python 3.10+ |
 | iterm-notify | Productivity | — (hooks-based) | macOS, iTerm2, terminal-notifier, jq |
 | frontend-design | Design | `/frontend-design` | None |
