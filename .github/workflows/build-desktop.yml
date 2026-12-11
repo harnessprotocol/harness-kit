@@ -163,6 +163,9 @@ jobs:
               exit 1
             fi
             echo "$name: window $win titled '$(xdotool getwindowname "$win")'"
+            # Xvfb has no window manager, so the window can sit half off-screen.
+            xdotool windowmove "$win" 0 0 || true
+            sleep 2
             import -window root "shots/${TARGET}-${name}.png"
             pkill -P "$pid" || true
             kill "$pid" 2>/dev/null || true
