@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { SURFACES } from "@harness-kit/core";
 import type { SurfaceDescriptor } from "@harness-kit/core";
 import type { MarketplacePlugin } from "@harness-kit/marketplace-data";
@@ -102,9 +102,9 @@ describe("install command copy", () => {
 describe("Install to picker", () => {
   it("lists surfaces with a plugin store, drops not-applicable ones, marks undetected", async () => {
     render(<InstallCard plugin={plugin} {...SOURCE} />);
-    const select = (await screen.findByLabelText("Surface")) as HTMLSelectElement;
+    const picker = await screen.findByRole("radiogroup", { name: "Surface" });
     await waitFor(() =>
-      expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      expect(within(picker).getAllByRole("radio").map((o) => o.textContent)).toEqual([
         "Claude Code",
         "Grok Build (not detected)",
       ]),
@@ -113,12 +113,12 @@ describe("Install to picker", () => {
 
   it("offers project scope only with a project selected", async () => {
     const { unmount } = render(<InstallCard plugin={plugin} {...SOURCE} />);
-    await screen.findByLabelText("Surface");
-    expect(screen.queryByLabelText("Scope")).toBeNull();
+    await screen.findByRole("radiogroup", { name: "Surface" });
+    expect(screen.queryByRole("radiogroup", { name: "Scope" })).toBeNull();
     unmount();
     project = "/work/app";
     render(<InstallCard plugin={plugin} {...SOURCE} />);
-    expect(await screen.findByLabelText("Scope")).toBeInTheDocument();
+    expect(await screen.findByRole("radiogroup", { name: "Scope" })).toBeInTheDocument();
   });
 
   it("supported surface: CLI, prompt and an enabled Apply", async () => {
@@ -138,8 +138,7 @@ describe("Install to picker", () => {
 
   it("unsupported surface: no CLI, Apply disabled with the reason, prompt still copies", async () => {
     render(<InstallCard plugin={plugin} {...SOURCE} />);
-    const select = (await screen.findByLabelText("Surface")) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "grok-build" } });
+    fireEvent.click(await screen.findByRole("radio", { name: /^Grok Build/ }));
     await waitFor(() => expect(screen.queryByTestId("install-cli")).toBeNull());
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copy CLI command" })).toBeDisabled();
@@ -236,8 +235,7 @@ describe("Apply: project scope grant", () => {
   const pickProject = async () => {
     project = "/work/app";
     render(<InstallCard plugin={plugin} {...SOURCE} />);
-    const scope = (await screen.findByLabelText("Scope")) as HTMLSelectElement;
-    fireEvent.change(scope, { target: { value: "project" } });
+    fireEvent.click(await screen.findByRole("radio", { name: "This project" }));
     await screen.findByTestId("install-cli");
   };
 
@@ -302,10 +300,9 @@ describe("Apply: binary probe (AC-9)", () => {
       .mockReturnValue(new Promise(() => {}));
     render(<InstallCard plugin={plugin} {...SOURCE} />);
     await screen.findByTestId("install-cli");
-    const select = screen.getByLabelText("Surface") as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "grok-build" } });
+    fireEvent.click(screen.getByRole("radio", { name: /^Grok Build/ }));
     await waitFor(() => expect(screen.queryByTestId("install-cli")).toBeNull());
-    fireEvent.change(select, { target: { value: "claude-code" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }));
     await screen.findByTestId("install-cli");
     await act(async () => late(null));
     // The first probe was superseded; the second (never resolved) decides.

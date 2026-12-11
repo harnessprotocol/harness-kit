@@ -38,6 +38,9 @@ export type { InputProps } from "./components/Input.js";
 export { Select } from "./components/Select.js";
 export type { SelectProps, SelectOption } from "./components/Select.js";
 
+export { Segmented } from "./components/Segmented.js";
+export type { SegmentedProps, SegmentedOption } from "./components/Segmented.js";
+
 export { Toggle } from "./components/Toggle.js";
 export type { ToggleProps } from "./components/Toggle.js";
 

@@ -10,6 +10,7 @@ vi.mock("../../lib/telemetry", async (importOriginal) => {
 });
 
 import { TELEMETRY_KEY } from "../../lib/telemetry";
+import { setWelcomeSeen } from "../../lib/preferences";
 import { TELEMETRY_SEND_DELAY_MS, TelemetryBanner } from "../TelemetryBanner";
 
 const flush = () => act(async () => { vi.advanceTimersByTime(TELEMETRY_SEND_DELAY_MS); });
@@ -19,10 +20,24 @@ const banner = () => screen.queryByRole("region", { name: "Anonymous usage data"
 describe("TelemetryBanner", () => {
   beforeEach(() => {
     localStorage.clear();
+    // First-launch setup is done unless a test says otherwise.
+    localStorage.setItem("hk-welcome-seen", "true");
     send.mockClear();
     vi.useFakeTimers();
   });
   afterEach(() => vi.useRealTimers());
+
+  it("waits while first-launch setup is open, then shows once it finishes", async () => {
+    localStorage.removeItem("hk-welcome-seen");
+    render(<TelemetryBanner />);
+    await act(async () => { vi.advanceTimersByTime(10_000); });
+    expect(banner()).toBeNull();
+    expect(stored().noticeShownAt).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    act(() => setWelcomeSeen());
+    await flush();
+    expect(banner()).toBeInTheDocument();
+  });
 
   it("renders nothing and sends nothing before first paint settles", () => {
     render(<TelemetryBanner />);

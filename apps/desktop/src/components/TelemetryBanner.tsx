@@ -9,6 +9,7 @@ import {
   maybeSendDesktopTelemetry,
   setTelemetryEnabled,
 } from "../lib/telemetry";
+import { WELCOME_SEEN_EVENT, getWelcomeSeen } from "../lib/preferences";
 
 /** Delay after mount so first paint and page data loading are never held up. */
 export const TELEMETRY_SEND_DELAY_MS = 2000;
@@ -17,11 +18,23 @@ export const TELEMETRY_SEND_DELAY_MS = 2000;
  * First-launch telemetry notice, mounted once at the app root. After first
  * paint it records that the notice was shown and shows it; that launch sends
  * nothing. Later launches send the day's event in the background.
+ *
+ * While first-launch setup is open, the whole step waits: the notice would
+ * otherwise sit over setup's own actions. It starts once setup finishes.
  */
 export function TelemetryBanner() {
   const [visible, setVisible] = useState(false);
+  const [setupDone, setSetupDone] = useState(getWelcomeSeen);
 
   useEffect(() => {
+    if (setupDone) return;
+    const done = () => setSetupDone(true);
+    window.addEventListener(WELCOME_SEEN_EVENT, done);
+    return () => window.removeEventListener(WELCOME_SEEN_EVENT, done);
+  }, [setupDone]);
+
+  useEffect(() => {
+    if (!setupDone) return;
     const timer = setTimeout(() => {
       // First launch: show the notice and record it, but send nothing. The first
       // event goes out on the next launch, after the notice could be acted on (AC-5).
@@ -30,7 +43,7 @@ export function TelemetryBanner() {
       else void maybeSendDesktopTelemetry();
     }, TELEMETRY_SEND_DELAY_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [setupDone]);
 
   if (!visible) return null;
 

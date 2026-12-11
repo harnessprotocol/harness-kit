@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { Card } from "@harness-kit/ui";
 
 interface SectionCardProps {
   label: string;
@@ -46,7 +45,9 @@ export default function SectionCard({ label, explanation, count, children }: Sec
         )}
       </div>
       <p style={explanationStyle}>{explanation}</p>
-      <Card padding="sm" style={{ marginTop: "8px" }}>{children}</Card>
+      {/* No card: the section label and spacing group the fields. A filled box
+          here put the form's inputs and rows in a box inside a box. */}
+      <div style={{ marginTop: "10px" }}>{children}</div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-export type ButtonVariant = "primary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "ghost" | "quiet" | "danger";
 export type ButtonSize = "sm" | "md";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,13 +11,15 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary: "hk-btn-primary",
   ghost: "hk-btn-ghost",
+  quiet: "hk-btn-quiet",
   danger: "hk-btn-danger",
 };
 
 /**
  * Primary interactive control. `primary` = azure fill / white text,
  * `ghost` = elevated surface (borderless — separation via --bg-elevated +
- * --shadow-sm, never an outline), `danger` = tinted danger surface.
+ * --shadow-sm, never an outline), `quiet` = text only until hovered, for a
+ * secondary action beside a primary one, `danger` = tinted danger surface.
  */
 export function Button({
   variant = "ghost",

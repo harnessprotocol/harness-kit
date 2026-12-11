@@ -137,11 +137,16 @@ function ScanFailedStep({ scanError, onRetry }: { scanError: string; onRetry: ()
 function RevealStep({ reveal, onAdvance }: { reveal: SprawlReveal; onAdvance: () => void }) {
   const { stats, convergence, conflicts, isLowHarnessCount } = reveal;
 
+  // The headline follows the scan: it says the tools disagree only when the
+  // scan found a direct conflict.
+  const disagree = conflicts.length > 0 || stats.directConflicts > 0;
   const headline = isLowHarnessCount
     ? stats.harnessesFound === 0
       ? "No harness configs found yet."
       : `You run ${stats.harnessesFound} harness. Nothing to reconcile yet.`
     : `You run ${stats.harnessesFound} harnesses. `;
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <div className="hk-onboard-reveal">
@@ -151,42 +156,45 @@ function RevealStep({ reveal, onAdvance }: { reveal: SprawlReveal; onAdvance: ()
         ) : (
           <>
             {headline}
-            <span className="hk-onboard-headline-accent">They don&apos;t agree.</span>
+            <span className="hk-onboard-headline-accent">
+              {disagree ? <>They don&apos;t agree.</> : "Here is what they share."}
+            </span>
           </>
         )}
       </h1>
       <p className="hk-onboard-lede">
-        We read the config you already have — no authoring required.
+        Read from the config you already have. No authoring required.
       </p>
 
-      <div className="hk-onboard-stat-row">
-        <Card className="hk-onboard-stat-tile">
-          <div className="hk-onboard-stat-value">{stats.harnessesFound}</div>
-          <div className="hk-onboard-stat-label">Harnesses found</div>
-        </Card>
-        <Card className="hk-onboard-stat-tile">
-          <div className="hk-onboard-stat-value">{stats.configFiles}</div>
-          <div className="hk-onboard-stat-label">Config files</div>
-        </Card>
-        <Card className="hk-onboard-stat-tile">
-          <div className="hk-onboard-stat-value" data-tone="warning">
-            {stats.overlappingInstructionSets}
-          </div>
-          <div className="hk-onboard-stat-label">Overlapping instructions</div>
-        </Card>
-        <Card className="hk-onboard-stat-tile">
-          <div className="hk-onboard-stat-value" data-tone="danger">
-            {stats.directConflicts}
-          </div>
-          <div className="hk-onboard-stat-label">Direct conflicts</div>
-        </Card>
-      </div>
+      {/* One line of counts, not four cards. A zero is stated plainly; only a
+          real overlap or conflict takes a colour. */}
+      <p className="hk-onboard-stat-line" data-testid="onboard-stats">
+        <span className="hk-onboard-stat-num">{stats.harnessesFound}</span>{" "}
+        {stats.harnessesFound === 1 ? "harness" : "harnesses"}
+        <span className="hk-onboard-stat-sep" aria-hidden="true"> · </span>
+        <span className="hk-onboard-stat-num">{stats.configFiles}</span>{" "}
+        {stats.configFiles === 1 ? "config file" : "config files"}
+        <span className="hk-onboard-stat-sep" aria-hidden="true"> · </span>
+        {stats.overlappingInstructionSets > 0 ? (
+          <span data-tone="warning">
+            {plural(stats.overlappingInstructionSets, "overlapping instruction set", "overlapping instruction sets")}
+          </span>
+        ) : (
+          "no overlapping instructions"
+        )}
+        <span className="hk-onboard-stat-sep" aria-hidden="true"> · </span>
+        {stats.directConflicts > 0 ? (
+          <span data-tone="danger">{plural(stats.directConflicts, "conflict", "conflicts")}</span>
+        ) : (
+          "no conflicts"
+        )}
+      </p>
 
       <ConvergenceMap convergence={convergence} isLowHarnessCount={isLowHarnessCount} />
 
       {conflicts.length > 0 ? (
         <div className="hk-onboard-conflicts">
-          <div className="hk-onboard-section-label">What disagrees</div>
+          <div className="hk-onboard-section-label">Where they differ</div>
           <div className="hk-onboard-conflicts-list">
             {conflicts.map((c) => (
               <div className="hk-onboard-conflict-row" key={c.field}>
@@ -199,9 +207,9 @@ function RevealStep({ reveal, onAdvance }: { reveal: SprawlReveal; onAdvance: ()
       ) : (
         !isLowHarnessCount && (
           <div className="hk-onboard-conflicts">
-            <div className="hk-onboard-section-label">What disagrees</div>
+            <div className="hk-onboard-section-label">Where they differ</div>
             <p className="hk-onboard-conflicts-empty">
-              No direct conflicts found — your tools overlap but don&apos;t contradict each other.
+              No direct conflicts. Your tools overlap but don&apos;t contradict each other.
             </p>
           </div>
         )

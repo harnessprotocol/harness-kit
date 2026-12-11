@@ -22,15 +22,17 @@ Light (`:root`) is the default. `.dark` is the pine variant. The theme layer is 
   - The bar is a terminal cursor. It blinks three times on load, then rests.
   - It never blinks under `prefers-reduced-motion`.
   - Screen readers get a real hyphen.
-- **Mark:** a prompt chevron with the same bar under it, read as `>_`. Use it only where the wordmark does not fit: favicon, app icon, share card.
-  - Draw it on a pine tile (`#0f1f15`) with a light chevron (`#eaf3e6`) and a lime bar (`#c6f06a`).
-- **Placement:** the nav, the footer and the docs sidebar show the wordmark only.
+- **Mark:** "Rail". Two columns of tiles, one per tool, with an accent rail running through every row: one config reaching every tool. The bottom-right tile is hollow, a gap the rail can fill.
+  - On its tile: pine (`#0f1f15`) ground, paper (`#eaf3e6`) tiles, lime (`#c6f06a`) rail. Untiled: tiles in the text colour, rail in `--site-accent`.
+  - It holds at 16 px. Keep the hollow tile; it is what separates the mark from a plain grid icon.
+- **Placement:** the nav shows the untiled mark beside the wordmark. The footer and the docs sidebar show the wordmark only. The favicon and app icon show the mark alone on its tile.
 - **Name in text:** "Harness Kit". The lowercase `harness-kit` form is the logotype only. Page titles come from the layout template (`%s | Harness Kit`), so pages set a bare title.
 - **Copies to keep in sync:** the mark is drawn by hand in four places. Change them together:
   - `components/site/HarnessKitLogo.tsx`
   - `app/icon.svg` (favicon)
-  - `app/opengraph-image.tsx` (share card)
-  - `apps/desktop/src-tauri/icons/icon.svg`, the master for the desktop app icons. Regenerate the PNG, ICNS and ICO set from `apps/desktop` with `pnpm tauri icon src-tauri/icons/icon.svg`. The desktop sidebar draws the mark from the `brandMark*` tokens in `packages/design-tokens`.
+  - `apps/desktop/src/layouts/AppLayout.tsx` (desktop sidebar), coloured by the `brandMark*` tokens in `packages/design-tokens`.
+  - `apps/desktop/src-tauri/icons/icon.svg`, the master for the desktop app icons. It sits on the macOS icon grid: an 824 px body inset 100 px in the 1024 canvas, corner radius 185, soft shadow. Never fill the whole canvas; the Dock shows a full-bleed icon larger than its neighbours. Regenerate the PNG, ICNS and ICO set from `apps/desktop` with `pnpm tauri icon src-tauri/icons/icon.svg`.
+  - The share card (`app/opengraph-image.tsx`) draws the wordmark, not the mark; it shares the cursor hyphen.
 - **Share card font:** `ImageResponse` cannot use the web font, so `assets/fonts/` holds static Schibsted Grotesk TTFs (500 and 800, OFL) for it.
 
 ## Colour

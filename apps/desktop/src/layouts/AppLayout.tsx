@@ -361,7 +361,7 @@ function AppShell() {
               style={{ height: "44px", borderBottom: "1px solid var(--separator)" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                {/* Brand mark: the `>_` prompt. Mirrors website/components/site/HarnessKitLogo.tsx. */}
+                {/* Brand mark: Rail. Mirrors website/components/site/HarnessKitLogo.tsx. */}
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 40 40"
@@ -369,15 +369,15 @@ function AppShell() {
                   style={{ width: 22, height: 22, flexShrink: 0 }}
                 >
                   <rect width="40" height="40" rx="9" fill="var(--brand-mark-bg)" />
-                  <path
-                    d="M9 12 L17 20 L9 28"
-                    fill="none"
-                    stroke="var(--brand-mark-fg)"
-                    strokeWidth="4.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <rect x="20" y="24" width="12" height="5.5" rx="2.75" fill="var(--brand-mark-cursor)" />
+                  <g fill="var(--brand-mark-fg)">
+                    <rect x="8" y="8" width="6" height="6" rx="2" />
+                    <rect x="8" y="17" width="6" height="6" rx="2" />
+                    <rect x="8" y="26" width="6" height="6" rx="2" />
+                    <rect x="26" y="8" width="6" height="6" rx="2" />
+                    <rect x="26" y="17" width="6" height="6" rx="2" />
+                  </g>
+                  <rect x="27" y="27" width="4" height="4" rx="1.3" fill="none" stroke="var(--brand-mark-fg)" strokeWidth="2" />
+                  <rect x="17" y="5" width="6" height="30" rx="3" fill="var(--brand-mark-cursor)" />
                 </svg>
                 <span style={{ fontSize: "13px", fontWeight: 600, letterSpacing: "-0.1px", color: "var(--fg-base)" }}>
                   Harness Kit

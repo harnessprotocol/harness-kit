@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { Button, Card, ErrorNotice, Input } from "@harness-kit/ui";
 import { Share2 } from "lucide-react";
 import { writeHarnessFile, saveCustomProfile } from "../../lib/tauri";
@@ -52,7 +52,6 @@ interface HarnessFilePageProps {
 }
 
 export default function HarnessFilePage({ tab: tabProp }: HarnessFilePageProps = {}) {
-  const navigate = useNavigate();
   // One route (`harness/file/*`) serves both tabs, so switching tabs keeps this
   // page, and the unsaved editor buffer, mounted.
   const { pathname } = useLocation();
@@ -574,23 +573,11 @@ export default function HarnessFilePage({ tab: tabProp }: HarnessFilePageProps =
     </div>
   );
 
-  const tabButtons: Array<{ key: Tab; label: string; path: string }> = [
-    { key: "file", label: "harness.yaml", path: "/harness/file" },
-    { key: "compile", label: "Compile to project", path: "/harness/file/compile" },
-  ];
-
-  function onTabKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const next = tabButtons[(tabButtons.findIndex((t) => t.key === tab) + 1) % tabButtons.length];
-    navigate(next.path);
-  }
-
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
       {/* Header: the scope is always named, since which harness.yaml this page
           shows depends on the title-bar project. */}
-      <div style={{ padding: "6px 12px 0 36px", flexShrink: 0, display: "flex", gap: "8px", alignItems: "baseline" }}>
+      <div style={{ padding: "6px 24px 8px 36px", flexShrink: 0, display: "flex", gap: "8px", alignItems: "center" }}>
         <span style={{
           fontSize: "10px",
           fontWeight: 600,
@@ -604,41 +591,8 @@ export default function HarnessFilePage({ tab: tabProp }: HarnessFilePageProps =
           {source.label}
           {readOnly && " (read-only)"}
         </span>
-      </div>
-
-      {/* Tabs (AC-24) and Share (AC-25) */}
-      <div style={{ padding: "6px 24px 8px 36px", flexShrink: 0, display: "flex", alignItems: "center", gap: "12px" }}>
-        <div
-          role="tablist"
-          aria-label="Profile"
-          style={{ display: "inline-flex", gap: "2px", padding: "2px", borderRadius: "8px", background: "var(--bg-elevated)" }}
-        >
-          {tabButtons.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              id={`profile-tab-${t.key}`}
-              aria-selected={tab === t.key}
-              aria-controls="profile-tabpanel"
-              tabIndex={tab === t.key ? 0 : -1}
-              className="hk-reset-btn"
-              onClick={() => navigate(t.path)}
-              onKeyDown={onTabKeyDown}
-              style={{
-                fontSize: "13px",
-                fontWeight: tab === t.key ? 600 : 400,
-                padding: "5px 12px",
-                borderRadius: "6px",
-                background: tab === t.key ? "var(--bg-surface)" : "transparent",
-                color: tab === t.key ? "var(--fg-base)" : "var(--fg-subtle)",
-                boxShadow: tab === t.key ? "var(--shadow-sm)" : "none",
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {/* Share (AC-25). harness.yaml and Compile to project (AC-24) are chosen
+            in the sidebar under Profile; the page does not repeat them as tabs. */}
         <div style={{ flex: 1 }} />
         {found && !loading && (
           <>
@@ -705,9 +659,8 @@ export default function HarnessFilePage({ tab: tabProp }: HarnessFilePageProps =
 
       {/* Content */}
       <div
-        role="tabpanel"
-        id="profile-tabpanel"
-        aria-labelledby={`profile-tab-${tab}`}
+        role="region"
+        aria-label={showFile ? "harness.yaml" : "Compile to project"}
         style={{ flex: 1, overflow: fullHeight ? "hidden" : "auto", padding: fullHeight ? 0 : "0 24px 24px" }}
       >
         {!showFile && (

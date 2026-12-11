@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { HarnessMetadata } from "@harness-kit/core";
 import SectionCard from "./SectionCard";
 import { TextField } from "./fields";
@@ -18,8 +18,22 @@ const pillStyle: CSSProperties = {
   lineHeight: "16px",
 };
 
+const moreButtonStyle: CSSProperties = {
+  alignSelf: "flex-start",
+  padding: "4px 0",
+  fontSize: "12.5px",
+  fontWeight: 500,
+  color: "var(--accent-text)",
+};
+
 export default function MetadataSection({ metadata, onPatch }: MetadataSectionProps) {
   const set = (key: string) => onPatch && ((next: string) => onPatch({ op: "set", path: ["metadata", key], value: next.trim() }));
+  // Version, license, author and tags are optional and usually empty. They stay
+  // folded behind one action until one has a value or the user opens them.
+  const hasOptional = Boolean(
+    metadata.version || metadata.license || metadata.author?.name || (metadata.tags && metadata.tags.length > 0),
+  );
+  const [showOptional, setShowOptional] = useState(false);
 
   if (onPatch) {
     return (
@@ -27,21 +41,29 @@ export default function MetadataSection({ metadata, onPatch }: MetadataSectionPr
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <TextField label="Name" value={metadata.name ?? ""} mono onCommit={set("name")} />
           <TextField label="Description" value={metadata.description ?? ""} onCommit={set("description")} />
-          <TextField label="Version" value={metadata.version ?? ""} onCommit={set("version")} />
-          <TextField label="License" value={metadata.license ?? ""} onCommit={set("license")} />
-          <TextField
-            label="Author"
-            value={metadata.author?.name ?? ""}
-            onCommit={(next) => onPatch({ op: "set", path: ["metadata", "author", "name"], value: next.trim() })}
-          />
-          <TextField
-            label="Tags (comma separated)"
-            value={(metadata.tags ?? []).join(", ")}
-            onCommit={(next) => {
-              const tags = next.split(",").map((t) => t.trim()).filter(Boolean);
-              onPatch({ op: "set", path: ["metadata", "tags"], value: tags.length ? tags : undefined });
-            }}
-          />
+          {!hasOptional && !showOptional ? (
+            <button type="button" className="hk-reset-btn" style={moreButtonStyle} onClick={() => setShowOptional(true)}>
+              + Version, license, author, tags
+            </button>
+          ) : (
+            <>
+              <TextField label="Version" value={metadata.version ?? ""} onCommit={set("version")} />
+              <TextField label="License" value={metadata.license ?? ""} onCommit={set("license")} />
+              <TextField
+                label="Author"
+                value={metadata.author?.name ?? ""}
+                onCommit={(next) => onPatch({ op: "set", path: ["metadata", "author", "name"], value: next.trim() })}
+              />
+              <TextField
+                label="Tags (comma separated)"
+                value={(metadata.tags ?? []).join(", ")}
+                onCommit={(next) => {
+                  const tags = next.split(",").map((t) => t.trim()).filter(Boolean);
+                  onPatch({ op: "set", path: ["metadata", "tags"], value: tags.length ? tags : undefined });
+                }}
+              />
+            </>
+          )}
         </div>
       </SectionCard>
     );

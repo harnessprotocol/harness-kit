@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useTheme } from 'fumadocs-ui/provider/base';
-import { Wordmark } from '@/components/site/HarnessKitLogo';
+import { HarnessKitLogo, Wordmark } from '@/components/site/HarnessKitLogo';
 
 const navLinks = [
   { href: '/docs', label: 'Docs' },
@@ -49,7 +49,8 @@ export function SiteNav() {
   return (
     <nav className="sticky top-0 z-50 bg-fd-background/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-6 sm:py-4">
-        <Link href="/" className="flex items-center text-fd-foreground no-underline" aria-label="Harness Kit home">
+        <Link href="/" className="flex items-center gap-2 text-fd-foreground no-underline" aria-label="Harness Kit home">
+          <HarnessKitLogo className="size-[22px]" />
           <Wordmark className="text-[19px]" />
         </Link>
 

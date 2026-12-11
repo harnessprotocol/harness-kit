@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act, within } from "@testing-library/react";
-import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { PageBoundary, pageBoundaryKey } from "../../../components/PageBoundary";
 import HarnessFilePage from "../HarnessFilePage";
 import { CommandPalette } from "../../../components/CommandPalette";
@@ -489,13 +489,20 @@ describe("Profile tabs (AC-24)", () => {
     mockReadHarnessFile.mockResolvedValue({ found: true, content: PERSONAL, path: "~/.harness/harness.yaml" });
   });
 
-  // The app's shape: one route for both tabs, inside a boundary keyed as AppLayout keys it.
+  // The app's shape: one route for both views, inside a boundary keyed as AppLayout
+  // keys it, and the two sidebar links under Profile that switch between them.
   function Shell() {
     const { pathname } = useLocation();
     return (
-      <PageBoundary locationKey={pageBoundaryKey(pathname)}>
-        <Outlet />
-      </PageBoundary>
+      <>
+        <nav>
+          <Link to="/harness/file">harness.yaml</Link>
+          <Link to="/harness/file/compile">Compile to project</Link>
+        </nav>
+        <PageBoundary locationKey={pageBoundaryKey(pathname)}>
+          <Outlet />
+        </PageBoundary>
+      </>
     );
   }
 
@@ -511,37 +518,37 @@ describe("Profile tabs (AC-24)", () => {
     );
   }
 
-  it("switching tabs keeps the page mounted, so unsaved edits survive", async () => {
+  it("switching views keeps the page mounted, so unsaved edits survive", async () => {
     renderAt("/harness/file");
     const editor = await screen.findByTestId("fake-editor");
     fireEvent.change(editor, { target: { value: PERSONAL.replace("my-harness", "unsaved-name") } });
-    fireEvent.click(screen.getByRole("tab", { name: "Compile to project" }));
+    fireEvent.click(screen.getByRole("link", { name: "Compile to project" }));
     expect(await screen.findByRole("button", { name: "Preview Changes" })).toBeInTheDocument();
     expect(screen.getByTestId("compile-unsaved-note")).toHaveTextContent("unsaved edits");
-    fireEvent.click(screen.getByRole("tab", { name: "harness.yaml" }));
+    fireEvent.click(screen.getByRole("link", { name: "harness.yaml" }));
     expect((await screen.findByTestId("fake-editor") as HTMLTextAreaElement).value).toContain("unsaved-name");
     expect(screen.getByRole("img", { name: "Unsaved changes" })).toBeInTheDocument();
   });
 
-  it("the Compile tab has no unsaved note when nothing is unsaved", async () => {
+  it("the Compile view has no unsaved note when nothing is unsaved", async () => {
     renderAt("/harness/file/compile");
     await screen.findByRole("button", { name: "Preview Changes" });
     expect(screen.queryByTestId("compile-unsaved-note")).toBeNull();
   });
 
-  it("selects harness.yaml on /harness/file and Compile to project on its own route", async () => {
+  it("shows harness.yaml on /harness/file and Compile to project on its own route, with no tabs", async () => {
     const view = renderAt("/harness/file");
-    expect(await screen.findByRole("tab", { name: "harness.yaml" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Compile to project" })).toHaveAttribute("aria-selected", "false");
+    expect(await screen.findByRole("region", { name: "harness.yaml" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Profile" })).toBeNull();
     view.unmount();
     renderAt("/harness/file/compile");
-    expect(await screen.findByRole("tab", { name: "Compile to project" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Compile to project" })).toBeInTheDocument();
   });
 
   it("clicking Compile to project shows the compile form in place of the editor", async () => {
     renderAt("/harness/file");
     await screen.findByTestId("fake-editor");
-    fireEvent.click(screen.getByRole("tab", { name: "Compile to project" }));
+    fireEvent.click(screen.getByRole("link", { name: "Compile to project" }));
     expect(await screen.findByRole("button", { name: "Preview Changes" })).toBeInTheDocument();
     expect(screen.queryByTestId("fake-editor")).toBeNull();
   });
