@@ -215,7 +215,7 @@ export type {
 export type { ImportContext } from "./import/import-project.js";
 export type { SynthesizeResult } from "./import/synthesize.js";
 export { importProject, importMachine, importProjectValidated } from "./import/import-project.js";
-export { importFromInventory } from "./import/import-inventory.js";
+export { importFromInventory, withInventorySections } from "./import/import-inventory.js";
 export type { InventoryImportMeta, InventoryImportResult } from "./import/import-inventory.js";
 export {
   fileDigest,
