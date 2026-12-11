@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+  # Dry run: builds, smoke-tests and checks every artifact and the Homebrew
+  # formula, then stops. Nothing is published: no GitHub release, no npm
+  # staging, no tap push, no docs deploy. Every publishing step is guarded by
+  # `github.event_name == 'push'`.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp into the dry-run build
+        required: true
+        default: 0.0.0-dryrun
 
 permissions:
   contents: read
@@ -16,8 +26,15 @@ jobs:
     steps:
       - name: Extract version from tag
         id: extract
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${GITHUB_REF#refs/tags/v}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            VERSION="$DISPATCH_VERSION"
+            echo "::notice::Dry run for v$VERSION: nothing will be published."
+          else
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          fi
           if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$'; then
             echo "::error::Tag '$GITHUB_REF' is not a valid semver release tag (expected v1.2.3)"
             exit 1
@@ -120,6 +137,7 @@ jobs:
       # The trusted publisher allows staging only: a release goes live after a
       # maintainer approves it on npmjs.com (or `npm stage approve <id>`) with 2FA.
       - name: Stage the npm release
+        if: github.event_name == 'push'
         working-directory: apps/cli/npm-dist
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -136,215 +154,109 @@ jobs:
           fi
           echo "::notice::@harnessprotocol/cli@${VERSION} is staged. Approve it at https://www.npmjs.com/package/@harnessprotocol/cli to publish."
 
+  # darwin-arm64, darwin-x64, linux-x64, linux-arm64.
   build-cli-standalone:
     needs: [prepare, gate]
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    uses: ./.github/workflows/build-cli-standalone.yml
+    with:
+      label: v${{ needs.prepare.outputs.version }}
+      version: ${{ needs.prepare.outputs.version }}
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          cache: pnpm
-
-      - name: Stamp version
-        run: bash scripts/stamp-version.sh ${{ needs.prepare.outputs.version }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace dependencies
-        run: |
-          pnpm --filter @harness-kit/shared build
-          pnpm --filter @harness-kit/core build
-          pnpm --filter @harness-kit/exchange build
-
-      - name: Build standalone bundle
-        working-directory: apps/cli
-        run: pnpm tsup --config tsup.config.standalone.ts
-        env:
-          HARNESS_RELEASE: "1"
-
-      - name: Create Node SEA blob
-        working-directory: apps/cli
-        run: node --experimental-sea-config sea-config.json
-
-      - name: Download official Node binary for SEA injection
-        run: |
-          NODE_VERSION="$(node -p process.version)"  # same Node that built the blob
-          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-arm64.tar.gz" \
-            -o /tmp/node-dist.tar.gz
-          tar -xzf /tmp/node-dist.tar.gz -C /tmp "node-${NODE_VERSION}-darwin-arm64/bin/node"
-          mv "/tmp/node-${NODE_VERSION}-darwin-arm64/bin/node" /tmp/node-sea-base
-
-      - name: Inject blob into Node binary
-        working-directory: apps/cli
-        run: |
-          cp /tmp/node-sea-base dist/harness-kit
-          codesign --remove-signature dist/harness-kit
-          npx postject dist/harness-kit NODE_SEA_BLOB dist/sea-prep.blob \
-            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 \
-            --macho-segment-name NODE_SEA
-          codesign --sign - dist/harness-kit
-
-      - name: Smoke test standalone binary
-        working-directory: apps/cli
-        # Exercise real subcommands, not just --version, so the SEA binary actually
-        # loads and runs the compile/parse code paths. Catches the ESM-vs-CJS and
-        # Node-version SEA breakage that shipped in 3d33f32 / 1b7da36 (which --version missed).
-        run: |
-          set -euo pipefail
-          ./dist/harness-kit --version
-          echo "== validate (valid fixture, expect exit 0) =="
-          ./dist/harness-kit validate __tests__/fixtures/valid-harness.yaml --json
-          echo "== compile --dry-run (expect exit 0) =="
-          ./dist/harness-kit compile __tests__/fixtures/valid-harness.yaml --target all --dry-run
-          echo "== validate (invalid fixture, expect non-zero) =="
-          if ./dist/harness-kit validate __tests__/fixtures/invalid-harness.yaml --json; then
-            echo "::error::invalid harness.yaml unexpectedly passed validation"
-            exit 1
-          fi
-          echo "Standalone binary smoke passed."
-
-      - name: Package standalone binary
-        working-directory: apps/cli
-        run: |
-          VERSION=${{ needs.prepare.outputs.version }}
-          cp dist/harness-kit harness-kit
-          tar -czf harness-kit-v${VERSION}-darwin-arm64.tar.gz harness-kit
-          rm harness-kit
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli-standalone-darwin-arm64
-          path: apps/cli/harness-kit-v${{ needs.prepare.outputs.version }}-darwin-arm64.tar.gz
-          retention-days: 1
-
+  # darwin-arm64 DMG; linux-x64 and linux-arm64 AppImage and .deb, each
+  # launched under Xvfb before upload.
   build-desktop:
     needs: [prepare, gate]
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      label: v${{ needs.prepare.outputs.version }}
+      version: ${{ needs.prepare.outputs.version }}
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri
-
-      - name: Stamp version
-        run: bash scripts/stamp-version.sh ${{ needs.prepare.outputs.version }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - uses: ./.github/actions/prepare-desktop-frontend
-
-      - name: Build desktop app
-        run: pnpm --filter harness-kit-desktop tauri build
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ""
-
-      - name: Locate and rename DMG
-        id: dmg
-        run: |
-          VERSION=${{ needs.prepare.outputs.version }}
-          DMG=$(find apps/desktop/src-tauri/target/release/bundle -name "*.dmg" | head -1)
-          if [[ -z "$DMG" ]]; then
-            echo "::error::No .dmg found after tauri build"
-            exit 1
-          fi
-          DEST="HarnessKit-v${VERSION}-darwin-arm64.dmg"
-          cp "$DMG" "$DEST"
-          echo "path=$DEST" >> "$GITHUB_OUTPUT"
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-darwin-arm64
-          path: ${{ steps.dmg.outputs.path }}
-          retention-days: 1
+  # Installs the stamped formula from the local tarballs on Linux and an Intel
+  # Mac before the tap is touched.
+  check-homebrew:
+    needs: [prepare, build-cli-standalone]
+    uses: ./.github/workflows/check-homebrew-formula.yml
+    with:
+      label: v${{ needs.prepare.outputs.version }}
+      version: ${{ needs.prepare.outputs.version }}
+      formula: harness-kit
+      binary: harness-kit
 
   release:
-    needs: [prepare, build-cli-standalone, build-desktop]
+    needs: [prepare, build-cli-standalone, build-desktop, check-homebrew]
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download CLI standalone artifact
+      - name: Download CLI and desktop artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: cli-standalone-darwin-arm64
+          pattern: '{cli-standalone,desktop}-*'
+          merge-multiple: true
+          path: assets
 
-      - name: Download desktop artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-darwin-arm64
-
-      - name: Compute SHA256 checksums
-        id: sha
+      - name: List assets and write SHA256SUMS
+        working-directory: assets
         run: |
-          VERSION=${{ needs.prepare.outputs.version }}
-          CLI_FILE="harness-kit-v${VERSION}-darwin-arm64.tar.gz"
-          DMG_FILE="HarnessKit-v${VERSION}-darwin-arm64.dmg"
-          CLI_SHA=$(sha256sum "$CLI_FILE" | awk '{print $1}')
-          DMG_SHA=$(sha256sum "$DMG_FILE" | awk '{print $1}')
-          echo "cli_sha=$CLI_SHA" >> "$GITHUB_OUTPUT"
-          echo "dmg_sha=$DMG_SHA" >> "$GITHUB_OUTPUT"
-          echo "cli_file=$CLI_FILE" >> "$GITHUB_OUTPUT"
-          echo "dmg_file=$DMG_FILE" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          # Launch screenshots are CI evidence, not release assets.
+          rm -f ./*.png
+          EXPECTED=(
+            "harness-kit-v${VERSION}-darwin-arm64.tar.gz"
+            "harness-kit-v${VERSION}-darwin-x64.tar.gz"
+            "harness-kit-v${VERSION}-linux-x64.tar.gz"
+            "harness-kit-v${VERSION}-linux-arm64.tar.gz"
+            "HarnessKit-v${VERSION}-darwin-arm64.dmg"
+            "HarnessKit-v${VERSION}-linux-x64.AppImage"
+            "HarnessKit-v${VERSION}-linux-x64.deb"
+            "HarnessKit-v${VERSION}-linux-arm64.AppImage"
+            "HarnessKit-v${VERSION}-linux-arm64.deb"
+          )
+          for f in "${EXPECTED[@]}"; do
+            [[ -f "$f" ]] || { echo "::error::Missing release asset $f"; ls -l; exit 1; }
+          done
+          sha256sum "${EXPECTED[@]}" > SHA256SUMS
+          cat SHA256SUMS
+
+      # Stamped here, in the dry run too, so the dry run proves the stamping.
+      - name: Stamp Homebrew formula and cask
+        run: |
+          mkdir -p stamped/Formula stamped/Casks
+          cp homebrew/Formula/harness-kit.rb stamped/Formula/harness-kit.rb
+          cp homebrew/Casks/harness-kit.rb stamped/Casks/harness-kit.rb
+          bash scripts/stamp-homebrew.sh --version "$VERSION" --label "v${VERSION}" \
+            --assets assets --formula stamped/Formula/harness-kit.rb --cask stamped/Casks/harness-kit.rb
 
       - name: Create GitHub Release
+        if: github.event_name == 'push'
+        working-directory: assets
         run: |
-          VERSION=${{ needs.prepare.outputs.version }}
           gh release create "v${VERSION}" \
             --generate-notes \
             --title "v${VERSION}" \
-            "${{ steps.sha.outputs.cli_file }}" \
-            "${{ steps.sha.outputs.dmg_file }}"
+            ./*
         env:
           GH_TOKEN: ${{ github.token }}
 
       - name: Update Homebrew tap
+        if: github.event_name == 'push'
+        env:
+          # Kept out of the run: script so the token is not embedded in the
+          # command line.
+          TAP_PAT: ${{ secrets.TAP_PAT }}
         run: |
-          VERSION=${{ needs.prepare.outputs.version }}
-          CLI_SHA=${{ steps.sha.outputs.cli_sha }}
-          DMG_SHA=${{ steps.sha.outputs.dmg_sha }}
-
-          git clone "https://x-access-token:${{ secrets.TAP_PAT }}@github.com/harnessprotocol/homebrew-tap.git" tap
+          set -euo pipefail
+          git clone "https://x-access-token:${TAP_PAT}@github.com/harnessprotocol/homebrew-tap.git" tap
+          # The recipes come from this repo's homebrew/ (single source of truth),
+          # stamped in the step above.
+          cp stamped/Formula/harness-kit.rb tap/Formula/harness-kit.rb
+          cp stamped/Casks/harness-kit.rb tap/Casks/harness-kit.rb
           cd tap
-
-          # Update Formula — copy this repo's tracked formula in first (single
-          # source of truth for the recipe itself), then stamp version/sha256.
-          # Mirrors nightly.yml's pattern; previously this stanza only sed'd
-          # the tap's own drifted copy and never synced from ../homebrew/.
-          cp ../homebrew/Formula/harness-kit.rb Formula/harness-kit.rb
-          sed -i "s/version \"[^\"]*\"/version \"${VERSION}\"/" Formula/harness-kit.rb
-          sed -i "s/sha256 \"[^\"]*\"/sha256 \"${CLI_SHA}\"/" Formula/harness-kit.rb
-
-          # Update Cask
-          cp ../homebrew/Casks/harness-kit.rb Casks/harness-kit.rb
-          sed -i "s/version \"[^\"]*\"/version \"${VERSION}\"/" Casks/harness-kit.rb
-          # Only replace the sha256 line (not URL which also has quotes)
-          awk -v sha="$DMG_SHA" '
-            /^  sha256 "/ && !replaced { sub(/"[^"]*"/, "\"" sha "\""); replaced=1 }
-            { print }
-          ' Casks/harness-kit.rb > Casks/harness-kit.rb.tmp
-          mv Casks/harness-kit.rb.tmp Casks/harness-kit.rb
-
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/harness-kit.rb Casks/harness-kit.rb
@@ -355,6 +267,7 @@ jobs:
       # for other workflows, so the production docs deploy is dispatched here
       # (workflow_dispatch is the one event GITHUB_TOKEN can trigger).
       - name: Deploy the docs site to production
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy-docs.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"

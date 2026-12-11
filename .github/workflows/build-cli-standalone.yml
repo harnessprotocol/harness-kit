@@ -1,0 +1,145 @@
+name: Build standalone CLI
+
+# Reusable: builds the Node SEA `harness-kit` binary for every supported
+# platform. Called by release.yml and nightly.yml so the two cannot drift.
+# Each target builds on a native runner so the smoke test runs the real binary.
+#
+# Uploads one artifact per target, named cli-standalone-<target>, holding
+# harness-kit-<label>-<target>.tar.gz.
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: Asset name label, e.g. v1.2.3 or nightly.
+        required: true
+        type: string
+      version:
+        description: Semver to stamp into the manifests. Empty leaves them as committed.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: cli (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+          - target: darwin-x64
+            runner: macos-15-intel
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Stamp version
+        if: inputs.version != ''
+        run: bash scripts/stamp-version.sh "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The standalone tsup bundle inlines workspace packages, so every workspace
+      # package the CLI imports must be built here first.
+      - name: Build workspace dependencies
+        run: |
+          pnpm --filter @harness-kit/shared build
+          pnpm --filter @harness-kit/core build
+          pnpm --filter @harness-kit/exchange build
+
+      - name: Build standalone bundle
+        working-directory: apps/cli
+        run: pnpm tsup --config tsup.config.standalone.ts
+        env:
+          # Telemetry is on only in tagged releases, never in nightly builds.
+          HARNESS_RELEASE: ${{ inputs.version != '' && '1' || '0' }}
+
+      - name: Create Node SEA blob
+        working-directory: apps/cli
+        run: node --experimental-sea-config sea-config.json
+
+      - name: Download official Node binary for SEA injection
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          NODE_VERSION="$(node -p process.version)"  # same Node that built the blob
+          DIST="node-${NODE_VERSION}-${TARGET}"
+          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/${DIST}.tar.gz" -o "$RUNNER_TEMP/node-dist.tar.gz"
+          tar -xzf "$RUNNER_TEMP/node-dist.tar.gz" -C "$RUNNER_TEMP" "${DIST}/bin/node"
+          mv "$RUNNER_TEMP/${DIST}/bin/node" "$RUNNER_TEMP/node-sea-base"
+
+      - name: Inject blob into Node binary (macOS)
+        if: runner.os == 'macOS'
+        working-directory: apps/cli
+        run: |
+          cp "$RUNNER_TEMP/node-sea-base" dist/harness-kit
+          codesign --remove-signature dist/harness-kit
+          npx postject dist/harness-kit NODE_SEA_BLOB dist/sea-prep.blob \
+            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 \
+            --macho-segment-name NODE_SEA
+          codesign --sign - dist/harness-kit
+
+      - name: Inject blob into Node binary (Linux)
+        if: runner.os == 'Linux'
+        working-directory: apps/cli
+        run: |
+          cp "$RUNNER_TEMP/node-sea-base" dist/harness-kit
+          npx postject dist/harness-kit NODE_SEA_BLOB dist/sea-prep.blob \
+            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+
+      - name: Smoke test standalone binary
+        working-directory: apps/cli
+        # Exercise real subcommands, not just --version, so the SEA binary actually
+        # loads and runs the compile/parse code paths. Catches the ESM-vs-CJS and
+        # Node-version SEA breakage that shipped in 3d33f32 / 1b7da36 (which --version missed).
+        run: |
+          set -euo pipefail
+          file dist/harness-kit
+          ./dist/harness-kit --version
+          echo "== validate (valid fixture, expect exit 0) =="
+          ./dist/harness-kit validate __tests__/fixtures/valid-harness.yaml --json
+          echo "== compile --dry-run (expect exit 0) =="
+          ./dist/harness-kit compile __tests__/fixtures/valid-harness.yaml --target all --dry-run
+          echo "== validate (invalid fixture, expect non-zero) =="
+          if ./dist/harness-kit validate __tests__/fixtures/invalid-harness.yaml --json; then
+            echo "::error::invalid harness.yaml unexpectedly passed validation"
+            exit 1
+          fi
+          echo "Standalone binary smoke passed."
+
+      - name: Package standalone binary
+        working-directory: apps/cli
+        env:
+          ASSET: harness-kit-${{ inputs.label }}-${{ matrix.target }}.tar.gz
+        run: |
+          cp dist/harness-kit harness-kit
+          tar -czf "$ASSET" harness-kit
+          rm harness-kit
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-standalone-${{ matrix.target }}
+          path: apps/cli/harness-kit-${{ inputs.label }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1

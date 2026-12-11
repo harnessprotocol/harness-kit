@@ -7,6 +7,10 @@ cask "harness-kit" do
   desc "Desktop app for managing AI coding tool configurations"
   homepage "https://github.com/harnessprotocol/harness-kit"
 
+  # Only an Apple silicon build ships today. Linux gets an AppImage and a .deb
+  # from the GitHub release instead of a cask.
+  depends_on arch: :arm64
+
   app "Harness Kit.app"
 
   postflight do

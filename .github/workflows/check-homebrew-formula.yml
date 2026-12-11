@@ -1,0 +1,81 @@
+name: Check Homebrew formula
+
+# Reusable: stamps a copy of a formula from homebrew/ with the CLI tarballs just
+# built, points its urls at those local files, and installs it with Homebrew on
+# Linux and on an Intel Mac. Runs before anything is published, so a formula
+# that cannot install never reaches the tap.
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: Asset name label, e.g. v1.2.3 or nightly.
+        required: true
+        type: string
+      version:
+        description: Version string to stamp into the formula.
+        required: true
+        type: string
+      formula:
+        description: Formula name under homebrew/Formula, without .rb.
+        required: true
+        type: string
+      binary:
+        description: Executable the formula installs.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: brew install (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-standalone-*
+          merge-multiple: true
+          path: assets
+
+      - name: Stamp formula and install it
+        env:
+          LABEL: ${{ inputs.label }}
+          VERSION: ${{ inputs.version }}
+          FORMULA: ${{ inputs.formula }}
+          BINARY: ${{ inputs.binary }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+        run: |
+          set -euo pipefail
+          if ! command -v brew >/dev/null 2>&1; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          brew --version
+
+          ASSETS="$PWD/assets"
+          cp "homebrew/Formula/${FORMULA}.rb" "$RUNNER_TEMP/${FORMULA}.rb"
+          bash scripts/stamp-homebrew.sh --version "$VERSION" --label "$LABEL" \
+            --assets "$ASSETS" --formula "$RUNNER_TEMP/${FORMULA}.rb"
+          # Point every url at the local tarballs; the checksums stay the real ones.
+          sed -E -i.bak "s#https://github.com/harnessprotocol/harness-kit/releases/download/[^/]+/#file://${ASSETS}/#" \
+            "$RUNNER_TEMP/${FORMULA}.rb"
+          grep -n 'url\|sha256\|version "' "$RUNNER_TEMP/${FORMULA}.rb"
+
+          brew tap-new --no-git local/check
+          TAP_DIR="$(brew --repository)/Library/Taps/local/homebrew-check"
+          cp "$RUNNER_TEMP/${FORMULA}.rb" "$TAP_DIR/Formula/${FORMULA}.rb"
+
+          brew install "local/check/${FORMULA}"
+          "$(brew --prefix)/bin/${BINARY}" --version
+          brew test "local/check/${FORMULA}"
+          brew uninstall "local/check/${FORMULA}"
