@@ -60,91 +60,97 @@ function detectLanguage(filePath: string): string {
   return EXT_TO_LANGUAGE[ext] || "plaintext";
 }
 
-// Editor themes in the app's own colours (app.css --bg-surface, --fg-*, --accent-text),
-// so the editor reads as part of the page rather than a stock panel set into it.
-// Monaco takes hex only, so the values are copied from app.css; keep them in step.
-const HK_DARK = "hk-field-dark";
-const HK_LIGHT = "hk-field-light";
+// The editor theme is built from the app's colour tokens (app.css), read at run
+// time, so the editor reads as part of the page in either theme and follows any
+// token change. Monaco wants hex, so each token is resolved through a probe.
+const HK_THEME = "hk-field";
 
-function defineHarnessKitThemes(monaco: Monaco): void {
-  monaco.editor.defineTheme(HK_DARK, {
-    base: "vs-dark",
-    inherit: true,
-    rules: [
-      { token: "", foreground: "EAF3E6" },
-      { token: "type", foreground: "C6F06A" },
-      { token: "keyword", foreground: "C6F06A" },
-      { token: "string.key.json", foreground: "C6F06A" },
-      { token: "string", foreground: "A9D7B4" },
-      { token: "string.value.json", foreground: "A9D7B4" },
-      { token: "string.yaml", foreground: "A9D7B4" },
-      { token: "type.yaml", foreground: "C6F06A" },
-      { token: "number.yaml", foreground: "E0C27A" },
-      { token: "keyword.yaml", foreground: "E0C27A" },
-      { token: "number", foreground: "E0C27A" },
-      { token: "comment", foreground: "6F8577", fontStyle: "italic" },
-      { token: "delimiter", foreground: "93A89A" },
-      { token: "operators", foreground: "93A89A" },
-    ],
-    colors: {
-      "editor.background": "#0D1812",
-      "editor.foreground": "#EAF3E6",
-      "editorGutter.background": "#0D1812",
-      "editor.lineHighlightBackground": "#14241B",
-      "editor.lineHighlightBorder": "#00000000",
-      "editorLineNumber.foreground": "#3E5446",
-      "editorLineNumber.activeForeground": "#A9BCAE",
-      "editorCursor.foreground": "#C6F06A",
-      "editor.selectionBackground": "#2F7D4466",
-      "editor.inactiveSelectionBackground": "#2F7D4433",
-      "editorIndentGuide.background1": "#1B2E22",
-      "editorIndentGuide.activeBackground1": "#2A4233",
-      "editorWidget.background": "#17261D",
-      "scrollbarSlider.background": "#EAF3E61A",
-      "scrollbarSlider.hoverBackground": "#EAF3E62E",
-    },
-  });
-  monaco.editor.defineTheme(HK_LIGHT, {
-    base: "vs",
-    inherit: true,
-    rules: [
-      { token: "", foreground: "0F1F15" },
-      { token: "type", foreground: "0B6537" },
-      { token: "keyword", foreground: "0B6537" },
-      { token: "string.key.json", foreground: "0B6537" },
-      { token: "string", foreground: "3D5A47" },
-      { token: "string.value.json", foreground: "3D5A47" },
-      { token: "string.yaml", foreground: "3D5A47" },
-      { token: "type.yaml", foreground: "0B6537" },
-      { token: "number.yaml", foreground: "8A5A00" },
-      { token: "keyword.yaml", foreground: "8A5A00" },
-      { token: "number", foreground: "8A5A00" },
-      { token: "comment", foreground: "6E7F73", fontStyle: "italic" },
-      { token: "delimiter", foreground: "526359" },
-      { token: "operators", foreground: "526359" },
-    ],
-    colors: {
-      "editor.background": "#FFFFFF",
-      "editor.foreground": "#0F1F15",
-      "editorGutter.background": "#FFFFFF",
-      "editor.lineHighlightBackground": "#F2F5F0",
-      "editor.lineHighlightBorder": "#00000000",
-      "editorLineNumber.foreground": "#A3B1A8",
-      "editorLineNumber.activeForeground": "#43544A",
-      "editorCursor.foreground": "#0F7A45",
-      "editor.selectionBackground": "#0F7A4529",
-      "editor.inactiveSelectionBackground": "#0F7A4514",
-      "editorIndentGuide.background1": "#E6ECE3",
-      "editorIndentGuide.activeBackground1": "#CBD6C6",
-      "editorWidget.background": "#F2F5F0",
-      "scrollbarSlider.background": "#0F1F151A",
-      "scrollbarSlider.hoverBackground": "#0F1F152E",
-    },
-  });
+function isDark(): boolean {
+  return document.documentElement.classList.contains("dark");
 }
 
-function getMonacoTheme(): string {
-  return document.documentElement.classList.contains("dark") ? HK_DARK : HK_LIGHT;
+/** Resolve a CSS colour expression (tokens, color-mix) to #rrggbb or #rrggbbaa. */
+function resolveColor(expression: string): string | undefined {
+  const probe = document.createElement("span");
+  probe.style.color = expression;
+  probe.style.display = "none";
+  document.documentElement.appendChild(probe);
+  const value = getComputedStyle(probe).color;
+  probe.remove();
+  let channels: number[] | null = null;
+  const rgb = value.match(/^rgba?\(([^)]+)\)$/);
+  if (rgb) {
+    channels = rgb[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  } else {
+    const srgb = value.match(/^color\(srgb ([^)]+)\)$/);
+    if (srgb) {
+      const parts = srgb[1].split(/[\s/]+/).filter(Boolean).map(Number);
+      channels = [parts[0] * 255, parts[1] * 255, parts[2] * 255, parts[3] ?? 1];
+    }
+  }
+  if (!channels || channels.slice(0, 3).some((c) => Number.isNaN(c))) return undefined;
+  const [r, g, b, alpha = 1] = channels;
+  const hex = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+  return `#${hex(r)}${hex(g)}${hex(b)}${alpha < 1 ? hex(alpha * 255) : ""}`;
+}
+
+/** Define (or redefine) the editor theme from the tokens now in effect. */
+function defineHarnessKitTheme(monaco: Monaco): void {
+  const color = (expression: string) => resolveColor(expression);
+  const fg = (expression: string) => color(expression)?.slice(1, 7);
+  const mix = (token: string, percent: number) => `color-mix(in srgb, var(${token}) ${percent}%, transparent)`;
+
+  const rule = (token: string, expression: string, fontStyle?: string) => {
+    const foreground = fg(expression);
+    return foreground ? [{ token, foreground, ...(fontStyle ? { fontStyle } : {}) }] : [];
+  };
+  const key = "var(--accent-text)";
+  const value = "var(--fg-base)";
+  const number = "var(--warning-text)";
+  const comment = "var(--fg-subtle)";
+  const punctuation = "var(--fg-muted)";
+
+  const colors: Record<string, string | undefined> = {
+    "editor.background": color("var(--bg-surface)"),
+    "editor.foreground": color("var(--fg-base)"),
+    "editorGutter.background": color("var(--bg-surface)"),
+    "editor.lineHighlightBackground": color(mix("--fg-base", 5)),
+    "editor.lineHighlightBorder": color("transparent"),
+    "editorLineNumber.foreground": color(mix("--fg-subtle", 55)),
+    "editorLineNumber.activeForeground": color("var(--fg-muted)"),
+    "editorCursor.foreground": color("var(--accent)"),
+    "editor.selectionBackground": color(mix("--accent", 22)),
+    "editor.inactiveSelectionBackground": color(mix("--accent", 11)),
+    "editorIndentGuide.background1": color("var(--bg-elevated)"),
+    "editorIndentGuide.activeBackground1": color(mix("--fg-subtle", 40)),
+    "editorWidget.background": color("var(--bg-elevated)"),
+    "scrollbarSlider.background": color(mix("--fg-base", 10)),
+    "scrollbarSlider.hoverBackground": color(mix("--fg-base", 18)),
+  };
+
+  monaco.editor.defineTheme(HK_THEME, {
+    base: isDark() ? "vs-dark" : "vs",
+    inherit: true,
+    rules: [
+      ...rule("", value),
+      ...rule("type", key),
+      ...rule("type.yaml", key),
+      ...rule("keyword", key),
+      ...rule("string.key.json", key),
+      ...rule("string", value),
+      ...rule("string.yaml", value),
+      ...rule("string.value.json", value),
+      ...rule("number", number),
+      ...rule("number.yaml", number),
+      ...rule("keyword.yaml", number),
+      ...rule("comment", comment, "italic"),
+      ...rule("delimiter", punctuation),
+      ...rule("operators", punctuation),
+    ],
+    colors: Object.fromEntries(
+      Object.entries(colors).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    ),
+  });
 }
 
 interface MonacoEditorProps {
@@ -165,7 +171,7 @@ interface MonacoEditorProps {
 export default function MonacoEditor({ filePath, content, onChange, onSave, readOnly = false }: MonacoEditorProps) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
-  const themeRef = useRef(getMonacoTheme());
+  const themeRef = useRef(isDark());
 
   const onSaveRef = useRef(onSave);
   useEffect(() => {
@@ -191,17 +197,19 @@ export default function MonacoEditor({ filePath, content, onChange, onSave, read
     }
 
     // Set initial theme
-    monaco.editor.setTheme(getMonacoTheme());
+    defineHarnessKitTheme(monaco);
+    monaco.editor.setTheme(HK_THEME);
   }, []);
 
   // Watch for dark/light mode changes via MutationObserver
   useEffect(() => {
     const observer = new MutationObserver(() => {
-      const newTheme = getMonacoTheme();
-      if (newTheme !== themeRef.current) {
-        themeRef.current = newTheme;
+      const dark = isDark();
+      if (dark !== themeRef.current) {
+        themeRef.current = dark;
         if (monacoRef.current) {
-          monacoRef.current.editor.setTheme(newTheme);
+          defineHarnessKitTheme(monacoRef.current);
+          monacoRef.current.editor.setTheme(HK_THEME);
         }
       }
     });
@@ -221,9 +229,9 @@ export default function MonacoEditor({ filePath, content, onChange, onSave, read
       height="100%"
       language={language}
       value={content}
-      theme={getMonacoTheme()}
+      theme={HK_THEME}
       onChange={(value) => onChange(value ?? "")}
-      beforeMount={defineHarnessKitThemes}
+      beforeMount={defineHarnessKitTheme}
       onMount={handleMount}
       loading={
         <div style={{

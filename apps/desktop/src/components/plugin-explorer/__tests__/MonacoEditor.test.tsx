@@ -25,7 +25,7 @@ function fakeMonaco(actions: Action[]) {
   const monaco = {
     KeyMod: { CtrlCmd: 2048 },
     KeyCode: { KeyS: 49 },
-    editor: { setTheme: vi.fn() },
+    editor: { setTheme: vi.fn(), defineTheme: vi.fn() },
   };
   return { editor, monaco };
 }
@@ -59,5 +59,17 @@ describe("MonacoEditor Cmd+S action", () => {
     // Monaco swallows any chord that resolves to a registered action, even a no-op.
     // Not registering is what lets the keystroke reach the page's window listener.
     expect(actions.find((a) => a.id === "harness-kit-save")).toBeUndefined();
+  });
+});
+
+describe("MonacoEditor theme", () => {
+  it("defines the app-coloured theme for the current mode and uses it", () => {
+    document.documentElement.classList.add("dark");
+    render(<MonacoEditor filePath="a.yaml" content="" onChange={() => {}} />);
+    const { editor, monaco } = fakeMonaco([]);
+    capturedOnMount!(editor, monaco);
+    expect(monaco.editor.defineTheme).toHaveBeenCalledWith("hk-field", expect.objectContaining({ base: "vs-dark" }));
+    expect(monaco.editor.setTheme).toHaveBeenCalledWith("hk-field");
+    document.documentElement.classList.remove("dark");
   });
 });

@@ -51,7 +51,7 @@ vi.mock("@monaco-editor/react", async () => {
         const monaco = {
           KeyMod: { CtrlCmd: 2048 },
           KeyCode: { KeyS: 49 },
-          editor: { setTheme: () => {} },
+          editor: { setTheme: () => {}, defineTheme: () => {} },
         };
         mountAtFirstRender.current(editor, monaco);
       }, [actions]);
