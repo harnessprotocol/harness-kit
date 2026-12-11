@@ -270,8 +270,12 @@ export function getWelcomeSeen(): boolean {
   return localStorage.getItem(KEY_WELCOME_SEEN) === "true";
 }
 
+/** Window event fired when first-launch setup finishes (see TelemetryBanner). */
+export const WELCOME_SEEN_EVENT = "hk-welcome-seen";
+
 export function setWelcomeSeen(): void {
   localStorage.setItem(KEY_WELCOME_SEEN, "true");
+  window.dispatchEvent(new Event(WELCOME_SEEN_EVENT));
 }
 
 /** Whether the user has confirmed they have a qualifying plan for Auto mode. */

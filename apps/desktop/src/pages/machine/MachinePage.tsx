@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, ErrorNotice } from "@harness-kit/ui";
-import { ChevronRight, ScanSearch } from "lucide-react";
+import { ChevronRight, RotateCw, ScanSearch } from "lucide-react";
 import type { GridRow, MachineInventory, SurfaceDescriptor, SurfaceId } from "@harness-kit/core";
 import { errorDetails } from "../../lib/error-details";
 import { surfaceLabel } from "../../lib/surface-labels";
@@ -237,8 +237,15 @@ export default function MachinePage() {
             Every AI-harness resource on this machine, across all supported surfaces.
           </p>
         </div>
-        <Button variant="primary" onClick={() => load(projectDir)} disabled={loading}>
-          {loading ? "Scanning…" : "Refresh"}
+        {/* A rescan is routine, not the page's main action, so it stays quiet. */}
+        <Button
+          variant="ghost"
+          onClick={() => load(projectDir)}
+          disabled={loading}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+        >
+          <RotateCw size={13} strokeWidth={1.8} aria-hidden="true" />
+          {loading ? "Scanning…" : "Rescan"}
         </Button>
       </div>
 

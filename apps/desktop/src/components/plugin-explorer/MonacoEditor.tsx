@@ -60,8 +60,91 @@ function detectLanguage(filePath: string): string {
   return EXT_TO_LANGUAGE[ext] || "plaintext";
 }
 
+// Editor themes in the app's own colours (app.css --bg-surface, --fg-*, --accent-text),
+// so the editor reads as part of the page rather than a stock panel set into it.
+// Monaco takes hex only, so the values are copied from app.css; keep them in step.
+const HK_DARK = "hk-field-dark";
+const HK_LIGHT = "hk-field-light";
+
+function defineHarnessKitThemes(monaco: Monaco): void {
+  monaco.editor.defineTheme(HK_DARK, {
+    base: "vs-dark",
+    inherit: true,
+    rules: [
+      { token: "", foreground: "EAF3E6" },
+      { token: "type", foreground: "C6F06A" },
+      { token: "keyword", foreground: "C6F06A" },
+      { token: "string.key.json", foreground: "C6F06A" },
+      { token: "string", foreground: "A9D7B4" },
+      { token: "string.value.json", foreground: "A9D7B4" },
+      { token: "string.yaml", foreground: "A9D7B4" },
+      { token: "type.yaml", foreground: "C6F06A" },
+      { token: "number.yaml", foreground: "E0C27A" },
+      { token: "keyword.yaml", foreground: "E0C27A" },
+      { token: "number", foreground: "E0C27A" },
+      { token: "comment", foreground: "6F8577", fontStyle: "italic" },
+      { token: "delimiter", foreground: "93A89A" },
+      { token: "operators", foreground: "93A89A" },
+    ],
+    colors: {
+      "editor.background": "#0D1812",
+      "editor.foreground": "#EAF3E6",
+      "editorGutter.background": "#0D1812",
+      "editor.lineHighlightBackground": "#14241B",
+      "editor.lineHighlightBorder": "#00000000",
+      "editorLineNumber.foreground": "#3E5446",
+      "editorLineNumber.activeForeground": "#A9BCAE",
+      "editorCursor.foreground": "#C6F06A",
+      "editor.selectionBackground": "#2F7D4466",
+      "editor.inactiveSelectionBackground": "#2F7D4433",
+      "editorIndentGuide.background1": "#1B2E22",
+      "editorIndentGuide.activeBackground1": "#2A4233",
+      "editorWidget.background": "#17261D",
+      "scrollbarSlider.background": "#EAF3E61A",
+      "scrollbarSlider.hoverBackground": "#EAF3E62E",
+    },
+  });
+  monaco.editor.defineTheme(HK_LIGHT, {
+    base: "vs",
+    inherit: true,
+    rules: [
+      { token: "", foreground: "0F1F15" },
+      { token: "type", foreground: "0B6537" },
+      { token: "keyword", foreground: "0B6537" },
+      { token: "string.key.json", foreground: "0B6537" },
+      { token: "string", foreground: "3D5A47" },
+      { token: "string.value.json", foreground: "3D5A47" },
+      { token: "string.yaml", foreground: "3D5A47" },
+      { token: "type.yaml", foreground: "0B6537" },
+      { token: "number.yaml", foreground: "8A5A00" },
+      { token: "keyword.yaml", foreground: "8A5A00" },
+      { token: "number", foreground: "8A5A00" },
+      { token: "comment", foreground: "6E7F73", fontStyle: "italic" },
+      { token: "delimiter", foreground: "526359" },
+      { token: "operators", foreground: "526359" },
+    ],
+    colors: {
+      "editor.background": "#FFFFFF",
+      "editor.foreground": "#0F1F15",
+      "editorGutter.background": "#FFFFFF",
+      "editor.lineHighlightBackground": "#F2F5F0",
+      "editor.lineHighlightBorder": "#00000000",
+      "editorLineNumber.foreground": "#A3B1A8",
+      "editorLineNumber.activeForeground": "#43544A",
+      "editorCursor.foreground": "#0F7A45",
+      "editor.selectionBackground": "#0F7A4529",
+      "editor.inactiveSelectionBackground": "#0F7A4514",
+      "editorIndentGuide.background1": "#E6ECE3",
+      "editorIndentGuide.activeBackground1": "#CBD6C6",
+      "editorWidget.background": "#F2F5F0",
+      "scrollbarSlider.background": "#0F1F151A",
+      "scrollbarSlider.hoverBackground": "#0F1F152E",
+    },
+  });
+}
+
 function getMonacoTheme(): string {
-  return document.documentElement.classList.contains("dark") ? "vs-dark" : "vs";
+  return document.documentElement.classList.contains("dark") ? HK_DARK : HK_LIGHT;
 }
 
 interface MonacoEditorProps {
@@ -140,6 +223,7 @@ export default function MonacoEditor({ filePath, content, onChange, onSave, read
       value={content}
       theme={getMonacoTheme()}
       onChange={(value) => onChange(value ?? "")}
+      beforeMount={defineHarnessKitThemes}
       onMount={handleMount}
       loading={
         <div style={{

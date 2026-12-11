@@ -902,9 +902,9 @@ describe("MachinePage", () => {
         expect(scrollIntoView.mock.contexts[0]).toBe(region());
         expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "start" });
 
-        // A Refresh is not a new request: the page stays where the user put it.
-        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+        // A rescan is not a new request: the page stays where the user put it.
+        fireEvent.click(screen.getByRole("button", { name: "Rescan" }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Rescan" })).toBeEnabled());
         expect(scrollIntoView).toHaveBeenCalledTimes(1);
       });
 
@@ -1251,14 +1251,14 @@ describe("MachinePage", () => {
       await waitFor(() => expect(projectRoots()).toEqual([null, "/repo/app", null]));
     });
 
-    it("scans the project restored from the last session, and Refresh keeps it", async () => {
+    it("scans the project restored from the last session, and Rescan keeps it", async () => {
       localStorage.setItem("harness-kit-sync-recent-dirs", JSON.stringify(["/repo/last", "/repo/older"]));
       renderPage();
       await screen.findByTestId("machine-grid");
       expect(projectRoots()).toEqual(["/repo/last"]);
 
-      await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
-      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Rescan" })).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", { name: "Rescan" }));
       await waitFor(() => expect(projectRoots()).toEqual(["/repo/last", "/repo/last"]));
     });
   });
@@ -1325,7 +1325,7 @@ describe("MachinePage", () => {
 
   it("rescans after a successful apply so the grid reflects the write", async () => {
     // AC-16. Without this the cell still read "absent" after a write until
-    // the user clicked Refresh.
+    // the user clicked Rescan.
     //
     // mcp-server:postgres is the fixture's only engine gap (missingOn codex),
     // so the real missingTargets offers codex as the default target. The
@@ -1388,7 +1388,7 @@ describe("MachinePage", () => {
     fireEvent.click(apply);
 
     await waitFor(() => expect(vi.mocked(buildMachineInventory)).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rescan" })).toBeEnabled());
     // Still open, on the same row, now showing the rescanned row: with the
     // gap gone the drawer offers only the diff target.
     expect(screen.getByTestId("machine-row-drawer")).toHaveAttribute("aria-label", "postgres details");
@@ -1458,7 +1458,7 @@ describe("MachinePage", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("machine-row-drawer")).not.toBeInTheDocument());
     resolveRescan(makeInventory());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rescan" })).toBeEnabled());
     expect(screen.queryByTestId("machine-row-drawer")).not.toBeInTheDocument();
   });
 
@@ -1493,7 +1493,7 @@ describe("MachinePage", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(gridRowKeys()).not.toContain("skill:reviewer");
     expect(screen.queryByTestId("machine-row-drawer")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rescan" })).toBeEnabled();
   });
 
   it("closes the drawer after an apply when the rescan no longer has the row", async () => {

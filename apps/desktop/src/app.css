@@ -379,24 +379,54 @@
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
-.hk-cell[data-variant="present-user"] { background: var(--bg-elevated); color: var(--fg-base); }
+/* Presence is the common case, so it stays quiet: a dot and muted text, no fill.
+   Colour is kept for what needs a look ("differs", the team baseline). */
+.hk-cell[data-variant="present-user"] {
+  gap: 6px;
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+.hk-cell[data-variant="present-user"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
 .hk-cell[data-variant="present-project"] {
   background: var(--bg-elevated);
   color: var(--fg-base);
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
-/* The dashed outline marks a state, not a boundary between regions, so the
-   borderless rule does not apply to it. */
+/* A gap is an affordance, not news: a faint "+" at rest that reads "+ copy"
+   when its row is hovered or focused. The chip text stays in the DOM, so
+   screen readers and the tooltip still say "+ copy". */
 .hk-cell[data-variant="gap"] {
-  background: transparent;
-  border: 1px dashed color-mix(in srgb, var(--fg-muted) 45%, transparent);
-  color: var(--fg-muted);
+  color: var(--fg-subtle);
+  font-size: 0;
+  opacity: 0.5;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out;
 }
+.hk-cell[data-variant="gap"]::after {
+  content: "+";
+  font-size: 13px;
+  font-weight: 500;
+}
+tr:hover .hk-cell[data-variant="gap"],
+tr:focus-within .hk-cell[data-variant="gap"] {
+  font-size: 10.5px;
+  opacity: 1;
+  color: var(--fg-muted);
+  background: var(--hover-bg);
+}
+tr:hover .hk-cell[data-variant="gap"]::after,
+tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 /* Light theme: --warning on its own tint is ~2:1 at 10.5px; mix toward the body colour for ~4.8:1. */
 .hk-cell[data-variant="differs"] { background: var(--warning-light); color: color-mix(in srgb, var(--warning) 50%, var(--fg-base)); }
 .dark .hk-cell[data-variant="differs"] { color: var(--warning-text); }
 .hk-cell[data-variant="none"],
-.hk-cell[data-variant="unmanaged"] { color: var(--fg-subtle); opacity: 0.55; }
+.hk-cell[data-variant="unmanaged"] { color: var(--fg-subtle); opacity: 0.4; }
 .hk-cell[data-variant="unknown"] { background: var(--bg-elevated); color: var(--fg-muted); }
 /* Team baseline column (AC-26): accent for what the team requires, the
    warning tint (as "differs") for what this machine lacks. */
@@ -724,14 +754,16 @@ body {
   color: var(--fg-muted);
 }
 
+/* The parent item already carries the tinted tile; a child marks itself by
+   weight and colour alone, so the sidebar shows one selection signal. */
 .sidebar-subitem.active {
-  background: var(--accent-light);
-  color: var(--accent-text);
-  font-weight: 500;
-  box-shadow: inset 2px 0 0 var(--accent-text);
+  color: var(--fg-base);
+  font-weight: 550;
 }
 
 /* ── Row list (macOS-style) ── */
+/* An empty list draws nothing, not a stray outline. */
+.row-list:empty { display: none; }
 .row-list {
   background: var(--bg-surface);
   border: 1px solid var(--border-base);
@@ -1558,3 +1590,26 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Profile form: inputs sit on the elevated step with no outline ring; the
+   focus ring still shows. */
+.hk-profile-form .hk-input:not(:focus):not([data-error="true"]) {
+  background: var(--bg-elevated);
+  box-shadow: none;
+}
+
+/* First launch: the scan counts as one line of text (OnboardingFlow RevealStep). */
+.hk-onboard-stat-line {
+  margin: -8px 0 28px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+.hk-onboard-stat-num {
+  color: var(--fg-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hk-onboard-stat-sep { color: var(--fg-subtle); }
+.hk-onboard-stat-line [data-tone="warning"] { color: var(--warning-text); font-weight: 550; }
+.hk-onboard-stat-line [data-tone="danger"] { color: var(--danger-text); font-weight: 550; }

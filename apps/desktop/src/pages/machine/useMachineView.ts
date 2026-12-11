@@ -89,7 +89,7 @@ export function useMachineView<Row>({
   useEffect(() => {
     // Keyed on the request as well as on layoutSettled: a ref write schedules
     // nothing, so this must run on the render the request arrived in.
-    // Consumed once, so a later Refresh does not pull the page back here.
+    // Consumed once, so a later rescan does not pull the page back here.
     const from = revealFrom.current;
     if (from === null || !layoutSettled) return;
     revealFrom.current = null;

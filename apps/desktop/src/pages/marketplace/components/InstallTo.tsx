@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { homeDir } from "@tauri-apps/api/path";
-import { Button, Card } from "@harness-kit/ui";
+import { Button, Card, Segmented } from "@harness-kit/ui";
 import type { SurfaceDescriptor, SurfaceId, SurfaceScope } from "@harness-kit/core";
 import type { MarketplacePlugin } from "@harness-kit/marketplace-data";
 import { resolveDesktopDefinitions } from "../../../lib/definitions";
@@ -115,8 +115,6 @@ function InstallTo({
   const [chosenScope, setChosenScope] = useState<SurfaceScope>("user");
   const [applying, setApplying] = useState(false);
   const toast = useToast();
-  const surfaceId = useId();
-  const scopeId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -244,9 +242,6 @@ function InstallTo({
     }
   };
 
-  const optionLabel = (item: SurfaceDescriptor) =>
-    `${surfaceLabel(item.id)}${detected !== null && !detected.has(item.id) ? " (not detected)" : ""}`;
-
   return (
     <div
       role="group"
@@ -260,40 +255,27 @@ function InstallTo({
         <p style={{ fontSize: 12, margin: 0 }}>No surface here can receive a plugin.</p>
       ) : (
         <>
-          <div style={{ display: "grid", gap: 8, gridTemplateColumns: "minmax(0, 1fr) auto" }}>
-            <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
-              <label className="hk-label" htmlFor={surfaceId}>
-                Surface
-              </label>
-              <select
-                id={surfaceId}
-                className="hk-select"
-                style={{ minWidth: 0 }}
-                value={surface?.id ?? ""}
-                onChange={(event) => setChosen(event.target.value as SurfaceId)}
-              >
-                {targets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {optionLabel(item)}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <Segmented
+              label="Surface"
+              value={(surface?.id ?? targets[0].id) as SurfaceId}
+              options={targets.map((item) => ({
+                value: item.id as SurfaceId,
+                label: surfaceLabel(item.id),
+                note: detected !== null && !detected.has(item.id) ? "not detected" : undefined,
+              }))}
+              onChange={setChosen}
+            />
             {projectOffered && (
-              <div style={{ display: "grid", gap: 4 }}>
-                <label className="hk-label" htmlFor={scopeId}>
-                  Scope
-                </label>
-                <select
-                  id={scopeId}
-                  className="hk-select"
-                  value={scope}
-                  onChange={(event) => setChosenScope(event.target.value as SurfaceScope)}
-                >
-                  <option value="user">User</option>
-                  <option value="project">This project</option>
-                </select>
-              </div>
+              <Segmented<SurfaceScope>
+                label="Scope"
+                value={scope}
+                options={[
+                  { value: "user", label: "User" },
+                  { value: "project", label: "This project" },
+                ]}
+                onChange={setChosenScope}
+              />
             )}
           </div>
 
@@ -325,8 +307,9 @@ function InstallTo({
                 >
                   {applying ? "Installing…" : "Apply"}
                 </Button>
+                {/* One filled action (Apply); the copies are quiet text buttons. */}
                 <Button
-                  variant="ghost"
+                  variant="quiet"
                   size="sm"
                   disabled={view.cli === null}
                   onClick={() => view.cli !== null && void copy(view.cli, "CLI command")}
@@ -334,7 +317,7 @@ function InstallTo({
                   Copy CLI command
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="quiet"
                   size="sm"
                   onClick={() => void copy(view.prompt, "Agent prompt")}
                 >

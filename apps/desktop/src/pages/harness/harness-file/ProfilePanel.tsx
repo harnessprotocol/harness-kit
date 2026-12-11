@@ -79,7 +79,7 @@ function PanelSections({ config: rawConfig, onPatch }: ProfilePanelProps) {
   const metadata: HarnessMetadata | undefined = config.metadata ?? (editable && !bad("Metadata") ? { name: "", description: "" } : undefined);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+    <div className="hk-profile-form" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       {malformed.map((label) => (
         <p key={label} role="note" data-testid="section-shape-note" style={noteStyle}>
           {label}: this section isn&apos;t in the expected shape. Edit it in the YAML.

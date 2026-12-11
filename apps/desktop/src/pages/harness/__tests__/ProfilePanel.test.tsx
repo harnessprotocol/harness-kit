@@ -56,6 +56,9 @@ describe("ProfilePanel round trips into the YAML text", () => {
   it("metadata: edits scalar fields, tags and author", () => {
     render(<Harness />);
     edit("Name", "renamed");
+    // Empty optional fields start folded behind one action.
+    expect(screen.queryByRole("textbox", { name: "Version" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ Version, license, author, tags" }));
     edit("Version", "1.2.0");
     edit("Author", "Ada");
     edit("Tags (comma separated)", "a, b");

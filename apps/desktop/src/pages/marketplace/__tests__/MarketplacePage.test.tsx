@@ -149,7 +149,7 @@ describe("MarketplacePage — list panel", () => {
 
   it("shows the empty-detail state when no plugin is selected", () => {
     renderMarketplace();
-    expect(screen.getByText("Select a plugin to view details")).toBeInTheDocument();
+    expect(screen.getByText("Pick a plugin from the list to see what it installs.")).toBeInTheDocument();
   });
 
   describe("search", () => {
@@ -161,10 +161,14 @@ describe("MarketplacePage — list panel", () => {
       expect(screen.getByText("Data Lineage")).toBeInTheDocument();
     });
 
-    it("shows no-plugins-found when search matches nothing", () => {
+    it("names the search that matched nothing and offers to clear it", () => {
       renderMarketplace();
-      fireEvent.change(screen.getByPlaceholderText("Search plugins…"), { target: { value: "xyznotreal" } });
-      expect(screen.getByText("No plugins found")).toBeInTheDocument();
+      const search = screen.getByPlaceholderText("Search plugins…");
+      fireEvent.change(search, { target: { value: "xyznotreal" } });
+      expect(screen.getByText("No plugins match “xyznotreal”")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+      expect(search).toHaveValue("");
+      expect(screen.getByText("Research")).toBeInTheDocument();
     });
 
     it("filters case-insensitively", () => {
@@ -182,8 +186,8 @@ describe("MarketplacePage — list panel", () => {
   });
 
   describe("category filter", () => {
-    // "Code Quality" / "Research & Knowledge" text also appears as a
-    // per-row CategoryBadge, so queries target the filter pill specifically
+    // "Code Quality" / "Research & Knowledge" text also appears as the
+    // detail pane's CategoryBadge, so queries target the filter pill specifically
     // by role (the badges are <span>s with role="status", not buttons).
     it("renders category pills", () => {
       renderMarketplace();
@@ -261,7 +265,7 @@ describe("MarketplacePage — detail panel", () => {
       renderMarketplace();
       fireEvent.click(screen.getByText("Research").closest("button")!);
       fireEvent.click(screen.getByLabelText("Close detail panel"));
-      expect(screen.getByText("Select a plugin to view details")).toBeInTheDocument();
+      expect(screen.getByText("Pick a plugin from the list to see what it installs.")).toBeInTheDocument();
     });
   });
 

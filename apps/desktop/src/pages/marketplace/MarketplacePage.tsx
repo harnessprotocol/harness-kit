@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { X } from "lucide-react";
-import { Card, EmptyState, Input } from "@harness-kit/ui";
+import { Button, Card, EmptyState, Input } from "@harness-kit/ui";
 import type { MarketplaceCategory, MarketplacePlugin } from "@harness-kit/marketplace-data";
 import {
   getAllPlugins,
@@ -203,12 +203,27 @@ export default function MarketplacePage() {
                   <path d="M16.5 16.5L21 21" stroke="currentColor" strokeLinecap="round" />
                 </svg>
               }
-              title="No plugins found"
+              title={query.trim() ? `No plugins match “${query.trim()}”` : "No plugins match these filters"}
+              description={`The catalog has ${ALL_PLUGINS.length} plugins. Try a shorter word, or another category.`}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    setSelectedCategory("");
+                    setSelectedTag("");
+                  }}
+                >
+                  {query.trim() ? "Clear search" : "Clear filters"}
+                </Button>
+              }
             />
           )}
 
           {filtered.length > 0 && (
-            <div className="row-list">
+            // No outline around the list: rows separate by spacing and hover.
+            <div className="row-list" style={{ border: "none", boxShadow: "none", background: "transparent" }}>
               {filtered.map((plugin) => (
                 <button
                   key={plugin.slug}
@@ -224,12 +239,14 @@ export default function MarketplacePage() {
                   }}
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--fg-base)" }}>
+                    {/* Two lines per row: name and trust, then the description. */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                      <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--fg-base)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {plugin.name}
                       </span>
-                      <TrustBadge tier={plugin.security.trust} />
-                      <CategoryBadge name={getCategoryName(plugin.category)} />
+                      <span style={{ flexShrink: 0, display: "inline-flex" }}>
+                        <TrustBadge tier={plugin.security.trust} />
+                      </span>
                     </div>
                     {plugin.description && (
                       <p style={{
@@ -239,7 +256,6 @@ export default function MarketplacePage() {
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
-                        maxWidth: "280px",
                       }}>
                         {plugin.description}
                       </p>
@@ -275,7 +291,7 @@ export default function MarketplacePage() {
             justifyContent: "center",
           }}>
             <p style={{ fontSize: "13px", color: "var(--fg-subtle)" }}>
-              Select a plugin to view details
+              Pick a plugin from the list to see what it installs.
             </p>
           </div>
         ) : notFound || !detail ? (

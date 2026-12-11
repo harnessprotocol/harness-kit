@@ -102,6 +102,20 @@ describe("OnboardingPage", () => {
     expect(screen.getByText(/preview harness\.yaml/i)).toBeInTheDocument();
   });
 
+  it("does not claim the tools disagree when the scan found no conflict", async () => {
+    mockImportMachine.mockResolvedValue({
+      ...ONBOARDING_FIXTURE_RESULT,
+      provenance: { ...ONBOARDING_FIXTURE_RESULT.provenance, conflicts: [] },
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Here is what they share.")).toBeInTheDocument(), {
+      timeout: 3000,
+    });
+    expect(screen.queryByText(/they don.t agree/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("onboard-stats")).toHaveTextContent("no conflicts");
+  });
+
   it("shows the honest low-harness-count message instead of fake sprawl", async () => {
     mockImportMachine.mockResolvedValue(ONBOARDING_FIXTURE_LOW_COUNT);
     renderPage();

@@ -88,9 +88,10 @@ export default function App() {
             <Route path="fleet" element={<FleetRedirect />} />
 
             {/* Harness Manager */}
-            {/* AC-24: harness.yaml and Compile are tabs of one page. One route serves
-                both (`/harness/file` and `/harness/file/compile`) so switching tabs
-                keeps the page, and its unsaved edits, mounted. */}
+            {/* AC-24: harness.yaml and Compile are two views of one page, picked in
+                the sidebar under Profile. One route serves both (`/harness/file` and
+                `/harness/file/compile`) so switching keeps the page, and its unsaved
+                edits, mounted. */}
             <Route path="harness/file/*" element={<HarnessFilePage />} />
             <Route path="harness/plugins" element={<PluginsPage />} />
             <Route path="harness/plugins/:pluginName" element={<PluginExplorerPage />} />
