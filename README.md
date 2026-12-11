@@ -1,171 +1,278 @@
 <div align="center">
 
+<img src="website/app/icon.svg" alt="harness-kit" width="88" height="88">
+
 # harness-kit
 
-Portable configuration for AI coding tools.
+**One setup for every AI coding tool.**
 
-[![Harness Kit desktop app: one grid of every AI tool's config, copying an MCP server from Claude Code to Cursor, fixing drift against harness.yaml, then the profile editor and plugin marketplace (sample data)](docs/media/demo.gif)](docs/media/demo.mp4)
+See the MCP servers, skills and instructions each tool on your machine has, copy what one is missing, and keep them all in step from one `harness.yaml`.
+
+[![Release](https://img.shields.io/github/v/release/harnessprotocol/harness-kit?style=flat-square)](https://github.com/harnessprotocol/harness-kit/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/harnessprotocol/harness-kit/total?style=flat-square)](https://github.com/harnessprotocol/harness-kit/releases)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Node%2024%2B-lightgrey?style=flat-square)](#-getting-started)
+
+[Why](#why) · [Features](#features) · [Install](#-getting-started) · [Roadmap](#roadmap)
+
+[![The desktop app with sample data: the Machine grid, copying an MCP server from Claude Code to Grok Build, fixing drift against harness.yaml, then the profile editor and plugin marketplace](docs/media/demo.gif)](docs/media/demo.mp4)
 
 <sub>Sample data on a demo machine. Click for the MP4.</sub>
 
-[![Release](https://img.shields.io/github/v/release/harnessprotocol/harness-kit?style=flat-square)](https://github.com/harnessprotocol/harness-kit/releases)
-[![Validate](https://img.shields.io/github/actions/workflow/status/harnessprotocol/harness-kit/validate.yml?style=flat-square&label=validate)](https://github.com/harnessprotocol/harness-kit/actions/workflows/validate.yml)
-[![Build](https://img.shields.io/github/actions/workflow/status/harnessprotocol/harness-kit/build.yml?style=flat-square&label=build)](https://github.com/harnessprotocol/harness-kit/actions/workflows/build.yml)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square)](LICENSE)
-[![Plugins](https://img.shields.io/badge/plugins-17-8A2BE2?style=flat-square)](.claude-plugin/marketplace.json)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
+</div>
 
-Works with [Claude Code](https://claude.ai/claude-code) · [Grok Build](https://docs.grok.com/build) · [GitHub Copilot](https://github.com/features/copilot) · [Codex](https://openai.com/codex) · [OpenCode](https://opencode.ai) · [Devin](https://docs.devin.ai) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [Junie](https://www.jetbrains.com/junie/) · Antigravity · Zed · Cline · Goose · Kilo Code · Kiro · Qwen Code · Amp
+## Why
+
+Every AI coding tool keeps its MCP servers, skills, instructions and permissions in its own files and format. Set one up and the next tool starts from nothing, and the copies drift apart.
+
+**harness-kit reads them all, shows what differs, and writes one setup back to each tool in its own format.**
+
+<p align="center">
+  <img src="docs/media/readme/machine.png" alt="The Machine grid: one row per MCP server, skill and instruction file, one column per tool, with gaps and differences marked (sample data)" width="100%">
+</p>
+
+## Supported tools
+
+<div align="center">
+
+| Tool | Instructions | Skills | MCP servers | Permissions | Plugins |
+|:-----|:------------:|:------:|:-----------:|:-----------:|:-------:|
+| Claude Code | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Grok Build <sub>(formerly Cursor)</sub> | ✓ | ✓ | ✓ | — | — |
+| GitHub Copilot <sub>(VS Code)</sub> | ✓ | ✓ | ✓ | — | — |
+| OpenAI Codex | ✓ | ✓ | — | — | — |
+| OpenCode | ✓ | ✓ | ✓ | ✓ | — |
+| Devin <sub>(formerly Windsurf)</sub> | ✓ | ✓ | ✓ | — | — |
+| Gemini CLI | ✓ | ✓ | ✓ | — | — |
+| Junie | ✓ | ✓ | ✓ | — | — |
+| Grok Build CLI | ✓ | ✓ | ✓ | — | — |
+| Antigravity | ✓ | ✓ | ✓ | — | — |
+| Zed | ✓ | ✓ | ✓ | — | — |
+| Cline | ✓ | ✓ | — | — | — |
+| Goose | ✓ | ✓ | — | — | — |
+| Kilo Code | ✓ | ✓ | ✓ | — | — |
+| Kiro | ✓ | ✓ | ✓ | — | — |
+| Qwen Code | ✓ | ✓ | ✓ | — | — |
+| Amp | ✓ | ✓ | ✓ | — | — |
 
 </div>
 
-## 🧰 What is harness-kit?
+<sub>Each cell is what `harness compile` writes into a project. A **—** means:<br>
+**MCP servers:** the tool reads MCP servers only from its global config, so a project compile skips them.<br>
+**Permissions:** the allow and deny rules go into the tool's instruction file as text, which the tool does not enforce.<br>
+**Plugins:** the plugin's skills are written as skill files instead (see Skills).<br>
+Qwen Code reads `QWEN.md` by default; set `context.fileName` to include `AGENTS.md`. Hooks and subagents are not compiled for any tool yet.</sub>
 
-Every AI coding tool keeps its MCP servers, skills, instructions and permissions in its own files and format, so a setup built in one tool has to be rebuilt in the next, and the copies drift apart. harness-kit puts that setup in one `harness.yaml` and compiles it into each tool's native files.
+## Features
 
-- **See it all in one place.** The desktop app shows every server, skill, plugin and instruction file across your tools in one grid, with the gaps and differences marked.
-- **Copy what's missing.** Copy a server or skill from one tool to another, with a preview before anything is written.
-- **One file, 17 tools.** Compile `harness.yaml` into native config for Claude Code, Grok Build (formerly Cursor), Copilot, Codex, OpenCode, Devin (formerly Windsurf), Gemini CLI, Junie and nine more.
-- **Catch drift.** See which deployed files no longer match `harness.yaml`, fix them, or fail a pull request in CI.
-- **Port a whole setup.** Capture the config you already have and apply it to another tool or machine, with rollback.
-- **17 plugins.** Skills for code explanation, review, research and more, installed from the harness-kit marketplace for Claude Code.
+### 🔍 See it all
 
-## 📦 Install
+**Every server, skill, plugin and instruction file on your machine, in one grid.**
 
-**Skills & Plugins** (Claude Code):
+- One column per tool, one row per resource, grouped by kind.
+- Gaps and differences are marked in each cell and counted at the top.
+- Click a cell to see where each copy lives and how the copies differ, field by field.
+- Tools you don't have stay hidden until you choose **Show all**.
+
+<p align="center"><img src="docs/media/readme/differs.png" alt="A drawer listing where the github MCP server lives in four tools and the argument that differs between them (sample data)" width="100%"></p>
+
+### ➕ Copy what's missing
+
+**Fill a gap from a tool that already has it.**
+
+- Pick the source and target tool in the drawer.
+- See the exact `harness-kit sync` command before anything is written.
+- Apply it from the app, or copy the command or a prompt to run it yourself.
+- Files in your home folder are backed up to `~/.harness/backups/` first.
+
+<p align="center"><img src="docs/media/readme/copy.png" alt="Copying the postgres MCP server from Claude Code to Grok Build, with the sync command shown before applying (sample data)" width="100%"></p>
+
+### 📄 One file to 17 tools
+
+**Write your setup once in `harness.yaml` and compile it into each tool's native files.**
+
+- Instructions, skills, MCP servers and permissions, mapped per tool as in the table above.
+- Edit the YAML or the form beside it. The editor shows whether the file is valid.
+- With no project open, the app and CLI use `~/.harness/harness.yaml`. Open a project to use its committed `harness.yaml` as the team baseline.
+- Tools that share a file, such as `AGENTS.md` or `.mcp.json`, get one merged write.
+
+<p align="center"><img src="docs/media/readme/profile.png" alt="The Profile editor: harness.yaml on the left and a validated form on the right (sample data)" width="100%"></p>
+
+### 🩺 Drift and CI
+
+**Find every deployed file that no longer matches `harness.yaml`, then fix it or fail the pull request.**
+
+- The Drift view shows a diff and a fix for each file.
+- **Fix all** previews every change before it writes.
+- `harness check` exits 1 on drift. The GitHub Action runs it on each pull request and writes the drifted files to the job summary.
+
+<p align="center"><img src="docs/media/readme/drift.png" alt="The Drift view: AGENTS.md and CLAUDE.md each with a diff against harness.yaml and a Fix button (sample data)" width="100%"></p>
+
+### 🚚 Port a setup
+
+**Capture the config you already have and apply it to another tool or machine.**
+
+- `capture` reads your current native config into `harness.yaml`.
+- `apply` previews by default. Conflicts and unsupported pieces block the write until you choose.
+- `rollback` restores the state before the last apply.
+
+<!-- TODO(media): add a short terminal clip of capture, apply and rollback. Not recorded yet. -->
+
+```bash
+harness-kit capture --scope project
+harness-kit apply harness.yaml --target codex --yes
+harness-kit rollback --yes
+```
+
+### 🔌 Plugins
+
+**17 plugins for Claude Code, browsed and installed from the app or the CLI.**
+
+- Each plugin shows its security scan, version, license and related plugins.
+- Install to Claude Code from the app, or copy the `/plugin install` command.
+- Plugins are markdown and JSON. Nothing runs on install.
+
+<p align="center"><img src="docs/media/readme/marketplace.png" alt="The plugin marketplace with the explain plugin open, showing its security scan and install options (sample data)" width="100%"></p>
+
+## 📦 Getting Started
+
+<div align="center">
+
+[![Download latest release](https://img.shields.io/github/v/release/harnessprotocol/harness-kit?style=for-the-badge&label=Download%20latest%20release&color=0f7a45)](https://github.com/harnessprotocol/harness-kit/releases/latest)
+
+</div>
+
+| Platform | Desktop app | CLI |
+|:---------|:------------|:----|
+| macOS, Apple silicon | `HarnessKit-<version>-darwin-arm64.dmg` | `harness-kit-<version>-darwin-arm64.tar.gz` |
+| Any OS with Node.js 24+ | not available | `npm install -g @harnessprotocol/cli` |
+
+**macOS** (Homebrew):
+
+```bash
+brew tap harnessprotocol/tap
+brew install --cask harness-kit   # desktop app
+brew install harness-kit          # CLI
+```
+
+**Any OS** (npm, needs Node.js 24+):
+
+```bash
+npm install -g @harnessprotocol/cli
+```
+
+The CLI installs as both `harness-kit` and `harness`.
+
+<details>
+<summary>Manual install</summary>
+
+Download from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest):
+
+- **Desktop app:** open the `.dmg` and drag **Harness Kit.app** to `/Applications`. The app is not notarized, so right-click it and choose **Open** the first time.
+- **CLI:** unpack the `.tar.gz` and put the `harness-kit` binary on your `PATH`. It bundles its own Node.js.
+</details>
+
+<details>
+<summary>Nightly builds</summary>
+
+Built from the tip of `main` every day at midnight UTC. They may be unstable.
+
+```bash
+brew tap harnessprotocol/tap
+brew install harnessprotocol/tap/harness-kit-nightly          # CLI, installs as harness-kit-nightly
+brew install --cask harnessprotocol/tap/'harness-kit@nightly' # desktop app
+```
+</details>
+
+## Plugins
+
+Add the marketplace in Claude Code, then install a plugin:
+
 ```
 /plugin marketplace add harnessprotocol/harness-kit
-```
-
-**CLI** (`harness validate`, `compile`, `install`, `sync`, ...):
-```bash
-brew tap harnessprotocol/tap && brew install harness-kit
-# or: npm install -g @harnessprotocol/cli  # requires Node.js 24+
-```
-
-**Desktop App**:
-```bash
-brew tap harnessprotocol/tap  # skip if you already ran this above
-brew install --cask harness-kit
-```
-Or download the `.dmg` directly from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest) and drag **Harness Kit.app** to `/Applications`. Note: the app is not notarized — right-click and select **Open** on first launch.
-
-<details>
-<summary>Nightly builds (latest main, rebuilt daily — may be unstable)</summary>
-
-```bash
-brew tap harnessprotocol/tap  # skip if already added
-brew install harnessprotocol/tap/harness-kit-nightly          # CLI nightly → installs as harness-kit-nightly
-brew install --cask harnessprotocol/tap/'harness-kit@nightly' # desktop nightly
-```
-
-Nightly builds track the tip of `main` and are rebuilt every day at midnight UTC. Use them to get the latest features before a stable release — at the cost of stability guarantees.
-</details>
-
-<details>
-<summary>Fallback: install skills with script (no Node required)</summary>
-
-If your Claude Code build doesn't support the plugin marketplace:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install.sh | bash
-```
-
-Downloads skill files to `~/.claude/skills/` over HTTPS. The full plugin experience (scripts, hooks, agents) requires the marketplace install.
-</details>
-
-## ⚡ Quick Start
-
-Install `explain` — no dependencies, works in any codebase:
-
-```
 /plugin install explain@harness-kit
 ```
 
-Then try it:
+`explain` has no dependencies and works in any codebase:
 
 ```
-/explain src/auth/middleware.ts       # explain a specific file
-/explain the payment processing flow  # search the codebase for a concept
-/explain src/services/                # map a directory
+/explain src/auth/middleware.ts       # a file
+/explain the payment processing flow  # a concept
+/explain src/services/                # a directory
 ```
 
-Produces a layered explanation: summary, key components, how it connects, patterns, gotchas, and where to start if you need to change it.
-
-## 🔌 Plugins
-
-A few highlights to get started:
+It returns a summary, the key parts, how they connect, gotchas, and where to start a change.
 
 | Plugin | What it does | Try it |
 |--------|-------------|--------|
-| [`explain`](plugins/explain/skills/explain/README.md) | Layered code explanations for files, functions, directories, or concepts | `/explain src/auth/` |
-| [`research`](plugins/research/skills/research/README.md) | Process any source into a structured, compounding knowledge base | `/research https://...` |
+| [`explain`](plugins/explain/skills/explain/README.md) | Layered explanations of files, functions, directories or concepts | `/explain src/auth/` |
+| [`research`](plugins/research/skills/research/README.md) | Turn any source into a structured knowledge base that grows | `/research https://...` |
 | [`review`](plugins/review/skills/review/README.md) | Code review with severity labels and cross-file analysis | `/review` |
-| [`lineage`](plugins/lineage/skills/lineage/README.md) | Column-level data lineage through SQL, Kafka, Spark, and JDBC | `/lineage orders.amount` |
-| [`rubber-ducky`](plugins/rubber-ducky/skills/rubber-ducky/README.md) | Cross-model second opinion on your plans and code before you commit | `/rubber-ducky` |
+| [`lineage`](plugins/lineage/skills/lineage/README.md) | Column-level data lineage through SQL, Kafka, Spark and JDBC | `/lineage orders.amount` |
+| [`rubber-ducky`](plugins/rubber-ducky/skills/rubber-ducky/README.md) | A second opinion from another model on your plans and code | `/rubber-ducky` |
 
-> 📋 **[Browse all 17 plugins →](.claude-plugin/marketplace.json)** or run `/plugin marketplace browse harness-kit`
+[Browse all 17 plugins](.claude-plugin/marketplace.json) or run `/plugin marketplace browse harness-kit`.
 
-### 🌍 Community
+| Command | What it does |
+|---------|-------------|
+| `/harness-export` | Write `harness.yaml` from your current setup |
+| `/harness-import harness.yaml` | Pick what to install from a `harness.yaml` |
+| `/harness-setup` | Set up harness-kit with the CLI, with a preview before each write |
+| `/harness-compile` | Compile to native config for all 17 tools |
+| `/harness-sync` | Keep tool configs aligned |
+| `/harness-validate` | Validate a Harness Protocol profile |
+
+<details>
+<summary>Community plugin</summary>
 
 | Plugin | Author | What it does |
 |--------|--------|-------------|
-| [`superpowers`](https://github.com/obra/superpowers) | [Jesse Vincent](https://github.com/obra) | TDD, systematic debugging, brainstorming-before-coding, subagent delegation, git worktree isolation |
+| [`superpowers`](https://github.com/obra/superpowers) | [Jesse Vincent](https://github.com/obra) | TDD, systematic debugging, brainstorming before coding, subagent delegation, git worktree isolation |
 
 ```
 /plugin marketplace add obra/superpowers-marketplace
 /plugin install superpowers@obra
 ```
+</details>
 
-## 🔄 Port Your Whole Harness
+<details>
+<summary>Install skills without the marketplace</summary>
 
-Capture the native configuration you already use, reconcile it with personal, project, session, and organization policy, then apply it to any supported harness. Preview is the default; conflicts and unsupported capabilities block writes until you make an explicit choice.
+If your Claude Code build has no plugin marketplace, this script downloads the skill files to `~/.claude/skills/` over HTTPS. Scripts, hooks and agents need the marketplace install.
 
 ```bash
-harness-kit capture --scope project
-harness-kit capture --scope project --yes --force
+curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install.sh | bash
+```
+</details>
+
+## CLI
+
+```bash
+harness-kit capture --scope project                 # read current config into harness.yaml
 harness-kit reconcile harness.yaml --target all --json
 harness-kit apply harness.yaml --target codex --yes
 harness-kit rollback --yes
-```
 
-Repository-local skills can be promoted without moving them first: either pin their existing `owner/repo/path` source or package their declared files into a content-addressed capsule.
-
-```bash
-harness-kit skills discover
+harness-kit skills discover                         # find repository-local skills
 harness-kit skills promote ./skills/review --mode reference --yes
 harness-kit skills promote ./skills/review --mode capsule --scope personal --yes
 ```
 
-The organization workflow is currently a release preview pending managed and self-hosted contract certification. Enrolled devices use the same engine for staged updates: optional updates stay in preview, while a policy-mandated update applies without a second consent prompt, verifies convergence, reports health, and restores the prior transaction on failure.
+`promote` either pins a skill's existing `owner/repo/path` source or packs its files into a content-addressed capsule.
 
-```bash
-harness-kit auth login
-harness-kit org rollout-sync <organization-id> --target all
-```
-
-The existing plugin-oriented workflows remain available:
-
-| Command | What it does |
-|---------|-------------|
-| `/harness-export` | Write `harness.yaml` from your current setup |
-| `/harness-import harness.yaml` | Interactive wizard — pick what to install |
-| `/harness-setup` | Set up harness-kit with the CLI, with a preview before each write |
-| `/harness-compile` | Compile to native configs for all 17 supported targets |
-| `/harness-sync` | Keep supported tool configs aligned |
-| `/harness-validate` | Validate a Harness Protocol profile |
+Organization rollout (`harness-kit auth login`, `harness-kit org rollout-sync`) is a release preview. Enrolled devices get staged updates: optional ones stay in preview, while a policy-mandated one applies, checks the result, and restores the prior state on failure.
 
 <details>
-<summary>Shell fallback (no Claude Code required)</summary>
+<summary>Shell fallback (no Claude Code or Node.js)</summary>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
 ```
 
-See [`harness.yaml.example`](harness.yaml.example) for the config format. New captures use Harness Protocol v2; v1 profiles continue to parse, compile, and reconcile.
+See [`harness.yaml.example`](harness.yaml.example) for the format. New captures use Harness Protocol v2; v1 profiles still parse, compile and reconcile.
 </details>
 
-## ✅ Use in CI
+## Use in CI
 
 Fail a pull request when compiled config files no longer match `harness.yaml`:
 
@@ -177,7 +284,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: harnessprotocol/harness-kit@v0.13.1
+      - uses: harnessprotocol/harness-kit@v0.16.1
         with:
           target: claude-code,grok-build,agents-md
 ```
@@ -192,63 +299,38 @@ The step exits 1 on drift and writes a table of the drifted files to the job sum
 | `baseline` | none | Team baseline `harness.yaml` in the checkout (`status`). |
 | `cli-version` | the release version | npm version or dist-tag of the `harness-kit` npm package, for example `latest`. |
 
-## 🔒 Security & Privacy
+## 🔒 Security and privacy
 
-- **Local by default** — Harness Kit does not upload local source material. An enrolled organization may receive a client-redacted inventory of assignments, digests, target state, and drift; raw files, prompts, skill bodies, secret values, and environment contents are excluded on-device.
-- **Local state stays local** — reconciliation bases, ownership fingerprints, device assignments, backups, and rollback manifests live under a self-ignoring `.harness/` directory.
-- **Secrets stay out of config** — plugins declare environment variables they need (`requires.env` in `plugin.json`) with `required`, `optional`, and `sensitive` flags. Values live in your shell profile, direnv, or a secrets manager — never in checked-in files. Harness Kit does not persist, transmit, or log detected secret values.
-- **Plain text, fully inspectable** — plugins are markdown and JSON. No binaries, no background processes, no network calls on install. Scripts and hooks only run when you explicitly invoke a skill.
-- **Granular permissions** — tool-level allow/deny/ask, path-level write restrictions, and network host allowlists. All configurable per-project.
-- **Audit logging** — permission changes, secret access, and preset applications are logged with timestamps.
-- **Prompt injection detection** — the research plugin treats all external content as untrusted, scanning for injection attempts before processing.
+- **Local by default.** harness-kit does not upload your files. An enrolled organization may receive a redacted inventory of assignments, digests, target state and drift. Raw files, prompts, skill bodies, secret values and environment contents stay on the device.
+- **Local state stays local.** Reconciliation bases, ownership fingerprints, backups and rollback manifests live in a self-ignoring `.harness/` directory.
+- **Secrets stay out of config.** Plugins declare the environment variables they need (`requires.env` in `plugin.json`). Values live in your shell profile, direnv or a secrets manager. harness-kit does not store, send or log secret values.
+- **Plain text.** Plugins are markdown and JSON, with no binaries, background processes or network calls on install. Scripts and hooks run only when you invoke a skill.
+- **Previews before writes.** Copies, compiles and drift fixes show what will change first. The desktop app has no shell access.
+- **Permissions you control.** Tool-level allow, deny and ask, path-level write limits and network host allowlists, per project. Security presets list any deny rule they would remove.
+- **Audit log.** Permission changes, secret access and preset applications are logged with timestamps.
 
-See the [Secrets Management guide](website/content/docs/guides/secrets-management.md) for setup with 1Password, direnv, Google Secret Manager, and CI environments.
+See the [secrets management guide](website/content/docs/guides/secrets-management.md) for 1Password, direnv, Google Secret Manager and CI.
 
-## 🖥️ Desktop App
+## Docs
 
-A Tauri desktop app that shows what each AI coding tool on your machine has configured, and lets you copy a missing piece from one tool to another. It reads local files. No external service is needed.
+- [FAQ](docs/FAQ.md)
+- [Plugins vs. skills](docs/plugins-vs-skills.md): why everything ships as a plugin
+- [Claude conventions](docs/claude-md-conventions.md): organizing `CLAUDE.md`, `AGENT.md` and `SOUL.md`
+- [Understanding agents](https://harnessprotocol.ai/docs/concepts/agents)
+- [Harness Protocol spec](https://harnessprotocol.ai): the full per-tool mapping
 
-- **Machine** is the home screen. A grid lists every MCP server, skill, instruction file and plugin across the tools it finds, with one column per tool. Click a cell to open a drawer that shows where the resource lives, how copies differ, and a copy action from one tool to another. Tools that are not installed are hidden until you choose "Show all".
-- **Drift** is a view inside Machine. It compares your `harness.yaml` with the files compiled from it, shows a diff for each item, and previews a fix before writing anything.
-- **Profile** edits `harness.yaml` and compiles it into a project. With no project chosen, Profile and Compile use your personal `~/.harness/harness.yaml` (the CLI uses the same file; `~/.claude/harness.yaml` is read only if that is absent). With a project chosen in the title bar, they use that project's committed `harness.yaml` as the team baseline.
-- **Claude Code** holds the editors for that tool: Instructions, MCP servers, Plugins, Hooks, Permissions, and Usage (sessions, tool calls and tokens read from `~/.claude`).
-- **Marketplace** browses the plugin catalog.
-- **Settings** holds preferences, secrets and the activity log.
-- **Comparator** runs the same prompt across tools side by side. It is off until you turn it on in Settings under Labs.
+## Roadmap
 
-How it handles your files:
+- A hosted plugin index, so anyone can publish and find harness-kit plugins.
+- Signed and notarized desktop builds.
+- More tools, plus hooks and subagents in the compiler.
 
-- Copies, Compile and Drift fixes show a preview before they write. Backups and rollback points for files in your home folder go to `~/.harness/backups/`, and for a project to that project's `.harness/backups/`.
-- The app has no shell access. Folder choices, plugin imports and exports use native dialogs.
-- Security presets merge into your permissions and list any deny rule they would remove before writing.
-- Dialogs trap focus and return it on close, menus work from the keyboard, and text colors meet WCAG AA contrast.
+## Contributing
 
-To build or run it, see [CONTRIBUTING.md](CONTRIBUTING.md) (`pnpm dev:desktop`). Design rules are in [`apps/desktop/DESIGN.md`](apps/desktop/DESIGN.md). The desktop app is a separate product from the plugin marketplace.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for plugin guidelines, skill conventions and the PR process. To run the desktop app locally, use `pnpm dev:desktop`. Its design rules are in [`apps/desktop/DESIGN.md`](apps/desktop/DESIGN.md).
 
-## 🌐 Cross-Platform
+Questions: [contact@harnesskit.ai](mailto:contact@harnesskit.ai). Security reports: [security@harnesskit.ai](mailto:security@harnesskit.ai) (see [SECURITY.md](SECURITY.md)).
 
-- **Claude Code** — native plugin marketplace support
-- **Grok Build** (formerly Cursor) — SKILL.md files work as prompt instructions; `/harness-compile` generates native config
-- **GitHub Copilot** — reads `CLAUDE.md` natively via `chat.useClaudeMdFile`
-
-See the [Harness Protocol spec](https://harnessprotocol.ai) for the full cross-platform target mapping.
-
-## 📚 Docs
-
-- **[FAQ](docs/FAQ.md)** — What is this, why do I need it, how does it work
-- **[Plugins vs. Skills](docs/plugins-vs-skills.md)** — Why everything ships as a plugin, even when it's just a prompt
-- **[Claude Conventions](docs/claude-md-conventions.md)** — Organizing `CLAUDE.md`, `AGENT.md`, and `SOUL.md` with separation of concerns
-- **[Understanding Agents](https://harnessprotocol.ai/docs/concepts/agents)** — AGENT.md, custom subagents, and "AI agent" disambiguation
-
-## 🤝 Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for plugin guidelines, skill conventions, and PR process.
-
-## 📬 Contact
-
-- **General** — [contact@harnesskit.ai](mailto:contact@harnesskit.ai)
-- **Security** — [security@harnesskit.ai](mailto:security@harnesskit.ai) (see [SECURITY.md](SECURITY.md))
-
-## 📄 License
+## License
 
 [Apache 2.0](LICENSE)
