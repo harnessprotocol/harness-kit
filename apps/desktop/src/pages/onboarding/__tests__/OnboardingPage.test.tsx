@@ -140,6 +140,9 @@ describe("OnboardingPage", () => {
 
     await user.click(screen.getByRole("button", { name: /^continue$/i }));
     expect(await screen.findByText(/nothing is written until you confirm/i)).toBeInTheDocument();
+    // No count here: the Machine grid above counts installed tools, which this
+    // step's importer count would contradict.
+    expect(screen.getByText(/one source of truth for the tools we found/i)).toBeInTheDocument();
     expect(mockWriteHarnessFile).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: /^write harness\.yaml$/i }));
