@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { SiteNav } from '@/components/site/SiteNav';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { MarketplaceBrowser } from '@/components/marketplace/MarketplaceBrowser';
@@ -69,6 +70,12 @@ export default function MarketplacePage() {
           </div>
 
           <SupportedAgents />
+
+          <p className="mt-6">
+            <Link href="/marketplace/discover" className="rounded-full bg-fd-primary/15 px-4 py-2 text-sm text-fd-foreground no-underline transition-colors hover:bg-fd-primary/25">
+              Browse the public index
+            </Link>
+          </p>
         </div>
       </section>
 
