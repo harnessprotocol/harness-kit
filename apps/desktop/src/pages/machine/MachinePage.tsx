@@ -286,7 +286,8 @@ export default function MachinePage() {
       <FirstHarnessStep
         toolCount={
           inventory
-            ? inventory.surfaces.filter((surface) => surface.detected || surface.resourceCount > 0).length
+            ? // The columns the grid shows by default: installed tools.
+            inventory.surfaces.filter((surface) => surface.detected).length
             : null
         }
       />
