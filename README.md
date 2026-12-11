@@ -43,9 +43,10 @@ It finds the AI coding tools on your machine, shows what each holds and where th
 /plugin marketplace add harnessprotocol/harness-kit
 ```
 
-**CLI** (`harness validate`, `compile`, `install`, `sync`, ...):
+**CLI** (`harness validate`, `compile`, `install`, `sync`, ...) for macOS and Linux:
 ```bash
 brew tap harnessprotocol/tap && brew install harness-kit
+# or: curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install-cli.sh | sh
 # or: npm install -g @harnessprotocol/cli  # requires Node.js 24+
 ```
 
@@ -54,7 +55,9 @@ brew tap harnessprotocol/tap && brew install harness-kit
 brew tap harnessprotocol/tap  # skip if you already ran this above
 brew install --cask harness-kit
 ```
-Or download the `.dmg` directly from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest) and drag **Harness Kit.app** to `/Applications`. Note: the app is not notarized — right-click and select **Open** on first launch.
+Or download the `.dmg` directly from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest) and drag **Harness Kit.app** to `/Applications`. Note: the app is not notarized — right-click and select **Open** on first launch. The macOS build is Apple silicon only.
+
+On Linux, download the `.AppImage` or `.deb` for your CPU (`linux-x64` or `linux-arm64`) from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest).
 
 <details>
 <summary>Nightly builds (latest main, rebuilt daily — may be unstable)</summary>

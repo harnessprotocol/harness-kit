@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 0 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check everything, but do not publish the nightly release or update the tap
+        type: boolean
+        default: false
 
 concurrency:
   group: nightly
@@ -13,121 +18,27 @@ permissions:
   contents: read
 
 jobs:
+  # darwin-arm64, darwin-x64, linux-x64, linux-arm64.
   build-cli-standalone:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    uses: ./.github/workflows/build-cli-standalone.yml
+    with:
+      label: nightly
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace dependencies
-        run: |
-          pnpm --filter @harness-kit/shared build
-          pnpm --filter @harness-kit/core build
-          pnpm --filter @harness-kit/exchange build
-
-      - name: Build standalone bundle
-        working-directory: apps/cli
-        run: pnpm tsup --config tsup.config.standalone.ts
-
-      - name: Create Node SEA blob
-        working-directory: apps/cli
-        run: node --experimental-sea-config sea-config.json
-
-      - name: Download official Node binary for SEA injection
-        run: |
-          NODE_VERSION="$(node -p process.version)"  # same Node that built the blob
-          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-darwin-arm64.tar.gz" \
-            -o /tmp/node-dist.tar.gz
-          tar -xzf /tmp/node-dist.tar.gz -C /tmp "node-${NODE_VERSION}-darwin-arm64/bin/node"
-          mv "/tmp/node-${NODE_VERSION}-darwin-arm64/bin/node" /tmp/node-sea-base
-
-      - name: Inject blob into Node binary
-        working-directory: apps/cli
-        run: |
-          cp /tmp/node-sea-base dist/harness-kit
-          codesign --remove-signature dist/harness-kit
-          npx postject dist/harness-kit NODE_SEA_BLOB dist/sea-prep.blob \
-            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 \
-            --macho-segment-name NODE_SEA
-          codesign --sign - dist/harness-kit
-
-      - name: Smoke test standalone binary
-        working-directory: apps/cli
-        run: ./dist/harness-kit --version
-
-      - name: Package standalone binary
-        working-directory: apps/cli
-        run: |
-          cp dist/harness-kit harness-kit
-          tar -czf harness-kit-nightly-darwin-arm64.tar.gz harness-kit
-          rm harness-kit
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli-standalone-darwin-arm64
-          path: apps/cli/harness-kit-nightly-darwin-arm64.tar.gz
-          retention-days: 1
-
+  # darwin-arm64 DMG; linux-x64 and linux-arm64 AppImage and .deb, each
+  # launched under Xvfb before upload.
   build-desktop:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      label: nightly
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-
-      - name: Verify Rust toolchain
-        run: rustup show && cargo --version
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - uses: ./.github/actions/prepare-desktop-frontend
-
-      - name: Build desktop app
-        run: |
-          cargo --version
-          pnpm --filter harness-kit-desktop tauri build
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ""
-
-      - name: Locate and rename DMG
-        id: dmg
-        run: |
-          DMG=$(find apps/desktop/src-tauri/target/release/bundle -name "*.dmg" | head -1)
-          if [[ -z "$DMG" ]]; then
-            echo "::error::No .dmg found after tauri build"
-            exit 1
-          fi
-          cp "$DMG" "HarnessKit-nightly-darwin-arm64.dmg"
-          echo "path=HarnessKit-nightly-darwin-arm64.dmg" >> "$GITHUB_OUTPUT"
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-darwin-arm64
-          path: ${{ steps.dmg.outputs.path }}
-          retention-days: 1
+  check-homebrew:
+    needs: [build-cli-standalone]
+    uses: ./.github/workflows/check-homebrew-formula.yml
+    with:
+      label: nightly
+      version: '00000000'
+      formula: harness-kit-nightly
+      binary: harness-kit-nightly
 
   # AC-60. tauri-driver has no macOS WebKit driver, so the app cannot be driven by
   # WebDriver here. Two checks stand in: (1) the real tauri.conf.json, capability file
@@ -185,30 +96,30 @@ jobs:
           cat "$RUNNER_TEMP/app.log"
 
   publish:
-    needs: [build-cli-standalone, build-desktop]
+    needs: [build-cli-standalone, build-desktop, check-homebrew]
+    if: github.event_name == 'schedule' || !inputs.dry_run
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download CLI standalone artifact
+      - name: Download CLI and desktop artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: cli-standalone-darwin-arm64
+          pattern: '{cli-standalone,desktop}-*'
+          merge-multiple: true
+          path: assets
 
-      - name: Download desktop artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-darwin-arm64
-
-      - name: Compute SHA256 checksums
+      - name: Write SHA256SUMS
         id: sha
+        working-directory: assets
         run: |
-          CLI_SHA=$(sha256sum harness-kit-nightly-darwin-arm64.tar.gz | awk '{print $1}')
-          DMG_SHA=$(sha256sum HarnessKit-nightly-darwin-arm64.dmg | awk '{print $1}')
-          echo "cli_sha=$CLI_SHA" >> "$GITHUB_OUTPUT"
-          echo "dmg_sha=$DMG_SHA" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          # Launch screenshots are CI evidence, not release assets.
+          rm -f ./*.png
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
           echo "date=$(date +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
       - name: Publish rolling nightly release
@@ -225,8 +136,7 @@ jobs:
             --notes "Automated nightly build from \`main\`. Commit: [\`${SHA:0:7}\`](https://github.com/harnessprotocol/harness-kit/commit/$SHA)" \
             --prerelease \
             --target main \
-            harness-kit-nightly-darwin-arm64.tar.gz \
-            HarnessKit-nightly-darwin-arm64.dmg
+            assets/*
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -236,8 +146,6 @@ jobs:
           # command embeds it in the cloned tap's .git/config and in process args.
           TAP_PAT: ${{ secrets.TAP_PAT }}
           DATE: ${{ steps.sha.outputs.date }}
-          CLI_SHA: ${{ steps.sha.outputs.cli_sha }}
-          DMG_SHA: ${{ steps.sha.outputs.dmg_sha }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -256,22 +164,15 @@ jobs:
           fi
 
           git clone "$TAP_URL" tap
-          cd tap
 
           # Formula: harness-kit-nightly (no @ -- Homebrew only supports @ with numeric versions)
-          cp ../homebrew/Formula/harness-kit-nightly.rb Formula/harness-kit-nightly.rb
-          sed -i "s/version \"[^\"]*\"/version \"${DATE}\"/" Formula/harness-kit-nightly.rb
-          sed -i "s/sha256 \"[^\"]*\"/sha256 \"${CLI_SHA}\"/" Formula/harness-kit-nightly.rb
-
           # Cask: harness-kit@nightly (@ works fine for casks)
-          cp ../homebrew/Casks/harness-kit-nightly.rb "Casks/harness-kit@nightly.rb"
-          sed -i "s/version \"[^\"]*\"/version \"${DATE}\"/" "Casks/harness-kit@nightly.rb"
-          awk -v sha="$DMG_SHA" '
-            /^  sha256 "/ && !replaced { sub(/"[^"]*"/, "\"" sha "\""); replaced=1 }
-            { print }
-          ' "Casks/harness-kit@nightly.rb" > "Casks/harness-kit@nightly.rb.tmp"
-          mv "Casks/harness-kit@nightly.rb.tmp" "Casks/harness-kit@nightly.rb"
+          cp homebrew/Formula/harness-kit-nightly.rb tap/Formula/harness-kit-nightly.rb
+          cp homebrew/Casks/harness-kit-nightly.rb "tap/Casks/harness-kit@nightly.rb"
+          bash scripts/stamp-homebrew.sh --version "$DATE" --label nightly --assets assets \
+            --formula tap/Formula/harness-kit-nightly.rb --cask "tap/Casks/harness-kit@nightly.rb"
 
+          cd tap
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/harness-kit-nightly.rb "Casks/harness-kit@nightly.rb"
@@ -281,7 +182,7 @@ jobs:
   # A scheduled workflow fails where nobody is looking — this one was red for
   # four nights before anyone noticed. Surface it as an issue instead.
   report-failure:
-    needs: [build-cli-standalone, build-desktop, real-app-smoke, publish]
+    needs: [build-cli-standalone, build-desktop, check-homebrew, real-app-smoke, publish]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

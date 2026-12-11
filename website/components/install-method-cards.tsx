@@ -26,7 +26,7 @@ const methods = [
     icon: <MonitorIcon />,
     title: 'Desktop App',
     description: 'A native app that shows what each AI coding tool on your machine has configured and copies missing pieces between them.',
-    tags: ['Homebrew Cask', 'DMG'],
+    tags: ['Homebrew Cask', 'DMG', 'AppImage', '.deb'],
     href: '#desktop-app',
     featured: true,
   },
