@@ -1,6 +1,7 @@
 import { stringify as stringifyYaml } from "yaml";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessConfig, HarnessPermissions, McpServer } from "../types.js";
+import type { ImportProjectResult } from "./types.js";
 import type { SurfaceDescriptor } from "../surfaces/types.js";
 import { SURFACES } from "../surfaces/registry.js";
 import { computeMachineInventory, type MachineInventory } from "../observe/machine-inventory.js";
@@ -153,4 +154,25 @@ export async function importFromInventory(
   };
 
   return { inventory, harnessConfig, harnessYaml: stringifyYaml(harnessConfig, { lineWidth: 0 }) };
+}
+
+/**
+ * AC-56: a first-run harness.yaml takes its MCP servers and permissions from
+ * the machine inventory (the grid's data), not from the per-adapter scan. The
+ * scan still supplies the sections the inventory does not cover
+ * (instructions, skills); its own `mcp-servers` and `permissions` are
+ * replaced, never merged, so the file cannot list a server the grid does not.
+ * Shared by desktop onboarding and `harness-kit start`.
+ */
+export function withInventorySections(
+  scan: ImportProjectResult,
+  inventoryConfig: HarnessConfig,
+): ImportProjectResult {
+  const { "mcp-servers": _scanServers, permissions: _scanPermissions, ...rest } = scan.harnessConfig;
+  const harnessConfig: HarnessConfig = {
+    ...rest,
+    ...(inventoryConfig["mcp-servers"] ? { "mcp-servers": inventoryConfig["mcp-servers"] } : {}),
+    ...(inventoryConfig.permissions ? { permissions: inventoryConfig.permissions } : {}),
+  };
+  return { ...scan, harnessConfig, harnessYaml: stringifyYaml(harnessConfig, { lineWidth: 0 }) };
 }

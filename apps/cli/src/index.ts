@@ -8,6 +8,7 @@ import { detectCommand } from "./commands/detect.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { initCommand, initSkillCommand } from "./commands/init.js";
 import { scanCommand } from "./commands/scan.js";
+import { startCommand } from "./commands/start.js";
 import { syncCommand } from "./commands/sync.js";
 import { importCommand } from "./commands/import.js";
 import { statusCommand } from "./commands/status.js";
@@ -82,6 +83,24 @@ attachTelemetryHook(program, () => {
     stderr: (s) => process.stderr.write(s),
   });
 });
+
+program
+  .command("start")
+  .description("Scan the AI coding tools on this machine and offer to write one harness.yaml from them")
+  .option("--yes", "Write ~/.harness/harness.yaml without asking")
+  .option("--json", "Output a machine-readable report (never prompts)")
+  .addHelpText(
+    "after",
+    `
+Running harness-kit with no command does the same thing.
+
+Examples:
+  npx @harnessprotocol/cli          Scan, preview, and ask before writing
+  harness-kit start --yes           Write without asking`,
+  )
+  .action(async (flags) => {
+    await startCommand(flags);
+  });
 
 program
   .command("validate")
@@ -618,7 +637,17 @@ for (const [name, description] of [
     });
 }
 
-program.addHelpText('after', '\nDocs: https://harnesskit.ai/docs\n');
+// No command: the first-run scan. Set after every subcommand exists, because
+// subcommands copy the parent's settings when created and must keep rejecting
+// stray arguments.
+program.allowExcessArguments(true).action(async (_flags, command: Command) => {
+  if (command.args.length > 0) {
+    command.error(`error: unknown command '${command.args[0]}'. See harness-kit --help.`);
+  }
+  await startCommand();
+});
+
+program.addHelpText('after', '\nRun harness-kit with no command to scan your AI coding tools.\nDocs: https://harnesskit.ai/docs\n');
 
 /** Wait for the telemetry send, never longer than the cap. maybeSendTelemetry cannot reject. */
 async function waitForTelemetry(): Promise<void> {

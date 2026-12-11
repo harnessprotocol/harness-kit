@@ -47,25 +47,35 @@ const ENV_VAR_PATTERNS = [
   /ENV\s*\[\s*['"]([A-Z_][A-Z0-9_]*)['"]]/g,
 ];
 
+// Substrings of names that hold a secret. Vendor prefixes (GITHUB_, AWS_) are left out on
+// purpose: GITHUB_WORKSPACE and AWS_REGION are settings, not credentials.
 const SENSITIVE_ENV_VARS = [
   "API_KEY",
+  "APIKEY",
+  "_KEY",
   "SECRET",
   "TOKEN",
   "PASSWORD",
-  "PRIVATE_KEY",
-  "AWS_",
-  "GITHUB_",
-  "SLACK_",
-  "OPENAI_",
-  "ANTHROPIC_",
+  "PASSWD",
+  "_PASS",
+  "WEBHOOK",
+  "CREDENTIAL",
 ];
+
+// A variable name containing one of the above. Bounded, so it stays linear.
+const SECRET_NAME = String.raw`[A-Z0-9_]{0,64}?(?:${SENSITIVE_ENV_VARS.join("|")})`;
+// `$TOKEN`, `${TOKEN}`, `$env:TOKEN`.
+const SHELL_SECRET = String.raw`\$(?:env:)?\{?${SECRET_NAME}`;
+// A secret from the environment, or the whole of `process.env`.
+const NODE_SECRET = String.raw`process\.env(?:\.${SECRET_NAME}|\[\s{0,5}['"]${SECRET_NAME}|(?![.\[\w]))`;
 
 const SUSPICIOUS_SCRIPT_PATTERNS: Array<{
   pattern: RegExp;
   reason: string;
   severity?: SecurityFindingSeverity;
 }> = [
-  { pattern: /eval\s*\(/gi, reason: "Dynamic code evaluation (eval)", severity: "critical" as SecurityFindingSeverity },
+  // Not `run_eval(`, `model.eval()` or `page.$eval(`: only the global or builtin eval.
+  { pattern: /(?:(?<![\w$.])|(?<=\b(?:window|globalThis|self|builtins|__builtins__)\.))eval\s*\(/gi, reason: "Dynamic code evaluation (eval)", severity: "critical" as SecurityFindingSeverity },
   // Negative lookbehind excludes regex .exec() calls (e.g. /foo/.exec(str))
   { pattern: /(?<!\.)\bexec\s*\(/gi, reason: "Command execution (exec)" },
   // `os.system(` (Python) or a bare `system(` call — but NOT `platform.system()`,
@@ -295,7 +305,9 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
   // Check for sensitive environment variables
   for (const [varName, lineNumbers] of envVars.entries()) {
     if (isSensitiveEnvVar(varName)) {
-      const severity: SecurityFindingSeverity = "critical";
+      // Reading a secret is normal for a tool that calls an API. Sending one is the
+      // critical case, matched separately below.
+      const severity: SecurityFindingSeverity = "warning";
       const lines = lineNumbers.join(", ");
 
       findings.push(
@@ -316,11 +328,11 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
   const exfiltrationPatterns = [
     // Bounded gaps: an unbounded `.*` rescans the rest of the line per match, which is
     // quadratic on a long minified line full of `curl`.
-    /fetch.{0,500}process\.env/gi,
-    /curl.{0,500}\$[A-Z_]/gi,
-    /wget.{0,500}\$[A-Z_]/gi,
-    /requests\.(get|post).{0,500}os\.getenv/gi,
+    new RegExp(String.raw`fetch.{0,500}${NODE_SECRET}`, "gi"),
+    new RegExp(String.raw`\b(?:curl|wget)\b.{0,500}${SHELL_SECRET}`, "gi"),
+    new RegExp(String.raw`requests\.(get|post).{0,500}os\.(?:getenv\s{0,5}\(\s{0,5}['"]${SECRET_NAME}|environ)`, "gi"),
   ];
+
 
   for (const pattern of exfiltrationPatterns) {
     let match;

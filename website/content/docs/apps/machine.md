@@ -8,6 +8,11 @@ Machine is the home screen of the desktop app (`Cmd+1`). It reads the config eac
 coding tool keeps on your machine and lays it out in one grid, so you can see where
 tools disagree and copy a missing piece from one to another.
 
+On first launch the app opens here and scans straight away. Until you have a
+`harness.yaml`, a **Next step** note above the grid offers **Create harness.yaml**: it
+builds the file from what the grid found and shows it to you before anything is
+written. **Not now** hides the note.
+
 ## The grid
 
 Rows are resources, grouped by kind: MCP servers, skills, instructions, plugins and

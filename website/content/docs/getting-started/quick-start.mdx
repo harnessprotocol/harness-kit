@@ -9,6 +9,44 @@ Don't start from a blank `harness.yaml`. Point harness-kit at the AI tool config
 
 <Steps>
 <Step>
+### See what your tools hold
+
+One command, no install (Node.js 24 or later):
+
+```bash
+npx @harnessprotocol/cli
+```
+
+It reads the user-level config of every AI coding tool on your machine, counts what each one holds, and lists where they differ:
+
+```
+Found 3 tools
+
+               MCP servers  Skills  Instructions  Permissions
+  Claude Code            2       1             1            1
+  OpenAI Codex           2       0             1            0
+  Grok Build             1       0             0            0
+
+Where they differ
+
+  3 gaps: set up in one tool, missing in another
+    mcp-server postgres  in Claude Code; missing in OpenAI Codex, Grok Build
+    ...
+
+  1 difference: same name, different settings
+    mcp-server github  across Claude Code, Grok Build: args[2]
+
+One harness.yaml for all of them  ~/.harness/harness.yaml
+  3 MCP servers   github, linear, postgres
+  permissions     1 allow, 1 deny
+
+? Write ~/.harness/harness.yaml?  Write it / Show the whole file first / Not now
+```
+
+Nothing is written until you choose **Write it**, and an existing `harness.yaml` is never replaced. `harness-kit start` does the same once the CLI is installed; add `--yes` to write without the prompt or `--json` for a report.
+</Step>
+
+<Step>
 ### Install the CLI
 
 ```bash
@@ -19,9 +57,9 @@ See [Installation](/docs/getting-started/installation) for npm, binary, and nigh
 </Step>
 
 <Step>
-### Import your existing setup
+### Import a project's setup
 
-Run this from any project that already has a Claude Code, Grok Build, Copilot, opencode, pi, or AGENTS.md config:
+The first step built your personal profile from user-level config. For a project's own `harness.yaml`, run this from any project that already has a Claude Code, Grok Build, Copilot, opencode, pi, or AGENTS.md config:
 
 ```bash
 harness import

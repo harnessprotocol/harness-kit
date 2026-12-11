@@ -11,7 +11,7 @@ See the MCP servers, skills and instructions each tool on your machine has, copy
 [![Release](https://img.shields.io/github/v/release/harnessprotocol/harness-kit?style=flat-square)](https://github.com/harnessprotocol/harness-kit/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/harnessprotocol/harness-kit/total?style=flat-square)](https://github.com/harnessprotocol/harness-kit/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Node%2024%2B-lightgrey?style=flat-square)](#-getting-started)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Node%2024%2B-lightgrey?style=flat-square)](#-getting-started)
 
 [Why](#why) · [Features](#features) · [Install](#-getting-started) · [Roadmap](#roadmap)
 
@@ -144,16 +144,35 @@ harness-kit rollback --yes
 
 | Platform | Desktop app | CLI |
 |:---------|:------------|:----|
-| macOS, Apple silicon | `HarnessKit-<version>-darwin-arm64.dmg` | `harness-kit-<version>-darwin-arm64.tar.gz` |
+| macOS, Apple silicon | `HarnessKit-v<version>-darwin-arm64.dmg` | `harness-kit-v<version>-darwin-arm64.tar.gz` |
+| macOS, Intel | not available | `harness-kit-v<version>-darwin-x64.tar.gz` |
+| Linux, x64 | `HarnessKit-v<version>-linux-x64.AppImage`<br>`HarnessKit-v<version>-linux-x64.deb` | `harness-kit-v<version>-linux-x64.tar.gz` |
+| Linux, arm64 | `HarnessKit-v<version>-linux-arm64.AppImage`<br>`HarnessKit-v<version>-linux-arm64.deb` | `harness-kit-v<version>-linux-arm64.tar.gz` |
 | Any OS with Node.js 24+ | not available | `npm install -g @harnessprotocol/cli` |
 
-**macOS** (Homebrew):
+Each release also has a `SHA256SUMS` file.
+
+**Try it first** (Node.js 24+). It scans your tools and shows what each holds, and writes nothing until you say yes:
+
+```bash
+npx @harnessprotocol/cli
+```
+
+**macOS**:
 
 ```bash
 brew tap harnessprotocol/tap
-brew install --cask harness-kit   # desktop app
+brew install --cask harness-kit   # desktop app, Apple silicon
 brew install harness-kit          # CLI
 ```
+
+**Linux**: download the `.AppImage` or `.deb` for your CPU from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest), then install the CLI:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install-cli.sh | sh
+```
+
+The script works on macOS too. It picks the build for your OS and CPU, checks it against `SHA256SUMS`, and installs to `~/.local/bin` (set `HARNESS_KIT_INSTALL_DIR` to change it). Homebrew on Linux also works: `brew install harnessprotocol/tap/harness-kit`.
 
 **Any OS** (npm, needs Node.js 24+):
 
@@ -168,7 +187,8 @@ The CLI installs as both `harness-kit` and `harness`.
 
 Download from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest):
 
-- **Desktop app:** open the `.dmg` and drag **Harness Kit.app** to `/Applications`. The app is not notarized, so right-click it and choose **Open** the first time.
+- **macOS app:** open the `.dmg` and drag **Harness Kit.app** to `/Applications`. The app is not notarized, so right-click it and choose **Open** the first time.
+- **Linux app:** run `sudo apt install ./HarnessKit-v<version>-linux-<cpu>.deb`, or make the `.AppImage` executable (`chmod +x`) and run it.
 - **CLI:** unpack the `.tar.gz` and put the `harness-kit` binary on your `PATH`. It bundles its own Node.js.
 </details>
 
@@ -180,7 +200,13 @@ Built from the tip of `main` every day at midnight UTC. They may be unstable.
 ```bash
 brew tap harnessprotocol/tap
 brew install harnessprotocol/tap/harness-kit-nightly          # CLI, installs as harness-kit-nightly
-brew install --cask harnessprotocol/tap/'harness-kit@nightly' # desktop app
+brew install --cask harnessprotocol/tap/'harness-kit@nightly' # desktop app, Apple silicon
+```
+
+Or install the nightly CLI with the script on macOS or Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install-cli.sh | HARNESS_KIT_VERSION=nightly sh
 ```
 </details>
 

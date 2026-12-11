@@ -25,6 +25,7 @@ import {
 import { MACHINE_VIEW_PANEL_ID, MachineViewToggle, machineViewTabId } from "./MachineViewToggle";
 import { useMachineView } from "./useMachineView";
 import { RowDrawer } from "./RowDrawer";
+import { FirstHarnessStep } from "./FirstHarnessStep";
 import DriftPage from "../drift/DriftPage";
 
 /**
@@ -281,6 +282,15 @@ export default function MachinePage() {
           Team baseline not shown: this project&apos;s harness.yaml could not be read ({teamBaseline.message}).
         </div>
       )}
+
+      <FirstHarnessStep
+        toolCount={
+          inventory
+            ? // The columns the grid shows by default: installed tools.
+            inventory.surfaces.filter((surface) => surface.detected).length
+            : null
+        }
+      />
 
       {inventory && (
         <MachineSummary

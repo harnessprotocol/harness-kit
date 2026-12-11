@@ -1,0 +1,195 @@
+name: Build desktop app
+
+# Reusable: builds the Tauri desktop app for every supported platform. Called by
+# release.yml and nightly.yml so the two cannot drift.
+#
+# Uploads one artifact per target, named desktop-<target>:
+#   darwin-arm64  HarnessKit-<label>-darwin-arm64.dmg
+#   linux-*       HarnessKit-<label>-linux-*.AppImage and HarnessKit-<label>-linux-*.deb
+#
+# Linux bundles build on Ubuntu 22.04 so they run on glibc 2.35 and later.
+# Each Linux build is launched under Xvfb (both the installed .deb and the
+# AppImage) and must show its main window; a screenshot is uploaded as
+# desktop-<target>-screenshot. The macOS launch check lives in nightly.yml.
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: Asset name label, e.g. v1.2.3 or nightly.
+        required: true
+        type: string
+      version:
+        description: Semver to stamp into the manifests. Empty leaves them as committed.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: desktop (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+            bundles: ''
+          - target: linux-x64
+            runner: ubuntu-22.04
+            bundles: appimage,deb
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
+            bundles: appimage,deb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install system dependencies (Tauri v2, Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Stamp version
+        if: inputs.version != ''
+        run: bash scripts/stamp-version.sh "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: ./.github/actions/prepare-desktop-frontend
+
+      - name: Build desktop app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ""
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          if [[ -n "$BUNDLES" ]]; then
+            pnpm --filter harness-kit-desktop tauri build --bundles "$BUNDLES"
+          else
+            pnpm --filter harness-kit-desktop tauri build
+          fi
+
+      - name: Collect bundles
+        env:
+          LABEL: ${{ inputs.label }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR=apps/desktop/src-tauri/target/release/bundle
+          mkdir -p out
+          # Look only in the bundle's own folder: tauri leaves its linuxdeploy
+          # tool AppImages elsewhere under bundle/, and they match *.AppImage.
+          pick() {
+            local dir="$1" pattern="$2" dest="$3" found
+            found=$(find "$BUNDLE_DIR/$dir" -maxdepth 1 -type f -name "$pattern" | head -1)
+            if [[ -z "$found" ]]; then
+              echo "::error::No $pattern found after tauri build"
+              find "$BUNDLE_DIR" -maxdepth 2 -ls || true
+              exit 1
+            fi
+            cp "$found" "out/$dest"
+          }
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            pick dmg "*.dmg" "HarnessKit-${LABEL}-${TARGET}.dmg"
+          else
+            pick appimage "*.AppImage" "HarnessKit-${LABEL}-${TARGET}.AppImage"
+            pick deb "*.deb" "HarnessKit-${LABEL}-${TARGET}.deb"
+            chmod +x "out/HarnessKit-${LABEL}-${TARGET}.AppImage"
+          fi
+          ls -l out
+
+      # Proves the Linux bundles start and draw the main window: the .deb must
+      # install with its declared dependencies, and both it and the AppImage
+      # must stay alive and map a "Harness Kit" window under Xvfb.
+      - name: Launch on Linux and wait for the main window
+        if: runner.os == 'Linux'
+        env:
+          LABEL: ${{ inputs.label }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y xvfb xdotool imagemagick dbus-x11
+          sudo apt-get install -y "./out/HarnessKit-${LABEL}-${TARGET}.deb"
+          DEB_BIN="$(dpkg -L "$(dpkg-deb -f "out/HarnessKit-${LABEL}-${TARGET}.deb" Package)" | grep '^/usr/bin/' | head -1)"
+          echo "Installed binary: $DEB_BIN"
+
+          Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+          export DISPLAY=:99
+          sleep 2
+          mkdir -p shots
+
+          check() {
+            local name="$1"; shift
+            # A throwaway HOME keeps the app off the runner's real config directories.
+            local home; home="$(mktemp -d)"
+            HOME="$home" dbus-launch --exit-with-session "$@" > "$RUNNER_TEMP/$name.log" 2>&1 &
+            local pid=$! win=""
+            for _ in $(seq 1 45); do
+              win="$(xdotool search --onlyvisible --name 'Harness Kit' 2>/dev/null | head -1 || true)"
+              [[ -n "$win" ]] && break
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if [[ -z "$win" ]]; then
+              echo "::error::$name: no visible 'Harness Kit' window within 45 seconds"
+              cat "$RUNNER_TEMP/$name.log"
+              exit 1
+            fi
+            # Give the webview time to render, then require the app still running.
+            sleep 10
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "::error::$name: the app exited after showing its window"
+              cat "$RUNNER_TEMP/$name.log"
+              exit 1
+            fi
+            echo "$name: window $win titled '$(xdotool getwindowname "$win")'"
+            # Xvfb has no window manager, so the window can sit half off-screen.
+            xdotool windowmove "$win" 0 0 || true
+            sleep 2
+            import -window root "shots/${TARGET}-${name}.png"
+            pkill -P "$pid" || true
+            kill "$pid" 2>/dev/null || true
+            sleep 2
+            cat "$RUNNER_TEMP/$name.log"
+          }
+
+          check deb "$DEB_BIN"
+          # GitHub runners have no FUSE; extract-and-run is what a FUSE-less user gets too.
+          check appimage env APPIMAGE_EXTRACT_AND_RUN=1 "./out/HarnessKit-${LABEL}-${TARGET}.AppImage"
+
+      - name: Upload launch screenshots
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.target }}-screenshot
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 1
