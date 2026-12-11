@@ -39,7 +39,7 @@ export interface ModeTokens {
   dangerText: string;
   /** Modal backdrop behind dialogs and palettes. */
   scrim: string;
-  /** Brand mark (the `>_` prompt): pine tile, paper chevron, lime cursor; the same in both themes. */
+  /** Brand mark (Rail): pine tile, paper tool tiles, lime rail (the `Cursor` token); the same in both themes. */
   brandMarkBg: string;
   brandMarkFg: string;
   brandMarkCursor: string;

@@ -4,12 +4,14 @@
  * - Wordmark: "harness-kit" in Schibsted Grotesk 800, the hyphen drawn as a rounded
  *   bar in the accent colour. The bar is a terminal cursor: it blinks a few times on
  *   load (never with reduced motion), then rests.
- * - HarnessKitLogo: the standalone mark, a prompt chevron and the same cursor bar.
- *   Used where the wordmark does not fit (favicon, app icon, share card).
+ * - HarnessKitLogo: the standalone mark, "Rail" (chosen 2026-12-11). Two columns of
+ *   tool tiles, one per surface, with a lime rail running through every row: one
+ *   config reaching every tool. The bottom-right tile is hollow, a gap the rail can fill.
+ *   Used beside the wordmark in the nav, and alone in the favicon and app icon.
  *
- * The mark is duplicated by hand in app/icon.svg, app/opengraph-image.tsx and
- * apps/desktop/src-tauri/icons/icon.svg (master for the desktop icon set; see DESIGN.md).
- * Update all four together.
+ * The mark is duplicated by hand in app/icon.svg, apps/desktop/src-tauri/icons/icon.svg
+ * (master for the desktop icon set; see DESIGN.md) and the desktop sidebar
+ * (apps/desktop/src/layouts/AppLayout.tsx). Update all four together.
  */
 
 interface HarnessKitLogoProps {
@@ -19,18 +21,19 @@ interface HarnessKitLogoProps {
 }
 
 export function HarnessKitLogo({ className = 'size-6', tile = false }: HarnessKitLogoProps) {
+  const tileFill = tile ? '#eaf3e6' : 'currentColor';
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" className={className} aria-hidden="true">
       {tile && <rect width="40" height="40" rx="9" fill="#0f1f15" />}
-      <path
-        d="M9 12 L17 20 L9 28"
-        fill="none"
-        stroke={tile ? '#eaf3e6' : 'currentColor'}
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <rect x="20" y="24" width="12" height="5.5" rx="2.75" fill={tile ? '#c6f06a' : 'var(--site-accent)'} />
+      <g fill={tileFill}>
+        <rect x="8" y="8" width="6" height="6" rx="2" />
+        <rect x="8" y="17" width="6" height="6" rx="2" />
+        <rect x="8" y="26" width="6" height="6" rx="2" />
+        <rect x="26" y="8" width="6" height="6" rx="2" />
+        <rect x="26" y="17" width="6" height="6" rx="2" />
+      </g>
+      <rect x="27" y="27" width="4" height="4" rx="1.3" fill="none" stroke={tileFill} strokeWidth="2" />
+      <rect x="17" y="5" width="6" height="30" rx="3" fill={tile ? '#c6f06a' : 'var(--site-accent)'} />
     </svg>
   );
 }
