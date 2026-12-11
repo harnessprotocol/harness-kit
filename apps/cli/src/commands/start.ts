@@ -35,8 +35,11 @@ export interface StartFlags {
 
 export interface StartDeps {
   log?: (line: string) => void;
-  /** Asks before writing. Defaults to an @inquirer/prompts confirm. */
-  confirm?: (message: string) => Promise<boolean>;
+  /**
+   * Asks before writing: write, show the whole file first (offered while
+   * `canShow`), or stop. Defaults to an @inquirer/prompts select.
+   */
+  choose?: (message: string, canShow: boolean) => Promise<StartChoice>;
   /** Whether a person can answer the prompt. Defaults to stdin and stdout being a TTY. */
   interactive?: boolean;
   /** Home directory to scan and write under. Defaults to os.homedir(). */
@@ -46,6 +49,8 @@ export interface StartDeps {
   /** PATH lookup for tool detection. Defaults to the real PATH. */
   which?: (command: string) => Promise<string | null>;
 }
+
+export type StartChoice = "write" | "show" | "cancel";
 
 export interface StartResult {
   output: string;
@@ -212,9 +217,48 @@ function redactInventory(inventory: MachineInventory): MachineInventory {
   };
 }
 
-async function defaultConfirm(message: string): Promise<boolean> {
-  const { confirm } = await import("@inquirer/prompts");
-  return confirm({ message, default: true });
+async function defaultChoose(message: string, canShow: boolean): Promise<StartChoice> {
+  const { select } = await import("@inquirer/prompts");
+  return select<StartChoice>({
+    message,
+    choices: [
+      { name: "Write it", value: "write" },
+      ...(canShow ? [{ name: "Show the whole file first", value: "show" as const }] : []),
+      { name: "Not now", value: "cancel" },
+    ],
+  });
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** What the file will hold, one line per section: the preview before the prompt. */
+export function summarizeConfig(config: HarnessConfig): string[] {
+  const lines: string[] = [];
+  const names = (list: string[]) => {
+    const shown = list.slice(0, 6).join(", ");
+    return chalk.dim(list.length > 6 ? `${shown}, and ${list.length - 6} more` : shown);
+  };
+  const servers = Object.keys(config["mcp-servers"] ?? {});
+  if (servers.length > 0) lines.push(`${plural(servers.length, "MCP server").padEnd(16)}${names(servers)}`);
+  const skills = (config.skills ?? []).map((skill) => skill.name);
+  if (skills.length > 0) lines.push(`${plural(skills.length, "skill").padEnd(16)}${names(skills)}`);
+  const plugins = (config.plugins ?? []).map((plugin) => plugin.name);
+  if (plugins.length > 0) lines.push(`${plural(plugins.length, "plugin").padEnd(16)}${names(plugins)}`);
+  const slots = Object.keys(config.instructions ?? {});
+  if (slots.length > 0) lines.push(`${"instructions".padEnd(16)}${names(slots)}`);
+  const tools = config.permissions?.tools;
+  const rules = [
+    tools?.allow?.length ? `${tools.allow.length} allow` : "",
+    tools?.deny?.length ? `${tools.deny.length} deny` : "",
+    tools?.ask?.length ? `${tools.ask.length} ask` : "",
+  ].filter(Boolean);
+  if (rules.length > 0) lines.push(`${"permissions".padEnd(16)}${chalk.dim(rules.join(", "))}`);
+  const env = (config.env ?? []).map((entry) => entry.name);
+  if (env.length > 0) lines.push(`${plural(env.length, "secret ref").padEnd(16)}${names(env)}`);
+  if (lines.length === 0) lines.push(chalk.dim("metadata only: no MCP servers, skills or permissions were found"));
+  return lines;
 }
 
 /**
@@ -315,18 +359,29 @@ export async function startCommand(flags: StartFlags = {}, deps: StartDeps = {})
     return { output, outcome: "preview", inventory, harnessYaml };
   }
 
-  log(chalk.bold(`One harness.yaml for all of them`) + chalk.dim(`  (preview of ${output})`));
-  log(chalk.dim("─".repeat(40)));
-  log(stringify(redactForDisplay(config), { lineWidth: 0 }).trimEnd());
-  log(chalk.dim("─".repeat(40)));
+  log(chalk.bold("One harness.yaml for all of them") + chalk.dim(`  ${output}`));
+  for (const line of summarizeConfig(config)) log(`  ${line}`);
+  log("");
+
+  const fullFile = () => {
+    log(chalk.dim("─".repeat(40)));
+    log(stringify(redactForDisplay(config), { lineWidth: 0 }).trimEnd());
+    log(chalk.dim("─".repeat(40)));
+  };
 
   let approved = Boolean(flags.yes);
   if (!approved) {
     if (!interactive) {
-      log(`Nothing written. Run ${chalk.bold("harness-kit start --yes")} to write it.`);
+      log(`Nothing written. Run ${chalk.bold("harness-kit start --yes")} to write it, or --json to see the whole file.`);
       return { output, outcome: "preview", inventory, harnessYaml };
     }
-    approved = await (deps.confirm ?? defaultConfirm)(`Write ${output}?`);
+    const choose = deps.choose ?? defaultChoose;
+    let choice = await choose(`Write ${output}?`, true);
+    if (choice === "show") {
+      fullFile();
+      choice = await choose(`Write ${output}?`, false);
+    }
+    approved = choice === "write";
   }
   if (!approved) {
     log(chalk.dim("Nothing written."));

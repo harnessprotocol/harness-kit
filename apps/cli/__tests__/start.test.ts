@@ -66,8 +66,8 @@ describe.sequential("start (first run)", () => {
     expect(text).toMatch(/missing in .*Grok Build/);
     expect(text).toMatch(/1 difference: same name, different settings/);
     expect(text).toContain("mcp-server github");
-    // The preview is the file that would be written.
-    expect(text).toContain("mcp-servers:");
+    // The preview summarizes what the file would hold.
+    expect(text).toMatch(/2 MCP servers\s+github, postgres/);
     expect(text).toContain("harness-kit start --yes");
   });
 
@@ -79,10 +79,10 @@ describe.sequential("start (first run)", () => {
   });
 
   it("writes ~/.harness/harness.yaml after a yes at the prompt", async () => {
-    const confirm = vi.fn(async () => true);
-    const result = await startCommand({}, { log, home, interactive: true, confirm, surfaces: SURFACES, which });
+    const choose = vi.fn(async () => "write" as const);
+    const result = await startCommand({}, { log, home, interactive: true, choose, surfaces: SURFACES, which });
 
-    expect(confirm).toHaveBeenCalledWith(`Write ${profile()}?`);
+    expect(choose).toHaveBeenCalledWith(`Write ${profile()}?`, true);
     expect(result.outcome).toBe("written");
     const written = await readFile(profile(), "utf8");
     expect(written).toBe(result.harnessYaml);
@@ -91,16 +91,27 @@ describe.sequential("start (first run)", () => {
     expect(written).toContain("postgres:");
   });
 
+  it("shows the whole file on request, then asks again without the show choice", async () => {
+    const choose = vi.fn<(m: string, canShow: boolean) => Promise<"write" | "show" | "cancel">>()
+      .mockResolvedValueOnce("show")
+      .mockResolvedValueOnce("write");
+    const result = await startCommand({}, { log, home, interactive: true, choose, surfaces: SURFACES, which });
+    expect(choose.mock.calls.map((call) => call[1])).toEqual([true, false]);
+    expect(out()).toContain("mcp-servers:");
+    expect(out()).toContain("command: pg-mcp");
+    expect(result.outcome).toBe("written");
+  });
+
   it("writes nothing after a no", async () => {
-    const result = await startCommand({}, { log, home, interactive: true, confirm: async () => false, surfaces: SURFACES, which });
+    const result = await startCommand({}, { log, home, interactive: true, choose: async () => "cancel" as const, surfaces: SURFACES, which });
     expect(result.outcome).toBe("declined");
     expect(await exists(profile())).toBe(false);
   });
 
   it("--yes writes without asking", async () => {
-    const confirm = vi.fn(async () => false);
-    const result = await startCommand({ yes: true }, { log, home, interactive: true, confirm, surfaces: SURFACES, which });
-    expect(confirm).not.toHaveBeenCalled();
+    const choose = vi.fn(async () => "cancel" as const);
+    const result = await startCommand({ yes: true }, { log, home, interactive: true, choose, surfaces: SURFACES, which });
+    expect(choose).not.toHaveBeenCalled();
     expect(result.outcome).toBe("written");
     expect(await exists(profile())).toBe(true);
   });
@@ -127,10 +138,10 @@ describe.sequential("start (first run)", () => {
       join(home, ".claude.json"),
       JSON.stringify({ mcpServers: { api: { command: "api-mcp", env: { API_TOKEN: "s3cr3t-value-123456" } } } }),
     );
-    const confirm = vi.fn(async () => true);
-    const result = await startCommand({ json: true }, { log, home, interactive: true, confirm, surfaces: SURFACES, which });
+    const choose = vi.fn(async () => "write" as const);
+    const result = await startCommand({ json: true }, { log, home, interactive: true, choose, surfaces: SURFACES, which });
 
-    expect(confirm).not.toHaveBeenCalled();
+    expect(choose).not.toHaveBeenCalled();
     expect(result.outcome).toBe("preview");
     expect(out()).not.toContain("s3cr3t-value-123456");
     const report = JSON.parse(out()) as {
