@@ -10,7 +10,7 @@ description: Three ways to install harness-kit — pick what fits your workflow.
 
 A native app that shows the config each AI coding tool on your machine has, and copies a missing piece from one tool to another. It has a Machine grid, a harness.yaml editor, Claude Code editors, a plugin marketplace and a Cmd+K command palette. It reads local files and needs no account.
 
-<Tabs items={["Homebrew", "DMG", "Nightly"]}>
+<Tabs items={["Homebrew", "DMG", "Linux", "Nightly"]}>
 <Tab value="Homebrew">
 <Steps>
 <Step>
@@ -45,7 +45,7 @@ Search `Harness Kit` or open from `/Applications/Harness Kit.app`.
 <Step>
 **Download the DMG**
 
-Download the `.dmg` for your architecture from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest).
+Download `HarnessKit-<version>-darwin-arm64.dmg` from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest). The desktop app is built for Apple silicon only.
 </Step>
 <Step>
 **Drag to Applications**
@@ -63,6 +63,23 @@ xattr -cr "/Applications/Harness Kit.app"
 **Launch from Applications or Spotlight**
 </Step>
 </Steps>
+</Tab>
+
+<Tab value="Linux">
+Download the build for your CPU (`linux-x64` or `linux-arm64`) from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest). Both need glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36).
+
+**Debian or Ubuntu (.deb)**
+
+```bash
+sudo apt install ./HarnessKit-<version>-linux-x64.deb
+```
+
+**Any distribution (AppImage)**
+
+```bash
+chmod +x HarnessKit-<version>-linux-x64.AppImage
+./HarnessKit-<version>-linux-x64.AppImage
+```
 </Tab>
 
 <Tab value="Nightly">
@@ -181,12 +198,17 @@ Requires Node.js 24 or later.
 </Tab>
 
 <Tab value="Binary">
-Download the standalone binary (no Node.js required) from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest):
+Install the standalone binary (no Node.js required). The script picks the build for macOS (Apple silicon or Intel) or Linux (x64 or arm64), checks it against the release's `SHA256SUMS`, and installs to `~/.local/bin`:
 
 ```bash
-tar -xzf harness-darwin-arm64.tar.gz
-chmod +x harness
-sudo mv harness /usr/local/bin/
+curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install-cli.sh | sh
+```
+
+Or download `harness-kit-<version>-<os>-<cpu>.tar.gz` from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest) yourself:
+
+```bash
+tar -xzf harness-kit-<version>-linux-x64.tar.gz
+sudo mv harness-kit /usr/local/bin/
 ```
 </Tab>
 
