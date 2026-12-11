@@ -32,6 +32,12 @@ Every AI coding tool keeps its MCP servers, skills, instructions and permissions
 
 ## 📦 Install
 
+**Try it first** (Node.js 24+, nothing written until you say yes):
+```bash
+npx @harnessprotocol/cli
+```
+It finds the AI coding tools on your machine, shows what each holds and where they differ, and offers to write one `harness.yaml` from them.
+
 **Skills & Plugins** (Claude Code):
 ```
 /plugin marketplace add harnessprotocol/harness-kit

@@ -5,7 +5,7 @@ import { SETUP_PROMPT } from './prompt';
 
 const COMMANDS = [
   ['Homebrew', 'The desktop app, from the terminal.', 'brew install --cask harnessprotocol/tap/harness-kit'],
-  ['npm', 'The command line tool.', 'npm install -g @harnessprotocol/cli'],
+  ['npm', 'The command line tool.', 'npx @harnessprotocol/cli'],
 ] as const;
 
 const STEPS = [

@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -79,5 +80,44 @@ describe("dist bundle smoke", () => {
       timeout: 60_000,
     });
     expect(stdout).toContain("harness-kit");
+  });
+
+  it("runs the first-run scan with no command, and writes nothing without a person to ask", () => {
+    const home = mkdtempSync(join(tmpdir(), "harness-bare-"));
+    const result = spawnSync(process.execPath, [distEntry], {
+      encoding: "utf8",
+      timeout: 60_000,
+      input: "",
+      env: { ...process.env, HOME: home, NO_COLOR: "1" },
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("what your AI coding tools hold");
+    expect(existsSync(join(home, ".harness", "harness.yaml"))).toBe(false);
+  });
+
+  it("still rejects an unknown command instead of running the scan", () => {
+    const result = spawnSync(process.execPath, [distEntry, "no-such-command"], {
+      encoding: "utf8",
+      timeout: 60_000,
+      input: "",
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("unknown command 'no-such-command'");
+    expect(result.stdout).not.toContain("what your AI coding tools hold");
+  });
+});
+
+/**
+ * `npx @harnessprotocol/cli` runs a bin without `-p` only when npm can choose
+ * one: every bin points at the same file, or one is named `cli`. Both bins
+ * alias dist/index.js; a second entry file would break the bare command.
+ */
+describe("published manifest", () => {
+  it("points every bin at the same file so bare npx can choose one", () => {
+    const script = readFileSync(join(cliRoot, "scripts", "build-npm.mjs"), "utf8");
+    const bin = script.match(/bin:\s*\{([^}]*)\}/)?.[1] ?? "";
+    const targets = [...bin.matchAll(/:\s*"([^"]+)"/g)].map((m) => m[1]);
+    expect(targets.length).toBeGreaterThan(1);
+    expect(new Set(targets).size).toBe(1);
   });
 });

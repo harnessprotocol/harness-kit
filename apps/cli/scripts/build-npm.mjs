@@ -79,11 +79,11 @@ Compile one \`harness.yaml\` into config for Claude Code, Cursor, Codex and othe
 agents, and check that compiled files match it.
 
 \`\`\`bash
-npm install -g @harnessprotocol/cli   # requires Node.js 24+
-harness-kit --help
+# scan your AI coding tools; asks before writing anything (Node.js 24+)
+npx @harnessprotocol/cli
 
-# or run without installing
-npx -p @harnessprotocol/cli harness-kit check
+npm install -g @harnessprotocol/cli
+harness-kit --help
 \`\`\`
 
 Documentation: https://harnesskit.ai

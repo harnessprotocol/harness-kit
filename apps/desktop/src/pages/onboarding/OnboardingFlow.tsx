@@ -342,7 +342,7 @@ function ConfirmStep({
       <h1 className="hk-onboard-confirm-title">Ready when you are</h1>
       <p className="hk-onboard-lede">
         {reveal && reveal.stats.harnessesFound > 0
-          ? `Writing harness.yaml gives you one source of truth for ${reveal.stats.harnessesFound === 1 ? "the harness" : "all " + reveal.stats.harnessesFound + " harnesses"} we found. You can change every value afterward.`
+          ? "Writing harness.yaml gives you one source of truth for the tools we found. You can change every value afterward."
           : "Writing harness.yaml gives you a starting point. You can change every value afterward."}
       </p>
 
