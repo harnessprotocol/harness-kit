@@ -11,9 +11,10 @@ import {
   getCheckableTargets,
   resolveTargetAlias,
   isProtocolV2,
+  redactFileContent,
 } from "@harness-kit/core";
 import { NodeFsProvider } from "@harness-kit/core/node";
-import type { FixOperation, SurfaceId } from "@harness-kit/core";
+import type { DriftItem, FixOperation, FixPlan, SurfaceId } from "@harness-kit/core";
 import { ALIAS_NAMES, buildReconciliationContext, legacyTargetHint, summarizePlan } from "./portability-common.js";
 
 interface FixFlags {
@@ -47,6 +48,23 @@ function operationLabel(op: FixOperation): string {
     case "create-file":
       return chalk.green("create-file");
   }
+}
+
+/** `--json` carries whole file contents; print them redacted. */
+function redactPlan(plan: FixPlan): FixPlan {
+  const item = (drift: DriftItem): DriftItem =>
+    drift.expectedContent === undefined
+      ? drift
+      : { ...drift, expectedContent: redactFileContent(drift.path, drift.expectedContent) };
+  return {
+    changes: plan.changes.map((change) => ({
+      ...change,
+      before: redactFileContent(change.path, change.before),
+      after: redactFileContent(change.path, change.after),
+      repairs: change.repairs.map(item),
+    })),
+    acknowledged: plan.acknowledged.map(item),
+  };
 }
 
 /** `.harness/backups/<timestamp>/` — caller-supplied, core never calls Date.now(). */
@@ -102,7 +120,7 @@ export async function fixCommand(
 
   if (flags.json) {
     console.log(JSON.stringify({
-      plan,
+      plan: redactPlan(plan),
       applied: false,
       ...(reconciliationContext ? { reconciliation: summarizePlan(reconciliationContext.plan) } : {}),
     }));
@@ -166,7 +184,7 @@ export async function fixCommand(
   const result = await applyFix(plan, { fs, timestamp });
 
   if (flags.json) {
-    console.log(JSON.stringify({ plan, applied: true, result }));
+    console.log(JSON.stringify({ plan: redactPlan(plan), applied: true, result }));
     return;
   }
 

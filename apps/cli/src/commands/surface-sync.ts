@@ -9,6 +9,7 @@ import {
   CellActionError,
   createHomeTransactionRoot,
   planCellAction,
+  redactFieldForDisplay,
   syncCliCommand,
   recordAppliedTransaction,
   SURFACE_IDS,
@@ -353,7 +354,11 @@ function report(actions: PlannedAction[], flags: SurfaceSyncFlags, scope: Surfac
     // the resource; an overwrite means it holds a DIFFERENT version that this
     // action replaces. Both set requiresConfirmation, and reporting the
     // second as the first told users the opposite of what was happening.
-    overwrites: action.plan.overwrites ?? null,
+    overwrites: action.plan.overwrites?.map((delta) => ({
+      ...delta,
+      ...("left" in delta ? { left: redactFieldForDisplay(delta.path, delta.left) } : {}),
+      ...("right" in delta ? { right: redactFieldForDisplay(delta.path, delta.right) } : {}),
+    })) ?? null,
     lossy: (action.plan.loss?.losses.length ?? 0) > 0,
     cli: action.cli,
   }));

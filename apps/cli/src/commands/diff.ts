@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import chalk from "chalk";
 import {
   parseHarness,
+  redactFieldForDisplay,
+  redactFileContent,
   validateHarness,
   detectDrift,
   getCheckableTargets,
@@ -103,6 +105,18 @@ async function readDeployedContent(fs: NodeFsProvider, path: string): Promise<st
   } catch {
     return null;
   }
+}
+
+function redactDriftReport(report: Awaited<ReturnType<typeof detectDrift>>) {
+  const redact = (item: DriftItem): DriftItem =>
+    item.expectedContent === undefined
+      ? item
+      : { ...item, expectedContent: redactFileContent(item.path, item.expectedContent) };
+  return {
+    ...report,
+    items: report.items.map(redact),
+    byClass: Object.fromEntries(Object.entries(report.byClass).map(([cls, items]) => [cls, items.map(redact)])),
+  };
 }
 
 // ── cross-surface mode (Task 13) ────────────────────────────────
@@ -213,6 +227,13 @@ async function crossSurfaceDiff(flags: DiffFlags): Promise<void> {
           })),
         );
       }
+    }
+    for (const [index, delta] of deltas.entries()) {
+      deltas[index] = {
+        ...delta,
+        ...("left" in delta ? { left: redactFieldForDisplay(delta.path, delta.left) } : {}),
+        ...("right" in delta ? { right: redactFieldForDisplay(delta.path, delta.right) } : {}),
+      };
     }
     pairRows.push({ key: row.key, kind: row.kind, name: row.name, from: fromStatus, to: toStatus, deltas });
   }
@@ -344,7 +365,7 @@ export async function diffCommand(
     : undefined;
 
   if (flags.json) {
-    console.log(JSON.stringify({ ...report, ...(reconciliation ? { reconciliation } : {}) }));
+    console.log(JSON.stringify({ ...redactDriftReport(report), ...(reconciliation ? { reconciliation } : {}) }));
     if (report.hasDrift || (reconciliation as { blocked?: boolean } | undefined)?.blocked) process.exit(1);
     return;
   }
@@ -375,9 +396,9 @@ export async function diffCommand(
       console.log(chalk.dim(`    ${item.detail}`));
 
       if (item.expectedContent !== undefined) {
-        const before = deployed ?? "";
+        const before = redactFileContent(path, deployed ?? "");
         console.log("");
-        for (const line of renderLineDiff(before, item.expectedContent)) {
+        for (const line of renderLineDiff(before, redactFileContent(path, item.expectedContent))) {
           console.log(line);
         }
       }

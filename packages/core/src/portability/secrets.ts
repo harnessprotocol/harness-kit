@@ -15,7 +15,7 @@ export interface SecretSanitizationResult {
 // credential) that would over-match as substrings (KEYSPACE, path, author).
 // The token boundary is "start/end or a non-alphanumeric" — `\b` treats `_`
 // as a word character, so it would miss MY_KEY.
-const SENSITIVE_KEY = /(?:authorization|token|api[-_]?key|access[-_]?key|client[-_]?secret|password|passwd|private[-_]?key|secret|(?:^|[^a-z0-9])(?:key|pat|auth|credentials?)(?:[^a-z0-9]|$))/i;
+export const SENSITIVE_KEY = /(?:authorization|token|api[-_]?key|access[-_]?key|client[-_]?secret|password|passwd|private[-_]?key|secret|(?:^|[^a-z0-9])(?:key|pat|auth|credentials?)(?:[^a-z0-9]|$))/i;
 /** Shared by capsule.ts and native-extensions.ts. Accepts `$X`, `${X}`, `${env:X}`, `env:X`, `secret://…`. */
 export const SECRET_REFERENCE = /^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}|env:[A-Za-z_][A-Za-z0-9_]*|secret:\/\/[^\s]+)$/;
 const REFERENCE = SECRET_REFERENCE;

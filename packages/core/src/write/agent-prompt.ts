@@ -1,4 +1,5 @@
-import { looksLikeSecret, sanitizeCommandArgs } from "../portability/secrets.js";
+import { redactFieldForDisplay, redactForDisplay } from "../portability/redact.js";
+import { isSecretReference, looksLikeSecret, sanitizeCommandArgs } from "../portability/secrets.js";
 import { SURFACES } from "../surfaces/registry.js";
 import { getSurfaceFrom } from "../surfaces/resolve.js";
 import { isRecord } from "../utils/is-record.js";
@@ -75,7 +76,9 @@ function sanitize(value: unknown, path: string[] = []): unknown {
     // Anything under `headers` is credential-bearing by position, matching
     // sanitizeCapturedSecrets' isSecretPath rule.
     const inHeaders = path.some((segment) => segment.toLowerCase() === "headers");
+    const inEnv = path.slice(0, -1).some((segment) => /^(?:env|environment)$/i.test(segment));
     if (inHeaders || looksLikeSecret(key, value)) return reference(key);
+    if (inEnv && value !== "" && !isSecretReference(value) && !value.trim().startsWith("{")) return reference(key);
     // A JSON-encoded blob hides its own keys from the walk above.
     const trimmed = value.trim();
     if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
@@ -125,7 +128,8 @@ export function buildAgentPrompt(
   const target = getSurfaceFrom(registry, request.to);
   const source = getSurfaceFrom(registry, request.from);
   const reveal = options.revealSecrets === true;
-  const value = reveal ? plan.value : sanitize(plan.value);
+  const value = reveal ? plan.value : redactForDisplay(sanitize(plan.value));
+  const shown = (path: string, side: unknown) => (reveal ? side : redactFieldForDisplay(path, side));
   const targetFile = plan.target?.file ?? "its own configuration";
 
   // A plugin is installed by the surface's own installer, never by editing
@@ -199,7 +203,7 @@ export function buildAgentPrompt(
       "",
       "This REPLACES the following, which currently differs:",
       ...plan.overwrites.map(
-        (delta) => `- ${delta.path}: ${JSON.stringify(delta.left)} → ${JSON.stringify(delta.right)}`,
+        (delta) => `- ${delta.path}: ${JSON.stringify(shown(delta.path, delta.left))} → ${JSON.stringify(shown(delta.path, delta.right))}`,
       ),
     );
   }

@@ -27,7 +27,8 @@ export function parseHarness(yamlString: string): ParseResult {
   try {
     raw = parse(yamlString);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    // The yaml library appends the offending source lines, which can hold a credential.
+    const msg = (e instanceof Error ? e.message : String(e)).split("\n\n")[0];
     throw new Error(
       `YAML syntax error: ${msg}\n\nCommon causes: wrong indentation, missing quotes around special characters (like ':' in strings), or tabs used instead of spaces.`,
     );

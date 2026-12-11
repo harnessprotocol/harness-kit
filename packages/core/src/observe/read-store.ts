@@ -1,3 +1,4 @@
+import { parseErrorMessage } from "../portability/redact.js";
 import { parse as parseJsonc, printParseErrorCode } from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
 import type { FsProvider } from "../fs-provider.js";
@@ -107,7 +108,7 @@ function empty(): StoreReadResult {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return parseErrorMessage(error);
 }
 
 /** Human-readable JSON value description for skipped[] reasons. */

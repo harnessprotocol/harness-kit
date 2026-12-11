@@ -2,7 +2,7 @@ import { access, writeFile } from "node:fs/promises";
 import { resolve, basename } from "node:path";
 import chalk from "chalk";
 import { confirm } from "@inquirer/prompts";
-import { importProjectValidated, sanitizeCapturedSecrets } from "@harness-kit/core";
+import { importProjectValidated, redactForDisplay, sanitizeCapturedSecrets } from "@harness-kit/core";
 import type { ImportFindings, ImportProjectResult, HarnessConfig } from "@harness-kit/core";
 import { NodeFsProvider } from "@harness-kit/core/node";
 
@@ -90,7 +90,7 @@ function formatConflicts(result: ImportProjectResult): string | null {
   for (const conflict of result.provenance.conflicts) {
     lines.push(`  ${conflict.field}:`);
     for (const alt of conflict.alternates) {
-      lines.push(chalk.dim(`      ${alt.adapter} (${alt.source.file}): ${JSON.stringify(alt.value)}`));
+      lines.push(chalk.dim(`      ${alt.adapter} (${alt.source.file}): ${JSON.stringify(redactForDisplay(alt.value))}`));
     }
   }
   return lines.join("\n");
@@ -255,7 +255,7 @@ export async function importCommand(flags: ImportFlags): Promise<void> {
     console.log("");
     console.log(chalk.yellow("[DRY RUN]") + ` Would write: ${chalk.bold(outPath)}`);
     console.log(chalk.dim("─".repeat(40)));
-    console.log(finalYaml.trimEnd());
+    console.log(stringify(redactForDisplay(finalConfig), { lineWidth: 0 }).trimEnd());
     console.log(chalk.dim("─".repeat(40)));
     return;
   }

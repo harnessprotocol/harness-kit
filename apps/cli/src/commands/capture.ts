@@ -6,6 +6,7 @@ import {
   applyFileTransaction,
   importProjectValidated,
   parseHarness,
+  redactForDisplay,
   sanitizeCapturedSecrets,
   validateHarness,
 } from "@harness-kit/core";
@@ -83,8 +84,8 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
   const preview = {
     scope,
     output,
-    adapters: captured.findings.adapters.filter((adapter) => adapter.detected || adapter.found.length > 0),
-    conflicts: captured.provenance.conflicts,
+    adapters: redactForDisplay(captured.findings.adapters).filter((adapter) => adapter.detected || adapter.found.length > 0),
+    conflicts: redactForDisplay(captured.provenance.conflicts),
     credentialReferencesCreated: sanitized.findings,
     changed: before !== yaml,
   };
