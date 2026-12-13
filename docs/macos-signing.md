@@ -77,6 +77,7 @@ checks and the notary verdict.
 
 ## Renewal
 
-A Developer ID certificate lasts five years. Repeat steps 1 to 3 and 5 before it
-expires. Code signed before expiry keeps working, since CI timestamps every
+The certificate in use, "Developer ID Application: Augustino LLC", expires
+2028-01-12 (the portal shows each certificate's date). Repeat steps 1 to 3 and 5
+a month before it expires. Code signed before expiry keeps working, since CI timestamps every
 signature. The API key does not expire; revoke and replace it if it leaks.
