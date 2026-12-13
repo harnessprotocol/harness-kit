@@ -29,8 +29,9 @@ export const TOPICS: readonly Topic[] = [
 
 export const TOPIC_TAGS: ReadonlySet<string> = new Set(TOPICS.map((t) => t.tag));
 
-// Words are plain lowercase text; only `.` and `/` need care. `.` is escaped; `/` is literal in both dialects.
-const escape = (w: string): string => w.replace(/[.]/g, "\\.");
+// Every regex metacharacter, backslash included, is escaped; the same escapes hold in JS and Postgres
+// regexes. A test keeps words to [a-z0-9 ./-], so no word can carry a quote into the SQL string.
+const escape = (w: string): string => w.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 const alternation = (t: Topic): string => t.words.map(escape).join("|");
 
 const JS_PATTERNS = TOPICS.map((t) => ({ tag: t.tag, re: new RegExp(`(?<![a-z0-9_])(?:${alternation(t)})(?![a-z0-9_])`, "i") }));
