@@ -1,120 +1,196 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, detailHref, listedBy, repoUrl, searchItems } from '@/lib/index-api/client';
+import type { IndexItem, ItemKind } from '@/lib/index-api/client';
 
-// The crawled, scanned and signed index (packages/index-service). This page only lists it:
-// every field is third-party text, so it renders as text and links only to GitHub.
-// Scan labels stay off this page: the scanner marks ordinary code (a test reading TOKEN) as
-// critical, and printing that beside a named repository would be a false claim about it.
-const API_URL = process.env.NEXT_PUBLIC_INDEX_API_URL ?? 'https://index-api-4w223y4jzq-uc.a.run.app';
-const PAGE_SIZE = 24;
-const MAX_OFFSET = 10_000;
+// The crawled, scanned and signed index (packages/index-service). Every field is
+// third-party text: it renders as text and links only to GitHub or our own detail page.
+// Scan labels stay off the cards: stored scans predate the rule fixes in #506.
 
-interface IndexItem {
-  id: string;
-  kind: string;
+export interface FeaturedPlugin {
+  slug: string;
   name: string;
-  description?: string;
-  repo?: string;
-  stars?: number;
-  license?: string;
+  description: string;
 }
 
-const KINDS = [
+const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: '', label: 'All' },
   { value: 'plugin', label: 'Plugins' },
   { value: 'skill', label: 'Skills' },
-  { value: 'workflow', label: 'Workflows' },
   { value: 'mcp-server', label: 'MCP servers' },
 ];
 
-type State =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; items: IndexItem[]; total: number };
+const KIND_COLOR: Record<string, string> = {
+  plugin: 'var(--success-text)',
+  skill: 'var(--chart-2)',
+  workflow: 'var(--chart-3)',
+  'mcp-server': 'var(--chart-7)',
+};
 
-const repoUrl = (repo?: string) =>
-  repo && /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : null;
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: IndexItem[]; total: number };
 
-const focusRing = 'outline-none focus-visible:ring-2 focus-visible:ring-fd-primary/40';
+const focusRing = 'outline-none focus-visible:ring-2 focus-visible:ring-fd-primary/50';
 
-export function IndexBrowser() {
+export function formatStars(n?: number): string | null {
+  if (typeof n !== 'number' || n <= 0) return null;
+  if (n < 1000) return String(n);
+  return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+}
+
+function readUrl() {
+  if (typeof window === 'undefined') return { q: '', kind: '' as const, offset: 0 };
+  const p = new URLSearchParams(window.location.search);
+  const kind = KINDS.find((k) => k.value === p.get('kind'))?.value ?? '';
+  const page = Math.max(1, Number.parseInt(p.get('page') ?? '1', 10) || 1);
+  return { q: (p.get('q') ?? '').slice(0, 200), kind, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
+}
+
+export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
+  const [ready, setReady] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState<'' | ItemKind>('');
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearch(query.trim());
-      setOffset(0);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query]);
+    const initial = readUrl();
+    setQuery(initial.q);
+    setSearch(initial.q);
+    setKind(initial.kind);
+    setOffset(initial.offset);
+    setReady(true);
+  }, []);
 
+  // Per-kind totals for the tabs, once.
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
-    if (search) params.set('q', search);
-    if (kind) params.set('kind', kind);
+    for (const k of KINDS) {
+      searchItems({ kind: k.value || undefined, offset: 0 }, controller.signal)
+        .then((r) => setCounts((c) => ({ ...c, [k.value]: r.total })))
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, []);
+
+  // ⌘K / Ctrl-K focuses search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => {
+      const next = query.trim();
+      if (next !== search) {
+        setSearch(next);
+        setOffset(0);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, search, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const p = new URLSearchParams();
+    if (search) p.set('q', search);
+    if (kind) p.set('kind', kind);
+    if (offset) p.set('page', String(offset / PAGE_SIZE + 1));
+    const qs = p.toString();
+    window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
+
+    const controller = new AbortController();
     setState({ status: 'loading' });
-    fetch(`${API_URL}/api/v1/items?${params}`, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { items: IndexItem[]; total: number };
-        setState({ status: 'ready', items: body.items, total: body.total });
-      })
+    searchItems({ q: search || undefined, kind: kind || undefined, offset }, controller.signal)
+      .then((body) => setState({ status: 'ready', items: body.items, total: body.total }))
       .catch(() => {
         if (!controller.signal.aborted) setState({ status: 'error' });
       });
     return () => controller.abort();
-  }, [search, kind, offset, attempt]);
+  }, [search, kind, offset, attempt, ready]);
 
-  const chip = (active: boolean) =>
-    `cursor-pointer rounded-full px-3 py-1 text-sm transition-colors ${focusRing} ${
-      active
-        ? 'bg-fd-primary/15 text-fd-foreground'
-        : 'bg-fd-card/60 text-fd-muted-foreground hover:bg-fd-card hover:text-fd-foreground'
-    }`;
-  const pageButton = `cursor-pointer rounded-full bg-fd-card/60 px-4 py-2 text-sm text-fd-foreground transition-colors hover:bg-fd-card disabled:cursor-default disabled:opacity-40 ${focusRing}`;
+  const showFeatured = !search && offset === 0 && (kind === '' || kind === 'plugin') && featured.length > 0;
+  const allCount = counts[''];
+  const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
 
   return (
     <div>
-      <input
-        type="search"
-        value={query}
-        maxLength={200}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search by name or description"
-        aria-label="Search the index"
-        className="mb-4 w-full rounded-xl bg-fd-card/60 px-4 py-2.5 text-base text-fd-foreground outline-none transition-shadow placeholder:text-fd-muted-foreground focus:ring-2 focus:ring-fd-primary/40"
-      />
-      <div className="mb-6 flex flex-wrap gap-2">
-        {KINDS.map((k) => (
-          <button
-            key={k.value}
-            type="button"
-            aria-pressed={kind === k.value}
-            className={chip(kind === k.value)}
-            onClick={() => {
-              setKind(k.value);
-              setOffset(0);
-            }}
-          >
-            {k.label}
-          </button>
-        ))}
+      <header className="mb-10 flex flex-wrap items-end justify-between gap-8">
+        <div className="min-w-0 flex-[1_1_420px]">
+          <h1 className="font-display mb-3 text-4xl font-bold tracking-tight text-fd-foreground sm:text-5xl">Marketplace</h1>
+          <p className="text-lg text-fd-muted-foreground">
+            Plugins, skills and MCP servers from across the ecosystem. Updated daily.
+          </p>
+        </div>
+        <div
+          className="flex w-full max-w-[520px] flex-[1_1_420px] items-center gap-2.5 rounded-2xl py-2 pl-4 pr-2 shadow-[var(--shadow-md)] focus-within:ring-2 focus-within:ring-fd-primary/40"
+          style={{ background: 'var(--bg-surface)' }}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0 text-fd-muted-foreground" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            ref={input}
+            type="search"
+            value={query}
+            maxLength={200}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={allCount ? `Search ${allCount.toLocaleString()} plugins, skills, MCP servers…` : 'Search plugins, skills, MCP servers…'}
+            aria-label="Search the marketplace"
+            className="min-w-0 flex-1 bg-transparent py-2 text-base text-fd-foreground outline-none placeholder:text-fd-muted-foreground"
+          />
+          <kbd className="hidden rounded-lg px-2 py-1 font-mono text-xs text-fd-muted-foreground sm:block" style={{ background: 'var(--bg-elevated)' }}>
+            ⌘K
+          </kbd>
+        </div>
+      </header>
+
+      <div role="tablist" aria-label="Kind" className="mb-8 flex flex-wrap gap-x-8 gap-y-3">
+        {KINDS.map((k) => {
+          const active = kind === k.value;
+          return (
+            <button
+              key={k.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`cursor-pointer pb-2 text-lg transition-colors ${focusRing} ${
+                active ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'
+              }`}
+              onClick={() => {
+                setKind(k.value);
+                setOffset(0);
+              }}
+            >
+              {k.label}
+              {typeof counts[k.value] === 'number' && (
+                <span className="ml-2 text-sm font-normal text-fd-muted-foreground">{counts[k.value]!.toLocaleString()}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       <div className="min-h-[24rem]" aria-live="polite">
         {state.status === 'loading' && <p className="text-sm text-fd-muted-foreground">Loading…</p>}
 
         {state.status === 'error' && (
-          <div className="rounded-xl bg-fd-card/50 px-6 py-16 text-center">
+          <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
             <p className="mb-4 text-fd-muted-foreground">The index is not responding.</p>
-            <button type="button" className={pageButton} onClick={() => setAttempt((n) => n + 1)}>
+            <button type="button" className={pageButton} style={{ background: 'var(--bg-elevated)' }} onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </button>
           </div>
@@ -122,15 +198,18 @@ export function IndexBrowser() {
 
         {state.status === 'ready' && (
           <>
-            <p className="mb-4 text-sm text-fd-muted-foreground">
-              {state.total.toLocaleString()} {state.total === 1 ? 'item' : 'items'}
-            </p>
-            {state.items.length === 0 ? (
-              <div className="rounded-xl bg-fd-card/50 px-6 py-16 text-center">
+            {state.items.length === 0 && !showFeatured ? (
+              <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
                 <p className="text-fd-muted-foreground">Nothing matches.</p>
               </div>
             ) : (
-              <ul className="grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+                {showFeatured &&
+                  featured.map((p) => (
+                    <li key={`hk-${p.slug}`}>
+                      <FeaturedCard plugin={p} />
+                    </li>
+                  ))}
                 {state.items.map((item) => (
                   <li key={item.id}>
                     <IndexCard item={item} />
@@ -139,21 +218,23 @@ export function IndexBrowser() {
               </ul>
             )}
             {state.total > PAGE_SIZE && (
-              <div className="mt-8 flex items-center justify-center gap-3">
+              <div className="mt-10 flex items-center justify-center gap-3">
                 <button
                   type="button"
                   className={pageButton}
+                  style={{ background: 'var(--bg-surface)' }}
                   disabled={offset === 0}
                   onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
                 >
                   Previous
                 </button>
                 <span className="text-sm text-fd-muted-foreground">
-                  Page {offset / PAGE_SIZE + 1} of {Math.ceil(state.total / PAGE_SIZE).toLocaleString()}
+                  Page {offset / PAGE_SIZE + 1} of {Math.ceil(Math.min(state.total, MAX_OFFSET + PAGE_SIZE) / PAGE_SIZE).toLocaleString()}
                 </span>
                 <button
                   type="button"
                   className={pageButton}
+                  style={{ background: 'var(--bg-surface)' }}
                   disabled={offset + PAGE_SIZE >= state.total || offset + PAGE_SIZE > MAX_OFFSET}
                   onClick={() => setOffset(offset + PAGE_SIZE)}
                 >
@@ -168,30 +249,95 @@ export function IndexBrowser() {
   );
 }
 
-function IndexCard({ item }: { item: IndexItem }) {
-  const href = repoUrl(item.repo);
-  const body = (
-    <>
-      <span className="mb-2.5 self-start rounded-full bg-fd-primary/10 px-2 py-0.5 text-[11px] font-medium text-fd-muted-foreground">
-        {item.kind}
-      </span>
-      <h3 className="mb-1 break-words font-semibold text-fd-foreground">{item.name}</h3>
-      <p className="mb-3 line-clamp-3 break-words text-sm leading-relaxed text-fd-muted-foreground">
-        {item.description}
-      </p>
-      <div className="mt-auto flex flex-wrap gap-x-2 text-[11px] text-fd-muted-foreground">
-        {item.repo && <span className="break-all font-mono">{item.repo}</span>}
-        {typeof item.stars === 'number' && <span>{item.stars.toLocaleString()} stars</span>}
-        {item.license && <span>{item.license}</span>}
-      </div>
-    </>
+function Star() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--warning-text)" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z" />
+    </svg>
   );
-  const className = 'surface-card flex h-full flex-col rounded-xl p-5 no-underline';
-  return href ? (
-    <a href={href} target="_blank" rel="noreferrer nofollow" className={`${className} cursor-pointer ${focusRing}`}>
-      {body}
-    </a>
-  ) : (
-    <div className={className}>{body}</div>
+}
+
+function CardShell({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) {
+  return (
+    <article className="flex h-full flex-col overflow-hidden rounded-2xl transition-colors" style={{ background: 'var(--bg-surface)' }}>
+      {children}
+      <div className="flex items-center justify-between gap-3 px-6 py-3.5 text-sm text-fd-muted-foreground" style={{ background: 'color-mix(in srgb, var(--bg-surface) 70%, var(--bg-base))' }}>
+        {footer}
+      </div>
+    </article>
+  );
+}
+
+function IndexCard({ item }: { item: IndexItem }) {
+  const gh = repoUrl(item.repo);
+  const stars = formatStars(item.stars);
+  const owner = item.repo?.split('/')[0];
+  const marketplaces = listedBy(item).length;
+  return (
+    <CardShell
+      footer={
+        <>
+          <span className="min-w-0 truncate">{owner ? `by ${owner}` : 'MCP Registry'}</span>
+          <span className="flex shrink-0 gap-4">
+            <Link href={detailHref(item.id)} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
+              <span className="font-mono">&gt;_</span> Install
+            </Link>
+            {gh && (
+              <a href={gh} target="_blank" rel="noreferrer nofollow" className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
+                GitHub ↗
+              </a>
+            )}
+          </span>
+        </>
+      }
+    >
+      <Link href={detailHref(item.id)} className={`group flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
+        <div className="flex items-start justify-between gap-3">
+          <span className="pt-1 text-[15px] font-medium" style={{ color: KIND_COLOR[item.kind] }}>
+            {KIND_LABEL[item.kind] ?? item.kind}
+          </span>
+          {stars && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-sm font-medium text-fd-foreground" style={{ background: 'var(--bg-elevated)' }}>
+              <Star />
+              {stars}
+            </span>
+          )}
+        </div>
+        <h2 className="break-words text-xl font-semibold text-fd-foreground">{item.name}</h2>
+        <p className="line-clamp-3 flex-1 break-words text-[15px] leading-relaxed text-fd-muted-foreground">
+          {item.description || 'No description.'}
+        </p>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fd-muted-foreground">
+          {item.license && <span>{item.license}</span>}
+          {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
+        </div>
+      </Link>
+    </CardShell>
+  );
+}
+
+function FeaturedCard({ plugin }: { plugin: FeaturedPlugin }) {
+  return (
+    <CardShell
+      footer={
+        <>
+          <span>by harness-kit</span>
+          <Link href={`/marketplace/${plugin.slug}`} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
+            <span className="font-mono">&gt;_</span> Install
+          </Link>
+        </>
+      }
+    >
+      <Link href={`/marketplace/${plugin.slug}`} className={`flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
+        <div className="flex items-start justify-between gap-3">
+          <span className="pt-1 text-[15px] font-medium" style={{ color: 'var(--accent-text)' }}>harness-kit</span>
+          <span className="rounded-[10px] px-2.5 py-1.5 text-sm font-medium" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
+            Featured
+          </span>
+        </div>
+        <h2 className="text-xl font-semibold text-fd-foreground">{plugin.name}</h2>
+        <p className="line-clamp-3 flex-1 text-[15px] leading-relaxed text-fd-muted-foreground">{plugin.description}</p>
+      </Link>
+    </CardShell>
   );
 }

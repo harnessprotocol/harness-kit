@@ -334,6 +334,10 @@ jobs:
         working-directory: website
         run: pnpm install --frozen-lockfile
 
+      - name: Test index install commands
+        working-directory: website
+        run: pnpm run test
+
       - name: Build docs
         working-directory: website
         run: pnpm run build

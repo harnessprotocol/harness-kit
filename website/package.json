@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test scripts/index-api.test.mjs"
   },
   "dependencies": {
     "fumadocs-core": "^16.19.8",
