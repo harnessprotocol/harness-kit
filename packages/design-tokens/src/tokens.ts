@@ -5,7 +5,7 @@
  * blocks. Run `pnpm --filter @harness-kit/design-tokens generate` after editing.
  *
  * Identity: "Field", shared with harnesskit.ai (website/DESIGN.md). Pine ink on
- * cool paper in light, a near-black pine ground in dark, a green accent and
+ * cool paper in light, a warm charcoal ground in dark, a green accent and
  * lime on dark. Elevation via `--bg-base` -> `--bg-surface` -> `--bg-elevated`.
  * Borders are near-invisible alpha overlays; borderless is the default.
  * Status colors (success/warning/danger) are intentionally NOT part of the
@@ -124,15 +124,15 @@ export const palette: Palette = {
     fileDefault: "#6B7280",
   },
   dark: {
-    bgBase: "#070E0A",
-    bgSurface: "#0D1812",
-    bgElevated: "#17261D",
-    bgSidebar: "rgba(13, 24, 18, 0.85)",
-    bgSidebarSolid: "#0D1812",
-    fgBase: "#EAF3E6",
-    fgMuted: "#A9BCAE",
-    fgSubtle: "#93A89A",
-    fgPlaceholder: "#829789",
+    bgBase: "#161514",
+    bgSurface: "#1F1E1C",
+    bgElevated: "#2A2826",
+    bgSidebar: "rgba(31, 30, 28, 0.85)",
+    bgSidebarSolid: "#1F1E1C",
+    fgBase: "#ECE9E4",
+    fgMuted: "#B5B0A9",
+    fgSubtle: "#A39E97",
+    fgPlaceholder: "#9A958E",
     borderBase: "rgba(255, 255, 255, 0.05)",
     borderStrong: "rgba(255, 255, 255, 0.09)",
     borderSubtle: "rgba(255, 255, 255, 0.03)",
