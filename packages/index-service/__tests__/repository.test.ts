@@ -1,3 +1,4 @@
+import { cleanDeep } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
 import { topicTags } from "../src/topics.js";
@@ -245,6 +246,12 @@ for (const harness of harnesses) {
         "a-pdf",
         "b-pdf",
       ]);
+    });
+
+    it("stores a report whose text was cut inside a surrogate pair", async () => {
+      const report = cleanDeep({ scan_status: "passed", snippet: "cut \ud83d", ok: "\ud83d\ude00" }) as never;
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "clean" });
+      expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.report).toMatchObject({ snippet: "cut \ufffd", ok: "\ud83d\ude00" });
     });
 
     it("search ranks exact name first, then stars", async () => {

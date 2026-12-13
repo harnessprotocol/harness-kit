@@ -15,7 +15,11 @@ const INVISIBLE_ALL = new RegExp(INVISIBLE.source, "g");
  * every write that carries it.
  */
 export function cleanText(text: string): string {
-  return text.replace(/[\u0000-\u0008\u000B-\u001F]/g, "").replace(INVISIBLE_ALL, "");
+  return text
+    .replace(/[\u0000-\u0008\u000B-\u001F]/g, "")
+    .replace(INVISIBLE_ALL, "")
+    // Half a surrogate pair (a snippet cut mid-character): jsonb rejects it (SQLSTATE 22P02).
+    .replace(/\p{Surrogate}/gu, "\uFFFD");
 }
 
 /** cleanText applied to every string (keys included) inside a JSON-like value. */
