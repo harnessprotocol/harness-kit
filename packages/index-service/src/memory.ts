@@ -34,6 +34,15 @@ export interface MemoryIndexOptions {
   now?: () => number;
 }
 
+/** Which of a set of copies is listed: most stars, then first indexed, then id. */
+function canonical(a: Item, b: Item): number {
+  return (
+    (b.stars ?? -1) - (a.stars ?? -1) ||
+    Date.parse(a.firstSeen) - Date.parse(b.firstSeen) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
 /** Whether a signed version record still states the stored scan's results. */
 function statesScan(payload: unknown, scan: ScanRecord): boolean {
   const p = payload as Record<string, unknown>;
@@ -100,27 +109,61 @@ export class MemoryIndexRepository implements IndexRepository {
         (item.lastActivity && Date.parse(item.lastActivity) > recentCutoff ? 1 : 0);
       scored.push({ item, score });
     }
+    // Items of one kind with identical installed files are one listing.
+    const groups = new Map<string, Array<{ item: Item; score: number }>>();
+    for (const s of scored) {
+      const key = await this.copyKey(s.item);
+      groups.set(key, [...(groups.get(key) ?? []), s]);
+    }
+    const listed = [...groups.values()].map((group) => {
+      const [first] = [...group].sort((a, b) => canonical(a.item, b.item));
+      return group.length > 1 ? { ...first!, item: { ...first!.item, copies: group.length } } : first!;
+    });
     // Ties break by id in code-unit order, matching COLLATE "C" in Postgres.
     const byId = (a: { item: Item }, b: { item: Item }) => (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0);
     const time = (iso?: string) => (iso ? Date.parse(iso) : Number.NEGATIVE_INFINITY);
-    if (q.sort === "new") scored.sort((a, b) => time(b.item.firstSeen) - time(a.item.firstSeen) || byId(a, b));
-    else if (q.sort === "recent") scored.sort((a, b) => time(b.item.lastActivity) - time(a.item.lastActivity) || byId(a, b));
-    else scored.sort((a, b) => b.score - a.score || byId(a, b));
+    if (q.sort === "new") listed.sort((a, b) => time(b.item.firstSeen) - time(a.item.firstSeen) || byId(a, b));
+    else if (q.sort === "recent") listed.sort((a, b) => time(b.item.lastActivity) - time(a.item.lastActivity) || byId(a, b));
+    else listed.sort((a, b) => b.score - a.score || byId(a, b));
     return {
-      items: scored.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
-      total: scored.length,
+      items: listed.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
+      total: listed.length,
     };
   }
 
+  private async currentInstalled(itemId: string): Promise<string | undefined> {
+    const digest = await this.currentDigest(itemId);
+    return this.versions.get(itemId)?.find((v) => v.digest === digest)?.installedDigest;
+  }
+
+  /** Items of one kind with identical installed files share a key. It starts with the kind and a space. */
+  private async copyKey(item: Item): Promise<string> {
+    return `${item.kind} ${(await this.currentInstalled(item.id)) ?? item.id}`;
+  }
+
+  async copiesOf(itemId: string, idScope?: string): Promise<Item[]> {
+    const me = this.items.get(itemId);
+    const installed = await this.currentInstalled(itemId);
+    if (!me || installed === undefined) return [];
+    const out: Item[] = [];
+    for (const item of this.items.values()) {
+      if (item.status !== "active" || item.kind !== me.kind) continue;
+      if (idScope !== undefined && item.id !== idScope && !item.id.startsWith(`${idScope}/`)) continue;
+      if ((await this.currentInstalled(item.id)) === installed) out.push({ ...item });
+    }
+    return out.sort(canonical);
+  }
+
   async tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>> {
-    const counts = new Map<string, number>();
+    const keys = new Map<string, Set<string>>();
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
       if (q.kind && item.kind !== q.kind) continue;
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
-      for (const t of item.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+      const key = await this.copyKey(item);
+      for (const t of item.tags ?? []) keys.set(t, (keys.get(t) ?? new Set()).add(key));
     }
-    return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+    return [...keys].map(([tag, set]) => ({ tag, count: set.size })).sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
   }
 
   async addVersion(v: Version): Promise<boolean> {
@@ -178,10 +221,15 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>> {
     const counts: Partial<Record<ItemKind, number>> = {};
+    const keys = new Set<string>();
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
-      counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+      keys.add(await this.copyKey(item));
+    }
+    for (const key of keys) {
+      const kind = key.slice(0, key.indexOf(" ")) as ItemKind;
+      counts[kind] = (counts[kind] ?? 0) + 1;
     }
     return counts;
   }

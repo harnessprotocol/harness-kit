@@ -122,6 +122,27 @@ const CURRENT_DIGEST_SQL = `coalesce(
   (SELECT digest FROM events WHERE item_id = $1 AND type IN ('new-item', 'new-version') AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
   (SELECT digest FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1))`;
 
+/**
+ * Every item's current installed digest, set-based: the newest version event's, else the newest
+ * version's. Items with no version (MCP servers) are absent.
+ */
+const CURRENT_INSTALLED_CTE = `
+  evented AS (
+    SELECT DISTINCT ON (item_id) item_id, digest FROM events
+    WHERE type IN ('new-item', 'new-version') AND digest IS NOT NULL ORDER BY item_id, seq DESC),
+  latest AS (SELECT DISTINCT ON (item_id) item_id, installed_digest FROM versions ORDER BY item_id, n DESC),
+  installed AS (
+    SELECT latest.item_id, coalesce(v.installed_digest, latest.installed_digest) AS digest
+    FROM latest
+    LEFT JOIN evented e ON e.item_id = latest.item_id
+    LEFT JOIN versions v ON v.item_id = e.item_id AND v.digest = e.digest)`;
+
+/** Items of one kind with identical installed files share a key; one with no version stands alone. */
+const COPY_KEY_SQL = `coalesce(items.kind || ':' || installed.digest, items.id)`;
+
+/** Which of a set of copies is listed: most stars, then first indexed. */
+const CANONICAL_ORDER = `coalesce(stars, -1) DESC, first_seen, id COLLATE "C"`;
+
 interface Queryable {
   query<R extends QueryResultRow = any>(text: string, values?: unknown[]): Promise<QueryResult<R>>;
 }
@@ -180,26 +201,61 @@ export class PostgresIndexRepository implements IndexRepository {
                + ln(1 + coalesce(stars, 0))
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC`;
     const order = q.sort === "new" ? "first_seen DESC" : q.sort === "recent" ? "last_activity DESC NULLS LAST" : popular;
-    // Two pool connections at once: the count and the page do not wait on each other.
-    const [total, rows] = await Promise.all([
-      this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params),
-      this.db.query<ItemRow>(
-        `SELECT ${SELECT_COLUMNS} FROM items WHERE ${where}
+    // Items of one kind with identical installed files are one listing.
+    const listed = `WITH ${CURRENT_INSTALLED_CTE},
+      matched AS (
+        SELECT items.*, ${COPY_KEY_SQL} AS copy_key
+        FROM items LEFT JOIN installed ON installed.item_id = items.id
+        WHERE ${where}),
+      listed AS (
+        SELECT DISTINCT ON (copy_key) *, count(*) OVER (PARTITION BY copy_key) AS copies
+        FROM matched ORDER BY copy_key, ${CANONICAL_ORDER})`;
+    const rows = await this.db.query<ItemRow & { copies: string; total: string }>(
+      `${listed} SELECT ${SELECT_COLUMNS}, copies, count(*) OVER () AS total FROM listed
        ORDER BY ${order}, id COLLATE "C"
        LIMIT $5 OFFSET $6`,
-        [...params, q.limit, q.offset],
-      ),
-    ]);
-    return { items: rows.rows.map(itemFromRow), total: Number(total.rows[0]?.n ?? 0) };
+      [...params, q.limit, q.offset],
+    );
+    // A page past the end has no row to carry the total.
+    const total = rows.rows[0]?.total ?? (await this.db.query<{ total: string }>(`${listed} SELECT count(*) AS total FROM listed`, params)).rows[0]?.total;
+    return {
+      items: rows.rows.map((r) => ({ ...itemFromRow(r), ...(Number(r.copies) > 1 ? { copies: Number(r.copies) } : {}) })),
+      total: Number(total ?? 0),
+    };
+  }
+
+  async copiesOf(itemId: string, idScope?: string): Promise<Item[]> {
+    // Candidates come from the installed_digest index; only those still current on it count.
+    const result = await this.db.query<ItemRow>(
+      `WITH me AS (
+         SELECT i.kind, v.installed_digest FROM items i
+         JOIN versions v ON v.item_id = i.id AND v.digest = ${CURRENT_DIGEST_SQL}
+         WHERE i.id = $1),
+       candidates AS (
+         SELECT DISTINCT v.item_id FROM versions v JOIN me USING (installed_digest)),
+       copies AS (
+         SELECT items.* FROM candidates c
+         JOIN items ON items.id = c.item_id
+         JOIN me ON me.kind = items.kind
+         CROSS JOIN LATERAL (SELECT ${CURRENT_DIGEST_SQL.replaceAll("$1", "items.id")} AS digest) cur
+         JOIN versions v ON v.item_id = items.id AND v.digest = cur.digest AND v.installed_digest = me.installed_digest
+         WHERE items.status = 'active'
+           AND ($2::text IS NULL OR items.id = $2 OR starts_with(items.id, $2 || '/')))
+       SELECT ${SELECT_COLUMNS} FROM copies ORDER BY ${CANONICAL_ORDER}`,
+      [itemId, idScope ?? null],
+    );
+    return result.rows.map(itemFromRow);
   }
 
   async tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>> {
     const result = await this.db.query<{ tag: string; n: string }>(
-      `SELECT t AS tag, count(*) AS n FROM items, unnest(tags) AS t
+      `WITH ${CURRENT_INSTALLED_CTE}
+       SELECT t AS tag, count(DISTINCT ${COPY_KEY_SQL}) AS n
+       FROM items LEFT JOIN installed ON installed.item_id = items.id, unnest(items.tags) AS t
        WHERE status = 'active'
          AND ($1::text IS NULL OR kind = $1)
          AND ($2::text IS NULL OR id = $2 OR starts_with(id, $2 || '/'))
-       GROUP BY t ORDER BY count(*) DESC, t COLLATE "C"`,
+       GROUP BY t ORDER BY n DESC, t COLLATE "C"`,
       [q.kind ?? null, q.idScope ?? null],
     );
     return result.rows.map((r) => ({ tag: r.tag, count: Number(r.n) }));
@@ -207,7 +263,9 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>> {
     const result = await this.db.query<{ kind: ItemKind; n: string }>(
-      `SELECT kind, count(*) AS n FROM items
+      `WITH ${CURRENT_INSTALLED_CTE}
+       SELECT kind, count(DISTINCT ${COPY_KEY_SQL}) AS n
+       FROM items LEFT JOIN installed ON installed.item_id = items.id
        WHERE status = 'active' AND ($1::text IS NULL OR id = $1 OR starts_with(id, $1 || '/'))
        GROUP BY kind`,
       [q.idScope ?? null],

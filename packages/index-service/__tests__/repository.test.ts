@@ -247,6 +247,36 @@ for (const harness of harnesses) {
       ]);
     });
 
+    it("lists identical installed files once and reports the copies", async () => {
+      const add = async (name: string, stars: number, installed: string, extra: Partial<Item> = {}) => {
+        await repo.upsertItem(item(name, stars, extra));
+        await repo.addVersion({ ...version(`gh:acme/${name}`, installed), installedDigest: installed });
+      };
+      await add("copy-small", 1, "7".repeat(64));
+      await add("copy-big", 50, "7".repeat(64));
+      await add("copy-plugin", 3, "7".repeat(64), { kind: "plugin" });
+      await add("other", 2, "8".repeat(64));
+      await repo.upsertItem(item("bare", 0, { kind: "mcp-server" }));
+
+      const found = await repo.searchItems({ limit: 10, offset: 0 });
+      expect(found.total).toBe(4);
+      expect(found.items.map((i) => [i.id, i.copies])).toEqual([
+        ["gh:acme/copy-big", 2],
+        ["gh:acme/copy-plugin", undefined],
+        ["gh:acme/other", undefined],
+        ["gh:acme/bare", undefined],
+      ]);
+      expect((await repo.searchItems({ limit: 10, offset: 20 })).total).toBe(4);
+      expect(await repo.kindCounts({})).toEqual({ skill: 2, plugin: 1, "mcp-server": 1 });
+      expect((await repo.copiesOf("gh:acme/copy-small")).map((i) => i.id)).toEqual(["gh:acme/copy-big", "gh:acme/copy-small"]);
+      expect(await repo.copiesOf("gh:acme/bare")).toEqual([]);
+
+      // A newer version with other content leaves the group.
+      await repo.addVersion({ ...version("gh:acme/copy-small", "9".repeat(64)), installedDigest: "9".repeat(64) });
+      expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(5);
+      expect((await repo.copiesOf("gh:acme/copy-big")).map((i) => i.id)).toEqual(["gh:acme/copy-big"]);
+    });
+
     it("search ranks exact name first, then stars", async () => {
       await repo.upsertItem(item("forms-pdf-tool", 50));
       await repo.upsertItem(item("pdf-forms", 500));

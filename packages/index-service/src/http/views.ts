@@ -36,6 +36,8 @@ export interface ItemSummary {
   license?: string;
   excerpt?: string;
   tags: string[];
+  /** How many matching items share these installed files, when more than this one. */
+  copies?: number;
 }
 
 export interface ScanFinding {
@@ -90,6 +92,7 @@ export function summarize(item: Item, scan?: { label: string; status: string }):
     ...(item.license !== undefined ? { license: item.license } : {}),
     ...(licenseAllowsExcerpt(item.license) && item.excerpt ? { excerpt: item.excerpt } : {}),
     tags: (item.tags ?? []).filter((t) => TOPIC_TAGS.has(t)),
+    ...(item.copies !== undefined ? { copies: item.copies } : {}),
   };
 }
 

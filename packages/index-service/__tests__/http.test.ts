@@ -273,13 +273,25 @@ describe("search", () => {
     expect(detail.sourcesTotal).toBe(150);
   });
 
+  it("lists copies once and names them on the detail page", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/skills/copy", { name: "copy", stars: 9999, repo: "x/y" }));
+    await addVersion(repo, "gh:x/y/skills/copy", D1);
+    const get = await start(repo);
+    const list = (await get("/api/v1/items?kind=skill")).body.items;
+    expect(list.filter((i: { copies?: number }) => i.copies === 2).map((i: { id: string }) => i.id)).toEqual(["gh:x/y/skills/copy"]);
+    const detail = (await get(PDF_URL)).body;
+    expect(detail.canonical).toBe("gh:x/y/skills/copy");
+    expect(detail.aliases).toEqual([{ id: "gh:x/y/skills/copy", repo: "x/y", stars: 9999 }]);
+  });
+
   it("an item with no scan is not-scanned, and no scanLabel says passed or safe", async () => {
     const repo = await seeded();
     await repo.upsertItem(item("gh:x/y/skills/new", { name: "new" }));
     await repo.upsertItem(item("gh:x/y/skills/bad1", { name: "bad1" }));
     await addVersion(repo, "gh:x/y/skills/bad1", D1, { status: "passed", label: "Passed, safe to use" });
     await repo.upsertItem(item("gh:x/y/skills/bad2", { name: "bad2" }));
-    await addVersion(repo, "gh:x/y/skills/bad2", D1, { status: "failed", label: "Unsafe" });
+    await addVersion(repo, "gh:x/y/skills/bad2", "9".repeat(64), { status: "failed", label: "Unsafe" });
     const get = await start(repo);
     const res = await get("/api/v1/items");
     const byName = Object.fromEntries(res.body.items.map((i: { name: string }) => [i.name, i]));

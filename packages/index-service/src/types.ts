@@ -26,6 +26,8 @@ export interface Item {
   tags?: string[];
   /** Validated install facts (src/install.ts), when the crawler found any. */
   install?: ItemInstall;
+  /** Set on search results only: how many matching items share these installed files, when over 1. */
+  copies?: number;
 }
 
 export interface ItemSkip {
