@@ -372,7 +372,7 @@ function byEntry(a: BlockEntry, b: BlockEntry): number {
  * older than a day (the app treats a blocklist past expiresAt as stale). A blocklist whose
  * signature fails self-verification throws, so the run fails and the scheduler alerts.
  * Then signs every scanned version of a listed item that has no signature for the signer's
- * key, reading them `batchSize` at a time. A version whose record is inconsistent (id not
+ * key, or whose signature no longer states the stored scan's results (after a rescan), reading them `batchSize` at a time. A version whose record is inconsistent (id not
  * matching repo and path, malformed digest or commit, unknown kind) or cannot be signed is
  * skipped, logged and counted; one bad version never stops the rest. A failure reading or
  * storing versions throws after the blocklist is already stored.
