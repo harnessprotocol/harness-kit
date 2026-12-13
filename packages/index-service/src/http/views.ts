@@ -1,6 +1,7 @@
 // Public shapes of the read API. Everything stored is treated as untrusted text: strings are
 // clamped, unknown fields are dropped, and the scanner's code_snippet and error never leave.
 import { licenseAllowsExcerpt } from "../licenses.js";
+import { TOPIC_TAGS } from "../topics.js";
 import { scanStatusOf } from "../signing.js";
 import type { ScanStatus } from "../signing.js";
 import type { Item, ItemKind, ScanRecord, Version } from "../types.js";
@@ -34,6 +35,7 @@ export interface ItemSummary {
   scanStatus: ScanStatus;
   license?: string;
   excerpt?: string;
+  tags: string[];
 }
 
 export interface ScanFinding {
@@ -87,6 +89,7 @@ export function summarize(item: Item, scan?: { label: string; status: string }):
     scanStatus,
     ...(item.license !== undefined ? { license: item.license } : {}),
     ...(licenseAllowsExcerpt(item.license) && item.excerpt ? { excerpt: item.excerpt } : {}),
+    tags: (item.tags ?? []).filter((t) => TOPIC_TAGS.has(t)),
   };
 }
 

@@ -73,9 +73,11 @@ export function readMarketplace(repo: string, files: ExtractedFile[]): Marketpla
   if (!file) return result;
 
   let plugins: unknown;
+  let marketplaceName: string | undefined;
   try {
     const doc: unknown = JSON.parse(text(file));
     plugins = doc && typeof doc === "object" ? (doc as Record<string, unknown>).plugins : undefined;
+    marketplaceName = doc && typeof doc === "object" ? str((doc as Record<string, unknown>).name) : undefined;
   } catch {
     result.errors.push(`invalid-manifest:${MARKETPLACE_PATH}`);
     return result;
@@ -128,6 +130,7 @@ export function readMarketplace(repo: string, files: ExtractedFile[]): Marketpla
         path: resolved.path,
         files: under,
         via: "marketplace",
+        ...(marketplaceName !== undefined ? { marketplace: marketplaceName } : {}),
       });
     }
   });

@@ -12,6 +12,8 @@ export interface McpServerRecord {
   repo?: string;
   /** Opaque registry JSON, interpreted later. */
   packages: unknown;
+  /** Opaque registry JSON, interpreted later. */
+  remotes: unknown;
 }
 
 export interface McpPage {
@@ -91,6 +93,7 @@ export async function fetchMcpRegistry(
       description: cleanText(r.description),
       ...(repo ? { repo } : {}),
       packages: r.packages ?? null,
+      remotes: r.remotes ?? null,
     });
   }
   const meta = (body as Record<string, unknown>).metadata;

@@ -40,7 +40,7 @@ export function Install() {
           <div className="home-way">
             <h3>Desktop app</h3>
             <p>
-              DMG for Apple silicon. Not yet notarized, so macOS asks you to confirm the first launch.{' '}
+              Signed and notarized DMG for Apple silicon.{' '}
               <Link href="/docs/getting-started/installation">How</Link>
             </p>
             <a className="home-btn is-quiet is-small" href={RELEASES_URL}>Download DMG</a>

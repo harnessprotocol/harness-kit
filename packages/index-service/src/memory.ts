@@ -1,4 +1,5 @@
 import type { IndexRepository } from "./repository.js";
+import { topicTags } from "./topics.js";
 import type {
   BlockEntry,
   CrawlState,
@@ -12,6 +13,7 @@ import type {
   ScanSummary,
   SearchQuery,
   SignableVersion,
+  TagCountQuery,
   SignatureKind,
   StoredSignature,
   Version,
@@ -51,7 +53,9 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async upsertItem(item: Item): Promise<void> {
     const existing = this.items.get(item.id);
-    this.items.set(item.id, { ...item, firstSeen: existing?.firstSeen ?? item.firstSeen });
+    // Like the generated column in Postgres: tags are derived here, never taken from the caller.
+    const { tags: _ignored, ...rest } = item;
+    this.items.set(item.id, { ...rest, firstSeen: existing?.firstSeen ?? item.firstSeen, tags: topicTags(item.name, item.description) });
   }
 
   async getItem(id: string): Promise<Item | null> {
@@ -68,6 +72,7 @@ export class MemoryIndexRepository implements IndexRepository {
       if (item.status !== "active") continue;
       if (q.kind && item.kind !== q.kind) continue;
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      if (q.tag !== undefined && !item.tags?.includes(q.tag)) continue;
       if (queryTokens.length > 0) {
         const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
@@ -81,11 +86,26 @@ export class MemoryIndexRepository implements IndexRepository {
       scored.push({ item, score });
     }
     // Ties break by id in code-unit order, matching COLLATE "C" in Postgres.
-    scored.sort((a, b) => b.score - a.score || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0));
+    const byId = (a: { item: Item }, b: { item: Item }) => (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0);
+    const time = (iso?: string) => (iso ? Date.parse(iso) : Number.NEGATIVE_INFINITY);
+    if (q.sort === "new") scored.sort((a, b) => time(b.item.firstSeen) - time(a.item.firstSeen) || byId(a, b));
+    else if (q.sort === "recent") scored.sort((a, b) => time(b.item.lastActivity) - time(a.item.lastActivity) || byId(a, b));
+    else scored.sort((a, b) => b.score - a.score || byId(a, b));
     return {
       items: scored.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
       total: scored.length,
     };
+  }
+
+  async tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>> {
+    const counts = new Map<string, number>();
+    for (const item of this.items.values()) {
+      if (item.status !== "active") continue;
+      if (q.kind && item.kind !== q.kind) continue;
+      if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      for (const t of item.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
   }
 
   async addVersion(v: Version): Promise<boolean> {
