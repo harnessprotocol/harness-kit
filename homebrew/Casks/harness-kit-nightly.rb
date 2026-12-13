@@ -15,9 +15,6 @@ cask "harness-kit@nightly" do
 
   caveats <<~EOS
     This is a nightly build from main. Expect rough edges.
-    This app is not notarized. After installing, run:
-      xattr -cr "/Applications/Harness Kit.app"
-    Or right-click the app and select Open.
   EOS
 
   zap trash: [
