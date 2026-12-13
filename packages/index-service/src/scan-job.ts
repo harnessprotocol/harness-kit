@@ -88,7 +88,7 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
  * Scans queued archives in memory. A missing or unreadable archive, an archive whose folder
  * digest is not the job's, a scanner throw, a timeout, or a job claimed more than 3 times
  * is recorded as a `not_scanned` result and completed, so one bad archive cannot be
- * retried forever. A storage error is not recorded: scans are first-write-wins, so the
+ * retried forever. A storage error is not recorded: the
  * job stays claimed and stale reclaim retries it (the attempts bound ends it). A
  * database error on one job is logged and the run moves on.
  */

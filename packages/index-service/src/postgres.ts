@@ -270,16 +270,16 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async putScan(scan: ScanRecord): Promise<void> {
-    // Plain INSERT: index_scanner has no SELECT on scans, so ON CONFLICT is unavailable.
-    // A duplicate is first-write-wins, not an error.
-    try {
-      await this.db.query(
-        "INSERT INTO scans (item_id, digest, report, label) VALUES ($1, $2, $3::jsonb, $4)",
-        [scan.itemId, scan.digest, JSON.stringify(scan.report), scan.label],
-      );
-    } catch (error) {
-      if ((error as { code?: string }).code !== "23505") throw error;
-    }
+    // A rescan replaces the stored result (migration 006 limits that to queued versions), but a
+    // failed one never overwrites a real result.
+    await this.db.query(
+      `INSERT INTO scans (item_id, digest, report, label) VALUES ($1, $2, $3::jsonb, $4)
+       ON CONFLICT (item_id, digest) DO UPDATE SET
+         report = EXCLUDED.report, label = EXCLUDED.label, created_at = now()
+       WHERE EXCLUDED.report->>'scan_status' IS DISTINCT FROM 'not_scanned'
+          OR scans.report->>'scan_status' = 'not_scanned'`,
+      [scan.itemId, scan.digest, JSON.stringify(scan.report), scan.label],
+    );
   }
 
   async getScan(itemId: string, digest: string): Promise<ScanRecord | null> {
@@ -411,7 +411,16 @@ export class PostgresIndexRepository implements IndexRepository {
        WHERE i.status <> 'delisted'
          AND NOT EXISTS (
            SELECT 1 FROM signatures g
-           WHERE g.kind = 'version' AND g.subject = v.item_id || '|' || v.digest AND g.key_id = $1)
+           WHERE g.kind = 'version' AND g.subject = v.item_id || '|' || v.digest AND g.key_id = $1
+             -- A signature stating other results than the stored scan is stale: sign again.
+             AND g.payload->>'scanLabel' = s.label
+             AND g.payload->>'scanStatus' = CASE s.report->>'scan_status'
+                   WHEN 'passed' THEN 'no-findings' WHEN 'warnings' THEN 'warnings'
+                   WHEN 'failed' THEN 'critical' WHEN 'not_scanned' THEN 'not-scanned' END
+             AND g.payload->'criticalCount' = s.report->'critical_count'
+             AND g.payload->'warningCount' = s.report->'warning_count'
+             AND g.payload->'scannedFiles' = s.report->'scanned_files'
+             AND g.payload->'totalFiles' = s.report->'total_files')
        ORDER BY v.n${limit !== undefined ? " LIMIT $2" : ""}`,
       limit !== undefined ? [keyId, limit] : [keyId],
     );

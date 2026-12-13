@@ -1,3 +1,4 @@
+import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
 import type {
@@ -30,6 +31,19 @@ export interface MemoryIndexOptions {
   staleClaimMs?: number;
   /** Clock in epoch milliseconds, for tests. */
   now?: () => number;
+}
+
+/** Whether a signed version record still states the stored scan's results. */
+function statesScan(payload: unknown, scan: ScanRecord): boolean {
+  const p = payload as Record<string, unknown>;
+  return (
+    p.scanLabel === scan.label &&
+    p.scanStatus === scanStatusOf(scan.report.scan_status) &&
+    p.criticalCount === scan.report.critical_count &&
+    p.warningCount === scan.report.warning_count &&
+    p.scannedFiles === scan.report.scanned_files &&
+    p.totalFiles === scan.report.total_files
+  );
 }
 
 export class MemoryIndexRepository implements IndexRepository {
@@ -163,7 +177,10 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async putScan(scan: ScanRecord): Promise<void> {
     const key = `${scan.itemId}\n${scan.digest}`;
-    if (!this.scans.has(key)) this.scans.set(key, scan);
+    const old = this.scans.get(key);
+    // A failed rescan never overwrites a real result.
+    if (old && scan.report.scan_status === "not_scanned" && old.report.scan_status !== "not_scanned") return;
+    this.scans.set(key, scan);
   }
 
   async getScan(itemId: string, digest: string): Promise<ScanRecord | null> {
@@ -240,7 +257,8 @@ export class MemoryIndexRepository implements IndexRepository {
         if (out.length >= limit) break;
         const scan = this.scans.get(`${itemId}\n${version.digest}`);
         if (!scan) continue;
-        if (this.signatures.has(`version\n${itemId}|${version.digest}\n${keyId}`)) continue;
+        const signed = this.signatures.get(`version\n${itemId}|${version.digest}\n${keyId}`);
+        if (signed && statesScan(signed.payload, scan)) continue;
         out.push({
           item: { ...item },
           version: { ...version },

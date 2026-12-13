@@ -340,8 +340,11 @@ for (const harness of harnesses) {
       const report = { plugin_name: "pdf", scanned_files: 1, total_files: 1, permissions_known: false } as never;
       await repo.upsertItem(item("pdf", 1));
       await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "clean" });
-      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "second write" });
-      expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("clean");
+      await repo.enqueueScan("gh:acme/pdf", DIGEST_A, "archives/a");
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "rescored" });
+      expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("rescored");
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report: { scan_status: "not_scanned" } as never, label: "Not scanned" });
+      expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.label).toBe("rescored");
       expect(await repo.getScan("gh:acme/pdf", "b".repeat(64))).toBeNull();
     });
 
@@ -419,9 +422,15 @@ for (const harness of harnesses) {
         const one = all.find((s) => s.item.id === "gh:acme/one")!;
         expect(one).toMatchObject({ scanLabel: "Clean", scanStatus: "warnings", criticalCount: 3, warningCount: 2, scannedFiles: 5, totalFiles: 6, item: { license: "MIT", repo: "acme/one", path: "skills/one" }, version: { commit: "c".repeat(40) } });
 
-        await repo.putSignature(sig(`gh:acme/one|${"1".repeat(64)}`, "k1"));
+        const payload = { scanLabel: "Clean", scanStatus: "warnings", criticalCount: 3, warningCount: 2, scannedFiles: 5, totalFiles: 6 };
+        await repo.putSignature({ ...sig(`gh:acme/one|${"1".repeat(64)}`, "k1"), payload });
         expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id)).toEqual(["gh:acme/two"]);
         expect((await repo.listUnsignedVersions("k2")).length).toBe(2);
+
+        // A rescan with other results makes the stored signature stale.
+        await repo.enqueueScan("gh:acme/one", "1".repeat(64), "archives/one");
+        await repo.putScan({ itemId: "gh:acme/one", digest: "1".repeat(64), report: { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 5, total_files: 6 } as never, label: "No findings" });
+        expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id).sort()).toEqual(["gh:acme/one", "gh:acme/two"]);
       });
     });
   });
@@ -461,6 +470,20 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
       await repo.completeScan("gh:acme/pdf", DIGEST_A);
     });
     await expect(asRole("index_scanner", (_repo, run) => run("SELECT * FROM items"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("index_scanner replaces a stored scan only for a queued version, and cannot repoint the queue", async () => {
+    const scan = { itemId: "gh:acme/pdf", digest: DIGEST_A, report: { scan_status: "passed" } as never, label: "old" };
+    await pg.putScan(scan);
+    await pg.enqueueScan(scan.itemId, DIGEST_A, "archives/pdf");
+    await asRole("index_scanner", async (repo) => {
+      await repo.putScan({ ...scan, label: "new" });
+      expect((await repo.getScan(scan.itemId, DIGEST_A))?.label).toBe("new");
+    });
+    await pg.completeScan(scan.itemId, DIGEST_A);
+    await expect(asRole("index_scanner", (repo) => repo.putScan({ ...scan, label: "new" }))).rejects.toThrow(/only for a queued version/);
+    await expect(asRole("index_scanner", (_r, run) => run("UPDATE scan_queue SET item_id = 'gh:acme/pdf'"))).rejects.toThrow(/permission denied/);
+    await pg.pool.query("DELETE FROM scans");
   });
 
   it("index_crawler writes the crawl's tables and nothing else", async () => {
@@ -540,8 +563,9 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
     await asRole("index_signer", async (repo) => {
       expect((await repo.listUnsignedVersions("k1")).length).toBe(1);
       expect(await repo.blocklist()).toEqual([]);
-      await repo.putSignature(stored);
-      await repo.putSignature({ ...stored, signature: "dXBk" });
+      const payload = { scanLabel: "Clean", scanStatus: "no-findings", criticalCount: 0, warningCount: 0, scannedFiles: 1, totalFiles: 1 };
+      await repo.putSignature({ ...stored, payload });
+      await repo.putSignature({ ...stored, payload, signature: "dXBk" });
       expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("dXBk");
       expect((await repo.listUnsignedVersions("k1")).length).toBe(0);
     });

@@ -41,7 +41,10 @@ export interface IndexRepository {
   currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]>;
   appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent>;
   eventsSince(seq: number, limit: number): Promise<IndexEvent[]>;
-  /** First write wins: the scanner role cannot update a stored scan. */
+  /**
+   * Stores a scan, replacing the version's previous one, except that a not_scanned result never
+   * replaces a real one. Postgres also requires the version to be queued to replace.
+   */
   putScan(scan: ScanRecord): Promise<void>;
   getScan(itemId: string, digest: string): Promise<ScanRecord | null>;
   enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void>;
@@ -68,7 +71,7 @@ export interface IndexRepository {
   putSignature(sig: StoredSignature): Promise<boolean>;
   getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null>;
   /**
-   * Versions that have a scan record, belong to an item that is not delisted, and have no
+   * Versions that have a scan record, belong to an item that is not delisted, and have no current
    * version signature for `keyId`, oldest first. At most `limit` rows when given.
    */
   listUnsignedVersions(keyId: string, limit?: number): Promise<SignableVersion[]>;
