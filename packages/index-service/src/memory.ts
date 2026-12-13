@@ -17,6 +17,7 @@ import type {
   SignatureKind,
   StoredSignature,
   Version,
+  ItemKind,
 } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
@@ -159,6 +160,20 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async eventsSince(seq: number, limit: number): Promise<IndexEvent[]> {
     return this.events.filter((e) => e.seq > seq).slice(0, limit).map((e) => ({ ...e }));
+  }
+
+  async kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>> {
+    const counts: Partial<Record<ItemKind, number>> = {};
+    for (const item of this.items.values()) {
+      if (item.status !== "active") continue;
+      if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  async lastEventAt(): Promise<string | null> {
+    return this.events.at(-1)?.at ?? null;
   }
 
   async putScan(scan: ScanRecord): Promise<void> {

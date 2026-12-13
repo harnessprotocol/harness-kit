@@ -5,7 +5,9 @@ import { TOPICS, topicTags, topicsSql } from "../src/topics.js";
 import { mcpInstall, pluginInstall, readInstall } from "../src/install.js";
 import { MemoryIndexRepository } from "../src/memory.js";
 
-const migration = readFileSync(fileURLToPath(new URL("../migrations/005_topics_install.sql", import.meta.url)), "utf8");
+// The newest migration that defines the tags column. Point this at the next one when TOPICS changes.
+const MIGRATION = "../migrations/006_topics_git.sql";
+const migration = readFileSync(fileURLToPath(new URL(MIGRATION, import.meta.url)), "utf8");
 
 describe("topic tags", () => {
   it("the migration's generated column is exactly topicsSql()", () => {
@@ -27,6 +29,9 @@ describe("topic tags", () => {
     expect(topicTags("x", "Next.js app router")).toEqual(["frontend"]);
     expect(topicTags("my_test_tool", "")).toEqual([]);
     expect(topicTags("deploy", "CI/CD on GCP")).toEqual(["devops"]);
+    // "github" alone is not a git topic: most items name GitHub only as where they live.
+    expect(topicTags("x", "Fetches issues from GitHub")).toEqual([]);
+    expect(topicTags("x", "Writes commit messages")).toEqual(["git"]);
   });
 
   it("memory search filters by tag and never takes tags from the caller", async () => {

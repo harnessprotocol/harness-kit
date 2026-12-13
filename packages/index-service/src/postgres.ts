@@ -180,13 +180,16 @@ export class PostgresIndexRepository implements IndexRepository {
                + ln(1 + coalesce(stars, 0))
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC`;
     const order = q.sort === "new" ? "first_seen DESC" : q.sort === "recent" ? "last_activity DESC NULLS LAST" : popular;
-    const total = await this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params);
-    const rows = await this.db.query<ItemRow>(
-      `SELECT ${SELECT_COLUMNS} FROM items WHERE ${where}
+    // Two pool connections at once: the count and the page do not wait on each other.
+    const [total, rows] = await Promise.all([
+      this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params),
+      this.db.query<ItemRow>(
+        `SELECT ${SELECT_COLUMNS} FROM items WHERE ${where}
        ORDER BY ${order}, id COLLATE "C"
        LIMIT $5 OFFSET $6`,
-      [...params, q.limit, q.offset],
-    );
+        [...params, q.limit, q.offset],
+      ),
+    ]);
     return { items: rows.rows.map(itemFromRow), total: Number(total.rows[0]?.n ?? 0) };
   }
 
@@ -200,6 +203,24 @@ export class PostgresIndexRepository implements IndexRepository {
       [q.kind ?? null, q.idScope ?? null],
     );
     return result.rows.map((r) => ({ tag: r.tag, count: Number(r.n) }));
+  }
+
+  async kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>> {
+    const result = await this.db.query<{ kind: ItemKind; n: string }>(
+      `SELECT kind, count(*) AS n FROM items
+       WHERE status = 'active' AND ($1::text IS NULL OR id = $1 OR starts_with(id, $1 || '/'))
+       GROUP BY kind`,
+      [q.idScope ?? null],
+    );
+    const counts: Partial<Record<ItemKind, number>> = {};
+    for (const r of result.rows) counts[r.kind] = Number(r.n);
+    return counts;
+  }
+
+  async lastEventAt(): Promise<string | null> {
+    const result = await this.db.query<{ at: Date | string }>("SELECT at FROM events ORDER BY seq DESC LIMIT 1");
+    const at = result.rows[0]?.at;
+    return at === undefined ? null : new Date(at).toISOString();
   }
 
   async addVersion(v: Version): Promise<boolean> {

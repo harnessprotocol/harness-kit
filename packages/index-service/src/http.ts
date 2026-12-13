@@ -138,6 +138,17 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     return ok({ tags: counts.filter((c) => TOPIC_TAGS.has(c.tag)) }, 300);
   }
 
+  /** Per-kind totals and the index's last change, for a browser's tabs and its "updated" line. */
+  async function stats(): Promise<Result> {
+    const { firstPartyOnly } = await repo.getFlags();
+    const [kinds, updatedAt] = await Promise.all([
+      repo.kindCounts(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
+      repo.lastEventAt(),
+    ]);
+    const total = Object.values(kinds).reduce((sum, n) => sum + (n ?? 0), 0);
+    return ok({ total, kinds, updatedAt }, 300);
+  }
+
   async function listedItem(id: string) {
     const [item, flags] = await Promise.all([repo.getItem(id), repo.getFlags()]);
     if (!item || !visible(item, flags.firstPartyOnly)) throw new HttpError(404, "not-found");
@@ -223,6 +234,9 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
           case "tags":
             route("/api/v1/tags");
             return tags(params);
+          case "stats":
+            route("/api/v1/stats");
+            return stats();
           case "plugins":
             route("/api/v1/plugins");
             return search(params, "plugin");
