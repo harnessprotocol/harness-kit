@@ -102,6 +102,7 @@ All responses are JSON, `GET`/`HEAD` only, CORS open. Errors are `{ "error": "<c
 - `GET /health`
 - `GET /api/v1/items?q=&kind=&tag=&sort=&limit=&offset=` and `GET /api/v1/plugins`: active items with a scan label and topic `tags`. `tag` is one topic from `src/topics.ts`; `sort` is `popular` (default), `new` (first seen) or `recent` (last activity). `limit` max 100, default 24. An item lists at most 100 `sources`; `sourcesTotal` gives the full count when there are more.
 - `GET /api/v1/tags?kind=`: active items per topic tag, most first.
+- `GET /api/v1/stats`: active items per kind, their total, and `updatedAt` (when the newest event was written, the index's last change).
 - `GET /api/v1/items/:id`: `{ item, current, blocked, install, signed, latest, scan }`. `install` holds validated install facts or null: a plugin's own marketplace (`marketplaceRepo`, `marketplaceName`, `plugin`), or an MCP server's https remotes and npm/PyPI stdio packages. It is third-party data: validate it again before building a command. `latest` holds the signed record, signature and key id. `blocked` is true when the blocklist has an entry for the item with no digest or with the current digest.
 - `GET /api/v1/items/:id/versions`: versions newest first, each with `current` and `blocked`.
 - `GET /api/v1/events?since=&limit=`: event log (`new-item`, `new-version`, `delisted`, `blocked`, `unblocked`, `missing`) with `next` cursor.

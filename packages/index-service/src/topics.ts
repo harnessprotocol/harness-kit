@@ -1,8 +1,9 @@
 // Topic tags, derived from an item's name and description by whole-word keyword match.
-// Postgres computes them in a generated column (migrations/005_topics_install.sql); the memory
+// Postgres computes them in a generated column (latest: migrations/008_topics_git.sql); the memory
 // repository uses topicTags() below. topicsSql() builds the column expression, and a test checks
 // that the migration holds exactly that expression, so the two cannot drift. Changing this list
-// therefore needs a new migration that drops and re-adds the column.
+// therefore needs a new migration that drops and re-adds the column, and the test's MIGRATION path
+// pointed at it.
 
 export interface Topic {
   tag: string;
@@ -17,7 +18,7 @@ export const TOPICS: readonly Topic[] = [
   { tag: "docs", words: ["documentation", "docs", "readme", "changelog", "technical writing"] },
   { tag: "databases", words: ["database", "databases", "sql", "postgres", "postgresql", "mysql", "sqlite", "mongodb", "redis", "supabase"] },
   { tag: "browser", words: ["browser", "chrome", "puppeteer", "playwright", "scraping", "scraper", "web scraping"] },
-  { tag: "git", words: ["git", "github", "gitlab", "pull request", "pull requests", "commit", "commits"] },
+  { tag: "git", words: ["git", "gitlab", "pull request", "pull requests", "commit", "commits", "rebase", "merge conflict", "merge conflicts"] },
   { tag: "devops", words: ["devops", "docker", "kubernetes", "k8s", "terraform", "deploy", "deployment", "ci/cd", "aws", "gcp", "azure", "cloudflare"] },
   { tag: "security", words: ["security", "vulnerability", "vulnerabilities", "secrets", "pentest", "pentesting", "oauth"] },
   { tag: "memory", words: ["memory", "knowledge base", "knowledge graph", "notes"] },

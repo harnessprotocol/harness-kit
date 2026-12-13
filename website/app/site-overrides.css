@@ -31,3 +31,23 @@
   background: color-mix(in oklch, var(--site-surface-2) 82%, var(--site-ink));
   box-shadow: none;
 }
+
+/* Marketplace topic families: one hue per family, tinting topic chips, card labels and
+   detail-page tags. Lime stays for the site's own actions. Light values keep 4.5:1
+   on the light surfaces. Family membership lives in lib/index-api/client.ts. */
+:root {
+  --topic-interface: #2B67AD;
+  --topic-code: #8F5B0E;
+  --topic-infra: #17705F;
+  --topic-data: #6648B8;
+  --topic-trust: #A9343F;
+  --topic-work: #75621A;
+}
+.dark {
+  --topic-interface: #7DB4F2;
+  --topic-code: #E5A84B;
+  --topic-infra: #5FC7B0;
+  --topic-data: #B79CF5;
+  --topic-trust: #F2848A;
+  --topic-work: #D9C27A;
+}

@@ -22,7 +22,9 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
   const token = required(env, "GITHUB_TOKEN");
   const bucket = required(env, "ARCHIVE_BUCKET");
   const budget = positiveInt(env, "GITHUB_CALL_BUDGET", 4000);
-  const deadlineMs = positiveInt(env, "CRAWL_DEADLINE_MS", 50 * 60_000);
+  // The job's task timeout is 60 minutes. The deadline is checked between repos, so one slow
+  // repo can run past it: 50 minutes left too little room (the 2026-12-11 run was killed).
+  const deadlineMs = positiveInt(env, "CRAWL_DEADLINE_MS", 40 * 60_000);
 
   const pool = createPool(databaseUrl, { statementTimeoutMs: LONG_STATEMENT_MS });
   try {

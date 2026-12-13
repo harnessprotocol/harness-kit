@@ -113,6 +113,18 @@ for (const harness of harnesses) {
       expect(await repo.tagCounts({ kind: "plugin" })).toEqual([]);
     });
 
+    it("kindCounts counts active items per kind; lastEventAt is the newest event's time", async () => {
+      await repo.upsertItem(item("a", 0));
+      await repo.upsertItem(item("b", 0, { kind: "plugin" }));
+      await repo.upsertItem(item("c", 0, { status: "delisted" }));
+      expect(await repo.kindCounts({})).toEqual({ skill: 1, plugin: 1 });
+      expect(await repo.kindCounts({ idScope: "gh:acme/b" })).toEqual({ plugin: 1 });
+      expect(await repo.lastEventAt()).toBeNull();
+      await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type: "new-item", itemId: "gh:acme/a" });
+      await repo.appendEvent({ at: "2026-12-03T10:00:00.000Z", type: "new-item", itemId: "gh:acme/b" });
+      expect(await repo.lastEventAt()).toBe("2026-12-03T10:00:00.000Z");
+    });
+
     it("install facts round-trip through upsertItem", async () => {
       const install = { kind: "plugin" as const, marketplaceRepo: "acme/m", marketplaceName: "mk", plugin: "p" };
       await repo.upsertItem(item("p", 0, { install }));

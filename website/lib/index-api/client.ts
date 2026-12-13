@@ -73,22 +73,82 @@ export function searchItems(
   return getJson<{ items: IndexItem[]; total: number }>(`${API_URL}/api/v1/items?${qs}`, signal);
 }
 
-/**
- * Per-tag counts, or null when the API predates topic tags (404). Tag filtering and sorting
- * are offered only when this answers: an older API ignores tag= and sort= silently.
- */
-export async function getTags(kind: string | undefined, signal?: AbortSignal): Promise<Array<{ tag: string; count: number }> | null> {
+export type TopicCount = { tag: string; count: number };
+
+/** Per-tag counts, or null when the API does not answer. */
+export async function getTags(kind: string | undefined, signal?: AbortSignal): Promise<TopicCount[] | null> {
   const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
   try {
     const body = await getJson<{ tags?: unknown }>(`${API_URL}/api/v1/tags${qs}`, signal);
     if (!Array.isArray(body.tags)) return null;
     return body.tags.filter(
-      (t): t is { tag: string; count: number } =>
-        typeof t?.tag === 'string' && /^[a-z][a-z-]{0,30}$/.test(t.tag) && typeof t?.count === 'number',
+      (t): t is TopicCount => typeof t?.tag === 'string' && /^[a-z][a-z-]{0,30}$/.test(t.tag) && typeof t?.count === 'number',
     );
   } catch {
     return null;
   }
+}
+
+export interface IndexStats {
+  /** Active items per kind; '' is all of them. */
+  counts: Record<string, number>;
+  /** When the index last changed (newest crawl event), or null. */
+  updatedAt: string | null;
+}
+
+/** Kind totals and the last update in one call, or null when the API does not answer. */
+export async function getStats(signal?: AbortSignal): Promise<IndexStats | null> {
+  try {
+    const body = await getJson<{ total?: unknown; kinds?: unknown; updatedAt?: unknown }>(`${API_URL}/api/v1/stats`, signal);
+    const counts: Record<string, number> = {};
+    if (typeof body.total === 'number') counts[''] = body.total;
+    if (body.kinds && typeof body.kinds === 'object') {
+      for (const [k, n] of Object.entries(body.kinds as Record<string, unknown>)) {
+        if (k in KIND_LABEL && typeof n === 'number') counts[k] = n;
+      }
+    }
+    const at = typeof body.updatedAt === 'string' && !Number.isNaN(Date.parse(body.updatedAt)) ? body.updatedAt : null;
+    return { counts, updatedAt: at };
+  } catch {
+    return null;
+  }
+}
+
+/** The unfiltered first page, as the build saw it. Painted before the API answers. */
+export interface IndexSnapshot {
+  items: IndexItem[];
+  total: number;
+  topics: TopicCount[];
+  stats: IndexStats | null;
+}
+
+/**
+ * Fetches the snapshot at build time. Null on any failure or after `timeoutMs`: the page then
+ * loads everything in the browser, as before.
+ */
+export async function loadSnapshot(timeoutMs = 15_000): Promise<IndexSnapshot | null> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const [page, topics, stats] = await Promise.all([searchItems({ offset: 0 }, signal), getTags(undefined, signal), getStats(signal)]);
+    if (!Array.isArray(page.items) || typeof page.total !== 'number') return null;
+    return { items: page.items, total: page.total, topics: topics ?? [], stats };
+  } catch {
+    return null;
+  }
+}
+
+/** "3 hours ago" style, or null for a missing or future-skewed time beyond a minute. */
+export function timeAgo(iso: string | null | undefined, now = Date.now()): string | null {
+  if (!iso) return null;
+  const ms = now - Date.parse(iso);
+  if (Number.isNaN(ms) || ms < -60_000) return null;
+  const min = Math.floor(Math.max(ms, 0) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} ${min === 1 ? 'minute' : 'minutes'} ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} ${h === 1 ? 'hour' : 'hours'} ago`;
+  const d = Math.floor(h / 24);
+  return `${d} ${d === 1 ? 'day' : 'days'} ago`;
 }
 
 const TOPIC_LABELS: Record<string, string> = {
@@ -96,6 +156,43 @@ const TOPIC_LABELS: Record<string, string> = {
   devops: 'DevOps',
   docs: 'Docs',
 };
+
+/** Topic families, in display order. Each has a hue (--topic-<family> in site-overrides.css). */
+export const TOPIC_FAMILIES = ['interface', 'code', 'infra', 'data', 'trust', 'work'] as const;
+export type TopicFamily = (typeof TOPIC_FAMILIES)[number];
+
+const TOPIC_FAMILY: Record<string, TopicFamily> = {
+  frontend: 'interface',
+  design: 'interface',
+  mobile: 'interface',
+  git: 'code',
+  'code-review': 'code',
+  testing: 'code',
+  devops: 'infra',
+  browser: 'infra',
+  data: 'data',
+  databases: 'data',
+  memory: 'data',
+  security: 'trust',
+  payments: 'trust',
+  productivity: 'work',
+  docs: 'work',
+};
+
+/** The topic's family hue as a CSS color; a topic with no family is muted. */
+export const topicColor = (tag: string) => {
+  const family = TOPIC_FAMILY[tag];
+  return family ? `var(--topic-${family})` : 'var(--color-fd-muted-foreground)';
+};
+
+/** Topics grouped by family in TOPIC_FAMILIES order, keeping the given order within a family. */
+export function byFamily<T extends { tag: string }>(topics: T[]): T[] {
+  const rank = (tag: string) => {
+    const family = TOPIC_FAMILY[tag];
+    return family ? TOPIC_FAMILIES.indexOf(family) : TOPIC_FAMILIES.length;
+  };
+  return topics.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.tag) - rank(b.t.tag) || a.i - b.i).map((x) => x.t);
+}
 
 export const topicLabel = (tag: string) => TOPIC_LABELS[tag] ?? tag.charAt(0).toUpperCase() + tag.slice(1).replace(/-/g, ' ');
 

@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, detailHref, getTags, listedBy, repoUrl, searchItems, topicLabel } from '@/lib/index-api/client';
-import type { IndexItem, ItemKind, SortKey } from '@/lib/index-api/client';
+import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
+import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
@@ -54,21 +54,27 @@ function readUrl() {
   return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
 }
 
-export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
+/**
+ * `snapshot` is the unfiltered first page as the build fetched it: the static HTML paints it
+ * at once, and the browser replaces it with a fresh copy when the API answers.
+ */
+export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[]; snapshot: IndexSnapshot | null }) {
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<'' | ItemKind>('');
   const [tag, setTag] = useState('');
   const [sort, setSort] = useState<SortKey>('popular');
-  // null until the API answers /tags; stays null on an API without topic tags, which hides
-  // the topic row and the sort control (that API would ignore tag= and sort=).
-  const [topics, setTopics] = useState<Array<{ tag: string; count: number }> | null>(null);
+  const [topics, setTopics] = useState<TopicCount[]>(snapshot?.topics ?? []);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<State>({ status: 'loading' });
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [state, setState] = useState<State>(snapshot ? { status: 'ready', items: snapshot.items, total: snapshot.total } : { status: 'loading' });
+  // True while a new page loads over the one shown: the old cards stay, dimmed, so the grid does not jump.
+  const [pending, setPending] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number>>(snapshot?.stats?.counts ?? {});
+  const [updatedAt, setUpdatedAt] = useState<string | null>(snapshot?.stats?.updatedAt ?? null);
   const input = useRef<HTMLInputElement>(null);
+  const shown = useRef<string | null>(snapshot ? '' : null);
 
   useEffect(() => {
     const initial = readUrl();
@@ -78,17 +84,19 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
     setSort(initial.sort);
     setTag(initial.tag);
     setOffset(initial.offset);
+    // The snapshot is the unfiltered first page: a filtered link shows placeholders, not it.
+    if (initial.q || initial.kind || initial.tag || initial.sort !== 'popular' || initial.offset) setState({ status: 'loading' });
     setReady(true);
   }, []);
 
-  // Per-kind totals for the tabs, once.
+  // Per-kind totals and the last update, once.
   useEffect(() => {
     const controller = new AbortController();
-    for (const k of KINDS) {
-      searchItems({ kind: k.value || undefined, offset: 0 }, controller.signal)
-        .then((r) => setCounts((c) => ({ ...c, [k.value]: r.total })))
-        .catch(() => {});
-    }
+    getStats(controller.signal).then((s) => {
+      if (!s || controller.signal.aborted) return;
+      setCounts(s.counts);
+      setUpdatedAt(s.updatedAt);
+    });
     return () => controller.abort();
   }, []);
 
@@ -96,12 +104,10 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
     if (!ready) return;
     const controller = new AbortController();
     getTags(kind || undefined, controller.signal).then((t) => {
-      if (!controller.signal.aborted) setTopics(t);
+      if (t && !controller.signal.aborted) setTopics(t);
     });
     return () => controller.abort();
   }, [kind, ready]);
-
-  const supported = topics !== null;
 
   // ⌘K / Ctrl-K focuses search.
   useEffect(() => {
@@ -132,34 +138,40 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
     const p = new URLSearchParams();
     if (search) p.set('q', search);
     if (kind) p.set('kind', kind);
-    if (tag && supported) p.set('tag', tag);
-    if (sort !== 'popular' && supported) p.set('sort', sort);
+    if (tag) p.set('tag', tag);
+    if (sort !== 'popular') p.set('sort', sort);
     if (offset) p.set('page', String(offset / PAGE_SIZE + 1));
     const qs = p.toString();
     window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
 
     const controller = new AbortController();
-    setState({ status: 'loading' });
-    searchItems(
-      {
-        q: search || undefined,
-        kind: kind || undefined,
-        ...(supported && tag ? { tag } : {}),
-        ...(supported ? { sort } : {}),
-        offset,
-      },
-      controller.signal,
-    )
-      .then((body) => setState({ status: 'ready', items: body.items, total: body.total }))
+    // Same view as the cards on screen (the snapshot, or a retry): refresh them quietly.
+    // A different view dims the old cards, or shows placeholders when there are none.
+    if (shown.current !== qs) {
+      setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
+      setPending(true);
+    }
+    searchItems({ q: search || undefined, kind: kind || undefined, tag: tag || undefined, sort, offset }, controller.signal)
+      .then((body) => {
+        shown.current = qs;
+        setState({ status: 'ready', items: body.items, total: body.total });
+        setPending(false);
+      })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ status: 'error' });
+        if (controller.signal.aborted) return;
+        shown.current = null;
+        setState({ status: 'error' });
+        setPending(false);
       });
     return () => controller.abort();
-  }, [search, kind, tag, sort, supported, offset, attempt, ready]);
+  }, [search, kind, tag, sort, offset, attempt, ready]);
 
   const showFeatured = !search && !tag && sort === 'popular' && offset === 0 && (kind === '' || kind === 'plugin') && featured.length > 0;
   const allCount = counts[''];
+  // Rendered after mount only: the static HTML would carry the build's "ago".
+  const ago = ready ? timeAgo(updatedAt) : null;
   const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
+  const filtered = Boolean(search || tag);
 
   return (
     <div>
@@ -167,7 +179,10 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
         <div className="min-w-0 flex-[1_1_420px]">
           <h1 className="font-display mb-3 text-4xl font-bold tracking-tight text-fd-foreground sm:text-5xl">Marketplace</h1>
           <p className="text-lg text-fd-muted-foreground">
-            Plugins, skills and MCP servers from across the ecosystem. Updated daily.
+            Plugins, skills and MCP servers from across the ecosystem.
+            {ago && (
+              <span title={new Date(updatedAt!).toLocaleString()}> Updated {ago}.</span>
+            )}
           </p>
         </div>
         <div
@@ -195,78 +210,94 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
       </header>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-      <div role="tablist" aria-label="Kind" className="flex flex-wrap gap-x-8 gap-y-3">
-        {KINDS.map((k) => {
-          const active = kind === k.value;
-          return (
-            <button
-              key={k.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`cursor-pointer pb-2 text-lg transition-colors ${focusRing} ${
-                active ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'
-              }`}
-              onClick={() => {
-                setKind(k.value);
-                setOffset(0);
-              }}
-            >
-              {k.label}
-              {typeof counts[k.value] === 'number' && (
-                <span className="ml-2 text-sm font-normal text-fd-muted-foreground">{counts[k.value]!.toLocaleString()}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-        {supported && (
-          <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
-            {SORTS.map((o) => (
+        <div role="tablist" aria-label="Kind" className="flex flex-wrap gap-x-8 gap-y-3">
+          {KINDS.map((k) => {
+            const active = kind === k.value;
+            return (
               <button
-                key={o.value}
+                key={k.value}
                 type="button"
-                aria-pressed={sort === o.value}
-                className={`cursor-pointer transition-colors ${focusRing} ${sort === o.value ? 'text-fd-foreground' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}
+                role="tab"
+                aria-selected={active}
+                className={`cursor-pointer pb-2 text-lg transition-colors ${focusRing} ${
+                  active ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'
+                }`}
                 onClick={() => {
-                  setSort(o.value);
+                  setKind(k.value);
                   setOffset(0);
                 }}
               >
-                {o.label}
+                {k.label}
+                {typeof counts[k.value] === 'number' && (
+                  <span className="ml-2 text-sm font-normal text-fd-muted-foreground">{counts[k.value]!.toLocaleString()}</span>
+                )}
               </button>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
+        <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+          {SORTS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={sort === o.value}
+              className={`cursor-pointer transition-colors ${focusRing} ${sort === o.value ? 'text-fd-foreground' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}
+              onClick={() => {
+                setSort(o.value);
+                setOffset(0);
+              }}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {supported && topics.length > 0 && (
-        <div role="group" aria-label="Topic" className="mb-10 flex flex-wrap gap-x-6 gap-y-2.5 text-base">
-          {topics.map((t) => {
+      {topics.length > 0 ? (
+        <div role="group" aria-label="Topic" className="mb-10 flex flex-wrap gap-2">
+          {byFamily(topics).map((t) => {
             const active = tag === t.tag;
+            const count = t.count.toLocaleString();
+            const hue = topicColor(t.tag);
             return (
               <button
                 key={t.tag}
                 type="button"
                 aria-pressed={active}
-                className={`cursor-pointer transition-colors ${focusRing} ${active ? 'font-medium text-fd-foreground' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}
-                style={active ? { color: 'var(--accent-text)' } : undefined}
+                title={active ? undefined : `${count} ${t.count === 1 ? 'item' : 'items'}`}
+                className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-sm transition-[background-color] ${focusRing} ${
+                  active ? 'font-medium' : 'bg-[color-mix(in_oklch,var(--chip)_10%,transparent)] hover:bg-[color-mix(in_oklch,var(--chip)_18%,transparent)]'
+                }`}
+                style={
+                  {
+                    '--chip': hue,
+                    color: hue,
+                    ...(active ? { background: `color-mix(in oklch, ${hue} 26%, transparent)` } : {}),
+                  } as React.CSSProperties
+                }
                 onClick={() => {
                   setTag(active ? '' : t.tag);
                   setOffset(0);
                 }}
               >
                 {topicLabel(t.tag)}
-                <span className="ml-1.5 text-sm text-fd-muted-foreground">{t.count.toLocaleString()}</span>
+                {active && <span className="text-[13px] font-normal opacity-75">{count}</span>}
               </button>
             );
           })}
         </div>
+      ) : (
+        <div className="mb-4" />
       )}
-      {!(supported && topics.length > 0) && <div className="mb-4" />}
 
-      <div className="min-h-[24rem]" aria-live="polite">
-        {state.status === 'loading' && <p className="text-sm text-fd-muted-foreground">Loading…</p>}
+      <div className="min-h-[24rem]" aria-live="polite" aria-busy={pending || state.status === 'loading'}>
+        {state.status === 'loading' && (
+          <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
+            {Array.from({ length: 6 }, (_, i) => (
+              <li key={i} className="h-[232px] animate-pulse rounded-2xl" style={{ background: 'var(--bg-surface)' }} />
+            ))}
+          </ul>
+        )}
 
         {state.status === 'error' && (
           <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
@@ -278,10 +309,27 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
         )}
 
         {state.status === 'ready' && (
-          <>
+          <div className={`transition-opacity ${pending ? 'opacity-50' : ''}`}>
             {state.items.length === 0 && !showFeatured ? (
               <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
-                <p className="text-fd-muted-foreground">Nothing matches.</p>
+                <p className="mb-4 text-fd-muted-foreground">
+                  {search ? `Nothing matches “${search}”${tag ? ` in ${topicLabel(tag)}` : ''}.` : 'Nothing matches.'}
+                </p>
+                {filtered && (
+                  <button
+                    type="button"
+                    className={pageButton}
+                    style={{ background: 'var(--bg-elevated)' }}
+                    onClick={() => {
+                      setQuery('');
+                      setSearch('');
+                      setTag('');
+                      setOffset(0);
+                    }}
+                  >
+                    Clear search and topic
+                  </button>
+                )}
               </div>
             ) : (
               <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
@@ -323,7 +371,7 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
                 </button>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -349,6 +397,8 @@ function CardShell({ children, footer }: { children: React.ReactNode; footer: Re
   );
 }
 
+// Detail links skip prefetch: the item page is one static shell that loads its data in the
+// browser, so prefetching 24 of them per page fetched nothing useful.
 function IndexCard({ item }: { item: IndexItem }) {
   const gh = repoUrl(item.repo);
   const stars = formatStars(item.stars);
@@ -360,7 +410,7 @@ function IndexCard({ item }: { item: IndexItem }) {
         <>
           <span className="min-w-0 truncate">{owner ? `by ${owner}` : 'MCP Registry'}</span>
           <span className="flex shrink-0 gap-4">
-            <Link href={detailHref(item.id)} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
+            <Link href={detailHref(item.id)} prefetch={false} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
               <span className="font-mono">&gt;_</span> Install
             </Link>
             {gh && (
@@ -372,14 +422,14 @@ function IndexCard({ item }: { item: IndexItem }) {
         </>
       }
     >
-      <Link href={detailHref(item.id)} className={`group flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
+      <Link href={detailHref(item.id)} prefetch={false} className={`group flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
         <div className="flex items-start justify-between gap-3">
           <span className="pt-1 text-[15px]">
             <span className="font-medium" style={{ color: KIND_COLOR[item.kind] }}>{KIND_LABEL[item.kind] ?? item.kind}</span>
             {item.tags?.[0] && (
               <>
                 <span className="mx-1.5 text-fd-muted-foreground/50">/</span>
-                <span className="text-fd-muted-foreground">{topicLabel(item.tags[0])}</span>
+                <span style={{ color: topicColor(item.tags[0]) }}>{topicLabel(item.tags[0])}</span>
               </>
             )}
           </span>

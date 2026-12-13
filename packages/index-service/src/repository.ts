@@ -15,6 +15,7 @@ import type {
   SignatureKind,
   StoredSignature,
   Version,
+  ItemKind,
 } from "./types.js";
 
 export interface IndexRepository {
@@ -24,6 +25,10 @@ export interface IndexRepository {
   searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }>;
   /** Active items per topic tag, tags with none left out. */
   tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>>;
+  /** Active items per kind, kinds with none left out. */
+  kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>>;
+  /** When the newest event was written, or null with none: the index's last change. */
+  lastEventAt(): Promise<string | null>;
   /** Returns false when the digest is already present for the item. */
   addVersion(v: Version): Promise<boolean>;
   latestVersion(itemId: string): Promise<Version | null>;

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
-import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicLabel } from '@/lib/index-api/client';
+import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallPlan } from '@/lib/index-api/install';
@@ -72,7 +72,30 @@ export function IndexItemDetail() {
     return () => controller.abort();
   }, [id]);
 
-  if (detail.status === 'loading') return <p className="text-sm text-fd-muted-foreground">Loading…</p>;
+  if (detail.status === 'loading') {
+    // Placeholders in the page's own layout, so nothing jumps when the item arrives.
+    const bar = 'animate-pulse rounded-lg';
+    const fill = { background: 'var(--bg-surface)' };
+    return (
+      <div aria-busy="true" aria-label="Loading">
+        <div className={`${bar} mb-7 h-5 w-48`} style={fill} />
+        <div className="flex flex-wrap items-start gap-10">
+          <div className="min-w-0 flex-[999_1_560px]">
+            <div className={`${bar} mb-4 h-6 w-20`} style={fill} />
+            <div className={`${bar} mb-4 h-10 w-2/3`} style={fill} />
+            <div className={`${bar} mb-2 h-6 w-full`} style={fill} />
+            <div className={`${bar} mb-10 h-6 w-4/5`} style={fill} />
+            <div className={`${bar} h-40 w-full`} style={fill} />
+          </div>
+          <div className="flex min-w-0 max-w-[400px] flex-[1_1_320px] flex-col gap-4">
+            <div className={`${bar} h-11 w-full`} style={fill} />
+            <div className={`${bar} h-44 w-full rounded-2xl`} style={fill} />
+            <div className={`${bar} h-64 w-full rounded-2xl`} style={fill} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (detail.status !== 'ready') {
     return (
       <div className="rounded-2xl px-6 py-16 text-center" style={panelStyle}>
@@ -124,8 +147,8 @@ export function IndexItemDetail() {
                 <Link
                   key={t}
                   href={`/marketplace?tag=${t}`}
-                  className="rounded-full px-3 py-1 text-sm text-fd-foreground no-underline hover:brightness-110"
-                  style={panelStyle}
+                  className="rounded-full px-3.5 py-1 text-sm no-underline hover:brightness-110"
+                  style={{ color: topicColor(t), background: `color-mix(in oklch, ${topicColor(t)} 12%, transparent)` }}
                 >
                   {topicLabel(t)}
                 </Link>

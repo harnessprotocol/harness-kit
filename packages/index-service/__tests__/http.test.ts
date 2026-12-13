@@ -236,6 +236,19 @@ describe("search", () => {
     expect((await get("/api/v1/tags?kind=plugin")).body.tags).toEqual([]);
   });
 
+  it("stats counts active items per kind and gives the last event time", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/plugins/p", { kind: "plugin" }));
+    await repo.upsertItem(item("gh:x/y/skills/gone", { status: "delisted" }));
+    await repo.appendEvent({ at: "2026-12-02T03:04:05.000Z", type: "new-item", itemId: "gh:x/y/plugins/p" });
+    const get = await start(repo);
+    const res = await get("/api/v1/stats");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+    expect(res.body).toEqual({ total: 2, kinds: { skill: 1, plugin: 1 }, updatedAt: "2026-12-02T03:04:05.000Z" });
+    expect((await (await start(new MemoryIndexRepository()))("/api/v1/stats")).body).toEqual({ total: 0, kinds: {}, updatedAt: null });
+  });
+
   it("detail carries validated install facts and drops stored ones that no longer pass", async () => {
     const repo = await seeded();
     const install = { kind: "plugin", marketplaceRepo: "o/m", marketplaceName: "mk", plugin: "p" } as const;
