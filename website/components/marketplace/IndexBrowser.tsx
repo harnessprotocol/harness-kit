@@ -159,6 +159,11 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
       })
       .catch(() => {
         if (controller.signal.aborted) return;
+        // A failed refresh of the cards already on screen (the snapshot) keeps them.
+        if (shown.current === qs) {
+          setPending(false);
+          return;
+        }
         shown.current = null;
         setState({ status: 'error' });
         setPending(false);
