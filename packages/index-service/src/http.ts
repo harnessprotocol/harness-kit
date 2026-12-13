@@ -3,7 +3,9 @@
 // logged (they can hold user search text); the log line is method, route pattern and status.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IndexRepository } from "./repository.js";
-import type { ItemKind } from "./types.js";
+import type { ItemKind, SearchSort } from "./types.js";
+import { TOPIC_TAGS } from "./topics.js";
+import { readInstall } from "./install.js";
 import { isValidItemId, MAX_ID_LENGTH } from "./ids.js";
 import { currentView, scanView, summarize } from "./http/views.js";
 import type { ItemSummary } from "./http/views.js";
@@ -11,6 +13,7 @@ import type { ItemSummary } from "./http/views.js";
 export const FIRST_PARTY_PREFIX = "gh:harnessprotocol/harness-kit";
 
 const KINDS: readonly string[] = ["plugin", "skill", "workflow", "mcp-server"];
+const SORTS: readonly string[] = ["popular", "new", "recent"];
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_Q = 200;
 const MAX_OFFSET = 10_000;
@@ -103,6 +106,10 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const kindParam = textParam(params, "kind", 50);
     if (kindParam !== undefined && !KINDS.includes(kindParam)) throw new HttpError(400, "invalid-kind");
     const kind = forcedKind ?? (kindParam as ItemKind | undefined);
+    const tag = textParam(params, "tag", 50);
+    if (tag !== undefined && !TOPIC_TAGS.has(tag)) throw new HttpError(400, "invalid-tag");
+    const sort = textParam(params, "sort", 20);
+    if (sort !== undefined && !SORTS.includes(sort)) throw new HttpError(400, "invalid-sort");
     const q = textParam(params, "q", MAX_Q);
     const limit = intParam(params, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
     const offset = intParam(params, "offset", 0, 0, MAX_OFFSET);
@@ -110,12 +117,25 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const { items, total } = await repo.searchItems({
       ...(q !== undefined ? { q } : {}),
       ...(kind !== undefined ? { kind } : {}),
+      ...(tag !== undefined ? { tag } : {}),
+      ...(sort !== undefined ? { sort: sort as SearchSort } : {}),
       ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
       limit,
       offset,
     });
     const scans = new Map((await repo.currentScanSummaries(items.map((i) => i.id))).map((s) => [s.itemId, s]));
     return ok({ items: items.map((i) => summarize(i, scans.get(i.id))), total }, 300);
+  }
+
+  async function tags(params: URLSearchParams): Promise<Result> {
+    const kindParam = textParam(params, "kind", 50);
+    if (kindParam !== undefined && !KINDS.includes(kindParam)) throw new HttpError(400, "invalid-kind");
+    const { firstPartyOnly } = await repo.getFlags();
+    const counts = await repo.tagCounts({
+      ...(kindParam !== undefined ? { kind: kindParam as ItemKind } : {}),
+      ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
+    });
+    return ok({ tags: counts.filter((c) => TOPIC_TAGS.has(c.tag)) }, 300);
   }
 
   async function listedItem(id: string) {
@@ -141,6 +161,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
         item: summary,
         current: version ? currentView(version) : null,
         blocked,
+        install: readInstall(item.install) ?? null,
         signed: stored !== null,
         latest: stored ? { record: stored.payload, signature: stored.signature, keyId: stored.keyId } : null,
         scan: version ? scanView(record) : null,
@@ -199,6 +220,9 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
           case "items":
             route("/api/v1/items");
             return search(params);
+          case "tags":
+            route("/api/v1/tags");
+            return tags(params);
           case "plugins":
             route("/api/v1/plugins");
             return search(params, "plugin");

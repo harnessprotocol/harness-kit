@@ -10,6 +10,7 @@ import type {
   ScanRecord,
   ScanSummary,
   SearchQuery,
+  TagCountQuery,
   SignableVersion,
   SignatureKind,
   StoredSignature,
@@ -21,6 +22,8 @@ export interface IndexRepository {
   getItem(id: string): Promise<Item | null>;
   /** Active items only. Exact name match first, then text rank plus ln(1 + stars). */
   searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }>;
+  /** Active items per topic tag, tags with none left out. */
+  tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>>;
   /** Returns false when the digest is already present for the item. */
   addVersion(v: Version): Promise<boolean>;
   latestVersion(itemId: string): Promise<Version | null>;

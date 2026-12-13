@@ -11,6 +11,8 @@ export type DiscoveredItem = {
   path: string;
   files: ExtractedFile[];
   via: string;
+  /** For a plugin listed by this repo's own marketplace.json: that marketplace's `name`, as written. */
+  marketplace?: string;
 };
 
 /** owner/repo as GitHub allows it; the repo part is never "." or "..", and never ends in ".git" (a clone URL, not a name). */
