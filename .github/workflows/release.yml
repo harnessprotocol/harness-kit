@@ -161,6 +161,14 @@ jobs:
     with:
       label: v${{ needs.prepare.outputs.version }}
       version: ${{ needs.prepare.outputs.version }}
+      # A tag must ship signed and notarized; a dry run signs when it can.
+      require-signing: ${{ github.event_name == 'push' }}
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
 
   # darwin-arm64 DMG; linux-x64 and linux-arm64 AppImage and .deb, each
   # launched under Xvfb before upload.
@@ -170,6 +178,14 @@ jobs:
     with:
       label: v${{ needs.prepare.outputs.version }}
       version: ${{ needs.prepare.outputs.version }}
+      # A tag must ship signed and notarized; a dry run signs when it can.
+      require-signing: ${{ github.event_name == 'push' }}
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
 
   # Installs the stamped formula from the local tarballs on Linux and an Intel
   # Mac before the tap is touched.
