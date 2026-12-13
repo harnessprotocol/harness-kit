@@ -18,6 +18,10 @@ DROP TRIGGER IF EXISTS scans_replace_only_queued ON scans;
 CREATE TRIGGER scans_replace_only_queued BEFORE UPDATE ON scans
   FOR EACH ROW EXECUTE FUNCTION scans_replace_only_queued();
 
+-- Jobs the new scan code claimed before this ran could not store a result, so they get their
+-- attempts back instead of being abandoned as not_scanned.
+UPDATE scan_queue SET claimed_at = NULL, attempts = 0;
+
 -- Queue every stored scan once, to rescore it with the current rules. The crawler stores each
 -- version's archive under its folder digest.
 INSERT INTO scan_queue (item_id, digest, archive_key)
