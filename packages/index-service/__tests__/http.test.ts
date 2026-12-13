@@ -215,8 +215,36 @@ describe("search", () => {
     expect(summary).toEqual({
       id: PDF, kind: "skill", name: "pdf", description: "reads pdf files", repo: "x/y", sources: ["topic"],
       stars: 5, firstSeen: AT, scanLabel: "No findings", scanStatus: "no-findings", license: "MIT",
-      excerpt: "Use this skill to read pdf files.",
+      excerpt: "Use this skill to read pdf files.", tags: [],
     });
+  });
+
+  it("filters by topic tag, sorts, and counts tags", async () => {
+    const repo = await seeded();
+    await repo.upsertItem(item("gh:x/y/skills/tdd", { name: "tdd", description: "test-driven development", stars: 1, firstSeen: "2026-12-01T00:00:00.000Z" }));
+    await repo.upsertItem(item("gh:x/y/skills/e2e", { name: "e2e", description: "browser tests with playwright", stars: 9, firstSeen: "2026-11-01T00:00:00.000Z" }));
+    const get = await start(repo);
+    const ids = async (path: string) => (await get(path)).body.items.map((i: { id: string }) => i.id);
+    expect(await ids("/api/v1/items?tag=testing")).toEqual(["gh:x/y/skills/e2e", "gh:x/y/skills/tdd"]);
+    expect(await ids("/api/v1/items?tag=testing&sort=new")).toEqual(["gh:x/y/skills/tdd", "gh:x/y/skills/e2e"]);
+    expect((await get("/api/v1/items?tag=browser")).body.items[0].tags).toEqual(["testing", "browser"]);
+    expect((await get("/api/v1/items?tag=nope")).status).toBe(400);
+    expect((await get("/api/v1/items?sort=stars")).status).toBe(400);
+    const tags = await get("/api/v1/tags");
+    expect(tags.status).toBe(200);
+    expect(tags.body.tags).toEqual([{ tag: "testing", count: 2 }, { tag: "browser", count: 1 }]);
+    expect((await get("/api/v1/tags?kind=plugin")).body.tags).toEqual([]);
+  });
+
+  it("detail carries validated install facts and drops stored ones that no longer pass", async () => {
+    const repo = await seeded();
+    const install = { kind: "plugin", marketplaceRepo: "o/m", marketplaceName: "mk", plugin: "p" } as const;
+    await repo.upsertItem(item("gh:o/m/plugins/p", { kind: "plugin", name: "p", install }));
+    await repo.upsertItem(item("gh:o/m/plugins/q", { kind: "plugin", name: "q", install: { ...install, plugin: "q; id" } }));
+    const get = await start(repo);
+    expect((await get(`/api/v1/items/${encodeURIComponent("gh:o/m/plugins/p")}`)).body.install).toEqual(install);
+    expect((await get(`/api/v1/items/${encodeURIComponent("gh:o/m/plugins/q")}`)).body.install).toBeNull();
+    expect((await get(`/api/v1/items/${encodeURIComponent(PDF)}`)).body.install).toBeNull();
   });
 
   it("lists at most 100 sources, with the total when there are more", async () => {

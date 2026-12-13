@@ -324,6 +324,44 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect((await events()).filter((e) => e.type === "delisted").map((e) => e.itemId)).toEqual(["gh:o/a/skills/pdf"]);
   });
 
+  it("stores install facts for a plugin listed by its own marketplace", async () => {
+    // Different content per repo: an identical copy elsewhere is folded into the first one found.
+    const files = (name: string) => ({
+      ".claude-plugin/marketplace.json": JSON.stringify({ name, plugins: [{ name: "p", source: "./plugins/p" }] }),
+      "plugins/p/.claude-plugin/plugin.json": "{}",
+      "plugins/p/README.md": name,
+    });
+    const gh = new FakeGitHub({ "o/m": { commit: "m1", files: files("mk") }, "o/bad": { commit: "b1", files: files("bad name") } });
+    await crawl(deps(gh, { seeds: ["o/m", "o/bad"] }));
+    expect((await repo.getItem("gh:o/m/plugins/p"))!.install).toEqual({ kind: "plugin", marketplaceRepo: "o/m", marketplaceName: "mk", plugin: "p" });
+    expect((await repo.getItem("gh:o/bad/plugins/p"))!.install).toBeUndefined();
+  });
+
+  it("stores an MCP server's usable remotes and packages", async () => {
+    const fetch = mcpFetch([
+      {
+        servers: [
+          {
+            server: {
+              name: "io.a/remote",
+              description: "r",
+              remotes: [{ type: "streamable-http", url: "https://mcp.a.io/mcp", headers: [{ name: "Authorization" }] }, { type: "sse", url: "http://insecure/" }],
+              packages: [{ registryType: "npm", identifier: "@a/srv", version: "1.0.0", transport: { type: "stdio" }, environmentVariables: [{ name: "A_KEY", isRequired: true }] }],
+            },
+          },
+          { server: { name: "io.a/none", description: "n", packages: [{ registryType: "oci", identifier: "ghcr.io/a/b:1" }] } },
+        ],
+      },
+    ]);
+    await crawl(deps(new FakeGitHub({}), { fetch }));
+    expect((await repo.getItem("mcp:io.a/remote"))!.install).toEqual({
+      kind: "mcp",
+      remotes: [{ type: "streamable-http", url: "https://mcp.a.io/mcp", headers: true }],
+      packages: [{ registryType: "npm", identifier: "@a/srv", version: "1.0.0", env: [{ name: "A_KEY", required: true }] }],
+    });
+    expect((await repo.getItem("mcp:io.a/none"))!.install).toBeUndefined();
+  });
+
   it("records the listing marketplace as a source", async () => {
     const market = JSON.stringify({ name: "m", plugins: [{ name: "q", source: { source: "github", repo: "p/q" } }] });
     const gh = new FakeGitHub({

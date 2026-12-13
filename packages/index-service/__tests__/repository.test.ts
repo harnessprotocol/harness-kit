@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
+import { topicTags } from "../src/topics.js";
 import type { IndexRepository, Item, Version } from "../src/index.js";
 
 const databaseUrl = process.env.INDEX_TEST_DATABASE_URL;
@@ -80,6 +81,44 @@ for (const harness of harnesses) {
     });
     beforeEach(async () => {
       repo = await harness.setup();
+    });
+
+    it("tags are derived from name and description, the same in both stores", async () => {
+      const samples: Array<[string, string]> = [
+        ["pdf-tests", "Browser automation with Playwright"],
+        ["contest", "latest attestation"],
+        ["next", "Next.js app router with Tailwind"],
+        ["my_test_tool", "nothing here"],
+        ["ship", "Deploy to GCP with Terraform, CI/CD and Docker"],
+        ["Stripe-Billing", "payments and invoices; front-end, e2e"],
+        ["memo", "knowledge graph memory for agents, reads Gmail and Slack"],
+      ];
+      for (const [i, [name, description]] of samples.entries()) await repo.upsertItem(item(`t${i}`, 0, { name, description, tags: ["payments"] }));
+      for (const [i, [name, description]] of samples.entries()) {
+        expect((await repo.getItem(`gh:acme/t${i}`))!.tags, name).toEqual(topicTags(name, description));
+      }
+    });
+
+    it("searchItems filters by tag and sorts by first seen or last activity", async () => {
+      await repo.upsertItem(item("a", 9, { description: "jest", firstSeen: "2026-11-01T00:00:00.000Z", lastActivity: "2026-12-05T00:00:00.000Z" }));
+      await repo.upsertItem(item("b", 1, { description: "pytest", firstSeen: "2026-12-02T00:00:00.000Z" }));
+      await repo.upsertItem(item("c", 5, { description: "vitest", firstSeen: "2026-11-15T00:00:00.000Z", lastActivity: "2026-12-10T00:00:00.000Z" }));
+      await repo.upsertItem(item("d", 99, { description: "figma" }));
+      const ids = async (sort?: "popular" | "new" | "recent") =>
+        (await repo.searchItems({ tag: "testing", ...(sort ? { sort } : {}), limit: 10, offset: 0 })).items.map((i) => i.name);
+      expect(await ids()).toEqual(["a", "c", "b"]);
+      expect(await ids("new")).toEqual(["b", "c", "a"]);
+      expect(await ids("recent")).toEqual(["c", "a", "b"]);
+      expect(await repo.tagCounts({})).toEqual([{ tag: "testing", count: 3 }, { tag: "design", count: 1 }]);
+      expect(await repo.tagCounts({ kind: "plugin" })).toEqual([]);
+    });
+
+    it("install facts round-trip through upsertItem", async () => {
+      const install = { kind: "plugin" as const, marketplaceRepo: "acme/m", marketplaceName: "mk", plugin: "p" };
+      await repo.upsertItem(item("p", 0, { install }));
+      expect((await repo.getItem("gh:acme/p"))!.install).toEqual(install);
+      await repo.upsertItem(item("p", 0));
+      expect((await repo.getItem("gh:acme/p"))!.install).toBeUndefined();
     });
 
     it("addVersion is idempotent per digest", async () => {

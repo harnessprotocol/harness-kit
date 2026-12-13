@@ -8,6 +8,7 @@ import { cleanText } from "./text.js";
 import { findItemsInRepo, loadSeeds } from "./sources/index.js";
 import type { Item } from "./types.js";
 import { itemId, planItem, type PlannedItem } from "./crawl/items.js";
+import { pluginInstall } from "./install.js";
 import { crawlMcp } from "./crawl/mcp.js";
 import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
 import { packFiles } from "./crawl/pack.js";
@@ -589,6 +590,7 @@ class Crawler {
       lastActivity: meta.pushedAt,
       ...revivedStatus(existing),
       ...(plan.excerpt !== undefined ? { excerpt: plan.excerpt } : {}),
+      ...installFor(plan, repoName),
     };
 
     if (plan.skip !== undefined) {
@@ -687,4 +689,11 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     if (mcp.stoppedByDeadline) stopped = "deadline";
   }
   return finish(stopped);
+}
+
+/** A plugin listed by its own repo's marketplace.json installs as <name>@<marketplace> after adding that repo. */
+function installFor(plan: PlannedItem, repo: string): Pick<Item, "install"> {
+  if (plan.kind !== "plugin" || plan.marketplace === undefined) return {};
+  const install = pluginInstall(repo, plan.marketplace, plan.name);
+  return install ? { install } : {};
 }

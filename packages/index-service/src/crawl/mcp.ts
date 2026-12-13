@@ -2,6 +2,7 @@ import { fetchMcpRegistry, type McpServerRecord } from "../sources/mcp-registry.
 import type { IndexRepository } from "../repository.js";
 import type { Item } from "../types.js";
 import { isValidItemId } from "../ids.js";
+import { mcpInstall } from "../install.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
 import { readJson, writeState } from "./state.js";
@@ -75,6 +76,7 @@ export async function crawlMcp(opts: {
       const pendingKey = `pending-new:${s.id}`;
       const isNew = !existing || (await repo.getCrawlState(pendingKey))?.cursor === "1";
       if (!existing) await writeState(repo, pendingKey, at, { cursor: "1" });
+      const install = mcpInstall(s.remotes, s.packages);
       const item: Item = {
         id: s.id,
         kind: "mcp-server",
@@ -84,6 +86,7 @@ export async function crawlMcp(opts: {
         sources: existing ? (existing.sources.includes(MCP_SOURCE) ? existing.sources : [...existing.sources, MCP_SOURCE]) : [MCP_SOURCE],
         firstSeen: existing?.firstSeen ?? at,
         ...revivedStatus(existing),
+        ...(install ? { install } : {}),
       };
       await repo.upsertItem(item);
       if (isNew) {

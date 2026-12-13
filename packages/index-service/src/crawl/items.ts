@@ -68,6 +68,8 @@ export interface PlannedItem {
   installedDigest: string;
   /** Set when the item breaks a per-item cap or holds a link: no version is recorded, the reason goes to lastSkip. */
   skip?: string;
+  /** The listing marketplace's name, for a plugin found through this repo's marketplace.json. */
+  marketplace?: string;
 }
 
 /** Path of `path` relative to an item rooted at `root`, or undefined when outside it. */
@@ -120,5 +122,6 @@ export function planItem(
     digest: skillDirectoryDigest(entries),
     installedDigest: skillDirectoryDigest(entries.filter((e) => isInstalled(e.path))),
     ...(skip !== undefined ? { skip } : {}),
+    ...(item.marketplace !== undefined ? { marketplace: item.marketplace } : {}),
   };
 }

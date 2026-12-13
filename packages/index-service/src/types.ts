@@ -1,4 +1,5 @@
 import type { SecurityReport } from "@harness-kit/shared";
+import type { ItemInstall } from "./install.js";
 
 export type ItemKind = "plugin" | "skill" | "workflow" | "mcp-server";
 export type ItemStatus = "active" | "missing" | "delisted";
@@ -21,6 +22,10 @@ export interface Item {
   excerpt?: string;
   /** The last crawl of this item hit a deterministic cap; no version was recorded for that commit. */
   lastSkip?: ItemSkip;
+  /** Topic tags derived from name and description (src/topics.ts). Read-only: computed by the store, never written. */
+  tags?: string[];
+  /** Validated install facts (src/install.ts), when the crawler found any. */
+  install?: ItemInstall;
 }
 
 export interface ItemSkip {
@@ -92,8 +97,19 @@ export interface SearchQuery {
   kind?: ItemKind;
   /** Only the item with this id and the items below it: id equals scope or starts with `scope/`. */
   idScope?: string;
+  /** One topic tag from TOPICS. */
+  tag?: string;
+  /** popular (default): name match, stars, recent activity. new: first seen. recent: last activity. */
+  sort?: SearchSort;
   limit: number;
   offset: number;
+}
+
+export type SearchSort = "popular" | "new" | "recent";
+
+export interface TagCountQuery {
+  kind?: ItemKind;
+  idScope?: string;
 }
 
 /** The stored scan of an item's current version, without the findings. */
