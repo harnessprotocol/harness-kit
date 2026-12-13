@@ -75,6 +75,10 @@ gh workflow run release.yml --ref <branch> --field version=0.0.0-dryrun
 The dry run publishes nothing. Its macOS jobs show the `codesign` and `spctl`
 checks and the notary verdict.
 
+Start the run only after the secrets script has finished. GitHub reads
+repository secrets when a run is queued, so an earlier run builds ad-hoc signed
+and still passes. Look for `Signing as:` in the macOS job logs.
+
 ## Renewal
 
 The certificate in use, "Developer ID Application: Augustino LLC", expires
