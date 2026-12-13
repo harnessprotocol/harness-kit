@@ -1,0 +1,162 @@
+// Read-only client for the crawled index (packages/index-service). Everything it returns is
+// third-party text: render it as text, never as HTML, and link only to GitHub.
+import { isCommit, isRepo, marketplaceNameFor, mcpInstall, pathFromId, planFromIndex, pluginInstall, skillInstall } from './install';
+import type { InstallPlan } from './install';
+
+export const API_URL = process.env.NEXT_PUBLIC_INDEX_API_URL ?? 'https://index-api-4w223y4jzq-uc.a.run.app';
+const REGISTRY_URL = 'https://registry.modelcontextprotocol.io';
+export const PAGE_SIZE = 24;
+export const MAX_OFFSET = 10_000;
+
+export type ItemKind = 'plugin' | 'skill' | 'workflow' | 'mcp-server';
+
+export interface IndexItem {
+  id: string;
+  kind: ItemKind;
+  name: string;
+  description: string;
+  repo?: string;
+  sources: string[];
+  sourcesTotal?: number;
+  stars?: number;
+  firstSeen: string;
+  license?: string;
+  excerpt?: string;
+  /** Topic tags. Absent from API versions before the tags migration. */
+  tags?: string[];
+}
+
+export type SortKey = 'popular' | 'new' | 'recent';
+
+export interface IndexDetail {
+  item: IndexItem;
+  /** Validated install facts, or null. Absent from API versions before the tags migration. */
+  install?: unknown;
+  current: { digest: string; commit?: string; files: number; installedDigest: string } | null;
+  blocked: boolean;
+  signed: boolean;
+  latest: { record: { signedAt?: string }; signature: string; keyId: string } | null;
+  scan: { findings: Array<{ category: string }> } | null;
+}
+
+export interface IndexVersion {
+  digest: string;
+  commit?: string;
+  files: number;
+  indexedAt: string;
+  current: boolean;
+  blocked: boolean;
+}
+
+export const KIND_LABEL: Record<ItemKind, string> = {
+  plugin: 'Plugin',
+  skill: 'Skill',
+  workflow: 'Workflow',
+  'mcp-server': 'MCP server',
+};
+
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(String(res.status));
+  return (await res.json()) as T;
+}
+
+export function searchItems(
+  params: { q?: string; kind?: string; tag?: string; sort?: SortKey; offset: number },
+  signal?: AbortSignal,
+) {
+  const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(params.offset) });
+  if (params.q) qs.set('q', params.q);
+  if (params.kind) qs.set('kind', params.kind);
+  if (params.tag) qs.set('tag', params.tag);
+  if (params.sort && params.sort !== 'popular') qs.set('sort', params.sort);
+  return getJson<{ items: IndexItem[]; total: number }>(`${API_URL}/api/v1/items?${qs}`, signal);
+}
+
+/**
+ * Per-tag counts, or null when the API predates topic tags (404). Tag filtering and sorting
+ * are offered only when this answers: an older API ignores tag= and sort= silently.
+ */
+export async function getTags(kind: string | undefined, signal?: AbortSignal): Promise<Array<{ tag: string; count: number }> | null> {
+  const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+  try {
+    const body = await getJson<{ tags?: unknown }>(`${API_URL}/api/v1/tags${qs}`, signal);
+    if (!Array.isArray(body.tags)) return null;
+    return body.tags.filter(
+      (t): t is { tag: string; count: number } =>
+        typeof t?.tag === 'string' && /^[a-z][a-z-]{0,30}$/.test(t.tag) && typeof t?.count === 'number',
+    );
+  } catch {
+    return null;
+  }
+}
+
+const TOPIC_LABELS: Record<string, string> = {
+  'code-review': 'Code review',
+  devops: 'DevOps',
+  docs: 'Docs',
+};
+
+export const topicLabel = (tag: string) => TOPIC_LABELS[tag] ?? tag.charAt(0).toUpperCase() + tag.slice(1).replace(/-/g, ' ');
+
+export const getItem = (id: string, signal?: AbortSignal) =>
+  getJson<IndexDetail>(`${API_URL}/api/v1/items/${encodeURIComponent(id)}`, signal);
+
+export const getVersions = (id: string, signal?: AbortSignal) =>
+  getJson<{ versions: IndexVersion[] }>(`${API_URL}/api/v1/items/${encodeURIComponent(id)}/versions`, signal);
+
+export const repoUrl = (repo?: string) => (isRepo(repo) ? `https://github.com/${repo}` : null);
+
+/** `listed-by:gh:<owner>/<repo>` sources, as repos. */
+export const listedBy = (item: IndexItem) =>
+  item.sources.filter((s) => s.startsWith('listed-by:gh:')).map((s) => s.slice('listed-by:gh:'.length)).filter(isRepo);
+
+export const detailHref = (id: string) => `/marketplace/item?id=${encodeURIComponent(id)}`;
+
+async function readMarketplace(repo: string, ref: string, signal?: AbortSignal): Promise<unknown> {
+  try {
+    return await getJson<unknown>(`https://raw.githubusercontent.com/${repo}/${ref}/.claude-plugin/marketplace.json`, signal);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Works out the install command for an item, or null when it cannot be built safely.
+ * Plugins: the item's own repo marketplace at the indexed commit, then up to three
+ * marketplaces that list it. Skills: a copy at the indexed commit. MCP servers: the
+ * MCP Registry entry.
+ */
+export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Promise<InstallPlan | null> {
+  const { item, current } = detail;
+  const commit = current?.commit;
+  const fromIndex = planFromIndex(detail.install, item.id);
+  if (fromIndex) return fromIndex;
+  if (item.kind === 'plugin' && isRepo(item.repo)) {
+    const candidates: Array<[string, string]> = [[item.repo, isCommit(commit) ? commit : 'HEAD']];
+    for (const repo of listedBy(item).slice(0, 3)) candidates.push([repo, 'HEAD']);
+    for (const [repo, ref] of candidates) {
+      const name = marketplaceNameFor(await readMarketplace(repo, ref, signal), item.name);
+      if (name) return pluginInstall(item.name, repo, name);
+    }
+    return null;
+  }
+  if (item.kind === 'skill' && isRepo(item.repo) && isCommit(commit)) {
+    const path = pathFromId(item.id, item.repo);
+    if (path === null) return null;
+    const folder = path.split('/').pop() || item.repo.split('/')[1]!;
+    return skillInstall(folder, item.repo, path, commit);
+  }
+  if (item.kind === 'mcp-server' && item.id.startsWith('mcp:')) {
+    try {
+      const body = await getJson<{ server?: unknown }>(
+        `${REGISTRY_URL}/v0/servers/${encodeURIComponent(item.id.slice(4))}/versions/latest`,
+        signal,
+      );
+      return mcpInstall(body.server);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
