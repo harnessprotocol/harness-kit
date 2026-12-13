@@ -1,3 +1,4 @@
+import { cleanDeep } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
 import { topicTags } from "../src/topics.js";
@@ -275,6 +276,12 @@ for (const harness of harnesses) {
       await repo.addVersion({ ...version("gh:acme/copy-small", "9".repeat(64)), installedDigest: "9".repeat(64) });
       expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(5);
       expect((await repo.copiesOf("gh:acme/copy-big")).map((i) => i.id)).toEqual(["gh:acme/copy-big"]);
+    });
+
+    it("stores a report whose text was cut inside a surrogate pair", async () => {
+      const report = cleanDeep({ scan_status: "passed", snippet: "cut \ud83d", ok: "\ud83d\ude00" }) as never;
+      await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "clean" });
+      expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.report).toMatchObject({ snippet: "cut \ufffd", ok: "\ud83d\ude00" });
     });
 
     it("search ranks exact name first, then stars", async () => {
