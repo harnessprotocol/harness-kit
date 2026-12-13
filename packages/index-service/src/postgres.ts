@@ -206,7 +206,8 @@ export class PostgresIndexRepository implements IndexRepository {
       AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))`;
     const popular = `(CASE WHEN $1 <> '' AND lower(name) = lower($1) THEN 1000 ELSE 0 END
                + CASE WHEN $1 <> '' AND position(lower($1) in lower(name)) > 0 THEN 100 ELSE 0 END
-               + ln(1 + coalesce(stars, 0))
+               -- an item below its repo root only shares the repo's stars
+               + ln(1 + coalesce(stars, 0)) * (CASE WHEN path IS NULL THEN 1 ELSE 0.5 END)
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC`;
     const order = q.sort === "new" ? "first_seen DESC" : q.sort === "recent" ? "last_activity DESC NULLS LAST" : popular;
     // Two pool connections at once: the count and the page do not wait on each other.
