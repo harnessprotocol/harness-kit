@@ -6,7 +6,7 @@ import { mcpInstall, pluginInstall, readInstall } from "../src/install.js";
 import { MemoryIndexRepository } from "../src/memory.js";
 
 // The newest migration that defines the tags column. Point this at the next one when TOPICS changes.
-const MIGRATION = "../migrations/006_topics_git.sql";
+const MIGRATION = "../migrations/008_topics_git.sql";
 const migration = readFileSync(fileURLToPath(new URL(MIGRATION, import.meta.url)), "utf8");
 
 describe("topic tags", () => {

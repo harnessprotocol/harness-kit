@@ -1,5 +1,5 @@
 // Topic tags, derived from an item's name and description by whole-word keyword match.
-// Postgres computes them in a generated column (latest: migrations/006_topics_git.sql); the memory
+// Postgres computes them in a generated column (latest: migrations/008_topics_git.sql); the memory
 // repository uses topicTags() below. topicsSql() builds the column expression, and a test checks
 // that the migration holds exactly that expression, so the two cannot drift. Changing this list
 // therefore needs a new migration that drops and re-adds the column, and the test's MIGRATION path
