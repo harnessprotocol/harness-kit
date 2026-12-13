@@ -11,6 +11,12 @@ name: Build desktop app
 # Each Linux build is launched under Xvfb (both the installed .deb and the
 # AppImage) and must show its main window; a screenshot is uploaded as
 # desktop-<target>-screenshot. The macOS launch check lives in nightly.yml.
+#
+# When the Apple secrets are passed in, Tauri signs the .app with the Developer
+# ID certificate (hardened runtime) and notarizes and staples it; the .dmg is
+# then signed, notarized and stapled too, and both are checked with codesign
+# and Gatekeeper (spctl) before upload. Without the secrets the app stays
+# ad-hoc signed.
 
 on:
   workflow_call:
@@ -24,6 +30,22 @@ on:
         required: false
         type: string
         default: ''
+      require-signing:
+        description: Fail if the Apple signing secrets are missing (tagged releases).
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      APPLE_CERTIFICATE:
+        required: false
+      APPLE_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
+      APPLE_API_PRIVATE_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -78,11 +100,39 @@ jobs:
 
       - uses: ./.github/actions/prepare-desktop-frontend
 
+      - name: Set up signing (macOS)
+        id: signing
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/macos-signing
+        with:
+          required: ${{ inputs.require-signing }}
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          api-key-id: ${{ secrets.APPLE_API_KEY }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+          api-private-key: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+
       - name: Build desktop app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ""
           BUNDLES: ${{ matrix.bundles }}
+          SIGNING: ${{ steps.signing.outputs.enabled }}
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY_PATH: ${{ steps.signing.outputs.api-key-path }}
         run: |
+          set -euo pipefail
+          # Tauri treats a set-but-empty variable as set, so these are exported
+          # only when signing is on. With them Tauri signs the .app from the
+          # keychain the signing step prepared (hardened runtime is Tauri's
+          # default), then notarizes and staples it.
+          if [[ "$SIGNING" == "true" ]]; then
+            export APPLE_SIGNING_IDENTITY="$IDENTITY"
+            export APPLE_API_KEY="$API_KEY_ID"
+            export APPLE_API_ISSUER="$API_ISSUER"
+            export APPLE_API_KEY_PATH="$API_KEY_PATH"
+          fi
           if [[ -n "$BUNDLES" ]]; then
             pnpm --filter harness-kit-desktop tauri build --bundles "$BUNDLES"
           else
@@ -117,6 +167,53 @@ jobs:
             chmod +x "out/HarnessKit-${LABEL}-${TARGET}.AppImage"
           fi
           ls -l out
+
+      # The .app inside is already notarized and stapled by Tauri. The .dmg
+      # gets its own signature and ticket so Gatekeeper accepts the download
+      # itself, offline included.
+      - name: Sign, notarize and staple the DMG (macOS)
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          LABEL: ${{ inputs.label }}
+          TARGET: ${{ matrix.target }}
+          IDENTITY: ${{ steps.signing.outputs.identity }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_PATH: ${{ steps.signing.outputs.api-key-path }}
+        run: |
+          set -euo pipefail
+          DMG="out/HarnessKit-${LABEL}-${TARGET}.dmg"
+          if ! codesign --verify --strict "$DMG" 2>/dev/null; then
+            codesign --force --sign "$IDENTITY" --timestamp "$DMG"
+          fi
+          bash scripts/macos-notarize.sh --staple "$DMG"
+
+      - name: Verify signature and Gatekeeper (macOS)
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          LABEL: ${{ inputs.label }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          DMG="out/HarnessKit-${LABEL}-${TARGET}.dmg"
+          MOUNT="$(mktemp -d)"
+          hdiutil attach "$DMG" -mountpoint "$MOUNT" -nobrowse -quiet -readonly
+          trap 'hdiutil detach "$MOUNT" -quiet || true' EXIT
+          APP="$(find "$MOUNT" -maxdepth 1 -name '*.app' | head -1)"
+          [[ -n "$APP" ]] || { echo "::error::No .app inside the DMG"; exit 1; }
+
+          echo "== .app =="
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvv "$APP" 2>&1 | grep -E '^(Authority|Identifier|CodeDirectory|Timestamp|TeamIdentifier)'
+          codesign -dvv "$APP" 2>&1 | grep -q 'flags=.*runtime' \
+            || { echo "::error::The .app is not signed with the hardened runtime"; exit 1; }
+          xcrun stapler validate "$APP"
+          spctl -a -vv -t exec "$APP"
+
+          echo "== .dmg =="
+          codesign --verify --strict --verbose=2 "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl -a -vv -t open --context context:primary-signature "$DMG"
 
       # Proves the Linux bundles start and draw the main window: the .deb must
       # install with its declared dependencies, and both it and the AppImage

@@ -187,7 +187,7 @@ The CLI installs as both `harness-kit` and `harness`.
 
 Download from the [latest release](https://github.com/harnessprotocol/harness-kit/releases/latest):
 
-- **macOS app:** open the `.dmg` and drag **Harness Kit.app** to `/Applications`. The app is not notarized, so right-click it and choose **Open** the first time.
+- **macOS app:** open the `.dmg` and drag **Harness Kit.app** to `/Applications`.
 - **Linux app:** run `sudo apt install ./HarnessKit-v<version>-linux-<cpu>.deb`, or make the `.AppImage` executable (`chmod +x`) and run it.
 - **CLI:** unpack the `.tar.gz` and put the `harness-kit` binary on your `PATH`. It bundles its own Node.js.
 </details>
@@ -348,7 +348,6 @@ See the [secrets management guide](website/content/docs/guides/secrets-managemen
 ## Roadmap
 
 - A hosted plugin index, so anyone can publish and find harness-kit plugins.
-- Signed and notarized desktop builds.
 - More tools, plus hooks and subagents in the compiler.
 
 ## Contributing

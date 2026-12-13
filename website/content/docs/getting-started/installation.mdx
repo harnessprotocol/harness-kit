@@ -22,17 +22,6 @@ brew install --cask harness-kit
 ```
 </Step>
 <Step>
-**Clear the quarantine flag**
-
-The app is not yet notarized. Run this before first launch:
-
-```bash
-xattr -cr "/Applications/Harness Kit.app"
-```
-
-Or right-click the app in Finder → **Open** → confirm.
-</Step>
-<Step>
 **Launch from Applications or Spotlight**
 
 Search `Harness Kit` or open from `/Applications/Harness Kit.app`.
@@ -51,13 +40,6 @@ Download `HarnessKit-<version>-darwin-arm64.dmg` from [GitHub Releases](https://
 **Drag to Applications**
 
 Open the `.dmg` and drag **Harness Kit** to your Applications folder.
-</Step>
-<Step>
-**Clear the quarantine flag**
-
-```bash
-xattr -cr "/Applications/Harness Kit.app"
-```
 </Step>
 <Step>
 **Launch from Applications or Spotlight**
@@ -92,13 +74,6 @@ Rebuilt daily from `main`. Use this to get the latest features before a stable r
 ```bash
 brew tap harnessprotocol/tap
 brew install --cask harnessprotocol/tap/'harness-kit@nightly'
-```
-</Step>
-<Step>
-**Clear the quarantine flag**
-
-```bash
-xattr -cr "/Applications/Harness Kit.app"
 ```
 </Step>
 <Step>

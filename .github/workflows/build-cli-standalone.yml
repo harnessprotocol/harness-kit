@@ -6,6 +6,11 @@ name: Build standalone CLI
 #
 # Uploads one artifact per target, named cli-standalone-<target>, holding
 # harness-kit-<label>-<target>.tar.gz.
+#
+# macOS binaries are signed with the Developer ID certificate (hardened runtime,
+# apps/cli/macos/entitlements.plist) and notarized when the Apple secrets are
+# passed in; otherwise they stay ad-hoc signed. A bare binary cannot carry a
+# stapled ticket, so Gatekeeper looks the ticket up online on first run.
 
 on:
   workflow_call:
@@ -19,6 +24,22 @@ on:
         required: false
         type: string
         default: ''
+      require-signing:
+        description: Fail if the Apple signing secrets are missing (tagged releases).
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      APPLE_CERTIFICATE:
+        required: false
+      APPLE_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
+      APPLE_API_PRIVATE_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -88,16 +109,41 @@ jobs:
           tar -xzf "$RUNNER_TEMP/node-dist.tar.gz" -C "$RUNNER_TEMP" "${DIST}/bin/node"
           mv "$RUNNER_TEMP/${DIST}/bin/node" "$RUNNER_TEMP/node-sea-base"
 
+      - name: Set up signing (macOS)
+        id: signing
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/macos-signing
+        with:
+          required: ${{ inputs.require-signing }}
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          api-key-id: ${{ secrets.APPLE_API_KEY }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+          api-private-key: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+
+      # The official Node binary is signed by its publisher. Injecting the blob
+      # breaks that signature, so it is removed first and the result re-signed.
       - name: Inject blob into Node binary (macOS)
         if: runner.os == 'macOS'
         working-directory: apps/cli
+        env:
+          SIGNING: ${{ steps.signing.outputs.enabled }}
+          IDENTITY: ${{ steps.signing.outputs.identity }}
         run: |
+          set -euo pipefail
           cp "$RUNNER_TEMP/node-sea-base" dist/harness-kit
           codesign --remove-signature dist/harness-kit
           npx postject dist/harness-kit NODE_SEA_BLOB dist/sea-prep.blob \
             --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 \
             --macho-segment-name NODE_SEA
-          codesign --sign - dist/harness-kit
+          if [[ "$SIGNING" == "true" ]]; then
+            codesign --force --sign "$IDENTITY" --options runtime --timestamp \
+              --entitlements macos/entitlements.plist dist/harness-kit
+          else
+            codesign --sign - dist/harness-kit
+          fi
+          codesign --verify --strict --verbose=2 dist/harness-kit
+          codesign -dvv dist/harness-kit 2>&1 | grep -E '^(Authority|Identifier|CodeDirectory|Timestamp)'
 
       - name: Inject blob into Node binary (Linux)
         if: runner.os == 'Linux'
@@ -126,6 +172,33 @@ jobs:
             exit 1
           fi
           echo "Standalone binary smoke passed."
+
+      # The smoke test above ran the signed binary, so the hardened runtime and
+      # entitlements are proven before this. A zip is the container notarytool
+      # accepts for a bare binary.
+      - name: Notarize (macOS)
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: apps/cli
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_PATH: ${{ steps.signing.outputs.api-key-path }}
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent dist/harness-kit "$RUNNER_TEMP/harness-kit-notarize.zip"
+          bash ../../scripts/macos-notarize.sh "$RUNNER_TEMP/harness-kit-notarize.zip"
+          # Gatekeeper's online check. The ticket can take a short while to
+          # reach Apple's CDN after the Accepted verdict.
+          for attempt in 1 2 3 4 5 6; do
+            if out="$(spctl -a -vv -t install dist/harness-kit 2>&1)" && grep -q 'Notarized Developer ID' <<<"$out"; then
+              echo "$out"
+              exit 0
+            fi
+            echo "spctl attempt $attempt: $out"
+            sleep 20
+          done
+          echo "::error::Gatekeeper does not see the notarization ticket for harness-kit"
+          exit 1
 
       - name: Package standalone binary
         working-directory: apps/cli
