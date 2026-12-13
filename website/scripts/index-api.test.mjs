@@ -7,6 +7,7 @@ import {
   marketplaceNameFor,
   mcpInstall,
   pathFromId,
+  planFromIndex,
   pluginInstall,
   safePath,
   skillInstall,
@@ -90,4 +91,26 @@ test('capabilities are plain words, deduplicated, never severities', () => {
     'Reads or writes files',
     'Makes network calls',
   ]);
+});
+
+test('install facts from the index build the same commands', () => {
+  assert.deepEqual(
+    planFromIndex({ kind: 'plugin', marketplaceRepo: 'obra/superpowers', marketplaceName: 'superpowers-dev', plugin: 'superpowers' }, 'gh:obra/superpowers').lines,
+    ['claude plugin marketplace add obra/superpowers', 'claude plugin install superpowers@superpowers-dev'],
+  );
+  assert.deepEqual(
+    planFromIndex({ kind: 'mcp', remotes: [{ type: 'streamable-http', url: 'https://mcp.snag.ac/mcp', headers: false }], packages: [] }, 'mcp:ac.snag/snag').lines,
+    ['claude mcp add --transport http snag https://mcp.snag.ac/mcp'],
+  );
+  assert.deepEqual(
+    planFromIndex({ kind: 'mcp', remotes: [], packages: [{ registryType: 'npm', identifier: '@x/t', version: '1.0.0', env: [{ name: 'X_KEY', required: true }] }] }, 'mcp:io.github.x/t').lines,
+    ['claude mcp add -e X_KEY=... t -- npx -y @x/t@1.0.0'],
+  );
+});
+
+test('install facts from the index still pass every pattern', () => {
+  assert.equal(planFromIndex({ kind: 'plugin', marketplaceRepo: 'a/b', marketplaceName: 'm', plugin: 'p;id' }, 'gh:a/b'), null);
+  assert.equal(planFromIndex({ kind: 'mcp', remotes: [{ type: 'sse', url: 'https://a.io/$(id)' }], packages: [] }, 'mcp:a/b'), null);
+  assert.equal(planFromIndex({ kind: 'mcp', remotes: [], packages: [] }, 'gh:a/b'), null);
+  assert.equal(planFromIndex(null, 'gh:a/b'), null);
 });

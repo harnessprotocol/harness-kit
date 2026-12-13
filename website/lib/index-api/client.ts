@@ -1,6 +1,6 @@
 // Read-only client for the crawled index (packages/index-service). Everything it returns is
 // third-party text: render it as text, never as HTML, and link only to GitHub.
-import { isCommit, isRepo, marketplaceNameFor, mcpInstall, pathFromId, pluginInstall, skillInstall } from './install';
+import { isCommit, isRepo, marketplaceNameFor, mcpInstall, pathFromId, planFromIndex, pluginInstall, skillInstall } from './install';
 import type { InstallPlan } from './install';
 
 export const API_URL = process.env.NEXT_PUBLIC_INDEX_API_URL ?? 'https://index-api-4w223y4jzq-uc.a.run.app';
@@ -22,10 +22,16 @@ export interface IndexItem {
   firstSeen: string;
   license?: string;
   excerpt?: string;
+  /** Topic tags. Absent from API versions before the tags migration. */
+  tags?: string[];
 }
+
+export type SortKey = 'popular' | 'new' | 'recent';
 
 export interface IndexDetail {
   item: IndexItem;
+  /** Validated install facts, or null. Absent from API versions before the tags migration. */
+  install?: unknown;
   current: { digest: string; commit?: string; files: number; installedDigest: string } | null;
   blocked: boolean;
   signed: boolean;
@@ -55,12 +61,43 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function searchItems(params: { q?: string; kind?: string; offset: number }, signal?: AbortSignal) {
+export function searchItems(
+  params: { q?: string; kind?: string; tag?: string; sort?: SortKey; offset: number },
+  signal?: AbortSignal,
+) {
   const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(params.offset) });
   if (params.q) qs.set('q', params.q);
   if (params.kind) qs.set('kind', params.kind);
+  if (params.tag) qs.set('tag', params.tag);
+  if (params.sort && params.sort !== 'popular') qs.set('sort', params.sort);
   return getJson<{ items: IndexItem[]; total: number }>(`${API_URL}/api/v1/items?${qs}`, signal);
 }
+
+/**
+ * Per-tag counts, or null when the API predates topic tags (404). Tag filtering and sorting
+ * are offered only when this answers: an older API ignores tag= and sort= silently.
+ */
+export async function getTags(kind: string | undefined, signal?: AbortSignal): Promise<Array<{ tag: string; count: number }> | null> {
+  const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+  try {
+    const body = await getJson<{ tags?: unknown }>(`${API_URL}/api/v1/tags${qs}`, signal);
+    if (!Array.isArray(body.tags)) return null;
+    return body.tags.filter(
+      (t): t is { tag: string; count: number } =>
+        typeof t?.tag === 'string' && /^[a-z][a-z-]{0,30}$/.test(t.tag) && typeof t?.count === 'number',
+    );
+  } catch {
+    return null;
+  }
+}
+
+const TOPIC_LABELS: Record<string, string> = {
+  'code-review': 'Code review',
+  devops: 'DevOps',
+  docs: 'Docs',
+};
+
+export const topicLabel = (tag: string) => TOPIC_LABELS[tag] ?? tag.charAt(0).toUpperCase() + tag.slice(1).replace(/-/g, ' ');
 
 export const getItem = (id: string, signal?: AbortSignal) =>
   getJson<IndexDetail>(`${API_URL}/api/v1/items/${encodeURIComponent(id)}`, signal);
@@ -93,6 +130,8 @@ async function readMarketplace(repo: string, ref: string, signal?: AbortSignal):
 export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Promise<InstallPlan | null> {
   const { item, current } = detail;
   const commit = current?.commit;
+  const fromIndex = planFromIndex(detail.install, item.id);
+  if (fromIndex) return fromIndex;
   if (item.kind === 'plugin' && isRepo(item.repo)) {
     const candidates: Array<[string, string]> = [[item.repo, isCommit(commit) ? commit : 'HEAD']];
     for (const repo of listedBy(item).slice(0, 3)) candidates.push([repo, 'HEAD']);

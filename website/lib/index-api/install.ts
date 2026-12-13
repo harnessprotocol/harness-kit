@@ -150,6 +150,36 @@ export function mcpInstall(server: unknown): InstallPlan | null {
   return null;
 }
 
+/**
+ * Install facts the index API returns with an item (packages/index-service src/install.ts):
+ * a plugin's marketplace, or an MCP server's remotes and packages. The API validates them,
+ * but they are third-party data, so they go through the same builders as anything else.
+ */
+export function planFromIndex(install: unknown, itemId: string): InstallPlan | null {
+  if (!install || typeof install !== 'object') return null;
+  const i = install as Record<string, unknown>;
+  if (i.kind === 'plugin') {
+    return typeof i.plugin === 'string' && typeof i.marketplaceRepo === 'string' && typeof i.marketplaceName === 'string'
+      ? pluginInstall(i.plugin, i.marketplaceRepo, i.marketplaceName)
+      : null;
+  }
+  if (i.kind === 'mcp' && itemId.startsWith('mcp:') && Array.isArray(i.remotes) && Array.isArray(i.packages)) {
+    return mcpInstall({
+      name: itemId.slice(4),
+      remotes: i.remotes.map((r) => ({ ...(r as object), headers: (r as { headers?: unknown })?.headers === true ? [{}] : [] })),
+      packages: i.packages.map((p) => {
+        const env = (p as { env?: unknown })?.env;
+        return {
+          ...(p as object),
+          transport: { type: 'stdio' },
+          environmentVariables: Array.isArray(env) ? env.map((e) => ({ name: e?.name, isRequired: e?.required === true })) : [],
+        };
+      }),
+    });
+  }
+  return null;
+}
+
 /** Plain words for what an item's files do, from the scanner's finding categories. Never a severity. */
 const CAPABILITIES: Record<string, string> = {
   filesystem_access: 'Reads or writes files',

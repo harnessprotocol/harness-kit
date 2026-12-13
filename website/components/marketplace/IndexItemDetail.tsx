@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
-import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl } from '@/lib/index-api/client';
+import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicLabel } from '@/lib/index-api/client';
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallPlan } from '@/lib/index-api/install';
@@ -115,7 +115,23 @@ export function IndexItemDetail() {
             {KIND_LABEL[item.kind] ?? item.kind}
           </span>
           <h1 className="font-display mb-3 break-words text-4xl font-bold tracking-tight text-fd-foreground">{item.name}</h1>
-          <p className="mb-10 break-words text-xl leading-relaxed text-fd-muted-foreground">{item.description || 'No description.'}</p>
+          <p className={`${item.tags?.length ? 'mb-5' : 'mb-10'} break-words text-xl leading-relaxed text-fd-muted-foreground`}>
+            {item.description || 'No description.'}
+          </p>
+          {item.tags && item.tags.length > 0 && (
+            <div className="mb-10 flex flex-wrap gap-2">
+              {item.tags.filter((t) => /^[a-z][a-z-]{0,30}$/.test(t)).map((t) => (
+                <Link
+                  key={t}
+                  href={`/marketplace?tag=${t}`}
+                  className="rounded-full px-3 py-1 text-sm text-fd-foreground no-underline hover:brightness-110"
+                  style={panelStyle}
+                >
+                  {topicLabel(t)}
+                </Link>
+              ))}
+            </div>
+          )}
 
           {lead && (
             <section aria-labelledby="readme-h" className="mb-11">

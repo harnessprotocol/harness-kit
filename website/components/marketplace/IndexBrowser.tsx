@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, detailHref, listedBy, repoUrl, searchItems } from '@/lib/index-api/client';
-import type { IndexItem, ItemKind } from '@/lib/index-api/client';
+import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, detailHref, getTags, listedBy, repoUrl, searchItems, topicLabel } from '@/lib/index-api/client';
+import type { IndexItem, ItemKind, SortKey } from '@/lib/index-api/client';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
@@ -29,6 +29,12 @@ const KIND_COLOR: Record<string, string> = {
   'mcp-server': 'var(--chart-7)',
 };
 
+const SORTS: Array<{ value: SortKey; label: string }> = [
+  { value: 'popular', label: 'Popular' },
+  { value: 'new', label: 'Recently added' },
+  { value: 'recent', label: 'Recently updated' },
+];
+
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: IndexItem[]; total: number };
 
 const focusRing = 'outline-none focus-visible:ring-2 focus-visible:ring-fd-primary/50';
@@ -40,11 +46,12 @@ export function formatStars(n?: number): string | null {
 }
 
 function readUrl() {
-  if (typeof window === 'undefined') return { q: '', kind: '' as const, offset: 0 };
   const p = new URLSearchParams(window.location.search);
   const kind = KINDS.find((k) => k.value === p.get('kind'))?.value ?? '';
+  const sort = SORTS.find((x) => x.value === p.get('sort'))?.value ?? 'popular';
+  const tag = /^[a-z][a-z-]{0,30}$/.test(p.get('tag') ?? '') ? p.get('tag')! : '';
   const page = Math.max(1, Number.parseInt(p.get('page') ?? '1', 10) || 1);
-  return { q: (p.get('q') ?? '').slice(0, 200), kind, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
+  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
 }
 
 export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
@@ -52,6 +59,11 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<'' | ItemKind>('');
+  const [tag, setTag] = useState('');
+  const [sort, setSort] = useState<SortKey>('popular');
+  // null until the API answers /tags; stays null on an API without topic tags, which hides
+  // the topic row and the sort control (that API would ignore tag= and sort=).
+  const [topics, setTopics] = useState<Array<{ tag: string; count: number }> | null>(null);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -63,6 +75,8 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
     setQuery(initial.q);
     setSearch(initial.q);
     setKind(initial.kind);
+    setSort(initial.sort);
+    setTag(initial.tag);
     setOffset(initial.offset);
     setReady(true);
   }, []);
@@ -77,6 +91,17 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
     }
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    getTags(kind || undefined, controller.signal).then((t) => {
+      if (!controller.signal.aborted) setTopics(t);
+    });
+    return () => controller.abort();
+  }, [kind, ready]);
+
+  const supported = topics !== null;
 
   // ⌘K / Ctrl-K focuses search.
   useEffect(() => {
@@ -107,21 +132,32 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
     const p = new URLSearchParams();
     if (search) p.set('q', search);
     if (kind) p.set('kind', kind);
+    if (tag && supported) p.set('tag', tag);
+    if (sort !== 'popular' && supported) p.set('sort', sort);
     if (offset) p.set('page', String(offset / PAGE_SIZE + 1));
     const qs = p.toString();
     window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
 
     const controller = new AbortController();
     setState({ status: 'loading' });
-    searchItems({ q: search || undefined, kind: kind || undefined, offset }, controller.signal)
+    searchItems(
+      {
+        q: search || undefined,
+        kind: kind || undefined,
+        ...(supported && tag ? { tag } : {}),
+        ...(supported ? { sort } : {}),
+        offset,
+      },
+      controller.signal,
+    )
       .then((body) => setState({ status: 'ready', items: body.items, total: body.total }))
       .catch(() => {
         if (!controller.signal.aborted) setState({ status: 'error' });
       });
     return () => controller.abort();
-  }, [search, kind, offset, attempt, ready]);
+  }, [search, kind, tag, sort, supported, offset, attempt, ready]);
 
-  const showFeatured = !search && offset === 0 && (kind === '' || kind === 'plugin') && featured.length > 0;
+  const showFeatured = !search && !tag && sort === 'popular' && offset === 0 && (kind === '' || kind === 'plugin') && featured.length > 0;
   const allCount = counts[''];
   const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
 
@@ -158,7 +194,8 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
         </div>
       </header>
 
-      <div role="tablist" aria-label="Kind" className="mb-8 flex flex-wrap gap-x-8 gap-y-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+      <div role="tablist" aria-label="Kind" className="flex flex-wrap gap-x-8 gap-y-3">
         {KINDS.map((k) => {
           const active = kind === k.value;
           return (
@@ -183,6 +220,50 @@ export function IndexBrowser({ featured }: { featured: FeaturedPlugin[] }) {
           );
         })}
       </div>
+        {supported && (
+          <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+            {SORTS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={sort === o.value}
+                className={`cursor-pointer transition-colors ${focusRing} ${sort === o.value ? 'text-fd-foreground' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}
+                onClick={() => {
+                  setSort(o.value);
+                  setOffset(0);
+                }}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {supported && topics.length > 0 && (
+        <div role="group" aria-label="Topic" className="mb-10 flex flex-wrap gap-x-6 gap-y-2.5 text-base">
+          {topics.map((t) => {
+            const active = tag === t.tag;
+            return (
+              <button
+                key={t.tag}
+                type="button"
+                aria-pressed={active}
+                className={`cursor-pointer transition-colors ${focusRing} ${active ? 'font-medium text-fd-foreground' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}
+                style={active ? { color: 'var(--accent-text)' } : undefined}
+                onClick={() => {
+                  setTag(active ? '' : t.tag);
+                  setOffset(0);
+                }}
+              >
+                {topicLabel(t.tag)}
+                <span className="ml-1.5 text-sm text-fd-muted-foreground">{t.count.toLocaleString()}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!(supported && topics.length > 0) && <div className="mb-4" />}
 
       <div className="min-h-[24rem]" aria-live="polite">
         {state.status === 'loading' && <p className="text-sm text-fd-muted-foreground">Loading…</p>}
@@ -293,8 +374,14 @@ function IndexCard({ item }: { item: IndexItem }) {
     >
       <Link href={detailHref(item.id)} className={`group flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
         <div className="flex items-start justify-between gap-3">
-          <span className="pt-1 text-[15px] font-medium" style={{ color: KIND_COLOR[item.kind] }}>
-            {KIND_LABEL[item.kind] ?? item.kind}
+          <span className="pt-1 text-[15px]">
+            <span className="font-medium" style={{ color: KIND_COLOR[item.kind] }}>{KIND_LABEL[item.kind] ?? item.kind}</span>
+            {item.tags?.[0] && (
+              <>
+                <span className="mx-1.5 text-fd-muted-foreground/50">/</span>
+                <span className="text-fd-muted-foreground">{topicLabel(item.tags[0])}</span>
+              </>
+            )}
           </span>
           {stars && (
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-sm font-medium text-fd-foreground" style={{ background: 'var(--bg-elevated)' }}>
