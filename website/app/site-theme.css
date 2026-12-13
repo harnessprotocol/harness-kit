@@ -1,5 +1,5 @@
 /* Site-only theme layer: "Field". Pine ink on cool paper, a green accent, lime for the
-   one action that matters. Light is the default; .dark is the pine variant.
+   one action that matters. Light is the default; .dark is warm charcoal with the same green accent.
    Not part of packages/design-tokens: the desktop app does not use this ground. */
 :root {
   --font-display: var(--font-sans);
@@ -24,18 +24,18 @@
 }
 
 .dark {
-  --site-bg: #070e0a;
-  --site-glow: #2f7d44;
-  --site-surface: #0d1812;
-  --site-surface-2: #14241b;
-  --site-ink: #eaf3e6;
-  --site-ink-2: #a9bcae;
+  --site-bg: #161514;
+  --site-glow: #3b4330;
+  --site-surface: #1f1e1c;
+  --site-surface-2: #2a2826;
+  --site-ink: #ece9e4;
+  --site-ink-2: #b5b0a9;
   --site-accent: #c6f06a;
-  --site-code-bg: #040906;
+  --site-code-bg: #100f0e;
   --site-ok: #9ee0a8;
   --site-translated: #8cc8e6;
   --site-warn: #e8bf6a;
-  --site-line: rgb(234 243 230 / 0.1);
+  --site-line: rgb(236 233 228 / 0.1);
   --site-shadow: rgb(0 0 0 / 0.6);
 }
 

@@ -103,13 +103,7 @@ code, kbd, pre, samp {
 
 /* ── Dark theme — matches harness-kit desktop app tokens ── */
 .dark {
-  /* Accent: Field green, matches --accent from design-tokens */
-  /* Background: warm graphite #131215 */
-  /* Foreground: text-primary #EDEAE6 */
-  /* Card: bg-surface #1B191E */
-  /* Muted: bg-elevated #242128 */
-  /* Muted fg: fg-subtle #6C665F */
-  /* Border: border-standard rgba(255,255,255,0.09) flattened */
+  /* Accent: Field green on a warm charcoal ground (packages/design-tokens) */
   --cat-blue:   #3b82f6;
   --cat-cyan:   #06b6d4;
   --cat-purple: #a855f7;
@@ -119,15 +113,15 @@ code, kbd, pre, samp {
 
   /* design-tokens:dark:start */
   /* generated — edit packages/design-tokens/src/tokens.ts, then run generate */
-  --bg-base: #070E0A;
-  --bg-surface: #0D1812;
-  --bg-elevated: #17261D;
-  --bg-sidebar: rgba(13, 24, 18, 0.85);
-  --bg-sidebar-solid: #0D1812;
-  --fg-base: #EAF3E6;
-  --fg-muted: #A9BCAE;
-  --fg-subtle: #93A89A;
-  --fg-placeholder: #829789;
+  --bg-base: #161514;
+  --bg-surface: #1F1E1C;
+  --bg-elevated: #2A2826;
+  --bg-sidebar: rgba(31, 30, 28, 0.85);
+  --bg-sidebar-solid: #1F1E1C;
+  --fg-base: #ECE9E4;
+  --fg-muted: #B5B0A9;
+  --fg-subtle: #A39E97;
+  --fg-placeholder: #9A958E;
   --border-base: rgba(255, 255, 255, 0.05);
   --border-strong: rgba(255, 255, 255, 0.09);
   --border-subtle: rgba(255, 255, 255, 0.03);
