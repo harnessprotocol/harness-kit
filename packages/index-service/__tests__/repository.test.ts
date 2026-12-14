@@ -483,20 +483,59 @@ for (const harness of harnesses) {
         await repo.upsertItem(item("unscanned", 1));
         await repo.addVersion(version("gh:acme/unscanned", "4".repeat(64)));
 
-        const all = await repo.listUnsignedVersions("k1");
+        const all = (await repo.listUnsignedVersions("k1")).versions;
         expect(all.map((s) => s.version.digest).sort()).toEqual(["1".repeat(64), "2".repeat(64)]);
         const one = all.find((s) => s.item.id === "gh:acme/one")!;
         expect(one).toMatchObject({ scanLabel: "Clean", scanStatus: "warnings", criticalCount: 3, warningCount: 2, scannedFiles: 5, totalFiles: 6, item: { license: "MIT", repo: "acme/one", path: "skills/one" }, version: { commit: "c".repeat(40) } });
 
         const payload = { scanLabel: "Clean", scanStatus: "warnings", criticalCount: 3, warningCount: 2, scannedFiles: 5, totalFiles: 6 };
         await repo.putSignature({ ...sig(`gh:acme/one|${"1".repeat(64)}`, "k1"), payload });
-        expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id)).toEqual(["gh:acme/two"]);
-        expect((await repo.listUnsignedVersions("k2")).length).toBe(2);
+        expect((await repo.listUnsignedVersions("k1")).versions.map((s) => s.item.id)).toEqual(["gh:acme/two"]);
+        expect((await repo.listUnsignedVersions("k2")).versions.length).toBe(2);
 
         // A rescan with other results makes the stored signature stale.
         await repo.enqueueScan("gh:acme/one", "1".repeat(64), "archives/one");
         await repo.putScan({ itemId: "gh:acme/one", digest: "1".repeat(64), report: { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 5, total_files: 6 } as never, label: "No findings" });
-        expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id).sort()).toEqual(["gh:acme/one", "gh:acme/two"]);
+        expect((await repo.listUnsignedVersions("k1")).versions.map((s) => s.item.id).sort()).toEqual(["gh:acme/one", "gh:acme/two"]);
+      });
+
+      it("listUnsignedVersions pages by n: each window holds the next versions past after, across items in insertion order", async () => {
+        const report = { scan_status: "passed", critical_count: 0, warning_count: 0, scanned_files: 1, total_files: 1 } as never;
+        const add = async (name: string, digest: string, scanned = true) => {
+          await repo.addVersion(version(`gh:acme/${name}`, digest));
+          if (scanned) await repo.putScan({ itemId: `gh:acme/${name}`, digest, report, label: "Clean" });
+        };
+        for (const name of ["p", "q", "r"]) await repo.upsertItem(item(name, 1));
+        // Interleaved across items: n order is p1, q2, p3, r4, q5, r6 (r6 has no scan).
+        await add("p", "1".repeat(64));
+        await add("q", "2".repeat(64));
+        await add("p", "3".repeat(64));
+        await add("r", "4".repeat(64));
+        await add("q", "5".repeat(64));
+        await add("r", "6".repeat(64), false);
+        const digits = (p: { versions: Array<{ version: Version }> }) => p.versions.map((s) => s.version.digest[0]);
+        const all = await repo.listUnsignedVersions("k1");
+        expect(digits(all)).toEqual(["1", "2", "3", "4", "5"]);
+
+        // Sign q2: a window counts the versions it examined, signed or not.
+        const payload = { scanLabel: "Clean", scanStatus: "no-findings", criticalCount: 0, warningCount: 0, scannedFiles: 1, totalFiles: 1 };
+        await repo.putSignature({ ...sig(`gh:acme/q|${"2".repeat(64)}`, "k1"), payload });
+        const pages: string[][] = [];
+        let after = 0;
+        for (;;) {
+          const page = await repo.listUnsignedVersions("k1", after, 2);
+          if (page.last === null) break;
+          expect(page.last).toBeGreaterThan(after);
+          after = page.last;
+          pages.push(digits(page));
+        }
+        expect(pages).toEqual([["1"], ["3", "4"], ["5"]]);
+        expect(await repo.listUnsignedVersions("k1", after, 2)).toEqual({ versions: [], last: null });
+        // A window with nothing to sign still moves the cursor.
+        await repo.putSignature({ ...sig(`gh:acme/p|${"1".repeat(64)}`, "k1"), payload });
+        const empty = await repo.listUnsignedVersions("k1", 0, 2);
+        expect(empty.versions).toEqual([]);
+        expect(empty.last).not.toBeNull();
       });
     });
 
@@ -660,13 +699,13 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
 
   it("index_signer reads the index, signs, and cannot write anything else", async () => {
     await asRole("index_signer", async (repo) => {
-      expect((await repo.listUnsignedVersions("k1")).length).toBe(1);
+      expect((await repo.listUnsignedVersions("k1")).versions.length).toBe(1);
       expect(await repo.blocklist()).toEqual([]);
       const payload = { scanLabel: "Clean", scanStatus: "no-findings", criticalCount: 0, warningCount: 0, scannedFiles: 1, totalFiles: 1 };
       await repo.putSignature({ ...stored, payload });
       await repo.putSignature({ ...stored, payload, signature: "dXBk" });
       expect((await repo.getSignature("version", stored.subject, "k1"))?.signature).toBe("dXBk");
-      expect((await repo.listUnsignedVersions("k1")).length).toBe(0);
+      expect((await repo.listUnsignedVersions("k1")).versions.length).toBe(0);
     });
     await expect(
       asRole("index_signer", (_r, run) => run("INSERT INTO items (id, kind, name, first_seen) VALUES ('x', 'skill', 'x', now())")),

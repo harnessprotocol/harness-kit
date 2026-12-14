@@ -1,7 +1,7 @@
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
-import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -116,6 +116,9 @@ export class MemoryIndexRepository implements IndexRepository {
 
   private marks = new Map<string, { copyOf?: string; copies: number }>();
   private versions = new Map<string, Version[]>();
+  /** Each version's `n`, as Postgres's bigserial gives it: insertion order across all items. */
+  private versionN = new Map<string, number>();
+  private nextVersionN = 1;
   private scans = new Map<string, ScanRecord>();
   private queue: Array<ScanJob & { claimedAt: number | null }> = [];
   private events: IndexEvent[] = [];
@@ -264,6 +267,7 @@ export class MemoryIndexRepository implements IndexRepository {
     if (list.some((existing) => existing.digest === v.digest)) return false;
     list.push({ ...v });
     this.versions.set(v.itemId, list);
+    this.versionN.set(`${v.itemId}\n${v.digest}`, this.nextVersionN++);
     return true;
   }
 
@@ -487,31 +491,36 @@ export class MemoryIndexRepository implements IndexRepository {
     return sig ? structuredClone(sig) : null;
   }
 
-  async listUnsignedVersions(keyId: string, limit = Infinity): Promise<SignableVersion[]> {
-    const out: SignableVersion[] = [];
+  async listUnsignedVersions(keyId: string, after = 0, window = Infinity): Promise<UnsignedVersionPage> {
+    const rows: Array<{ n: number; itemId: string; version: Version }> = [];
     for (const [itemId, list] of this.versions) {
-      if (out.length >= limit) break;
-      const item = this.items.get(itemId);
-      if (!item || item.status === "delisted") continue;
       for (const version of list) {
-        if (out.length >= limit) break;
-        const scan = this.scans.get(`${itemId}\n${version.digest}`);
-        if (!scan) continue;
-        const signed = this.signatures.get(`version\n${itemId}|${version.digest}\n${keyId}`);
-        if (signed && statesScan(signed.payload, scan)) continue;
-        out.push({
-          item: { ...item },
-          version: { ...version },
-          scanLabel: scan.label,
-          scanStatus: scan.report.scan_status,
-          criticalCount: scan.report.critical_count,
-          warningCount: scan.report.warning_count,
-          scannedFiles: scan.report.scanned_files,
-          totalFiles: scan.report.total_files,
-        });
+        const n = this.versionN.get(`${itemId}\n${version.digest}`)!;
+        if (n > after) rows.push({ n, itemId, version });
       }
     }
-    return out;
+    rows.sort((a, b) => a.n - b.n);
+    const examined = rows.slice(0, window);
+    const versions: SignableVersion[] = [];
+    for (const { itemId, version } of examined) {
+      const item = this.items.get(itemId);
+      if (!item || item.status === "delisted") continue;
+      const scan = this.scans.get(`${itemId}\n${version.digest}`);
+      if (!scan) continue;
+      const signed = this.signatures.get(`version\n${itemId}|${version.digest}\n${keyId}`);
+      if (signed && statesScan(signed.payload, scan)) continue;
+      versions.push({
+        item: { ...item },
+        version: { ...version },
+        scanLabel: scan.label,
+        scanStatus: scan.report.scan_status,
+        criticalCount: scan.report.critical_count,
+        warningCount: scan.report.warning_count,
+        scannedFiles: scan.report.scanned_files,
+        totalFiles: scan.report.total_files,
+      });
+    }
+    return { versions, last: examined.at(-1)?.n ?? null };
   }
 
   async getFlags(): Promise<Flags> {
