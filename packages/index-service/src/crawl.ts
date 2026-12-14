@@ -283,15 +283,31 @@ class Crawler {
       if (names.length === 0) return;
       let results: Map<string, RepoHead | null>;
       try {
-        results = await ask(names);
+        results = await this.checkBatch(ask, names);
       } catch (e) {
         // The check only saves requests: when it fails, the walk falls back to asking per repo.
         this.count(e instanceof RateLimited ? "rate-limit:graphql" : "error:graphql");
+        if (!(e instanceof RateLimited)) console.warn(`batched repo check failed: ${String((e as Error).message ?? e).slice(0, 200)}`);
         return;
       }
       // A name the answer left out is noted as checked with nothing known, so it is walked.
       for (const n of names) if (!results.has(n)) results.set(n, null);
       await this.repo.recordRefresh(results, this.at());
+    }
+  }
+
+  /**
+   * Asks for a batch; a failure other than a rate limit is tried once more as two halves, since
+   * a large batch can time out where smaller ones answer. Throws when a half fails too.
+   */
+  async checkBatch(ask: (names: string[]) => Promise<Map<string, RepoHead | null>>, names: string[]): Promise<Map<string, RepoHead | null>> {
+    try {
+      return await ask(names);
+    } catch (e) {
+      if (e instanceof RateLimited || names.length < 2) throw e;
+      this.count("retry:graphql");
+      const mid = Math.ceil(names.length / 2);
+      return new Map([...(await ask(names.slice(0, mid))), ...(await ask(names.slice(mid)))]);
     }
   }
 
