@@ -276,7 +276,7 @@ describe("normalizeResource — widened value shapes and key tokens", () => {
     const jwt = normalizeResource(
       mcpResource({
         command: "run",
-        env: { SOME_VAR: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P" },
+        env: { SOME_VAR: fakeSecret("eyJhbGciOiJIUzI1NiJ9.", "eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P") },
       }),
     );
     expect((jwt.canonicalForm as { env: Record<string, string> }).env.SOME_VAR).toBe("<secret>");

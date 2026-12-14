@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { surfaceSyncCommand } from "../src/commands/surface-sync.js";
 import { CliTestEnv } from "./helpers/cli-test-env.js";
+import { fakeSecret } from "../../../packages/core/__tests__/helpers/fake-secret.js";
 
 /**
  * Task 10 / AC-27, AC-28, AC-38. Every test runs in a fresh temp HOME so the
@@ -135,13 +136,13 @@ describe.sequential("cross-surface sync", () => {
       join(home, ".claude.json"),
       JSON.stringify({
         mcpServers: {
-          postgres: { type: "stdio", command: "pg-mcp", env: { API_TOKEN: "sk-live-abc123" } },
+          postgres: { type: "stdio", command: "pg-mcp", env: { API_TOKEN: fakeSecret("sk-", "live-abc123") } },
         },
       }),
     );
     await surfaceSyncCommand({ to: ["grok-build"], prompt: true });
     const output = env.consoleLog.join("\n");
-    expect(output).not.toContain("sk-live-abc123");
+    expect(output).not.toContain(fakeSecret("sk-", "live-abc123"));
     expect(output).toContain("HARNESS_API_TOKEN");
   });
 
