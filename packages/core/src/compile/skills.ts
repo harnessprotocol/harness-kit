@@ -76,21 +76,21 @@ function adaptFrontmatter(content: string): string {
   // Rename dependencies → compatibility
   frontmatter = frontmatter.replace(/^dependencies:/m, "compatibility:");
 
-  // Enforce name constraints
-  const nameMatch = frontmatter.match(/^name:\s*(.+)$/m);
-  if (nameMatch) {
-    const slugged = slugify(nameMatch[1].trim());
-    frontmatter = frontmatter.replace(/^name:\s*.+$/m, `name: ${slugged}`);
+  // Enforce name constraints. The value is trimmed in code: a pattern that skips the
+  // space before it backtracks badly on a hostile file.
+  const name = frontmatter.match(/^name:(.*)$/m)?.[1]?.trim();
+  if (name) {
+    const slugged = slugify(name);
+    frontmatter = frontmatter.replace(/^name:.*$/m, () => `name: ${slugged}`);
   }
 
   // Truncate description
-  const descMatch = frontmatter.match(/^description:\s*(.+)$/m);
-  if (descMatch && descMatch[1].length > 1024) {
-    const truncated = descMatch[1].slice(0, 1024).replace(/\s+\S*$/, "") + "…";
-    frontmatter = frontmatter.replace(
-      /^description:\s*.+$/m,
-      `description: ${truncated}`,
-    );
+  const description = frontmatter.match(/^description:(.*)$/m)?.[1]?.trim();
+  if (description && description.length > 1024) {
+    const head = description.slice(0, 1024);
+    const space = Math.max(head.lastIndexOf(" "), head.lastIndexOf("\t"));
+    const truncated = `${space < 0 ? head : head.slice(0, space).trimEnd()}…`;
+    frontmatter = frontmatter.replace(/^description:.*$/m, () => `description: ${truncated}`);
   }
 
   return `---\n${frontmatter}\n---\n${body}`;
