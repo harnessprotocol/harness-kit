@@ -7,7 +7,7 @@ import type { ItemKind, SearchSort } from "./types.js";
 import { TOPIC_TAGS } from "./topics.js";
 import { readInstall } from "./install.js";
 import { isValidItemId, MAX_ID_LENGTH } from "./ids.js";
-import { currentView, scanView, summarize } from "./http/views.js";
+import { currentView, factsView, scanView, summarize } from "./http/views.js";
 import type { ItemSummary } from "./http/views.js";
 
 const MAX_ALIASES = 50;
@@ -185,6 +185,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
         signed: stored !== null,
         latest: stored ? { record: stored.payload, signature: stored.signature, keyId: stored.keyId } : null,
         scan: version ? scanView(record) : null,
+        facts: version ? factsView(record) : null,
       },
       300,
     );
