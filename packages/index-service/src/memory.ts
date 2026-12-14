@@ -66,6 +66,51 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   private items = new Map<string, Item>();
+  private covers = new Map<string, { itemId: string; at: string }>();
+
+  async recordCover(key: string, itemId: string, at: string): Promise<void> {
+    this.covers.set(key, { itemId: this.covers.get(key)?.itemId ?? itemId, at });
+  }
+
+  async clearCover(itemId: string): Promise<void> {
+    const item = this.items.get(itemId);
+    if (!item?.cover) return;
+    const { cover: _cover, ...bare } = item;
+    this.items.set(itemId, bare);
+  }
+
+  async clearUnusableCovers(): Promise<void> {
+    for (const [id, item] of this.items) {
+      if (item.cover && (item.status !== "active" || this.crawl.get(`nocover:${id}`)?.cursor === "1")) await this.clearCover(id);
+    }
+  }
+
+  async staleCovers(limit: number, before: string): Promise<string[]> {
+    const used = (key: string, itemId: string) => {
+      const item = this.items.get(itemId);
+      return item?.status === "active" && (item.cover?.key === key || item.cover?.licenseKey === key);
+    };
+    return [...this.covers]
+      .filter(([key, c]) => c.at < before && !used(key, c.itemId))
+      .sort((a, b) => (a[1].at < b[1].at ? -1 : 1))
+      .map(([key]) => key)
+      .slice(0, limit);
+  }
+
+  async forgetCover(key: string): Promise<void> {
+    this.covers.delete(key);
+  }
+
+  async clearRepoEtags(): Promise<number> {
+    let n = 0;
+    for (const [key, state] of this.crawl) {
+      if (!key.startsWith("repo:") || state.etag === undefined) continue;
+      const { etag: _etag, ...rest } = state;
+      this.crawl.set(key, rest);
+      n++;
+    }
+    return n;
+  }
 
   private marks = new Map<string, { copyOf?: string; copies: number }>();
   private versions = new Map<string, Version[]>();

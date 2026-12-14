@@ -68,3 +68,6 @@ export async function writeState(
     ...(fields.etag !== undefined ? { etag: fields.etag } : {}),
   });
 }
+
+/** The crawl_state key that stops an item's picture being copied again (admin `hide-cover`). */
+export const noCoverKey = (itemId: string) => `nocover:${itemId}`;

@@ -79,6 +79,18 @@ export interface IndexRepository {
   countItemsByStatus(): Promise<Record<ItemStatus, number>>;
   getCrawlState(key: string): Promise<CrawlState | null>;
   putCrawlState(state: CrawlState): Promise<void>;
+  /** Notes a file written to the image store for an item. */
+  /** Recording a key again only moves its time forward. */
+  recordCover(key: string, itemId: string, at: string): Promise<void>;
+  /** Removes the cover from items that are not active or had it hidden. */
+  clearUnusableCovers(): Promise<void>;
+  /** Removes one item's cover and nothing else of it. */
+  clearCover(itemId: string): Promise<void>;
+  /** Files recorded before `before` that no active item's cover uses, oldest first, at most `limit`. */
+  staleCovers(limit: number, before: string): Promise<string[]>;
+  forgetCover(key: string): Promise<void>;
+  /** Drops every repo's stored etag, so the next crawls read each repo again. Returns how many. */
+  clearRepoEtags(): Promise<number>;
   /**
    * Inserts or replaces the signature for (kind, subject, keyId). A version signature is stored
    * only while its item exists and is not delisted: returns false, storing nothing, otherwise.

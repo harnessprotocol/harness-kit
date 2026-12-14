@@ -2,6 +2,7 @@
 // guard below calls main() only when this file is the process's entry script.
 import { Storage } from "@google-cloud/storage";
 import { GcsBlobStore } from "../blobs.js";
+import { R2ImageStore } from "../covers.js";
 import { crawl, type CrawlReport } from "../crawl.js";
 import { GitHubClient } from "../github.js";
 import { PostgresIndexRepository } from "../postgres.js";
@@ -16,7 +17,16 @@ function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): nu
   return n;
 }
 
-/** Env: DATABASE_URL, GITHUB_TOKEN, ARCHIVE_BUCKET; optional GITHUB_CALL_BUDGET, CRAWL_DEADLINE_MS. The token is never logged. */
+const IMAGE_VARS = ["IMAGE_ENDPOINT", "IMAGE_BUCKET", "IMAGE_ACCESS_KEY_ID", "IMAGE_SECRET_ACCESS_KEY", "IMAGE_PUBLIC_URL"] as const;
+
+/** All five or none: with none, no picture is copied. A partial set is a mistake, not "off". */
+export function imageStore(env: NodeJS.ProcessEnv): R2ImageStore | undefined {
+  if (IMAGE_VARS.every((name) => !env[name])) return undefined;
+  const [endpoint, bucket, accessKeyId, secretAccessKey, publicUrl] = IMAGE_VARS.map((name) => required(env, name)) as [string, string, string, string, string];
+  return new R2ImageStore({ endpoint: endpoint.replace(/\/+$/, ""), bucket, accessKeyId, secretAccessKey, publicUrl: publicUrl.replace(/\/+$/, "") });
+}
+
+/** Env: DATABASE_URL, GITHUB_TOKEN, ARCHIVE_BUCKET; optional IMAGE_* (imageStore above), GITHUB_CALL_BUDGET, CRAWL_DEADLINE_MS. The token is never logged. */
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlReport> {
   const databaseUrl = required(env, "DATABASE_URL");
   const token = required(env, "GITHUB_TOKEN");
@@ -26,12 +36,15 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
   // repo can run past it: 50 minutes left too little room (the 2026-12-11 run was killed).
   const deadlineMs = positiveInt(env, "CRAWL_DEADLINE_MS", 40 * 60_000);
 
+  const images = imageStore(env);
+
   const pool = createPool(databaseUrl, { statementTimeoutMs: LONG_STATEMENT_MS });
   try {
     const report = await crawl({
       repo: new PostgresIndexRepository(pool),
       github: new GitHubClient({ token, budget }),
       blobs: new GcsBlobStore(new Storage(), bucket),
+      ...(images ? { images } : {}),
       fetch: globalThis.fetch,
       now: () => new Date(),
       deadlineMs,
