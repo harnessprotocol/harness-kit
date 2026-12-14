@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import tar from "tar-stream";
 import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
@@ -1452,18 +1452,27 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         "o/top": { commit: "t1", files: PDF, meta: { stars: 1000 }, hang: true },
         "o/low": { commit: "l1", files: { "SKILL.md": skill("low", "L") }, meta: { stars: 1 } },
       });
-      // Long enough that only the hanging repo times out, even on a slow CI machine.
-      const opts = { seeds: ["o/top", "o/low"], itemTimeoutMs: 300 };
-      await crawl(deps(gh, opts));
-      gh.calls = [];
-      gh.repos["o/low"] = { ...gh.repos["o/low"], commit: "l2" };
-      clock += 3600_000;
-      await crawl(deps(gh, opts));
-      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/low"]);
-      gh.calls = [];
-      clock += 6 * 3600_000;
-      await crawl(deps(gh, opts));
-      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/top"]);
+      // The item limit runs on fake timers, and only the hanging repo's archive call moves them past it,
+      // so the healthy repo never times out however slow the machine is.
+      const opts = { seeds: ["o/top", "o/low"], itemTimeoutMs: 60_000 };
+      gh.onArchive = () => {
+        if (gh.calls.at(-1) === "archive o/top") setImmediate(() => vi.advanceTimersByTime(opts.itemTimeoutMs));
+      };
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        await crawl(deps(gh, opts));
+        gh.calls = [];
+        gh.repos["o/low"] = { ...gh.repos["o/low"], commit: "l2" };
+        clock += 3600_000;
+        await crawl(deps(gh, opts));
+        expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/low"]);
+        gh.calls = [];
+        clock += 6 * 3600_000;
+        await crawl(deps(gh, opts));
+        expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/top"]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("a refused batched check falls back to walking the repos", async () => {
