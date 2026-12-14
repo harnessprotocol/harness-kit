@@ -69,7 +69,11 @@ function readUrl() {
   } catch {}
   const view: View = (p.get('view') ?? stored) === 'table' ? 'table' : 'cards';
   const size = pageSizeFor(view);
-  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, view, offset: Math.min((page - 1) * size, Math.floor(MAX_OFFSET / size) * size) };
+  // A link without a view was made in the cards view, so its page counts cards. Opened in
+  // the table, it lands on the table page that holds that card page's first item.
+  const linkSize = p.has('view') ? size : PAGE_SIZE;
+  const offset = Math.floor(((page - 1) * linkSize) / size) * size;
+  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, view, offset: Math.min(offset, Math.floor(MAX_OFFSET / size) * size) };
 }
 
 /**
@@ -655,9 +659,10 @@ function IndexRow({ item }: { item: IndexItem }) {
   const stars = formatStars(item.stars);
   const owner = item.repo?.split('/')[0];
   const updated = timeAgo(item.lastActivity);
-  const cell = 'px-4 py-3 align-middle';
+  // The divider sits on the cells: a row's own shadow does not paint in a collapsed table.
+  const cell = 'px-4 py-3 align-middle shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-fd-foreground)_6%,transparent)]';
   return (
-    <tr className="group shadow-[inset_0_1px_0_color-mix(in_srgb,var(--fd-foreground)_5%,transparent)] transition-colors hover:bg-white/[0.025]">
+    <tr className="transition-colors hover:bg-[color-mix(in_srgb,var(--color-fd-foreground)_3%,transparent)]">
       <td className={`${cell} pl-5`}>
         <Link href={detailHref(item.id)} prefetch={false} className={`flex min-w-0 items-center gap-3.5 no-underline ${focusRing} rounded-lg`}>
           <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-9 text-xs" />
