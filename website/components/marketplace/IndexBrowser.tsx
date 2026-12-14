@@ -45,6 +45,11 @@ export function formatStars(n?: number): string | null {
   return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
 }
 
+/** Stars belong to the repository; an item below its root (gh:owner/repo/path) only shares them. */
+export function sharesRepoStars(id: string): boolean {
+  return id.startsWith('gh:') && id.split('/').length > 2;
+}
+
 function readUrl() {
   const p = new URLSearchParams(window.location.search);
   const kind = KINDS.find((k) => k.value === p.get('kind'))?.value ?? '';
@@ -442,6 +447,7 @@ function IndexCard({ item }: { item: IndexItem }) {
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-sm font-medium text-fd-foreground" style={{ background: 'var(--bg-elevated)' }}>
               <Star />
               {stars}
+              {sharesRepoStars(item.id) && <span className="font-normal text-fd-muted-foreground">repo</span>}
             </span>
           )}
         </div>

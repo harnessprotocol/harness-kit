@@ -108,7 +108,8 @@ export class MemoryIndexRepository implements IndexRepository {
       const score =
         (query && name === query ? 1000 : 0) +
         (query && name.includes(query) ? 100 : 0) +
-        Math.log(1 + (item.stars ?? 0)) +
+        // An item below its repo root only shares the repo's stars.
+        Math.log(1 + (item.stars ?? 0)) * (item.path === undefined ? 1 : 0.5) +
         (item.lastActivity && Date.parse(item.lastActivity) > recentCutoff ? 1 : 0);
       scored.push({ item, score });
     }
