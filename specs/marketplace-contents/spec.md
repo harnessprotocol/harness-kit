@@ -2,7 +2,7 @@
 
 Show what each marketplace plugin contains (mods, commands, agents, hooks, skills, MCP servers) and let visitors filter plugins by it.
 
-**Workflow:** Requirements-First. **Status:** draft, 2026-12-13, awaiting John's approval.
+**Workflow:** Requirements-First. **Status:** approved by John, 2026-12-13. Design: [design.md](design.md).
 **Builds on:** [marketplace kit and compare](../marketplace-kit/spec.md), which records facts about each version when it is scanned.
 
 ## Problem Statement
@@ -50,7 +50,7 @@ Filtering
 Item page
 
 - [ ] F-11: THE SYSTEM SHALL list a plugin's contents on its page, with counts where known.
-- [ ] F-12: WHEN contents are not recorded THE SYSTEM SHALL say "not checked yet", never "none".
+- [ ] F-12: WHEN contents are not recorded THE SYSTEM SHALL say "not checked yet". WHEN a type is not found THE SYSTEM SHALL NOT claim the plugin has none, only that none was found in its files.
 - [ ] F-13: WHEN a plugin is a mod THE SYSTEM SHALL say it works in Claude Code only and runs code inside it.
 
 Unchanged behaviour
@@ -74,15 +74,12 @@ Unchanged behaviour
 
 ## Open Questions
 
-None blocking. Left to design:
-
-- Where the recorded contents live so search can filter on them. The scan runs without access to the item table.
-- A marketplace entry can declare components at other paths, and the scan reads only the plugin's folder. Such components are missed unless the entry is stored with the version.
+None. Storage and the marketplace-entry gap are settled in [design.md](design.md).
 
 ## Dependencies
 
 - A new fact in the scan and a rescan of listed plugins (2,366 on 2026-12-13). Scan results are signed over their counts only, so a new fact should need no re-signing.
-- Likely a database migration and an index deploy.
+- One database migration (to queue the rescan) and an index deploy.
 - No `harness.yaml` or Harness Protocol change.
 
 ## Commands
