@@ -2,28 +2,7 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
-import type {
-  BlockEntry,
-  CrawlState,
-  FlagName,
-  Flags,
-  IndexEvent,
-  IndexEventType,
-  Item,
-  ItemCover,
-  ItemKind,
-  ItemSkip,
-  ItemStatus,
-  ScanJob,
-  ScanRecord,
-  ScanSummary,
-  SearchQuery,
-  SignableVersion,
-  TagCountQuery,
-  SignatureKind,
-  StoredSignature,
-  Version,
-} from "./types.js";
+import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -135,6 +114,14 @@ const CURRENT_DIGEST_SQL = `coalesce(
   (SELECT digest FROM events WHERE item_id = $1 AND type IN ('new-item', 'new-version') AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
   (SELECT digest FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1))`;
 
+/** The contents recorded by the scan of an item's current version, in a query over `items`. */
+const CURRENT_CONTENTS_SQL = `(SELECT s.report->'facts'->'contents' FROM scans s
+  WHERE s.item_id = items.id AND s.digest = ${CURRENT_DIGEST_SQL.replaceAll("$1", "items.id")})`;
+
+/** True when `contents` counts `type` above zero. A null or missing count is false. */
+const holds = (contents: string, type: string): string =>
+  `CASE WHEN jsonb_typeof(${contents}->${type}) = 'number' THEN (${contents}->>${type})::numeric > 0 ELSE false END`;
+
 /**
  * Recomputes copy_of and copies: among active items of one kind with identical current installed
  * files, the one with the most stars (then first indexed) is listed. Writes only changed rows.
@@ -207,13 +194,14 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
     const text = q.q?.trim() ?? "";
-    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null, q.tag ?? null];
+    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null, q.tag ?? null, q.contains ?? null];
     const where = `status = 'active'
       AND ($2::text IS NULL OR kind = $2)
       AND ($3::text IS NULL OR id = $3 OR starts_with(id, $3 || '/'))
       AND ($4::text IS NULL OR tags @> ARRAY[$4::text])
       AND ($3::text IS NOT NULL OR copy_of IS NULL)
-      AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))`;
+      AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))
+      AND ($5::text IS NULL OR (kind = 'plugin' AND ${holds(CURRENT_CONTENTS_SQL, "$5")}))`;
     const popular = `(CASE WHEN $1 <> '' AND lower(name) = lower($1) THEN 1000 ELSE 0 END
                + CASE WHEN $1 <> '' AND position(lower($1) in lower(name)) > 0 THEN 100 ELSE 0 END
                -- an item below its repo root only shares the repo's stars
@@ -226,7 +214,7 @@ export class PostgresIndexRepository implements IndexRepository {
       this.db.query<ItemRow>(
         `SELECT ${SELECT_COLUMNS} FROM items WHERE ${where}
        ORDER BY ${order}, id COLLATE "C"
-       LIMIT $5 OFFSET $6`,
+       LIMIT $6 OFFSET $7`,
         [...params, q.limit, q.offset],
       ),
     ]);
@@ -271,6 +259,22 @@ export class PostgresIndexRepository implements IndexRepository {
       [q.kind ?? null, q.idScope ?? null],
     );
     return result.rows.map((r) => ({ tag: r.tag, count: Number(r.n) }));
+  }
+
+  async contentCounts(q: { idScope?: string }): Promise<ContentCounts> {
+    const counted = CONTENT_FILTERS.map((f) => `count(*) FILTER (WHERE ${holds("c", `'${f}'`)}) AS ${f}`).join(", ");
+    const result = await this.db.query<Record<ContentFilter | "unchecked", string>>(
+      `WITH listed AS (
+         SELECT ${CURRENT_CONTENTS_SQL} AS c FROM items
+         WHERE status = 'active' AND kind = 'plugin'
+           AND ($1::text IS NULL OR id = $1 OR starts_with(id, $1 || '/'))
+           AND ($1::text IS NOT NULL OR copy_of IS NULL))
+       SELECT ${counted}, count(*) FILTER (WHERE c IS NULL) AS unchecked FROM listed`,
+      [q.idScope ?? null],
+    );
+    const row = result.rows[0];
+    const counts = Object.fromEntries(CONTENT_FILTERS.map((f) => [f, Number(row?.[f] ?? 0)])) as ContentCounts["counts"];
+    return { counts, unchecked: Number(row?.unchecked ?? 0) };
   }
 
   async kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>> {

@@ -3,7 +3,7 @@
 // logged (they can hold user search text); the log line is method, route pattern and status.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IndexRepository } from "./repository.js";
-import type { ItemKind, SearchSort } from "./types.js";
+import { type ItemKind, type SearchSort, type ContentFilter, CONTENT_FILTERS } from "./types.js";
 import { TOPIC_TAGS } from "./topics.js";
 import { readInstall } from "./install.js";
 import { isValidItemId, MAX_ID_LENGTH } from "./ids.js";
@@ -109,6 +109,8 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const kind = forcedKind ?? (kindParam as ItemKind | undefined);
     const tag = textParam(params, "tag", 50);
     if (tag !== undefined && !TOPIC_TAGS.has(tag)) throw new HttpError(400, "invalid-tag");
+    const contains = textParam(params, "contains", 20);
+    if (contains !== undefined && !(CONTENT_FILTERS as readonly string[]).includes(contains)) throw new HttpError(400, "invalid-contains");
     const sort = textParam(params, "sort", 20);
     if (sort !== undefined && !SORTS.includes(sort)) throw new HttpError(400, "invalid-sort");
     const q = textParam(params, "q", MAX_Q);
@@ -119,6 +121,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
       ...(q !== undefined ? { q } : {}),
       ...(kind !== undefined ? { kind } : {}),
       ...(tag !== undefined ? { tag } : {}),
+      ...(contains !== undefined ? { contains: contains as ContentFilter } : {}),
       ...(sort !== undefined ? { sort: sort as SearchSort } : {}),
       ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
       limit,
@@ -137,6 +140,11 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
       ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
     });
     return ok({ tags: counts.filter((c) => TOPIC_TAGS.has(c.tag)) }, 300);
+  }
+
+  async function contents(): Promise<Result> {
+    const { firstPartyOnly } = await repo.getFlags();
+    return ok(await repo.contentCounts(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}), 300);
   }
 
   /** Per-kind totals and the index's last change, for a browser's tabs and its "updated" line. */
@@ -258,6 +266,9 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
           case "tags":
             route("/api/v1/tags");
             return tags(params);
+          case "contents":
+            route("/api/v1/contents");
+            return contents();
           case "stats":
             route("/api/v1/stats");
             return stats();

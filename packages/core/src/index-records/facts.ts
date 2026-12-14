@@ -16,7 +16,8 @@ export interface ItemFacts {
     mcp: boolean;
   };
   access: { shell: Access; network: Access; files: Access; env: Access; envNames: string[] };
-  contents: Contents;
+  /** Null when served from a scan made before contents were recorded. */
+  contents: Contents | null;
 }
 
 const MAX_ENV_NAMES = 20;

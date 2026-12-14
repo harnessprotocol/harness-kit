@@ -72,6 +72,39 @@ async function seeded() {
   return repo;
 }
 
+describe("plugin contents", () => {
+  const PLUGIN = "gh:x/y/plugins/p";
+  async function withPlugin() {
+    const repo = await seeded();
+    await repo.upsertItem(item(PLUGIN, { kind: "plugin", path: "plugins/p" }));
+    await addVersion(repo, PLUGIN, D1, {
+      status: "passed",
+      label: "No findings",
+      extra: { facts: { context: {}, access: {}, contents: { mods: 1, hooks: -3, agents: "2", commands: null, skills: 4 } } },
+    });
+    return repo;
+  }
+
+  it("F-7: ?contains filters search, and any other value is refused", async () => {
+    const get = await start(await withPlugin());
+    expect((await get("/api/v1/items?contains=mods")).body.items.map((i: { id: string }) => i.id)).toEqual([PLUGIN]);
+    expect((await get("/api/v1/items?contains=hooks")).body.total).toBe(0);
+    const bad = await get("/api/v1/items?contains=skills");
+    expect([bad.status, bad.body.error]).toEqual([400, "invalid-contains"]);
+  });
+
+  it("F-6, F-9: /contents gives the counts and the unchecked total", async () => {
+    const res = await (await start(await withPlugin()))("/api/v1/contents");
+    expect(res.body).toEqual({ counts: { mods: 1, commands: 0, agents: 0, hooks: 0 }, unchecked: 0 });
+    expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+  });
+
+  it("F-11: item detail serves each count checked, unknown as null", async () => {
+    const res = await (await start(await withPlugin()))(`/api/v1/items/${encodeURIComponent(PLUGIN)}`);
+    expect(res.body.facts.contents).toEqual({ skills: 4, commands: null, agents: null, hooks: null, mods: 1, mcpServers: null });
+  });
+});
+
 describe("read API routes and headers", () => {
   it("/health is no-store and CORS-open", async () => {
     const get = await start(await seeded());
@@ -488,7 +521,7 @@ describe("item facts", () => {
     await repo.upsertItem(item("gh:x/y/skills/new", { lastActivity: AT }));
     await addVersion(repo, "gh:x/y/skills/new", D2, { status: "passed", label: "No findings", extra: { facts } });
     const res = (await get("/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fnew")).body;
-    expect(res.facts).toEqual(facts);
+    expect(res.facts).toEqual({ ...facts, contents: null });
     expect(res.item.lastActivity).toBe(AT);
   });
 });
