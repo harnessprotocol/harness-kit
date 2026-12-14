@@ -56,6 +56,8 @@ Each phase has its own slice of the run, so none can starve another.
 - Within a run: mod hooks, `marketplace.json`, `plugin.json` and topics first; `SKILL.md` gets what is left.
 - `SKILL.md` will take months and is not promised complete.
 
+Built as: the sweep runs first in each run, in its share (15 minutes, at most half the run), and only stores what it finds; the batched check and the walk follow, so finds are walked most stars first in the same run. A range over 1,000 is split into up to 16 equal parts aiming at 800 results each. Topics: `claude-code-plugin`, `claude-code-plugins`, `claude-plugin`, `claude-code-marketplace`, `claude-code-hooks`, then `claude-code-skills`, `claude-skills`, `agent-skills`, before `SKILL.md`. A search refusal ends the sweep for that run; the walk goes on.
+
 Code search does not see everything: it reads default branches and small files, skips most forks and may skip inactive repos. Topic search and marketplace references cover part of the gap.
 
 ### 5. Cost gate
@@ -64,6 +66,8 @@ Code search does not see everything: it reads default branches and small files, 
 - At 5,000, stop fetching `sweep` repos that have no items yet. Indexed repos carry on, including opt-outs.
 - The gate lives in `crawl_state`; the crawler role can only read `flags`.
 - `admin resume-wide` clears it, after storage, database size, scan lag and `markCopies` time have been reported.
+
+Built as: "no items yet" is read as never walked to the end (`done` unset). `admin wide` prints the gate, database size, stored versions, scan backlog and the last `markCopies` time; archive storage is measured with `gcloud storage du`. `admin resume-wide` prints the same and lifts the gate for good.
 
 ### 6. Downstream
 

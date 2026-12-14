@@ -94,12 +94,19 @@ describe("GitHubClient", () => {
     await expect(c.hasFile("o/r", "abc", ".harness-noindex")).rejects.toThrow(/500/);
   });
 
-  it("archive returns bytes and searchCode returns unique repos", async () => {
-    const s = stub([new Response(new Uint8Array([1, 2, 3])), json({ items: [{ repository: { full_name: "a/b" } }, { repository: { full_name: "a/b" } }, { repository: { full_name: "c/d" } }] })]);
+  it("archive returns bytes and code search returns unique repos and the reported total", async () => {
+    const s = stub([new Response(new Uint8Array([1, 2, 3])), json({ total_count: 1234, items: [{ repository: { full_name: "a/b" } }, { repository: { full_name: "a/b" } }, { repository: { full_name: "c/d" } }] })]);
     const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
     expect(Array.from(await c.archive("o/r", "abc"))).toEqual([1, 2, 3]);
-    expect(await c.searchCode("filename:SKILL.md", 2)).toEqual(["a/b", "c/d"]);
-    expect(s.calls[1].url).toContain("page=2");
+    expect(await c.search("code", "filename:SKILL.md size:0..10", 2)).toEqual({ repos: ["a/b", "c/d"], total: 1234 });
+    expect(s.calls[1].url).toBe("https://api.github.com/search/code?q=filename%3ASKILL.md%20size%3A0..10&per_page=100&page=2");
+  });
+
+  it("repository search reads repo names from the repositories endpoint", async () => {
+    const s = stub([json({ total_count: 2, items: [{ full_name: "a/b" }, { full_name: "c/d" }] })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.search("repo", "topic:x created:2025-01-01..2025-01-31", 1)).toEqual({ repos: ["a/b", "c/d"], total: 2 });
+    expect(s.calls[0].url).toContain("/search/repositories?q=topic%3Ax");
   });
 
   it("non-ok errors do not leak the token", async () => {
@@ -281,12 +288,12 @@ describe("GitHubClient", () => {
       expect(slept).toEqual([]);
     });
 
-    it("spaces code searches ten seconds apart and leaves other calls alone", async () => {
+    it("spaces searches ten seconds apart and leaves other calls alone", async () => {
       const page = () => json({ items: [] });
       const { c, slept } = client([page]);
-      await c.searchCode("q", 1);
+      await c.search("code", "q", 1);
       await c.repoMeta("o/r").catch(() => {});
-      await c.searchCode("q", 2);
+      await c.search("repo", "q", 2);
       expect(slept).toEqual([10_000]);
     });
   });

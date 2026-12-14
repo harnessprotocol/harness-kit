@@ -1,7 +1,7 @@
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
-import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateSource, type RepoHead, CONTENT_FILTERS } from "./types.js";
+import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -124,6 +124,7 @@ export class MemoryIndexRepository implements IndexRepository {
   private crawl = new Map<string, CrawlState>();
   private candidates = new Map<string, MemoryCandidate>();
   private candidateSeq = 0;
+  private slices = new Map<string, SweepSlice>();
   private flags: Flags = { crawlPaused: false, firstPartyOnly: false };
 
   async upsertItem(item: Item): Promise<void> {
@@ -380,7 +381,7 @@ export class MemoryIndexRepository implements IndexRepository {
       const key = name.toLowerCase();
       const known = this.candidates.get(key);
       if (known) {
-        if (source === "seed") known.source = "seed";
+        if (source === "seed" || (source === "reference" && known.source === "search")) known.source = source;
         continue;
       }
       this.candidates.set(key, { name, source, seq: ++this.candidateSeq, discoveredAt: at, fails: 0 });
@@ -405,8 +406,9 @@ export class MemoryIndexRepository implements IndexRepository {
     }
   }
 
-  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]> {
+  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
     return [...this.candidates.entries()]
+      .filter(([, c]) => !(holdNewFinds && c.source === "search" && c.done === undefined))
       .filter(([key, c]) => c.head === undefined || c.done !== c.head || c.rules !== rules || !this.crawl.get(`repo:${key}`)?.etag)
       .filter(([, c]) => c.fails === 0 || c.walkedAt === undefined || Date.parse(c.walkedAt) <= Date.parse(now) - c.fails * backoffMs)
       .map(([, c]) => c)
@@ -415,7 +417,35 @@ export class MemoryIndexRepository implements IndexRepository {
           (b.stars ?? -1) - (a.stars ?? -1) || (a.walkedAt ?? "").localeCompare(b.walkedAt ?? "") || a.seq - b.seq,
       )
       .slice(0, limit)
-      .map((c) => ({ name: c.name, ...(c.stars !== undefined ? { stars: c.stars } : {}), ...(c.head !== undefined ? { head: c.head } : {}) }));
+      .map((c) => ({
+        name: c.name,
+        ...(c.stars !== undefined ? { stars: c.stars } : {}),
+        ...(c.head !== undefined ? { head: c.head } : {}),
+        ...(c.source === "search" && c.done === undefined ? { newFind: true } : {}),
+      }));
+  }
+
+  async nextSweepSlice(query: string): Promise<SweepSlice | null> {
+    const pending = [...this.slices.values()].filter((s) => s.query === query && s.state === "pending").sort((a, b) => a.lo - b.lo);
+    return pending[0] ? { ...pending[0] } : null;
+  }
+
+  async sweepFinishedAt(query: string): Promise<string | null> {
+    const times = [...this.slices.values()].filter((s) => s.query === query).map((s) => s.updatedAt);
+    return times.length === 0 ? null : times.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b));
+  }
+
+  async startSweep(query: string, lo: number, hi: number, at: string): Promise<void> {
+    for (const [k, s] of this.slices) if (s.query === query) this.slices.delete(k);
+    this.slices.set(`${query}\u0000${lo}`, { query, lo, hi, page: 1, state: "pending", updatedAt: at });
+  }
+
+  async putSweepSlices(slices: SweepSlice[]): Promise<void> {
+    for (const s of slices) this.slices.set(`${s.query}\u0000${s.lo}`, { ...s });
+  }
+
+  async costReport(): Promise<CostReport> {
+    return { databaseBytes: 0, versions: [...this.versions.values()].reduce((n, v) => n + v.length, 0), scanQueue: this.queue.length };
   }
 
   async markWalked(name: string, done: string | undefined, rules: number, at: string, failed = false): Promise<void> {

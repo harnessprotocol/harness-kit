@@ -15,7 +15,9 @@ import { crawl, CRAWL_RULES, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
 import { packFiles } from "../src/crawl/pack.js";
 import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archive.js";
-import { ArchiveTooLarge, RateLimited, type GitHubApi, type HeadResult, type RepoMeta } from "../src/github.js";
+import { ArchiveTooLarge, RateLimited, SEARCH_PAGE_SIZE, type GitHubApi, type HeadResult, type RepoMeta, type SearchKind, type SearchPage } from "../src/github.js";
+import { MAX_CODE_SIZE, SWEEP_CYCLE_MS, SWEEP_QUERIES, sweepKey, type SweepQuery } from "../src/crawl/sweep.js";
+import { runAdmin } from "../src/bin/admin.js";
 import type { RepoHead } from "../src/types.js";
 
 const enc = new TextEncoder();
@@ -66,7 +68,8 @@ class FakeGitHub implements GitHubApi {
   limitWaits(until: number | undefined): void {
     this.waitLimits.push(until);
   }
-  search = new Map<string, string[][]>();
+  /** Search results by query without its range: a repo and its file size (code) or creation day (repo search). */
+  found = new Map<string, Array<{ repo: string; at: number }>>();
   constructor(public repos: Record<string, FakeRepo>) {}
 
   #call(what: string): void {
@@ -116,9 +119,17 @@ class FakeGitHub implements GitHubApi {
     return path in r.files || path in (r.links ?? {});
   }
 
-  async searchCode(query: string, page: number): Promise<string[]> {
+  async search(_kind: SearchKind, query: string, page: number): Promise<SearchPage> {
     this.#call(`search ${query} ${page}`);
-    return this.search.get(query)?.[page - 1] ?? [];
+    // The range is the last word: "size:lo..hi" or "created:YYYY-MM-DD..YYYY-MM-DD".
+    const cut = query.lastIndexOf(" ");
+    const [qualifier, range] = query.slice(cut + 1).split(":");
+    const [a, b] = (range ?? "").split("..");
+    if (cut < 0 || a === undefined || b === undefined) throw new Error(`search without a range: ${query}`);
+    const [lo, hi] = qualifier === "size" ? [Number(a), Number(b)] : [dayOf(a), dayOf(b)];
+    const all = (this.found.get(query.slice(0, cut)) ?? []).filter((e) => e.at >= lo && e.at <= hi);
+    const items = all.slice((page - 1) * SEARCH_PAGE_SIZE, page * SEARCH_PAGE_SIZE);
+    return { repos: [...new Set(items.map((e) => e.repo))], total: all.length };
   }
 
   callsUsed(): number {
@@ -185,7 +196,7 @@ if (databaseUrl) {
     async setup() {
       pg ??= PostgresIndexRepository.fromConnectionString(databaseUrl);
       await applyMigrations(pg.pool);
-      await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, covers, candidates RESTART IDENTITY CASCADE");
+      await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, covers, candidates, sweep_slices RESTART IDENTITY CASCADE");
       await pg.pool.query("UPDATE event_counter SET n = 0");
       if (!crawlerClient) {
         crawlerClient = await pg.pool.connect();
@@ -209,7 +220,7 @@ function deps(github: FakeGitHub, extra: Partial<CrawlDeps> = {}): CrawlDeps {
     now: () => new Date(clock),
     deadlineMs: 3_600_000,
     seeds: Object.keys(github.repos),
-    searchQueries: [],
+    sweepQueries: [],
     ...extra,
   };
 }
@@ -900,83 +911,233 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(gh.calls).toEqual(["head o/m", "head p/q"]);
   });
 
-  it("code search pages are capped at 10, with the cursor kept in crawl_state", async () => {
-    const gh = new FakeGitHub({ "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } } });
-    gh.search.set("filename:SKILL.md", Array.from({ length: 12 }, (_, i) => (i === 0 ? ["s/t"] : ["s/t"])));
-    await crawl(deps(gh, { seeds: [], searchQueries: ["filename:SKILL.md"] }));
-    const pages = gh.calls.filter((c) => c.startsWith("search"));
-    expect(pages).toHaveLength(10);
-    expect(await repo.getItem("gh:s/t")).not.toBeNull();
-    // A full walk resets the cursor.
-    expect((await repo.getCrawlState("search:filename:SKILL.md"))?.cursor).toBe("1");
+  describe("sweep", () => {
+    const Q: SweepQuery = { kind: "code", q: "filename:SKILL.md" };
+    /** `n` results at `size(i)` bytes, spread over `repos` repos. */
+    const files = (n: number, repos: number, size: (i: number) => number) => Array.from({ length: n }, (_, i) => ({ repo: `r/x${i % repos}`, at: size(i) }));
+    const searches = (gh: FakeGitHub) => gh.calls.filter((c) => c.startsWith("search "));
 
-    // A rate limit mid-walk keeps the page to resume from.
-    gh.calls = [];
-    gh.limit = 3; // head s/t (seen via discovered list), then pages 1 and 2
-    await crawl(deps(gh, { seeds: [], searchQueries: ["filename:SKILL.md"] }));
-    expect((await repo.getCrawlState("search:filename:SKILL.md"))?.cursor).toBe("3");
-    gh.limit = Infinity;
-    gh.calls = [];
-    await crawl(deps(gh, { seeds: [], searchQueries: ["filename:SKILL.md"] }));
-    expect(gh.calls.filter((c) => c.startsWith("search"))[0]).toBe("search filename:SKILL.md 3");
-  });
-
-  it("stops re-checking known repos in time to search, and resumes them next run", async () => {
-    const gh = new FakeGitHub({
-      "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } },
-      "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } },
-      "o/c": { commit: "c1", files: { "SKILL.md": skill("c", "C") } },
-      "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } },
+    it("splits a search over the result cap into ranges that each fit, and finds every repo", async () => {
+      const gh = new FakeGitHub({});
+      gh.found.set(Q.q, [...files(2400, 30, (i) => i * 7), { repo: "r/last", at: MAX_CODE_SIZE }]);
+      const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      expect(await pendingNames()).toEqual(expect.arrayContaining(["r/last", ...Array.from({ length: 30 }, (_, i) => `r/x${i}`)]));
+      // Never asked past what a search returns, and nothing left unread.
+      expect(searches(gh).every((c) => Number(c.split(" ").at(-1)) <= 10)).toBe(true);
+      expect(report.skipped["cap:searchSlice"]).toBeUndefined();
+      expect(await repo.nextSweepSlice(sweepKey(Q))).toBeNull();
     });
-    gh.search.set("q", [["s/t"]]);
-    const limitsAtArchive: Array<number | undefined> = [];
-    gh.onArchive = () => {
-      limitsAtArchive.push(gh.waitLimits.at(-1));
-      clock += 300;
-    };
-    const start = clock;
-    const opts = { seeds: ["o/a", "o/b", "o/c"], searchQueries: ["q"], deadlineMs: 1000, searchShareMs: 400, itemTimeoutMs: 100 };
-    const report = await crawl(deps(gh, opts));
-    // Waits end by the walk's share while walking, by half the item limit inside a repo, and by the run's end once searching.
-    expect(gh.waitLimits[0]).toBe(start + 600);
-    expect(limitsAtArchive.slice(0, 2)).toEqual([start + 50, start + 300 + 50]);
-    expect(gh.waitLimits).toContain(start + 1000);
-    expect(report.stoppedEarly).toBeUndefined();
-    expect(await repo.getItem("gh:s/t")).not.toBeNull();
-    expect(gh.calls.some((c) => c.includes("o/c"))).toBe(false);
 
-    gh.calls = [];
-    gh.onArchive = undefined;
-    await crawl(deps(gh, opts));
-    expect(gh.calls[0]).toBe("head o/c");
-  });
-
-  it("keeps searching when GitHub refuses core requests, and saves what it finds", async () => {
-    const gh = new FakeGitHub({
-      "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } },
-      "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } },
-      "u/v": { commit: "v1", files: { "SKILL.md": skill("v", "V") } },
+    it("reads one size holding more than the cap as far as it goes, and records it", async () => {
+      const gh = new FakeGitHub({});
+      gh.found.set(Q.q, files(1200, 5, () => 77));
+      const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      expect(report.skipped["cap:searchSlice"]).toBe(1);
+      expect(searches(gh).filter((c) => c.includes("size:77..77"))).toEqual(Array.from({ length: 10 }, (_, i) => `search filename:SKILL.md size:77..77 ${i + 1}`));
     });
-    gh.search.set("q", [["s/t"], ["u/v"]]);
-    gh.coreLimit = 3; // head, meta and archive for o/a
-    const report = await crawl(deps(gh, { seeds: ["o/a"], searchQueries: ["q"] }));
-    expect(report.stoppedEarly).toBe("rate-limit");
-    expect(gh.calls.filter((c) => c.startsWith("search"))).toEqual(["search q 1", "search q 2", "search q 3"]);
-    expect(await pendingNames()).toEqual(expect.arrayContaining(["s/t", "u/v"]));
-    expect(await repo.getItem("gh:s/t")).toBeNull();
-    expect((await repo.getCrawlState("search:q"))?.cursor).toBe("1");
+
+    it("resumes from the same range and page after a stop", async () => {
+      const gh = new FakeGitHub({});
+      gh.found.set(Q.q, files(450, 9, (i) => i));
+      gh.limit = 3;
+      const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      expect(report.skipped["rate-limit:search"]).toBe(1);
+      expect(searches(gh)).toEqual([1, 2, 3].map((p) => `search filename:SKILL.md size:0..${MAX_CODE_SIZE} ${p}`));
+      gh.limit = Infinity;
+      gh.calls = [];
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      expect(searches(gh)).toEqual([4, 5].map((p) => `search filename:SKILL.md size:0..${MAX_CODE_SIZE} ${p}`));
+      expect(await repo.nextSweepSlice(sweepKey(Q))).toBeNull();
+    });
+
+    it("rests a query for a week after it finishes, then starts it again", async () => {
+      const gh = new FakeGitHub({});
+      gh.found.set(Q.q, files(3, 3, (i) => i));
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      gh.calls = [];
+      clock += SWEEP_CYCLE_MS - 60_000;
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      expect(searches(gh)).toEqual([]);
+      clock += 120_000;
+      gh.found.get(Q.q)!.push({ repo: "n/ew", at: 5 });
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q] }));
+      expect(searches(gh)).toEqual([`search filename:SKILL.md size:0..${MAX_CODE_SIZE} 1`]);
+      expect(await pendingNames()).toContain("n/ew");
+    });
+
+    it("splits repository searches by creation day", async () => {
+      const gh = new FakeGitHub({});
+      const T: SweepQuery = { kind: "repo", q: "topic:claude-skills" };
+      const today = Math.floor(clock / 86_400_000);
+      gh.found.set(T.q, Array.from({ length: 1500 }, (_, i) => ({ repo: `t/r${i % 40}`, at: today - (i % 300) })));
+      await crawl(deps(gh, { seeds: [], sweepQueries: [T] }));
+      expect(searches(gh)[0]).toBe("search topic:claude-skills created:2008-01-01..2026-12-01 1");
+      expect(await pendingNames()).toEqual(expect.arrayContaining(Array.from({ length: 40 }, (_, i) => `t/r${i}`)));
+      expect(await repo.nextSweepSlice(sweepKey(T))).toBeNull();
+    });
+
+    it("reads the default queries in order, mods and plugins first, SKILL.md last", async () => {
+      const gh = new FakeGitHub({});
+      const { sweepQueries: _, ...rest } = deps(gh, { seeds: [] });
+      await crawl(rest);
+      const asked = searches(gh).map((c) => c.replace(/ (size|created):\S+ 1$/, "").slice("search ".length));
+      expect(asked).toEqual(SWEEP_QUERIES.map((q) => q.q));
+      expect(asked[0]).toBe('"modules" filename:hooks.json');
+      expect(asked.at(-1)).toBe("filename:SKILL.md");
+    });
+
+    it("sweeps first, in its share of the run, and walks what it found in the same run", async () => {
+      const gh = new FakeGitHub({ "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } } });
+      gh.found.set(Q.q, [{ repo: "s/t", at: 10 }]);
+      const start = clock;
+      const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q], deadlineMs: 1000, searchShareMs: 400 }));
+      // Waits end by the sweep's share while sweeping, then by the run's end.
+      expect(gh.waitLimits[0]).toBe(start + 400);
+      expect(gh.waitLimits).toContain(start + 1000);
+      expect(gh.calls[0]).toMatch(/^search /);
+      expect(report.stoppedEarly).toBeUndefined();
+      expect(await repo.getItem("gh:s/t")).not.toBeNull();
+    });
+
+    it("a sweep stopped by its share leaves the rest of the run to the walk", async () => {
+      const gh = new FakeGitHub({ "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } } });
+      gh.found.set(Q.q, files(450, 9, (i) => i));
+      const realSearch = gh.search.bind(gh);
+      gh.search = async (...a) => {
+        clock += 300;
+        return realSearch(...a);
+      };
+      const report = await crawl(deps(gh, { seeds: ["o/a"], sweepQueries: [Q], deadlineMs: 1000, searchShareMs: 400 }));
+      expect(searches(gh)).toHaveLength(2);
+      expect(report.stoppedEarly).toBeUndefined();
+      expect(await repo.getItem("gh:o/a")).not.toBeNull();
+    });
+
+    it("a search refusal ends the sweep, and the walk goes on", async () => {
+      const gh = new FakeGitHub({ "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } } });
+      gh.found.set(Q.q, files(5, 5, (i) => i));
+      gh.search = async () => {
+        throw new RateLimited(new Date(0).toISOString());
+      };
+      const report = await crawl(deps(gh, { seeds: ["o/a"], sweepQueries: [Q, { kind: "repo", q: "topic:x" }] }));
+      expect(report.skipped["rate-limit:search"]).toBe(1);
+      expect(report.stoppedEarly).toBeUndefined();
+      expect(await repo.getItem("gh:o/a")).not.toBeNull();
+    });
+
+    it("a failed search moves on to the next query and retries the same page next run", async () => {
+      const gh = new FakeGitHub({});
+      const T: SweepQuery = { kind: "repo", q: "topic:x" };
+      gh.found.set(T.q, [{ repo: "t/x", at: Math.floor(clock / 86_400_000) }]);
+      const realSearch = gh.search.bind(gh);
+      let fail = true;
+      gh.search = async (kind, q, page) => {
+        if (fail && kind === "code") throw new Error("422");
+        return realSearch(kind, q, page);
+      };
+      const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q, T] }));
+      expect(report.skipped["error:search"]).toBe(1);
+      expect(await pendingNames()).toContain("t/x");
+      fail = false;
+      gh.found.set(Q.q, [{ repo: "c/y", at: 1 }]);
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q, T] }));
+      expect(await pendingNames()).toContain("c/y");
+    });
   });
 
-  it("uses the plan's code search queries by default", async () => {
-    const gh = new FakeGitHub({});
-    const { searchQueries: _, ...rest } = deps(gh, { seeds: [] });
-    await crawl(rest);
-    expect(gh.calls).toEqual([
-      'search "modules" filename:hooks.json 1',
-      "search filename:marketplace.json path:.claude-plugin 1",
-      "search filename:plugin.json path:.claude-plugin 1",
-      "search filename:SKILL.md 1",
-    ]);
+  describe("wide-crawl gate", () => {
+    const Q: SweepQuery = { kind: "code", q: "filename:SKILL.md" };
+    const two = { "SKILL.md": skill("a", "A"), "b/SKILL.md": skill("b", "B") };
+
+    it("stops walking new search finds once they have added the gate's items; indexed repos and references carry on", async () => {
+      const gh = new FakeGitHub({
+        "s/one": { commit: "1", files: two },
+        "s/two": { commit: "2", files: two },
+        "o/m": { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: [{ name: "p", source: { source: "github", repo: "r/ef" } }] }) } },
+        "r/ef": { commit: "r1", files: { "SKILL.md": skill("p", "P") } },
+      });
+      gh.found.set(Q.q, [{ repo: "s/one", at: 1 }, { repo: "s/two", at: 2 }]);
+      const report = await crawl(deps(gh, { seeds: ["o/m"], sweepQueries: [Q], wideGateItems: 2 }));
+      // The first find fills the gate; the second waits.
+      expect(report.skipped["cap:wideGate"]).toBe(1);
+      expect(await repo.getItem("gh:s/one")).not.toBeNull();
+      expect(await repo.getItem("gh:s/two")).toBeNull();
+      expect(await repo.getItem("gh:r/ef")).not.toBeNull();
+      expect((await repo.getCrawlState("gate:wide"))?.cursor).toBe("2");
+
+      // An indexed find still updates; the waiting one still waits.
+      gh.repos["s/one"] = { commit: "1b", files: { ...two, "c/SKILL.md": skill("c", "C") } };
+      await crawl(deps(gh, { seeds: ["o/m"], sweepQueries: [], wideGateItems: 2 }));
+      expect(await repo.getItem("gh:s/one/c")).not.toBeNull();
+      expect(await repo.getItem("gh:s/two")).toBeNull();
+      expect(await pendingNames()).toContain("s/two");
+
+      // The operator lifts it.
+      expect(await runAdmin(["resume-wide"], repo, () => new Date(clock))).toContain("lifted");
+      gh.calls = [];
+      await crawl(deps(gh, { seeds: ["o/m"], sweepQueries: [], wideGateItems: 2 }));
+      expect(await repo.getItem("gh:s/two")).not.toBeNull();
+    });
+
+    it("finds held back by a closed gate leave room for other repos in the walk", async () => {
+      const gh = new FakeGitHub({ "s/held": { commit: "1", files: { "SKILL.md": skill("h", "H") } }, "o/a": { commit: "a1", files: PDF } });
+      gh.found.set(Q.q, [{ repo: "s/held", at: 1 }]);
+      await repo.putCrawlState({ key: "gate:wide", cursor: "1", updatedAt: new Date(clock).toISOString() });
+      await crawl(deps(gh, { seeds: ["o/a"], sweepQueries: [Q], wideGateItems: 1, pendingLimit: 1 }));
+      expect(await repo.getItem("gh:o/a/skills/pdf")).not.toBeNull();
+      expect(await repo.getItem("gh:s/held")).toBeNull();
+    });
+
+    it("a held-back find that a marketplace lists is walked as a reference", async () => {
+      const gh = new FakeGitHub({ "o/held": { commit: "1", files: { "SKILL.md": skill("h", "H") } } });
+      gh.found.set(Q.q, [{ repo: "o/held", at: 1 }]);
+      await repo.putCrawlState({ key: "gate:wide", cursor: "1", updatedAt: new Date(clock).toISOString() });
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q], wideGateItems: 1 }));
+      expect(await repo.getItem("gh:o/held")).toBeNull();
+      // The marketplace takes the account's only slot, so the reference is stored, not walked, this run.
+      gh.repos["o/m"] = { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: [{ name: "h", source: { source: "github", repo: "o/held" } }] }) } };
+      await crawl(deps(gh, { seeds: ["o/m"], sweepQueries: [], wideGateItems: 1, maxPerOwnerRun: 1 }));
+      expect(await repo.getItem("gh:o/held")).toBeNull();
+      await crawl(deps(gh, { seeds: ["o/m"], sweepQueries: [], wideGateItems: 1, maxPerOwnerRun: 1 }));
+      expect(await repo.getItem("gh:o/held")).not.toBeNull();
+    });
+
+    it("counts a find's items toward the gate when a stop ends it partway", async () => {
+      const files = { ...PDF, "skills/csv/SKILL.md": skill("csv", "CSV"), "skills/txt/SKILL.md": skill("txt", "TXT") };
+      const gh = new FakeGitHub({ "s/a": { commit: "c1", files } });
+      gh.found.set(Q.q, [{ repo: "s/a", at: 1 }]);
+      const ctl = new AbortController();
+      const stopping = {
+        putImmutable: async (k: string, b: Uint8Array, t: string) => {
+          ctl.abort();
+          return blobs.putImmutable(k, b, t);
+        },
+        get: (k: string) => blobs.get(k),
+      };
+      const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q], blobs: stopping, signal: ctl.signal }));
+      expect(report.stoppedEarly).toBe("deadline");
+      expect((await repo.getCrawlState("gate:wide"))?.cursor).toBe("1");
+    });
+
+    it("keeps an operator's resume-wide that lands during a run", async () => {
+      const gh = new FakeGitHub({ "s/one": { commit: "1", files: { "SKILL.md": skill("a", "A") } } });
+      gh.found.set(Q.q, [{ repo: "s/one", at: 1 }]);
+      gh.onArchive = () => void repo.putCrawlState({ key: "gate:wide", cursor: "open", updatedAt: new Date(clock).toISOString() });
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q], wideGateItems: 5 }));
+      expect((await repo.getCrawlState("gate:wide"))?.cursor).toBe("open");
+    });
+
+    it("the count adds up across runs", async () => {
+      const gh = new FakeGitHub({ "s/one": { commit: "1", files: { "SKILL.md": skill("a", "A") } }, "s/two": { commit: "2", files: { "SKILL.md": skill("b", "B") } } });
+      gh.found.set(Q.q, [{ repo: "s/one", at: 1 }]);
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q], wideGateItems: 2 }));
+      expect((await repo.getCrawlState("gate:wide"))?.cursor).toBe("1");
+      clock += SWEEP_CYCLE_MS;
+      gh.found.set(Q.q, [{ repo: "s/one", at: 1 }, { repo: "s/two", at: 2 }]);
+      await crawl(deps(gh, { seeds: [], sweepQueries: [Q], wideGateItems: 2 }));
+      expect((await repo.getCrawlState("gate:wide"))?.cursor).toBe("2");
+      expect(await repo.getItem("gh:s/two")).not.toBeNull();
+    });
   });
 
   describe("review hardening", () => {
@@ -1202,8 +1363,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     it("a repo found by search and later made a seed is kept when gone", async () => {
       const gh = new FakeGitHub({ "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } } });
-      gh.search.set("q", [["s/t"]]);
-      await crawl(deps(gh, { seeds: [], searchQueries: ["q"] }));
+      gh.found.set("q", [{ repo: "s/t", at: 1 }]);
+      await crawl(deps(gh, { seeds: [], sweepQueries: [{ kind: "code", q: "q" }] }));
       gh.repos["s/t"].gone = true;
       await crawl(deps(gh, { seeds: ["s/t"] }));
       clock += 7 * 3600_000;
@@ -1397,3 +1558,7 @@ describe("MemoryBlobStore", () => {
     expect(await b.get("missing")).toBeNull();
   });
 });
+
+function dayOf(iso: string): number {
+  return Date.parse(`${iso}T00:00:00Z`) / 86_400_000;
+}

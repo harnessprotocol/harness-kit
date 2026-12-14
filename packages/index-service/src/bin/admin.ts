@@ -1,4 +1,4 @@
-// Operator CLI: delist, block, unblock, pause, status. Importing this file runs nothing: the
+// Operator CLI: delist, block, unblock, pause, status, wide-crawl cost and gate. Importing this file runs nothing: the
 // guard below calls the CLI only when this file is the process's entry script. It runs with an
 // operator's DATABASE_URL, not a service account, and works without a crawl. It never signs
 // anything: the signer re-signs the blocklist on its next run. Output holds item ids, digests and
@@ -11,7 +11,7 @@ import type { FlagName } from "../types.js";
 import { isValidItemId, MAX_ID_LENGTH } from "../ids.js";
 import { createPool, SHORT_STATEMENT_MS } from "../db.js";
 import { isEntryScript } from "./util.js";
-import { noCoverKey } from "../crawl/state.js";
+import { MARK_COPIES_KEY, noCoverKey, WIDE_GATE_ITEMS, WIDE_GATE_KEY } from "../crawl/state.js";
 
 const USAGE = `usage:
   admin delist <itemId> --reason <text>
@@ -21,6 +21,8 @@ const USAGE = `usage:
   admin status
   admin hide-cover <itemId>
   admin recrawl
+  admin wide
+  admin resume-wide
 Item ids: gh:<owner>/<repo>[/<path>] or mcp:<name>. Digests: 64 lowercase hex characters.
 Reasons: 1 to 500 characters.`;
 
@@ -171,6 +173,33 @@ async function doRecrawl(repo: IndexRepository, args: string[]): Promise<string>
   return `repos to be read again: ${await repo.clearRepoEtags()}`;
 }
 
+async function wideReport(repo: IndexRepository): Promise<string[]> {
+  const [gate, copies, cost] = await Promise.all([repo.getCrawlState(WIDE_GATE_KEY), repo.getCrawlState(MARK_COPIES_KEY), repo.costReport()]);
+  const counted = gate?.cursor ?? "0";
+  const state = counted === "open" ? "lifted" : Number(counted) >= WIDE_GATE_ITEMS ? `closed at ${counted} items` : `open, ${counted} of ${WIDE_GATE_ITEMS} items`;
+  return [
+    `wide-crawl gate: ${state}`,
+    `database size: ${(cost.databaseBytes / 1024 ** 2).toFixed(1)} MiB`,
+    `versions stored: ${cost.versions}`,
+    `scans waiting: ${cost.scanQueue}${cost.oldestQueued ? ` (oldest queued ${cost.oldestQueued})` : ""}`,
+    `last markCopies: ${copies?.cursor !== undefined ? `${copies.cursor} ms` : "not recorded"}`,
+    "archive storage: gcloud storage du -s gs://<archive bucket>",
+  ];
+}
+
+async function doWide(repo: IndexRepository, args: string[]): Promise<string> {
+  if (args.length > 0) throw new UsageError("wide takes no arguments");
+  return (await wideReport(repo)).join("\n");
+}
+
+/** Lifts the gate for good, after printing what the wide crawl has cost so far. */
+async function doResumeWide(repo: IndexRepository, args: string[], at: string): Promise<string> {
+  if (args.length > 0) throw new UsageError("resume-wide takes no arguments");
+  const report = await wideReport(repo);
+  await repo.putCrawlState({ key: WIDE_GATE_KEY, cursor: "open", updatedAt: at });
+  return [...report, "wide-crawl gate lifted: the next crawl walks every repo search found"].join("\n");
+}
+
 async function doStatus(repo: IndexRepository, args: string[]): Promise<string> {
   if (args.length > 0) throw new UsageError("status takes no arguments");
   const [flags, counts, blocklist] = await Promise.all([repo.getFlags(), repo.countItemsByStatus(), repo.blocklist()]);
@@ -203,6 +232,10 @@ export async function runAdmin(argv: string[], repo: IndexRepository, now: () =>
       return doHideCover(repo, args, now().toISOString());
     case "recrawl":
       return doRecrawl(repo, args);
+    case "wide":
+      return doWide(repo, args);
+    case "resume-wide":
+      return doResumeWide(repo, args, now().toISOString());
     default:
       throw new UsageError(command === undefined ? "missing command" : `unknown command: ${command.slice(0, 40)}`);
   }
