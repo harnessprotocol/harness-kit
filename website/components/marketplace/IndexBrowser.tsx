@@ -125,9 +125,9 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     const controller = new AbortController();
     getContentCounts(controller.signal).then((c) => {
       if (controller.signal.aborted) return;
-      setContents(c);
-      // An API that ignores the filter would answer with every plugin.
-      if (!c) setHas('');
+      setContents(c === 'unsupported' ? null : c);
+      // An API that ignores the filter would answer with every plugin. A failure keeps the filter.
+      if (c === 'unsupported') setHas('');
     });
     return () => controller.abort();
   }, [kind, ready]);

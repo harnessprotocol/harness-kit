@@ -89,12 +89,13 @@ describe("findItemsInRepo", () => {
         { name: "self", source: { source: "url", url: "https://github.com/O/R.git" } }, 
         { name: "sub", source: { source: "git-subdir", url: "o/r", path: "plugins/sub" } },
         { name: "far", source: { source: "git-subdir", url: "https://github.com/x/y.git", path: "p" } },
+        { name: "short", source: { source: "git-subdir", url: "s/t.git", path: "p" } },
         { name: "bad", source: { source: "git-subdir", url: "x/y", path: "../up" } },
       ]),
       f("plugins/sub/agents/a.md", "a"),
     ]);
     expect(r.items.map((i) => [i.name, i.path])).toEqual([["self", ""], ["sub", "plugins/sub"]]);
-    expect(r.referencedRepos).toEqual(["x/y"]);
+    expect(r.referencedRepos).toEqual(["x/y", "s/t"]);
     expect(r.errors).toEqual(["invalid-source:bad"]);
   });
 

@@ -65,7 +65,8 @@ function resolveSource(source: unknown): Resolved {
     }
     if (s.source === "git-subdir") {
       // `url` is a GitHub address or the owner/repo shorthand.
-      const url = str(s.url);
+      // A trailing .git on the shorthand is a clone address, not part of the name.
+      const url = str(s.url)?.replace(/^([^/:]+\/[^/:]+)\.git$/i, "$1");
       const folder = str(s.path);
       const path = folder === undefined ? undefined : safeRelativePath(folder);
       if (!url || path === undefined) return { type: "error", error: "invalid-source" };

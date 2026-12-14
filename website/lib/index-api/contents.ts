@@ -43,6 +43,12 @@ export interface Inside {
   mod: boolean;
 }
 
+/** Whether the record shows nothing that runs on its own: every one of these counted, and zero. */
+export function runsNothing(contents: unknown): boolean {
+  const stored = contents as Record<string, unknown> | null | undefined;
+  return ['hooks', 'mods', 'mcpServers'].every((t) => stored?.[t] === 0);
+}
+
 /** Null when nothing was recorded for this version: "not checked yet", never "none". */
 export function inside(contents: unknown): Inside | null {
   if (!contents || typeof contents !== 'object') return null;

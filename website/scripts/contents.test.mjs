@@ -1,7 +1,7 @@
 // Run: node --test scripts/contents.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contentFilter, inside, readContentCounts } from '../lib/index-api/contents.ts';
+import { contentFilter, inside, readContentCounts, runsNothing } from '../lib/index-api/contents.ts';
 
 test('F-8: only the four filters come from an address', () => {
   assert.equal(contentFilter('mods'), 'mods');
@@ -28,4 +28,11 @@ test('F-11, F-13: lists what was found and marks a mod', () => {
 test('F-12: nothing recorded is not "none"', () => {
   assert.equal(inside(null), null);
   assert.equal(inside(undefined), null);
+});
+
+test('text only is claimed only when hooks, mods and servers are all counted as zero', () => {
+  assert.equal(runsNothing({ hooks: 0, mods: 0, mcpServers: 0 }), true);
+  for (const contents of [null, undefined, { hooks: null, mods: 0, mcpServers: 0 }, { hooks: 0, mods: 0, mcpServers: 1 }]) {
+    assert.equal(runsNothing(contents), false);
+  }
 });

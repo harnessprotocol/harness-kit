@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
-import { inside } from '@/lib/index-api/contents';
+import { inside, runsNothing } from '@/lib/index-api/contents';
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
 import { capabilitiesFrom } from '@/lib/index-api/install';
@@ -115,8 +115,8 @@ export function IndexItemDetail() {
   }
 
   const { item, current, blocked, signed, latest, scan } = detail.value;
-  // Hooks and mods are code that runs on its own, whatever the scan's patterns matched.
-  const runsCode = inside(detail.value.facts?.contents)?.found.some((f) => f.type === 'mods' || f.type === 'hooks') ?? false;
+  // Hooks, mods and servers run on their own, whatever the scan's patterns matched.
+  const textOnly = item.kind !== 'plugin' || runsNothing(detail.value.facts?.contents);
   const gh = repoUrl(item.repo);
   const stars = formatStars(item.stars);
   const caps = capabilitiesFrom(scan?.findings.map((f) => f.category) ?? []);
@@ -282,7 +282,7 @@ export function IndexItemDetail() {
               </div>
             ) : (
               <p className="mb-3 text-sm text-fd-muted-foreground">
-                {runsCode ? '' : 'Instructions and text only. '}The scan found no file, shell or network access.
+                {textOnly ? 'Instructions and text only. ' : ''}The scan found no file, shell or network access.
               </p>
             )}
             {current && scan !== null && (

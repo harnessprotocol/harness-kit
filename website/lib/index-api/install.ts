@@ -41,16 +41,45 @@ export interface InstallPlan {
   note?: string;
 }
 
+/** The `owner/name` of a GitHub address or shorthand, or null. */
+function sourceRepo(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const repo = url.replace(/^https:\/\/github\.com\//i, '').replace(/\/$/, '').replace(/\.git$/i, '');
+  return isRepo(repo) ? repo : null;
+}
+
+/** The repo and folder a marketplace entry's `source` installs from. */
+function sourceTarget(source: unknown, marketplaceRepo: string): { repo: string; path: string } | null {
+  const folder = (value: unknown): string | null => {
+    if (typeof value !== 'string' || value.startsWith('/') || value.includes('\\')) return null;
+    const parts = value.split('/').filter((p) => p !== '' && p !== '.');
+    return parts.includes('..') ? null : parts.join('/');
+  };
+  if (typeof source === 'string') {
+    const path = folder(source);
+    return path === null ? null : { repo: marketplaceRepo, path };
+  }
+  const s = source as { source?: unknown; repo?: unknown; url?: unknown; path?: unknown } | null;
+  const repo = sourceRepo(s?.source === 'github' ? s.repo : s?.url);
+  const path = s?.source === 'git-subdir' ? folder(s.path) : '';
+  if (!repo || path === null || !['github', 'url', 'git-subdir'].includes(String(s?.source))) return null;
+  return { repo, path };
+}
+
 /**
- * Reads a `.claude-plugin/marketplace.json` and returns the marketplace's name when it lists
- * a plugin called `pluginName`. The marketplace must name itself and list the plugin by the
- * exact name the index holds, or the install command would point at something else.
+ * Reads a `.claude-plugin/marketplace.json` from `marketplaceRepo` and returns the marketplace's
+ * name when it lists a plugin called `pluginName` that installs from exactly `at`. A name alone
+ * is not enough: anyone's marketplace can list another repo, or reuse a name.
  */
-export function marketplaceNameFor(doc: unknown, pluginName: string): string | null {
+export function marketplaceNameFor(doc: unknown, pluginName: string, marketplaceRepo: string, at: { repo: string; path: string }): string | null {
   if (!doc || typeof doc !== 'object') return null;
   const d = doc as { name?: unknown; plugins?: unknown };
   if (!isName(d.name) || !Array.isArray(d.plugins)) return null;
-  const listed = d.plugins.some((p) => p && typeof p === 'object' && (p as { name?: unknown }).name === pluginName);
+  const listed = d.plugins.some((p) => {
+    if (!p || typeof p !== 'object' || (p as { name?: unknown }).name !== pluginName) return false;
+    const target = sourceTarget((p as { source?: unknown }).source, marketplaceRepo);
+    return target !== null && target.repo.toLowerCase() === at.repo.toLowerCase() && target.path === at.path;
+  });
   return listed ? d.name : null;
 }
 

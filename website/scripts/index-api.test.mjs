@@ -34,11 +34,12 @@ test('plugin install refuses shell characters in any part', () => {
 });
 
 test('marketplace name needs the plugin listed by its exact name', () => {
-  const doc = { name: 'superpowers-dev', plugins: [{ name: 'superpowers' }] };
-  assert.equal(marketplaceNameFor(doc, 'superpowers'), 'superpowers-dev');
-  assert.equal(marketplaceNameFor(doc, 'other'), null);
-  assert.equal(marketplaceNameFor({ name: 'bad name', plugins: [{ name: 'superpowers' }] }, 'superpowers'), null);
-  assert.equal(marketplaceNameFor(null, 'superpowers'), null);
+  const at = { repo: 'obra/superpowers', path: '' };
+  const doc = { name: 'superpowers-dev', plugins: [{ name: 'superpowers', source: './' }] };
+  assert.equal(marketplaceNameFor(doc, 'superpowers', 'obra/superpowers', at), 'superpowers-dev');
+  assert.equal(marketplaceNameFor(doc, 'other', 'obra/superpowers', at), null);
+  assert.equal(marketplaceNameFor({ ...doc, name: 'bad name' }, 'superpowers', 'obra/superpowers', at), null);
+  assert.equal(marketplaceNameFor(null, 'superpowers', 'obra/superpowers', at), null);
 });
 
 test('skill install copies the folder at the pinned commit', () => {
@@ -156,4 +157,17 @@ test('findings group by message, critical first, without informational notes', (
   const f = (severity, message, line_number) => ({ severity, message, category: 'x', file_path: 'a.sh', line_number });
   const groups = groupFindings([f('warning', 'a', 1), f('info', 'url', 2), f('warning', 'b', 3), f('warning', 'b', 4), f('critical', 'c', 5)]);
   assert.deepEqual(groups.map((g) => [g.severity, g.message, g.places.length]), [['critical', 'c', 1], ['warning', 'b', 2], ['warning', 'a', 1]]);
+});
+
+test('another marketplace counts only when its entry installs this very folder', () => {
+  const at = { repo: 'me/repo', path: 'plugins/bar' };
+  const listing = (source) => marketplaceNameFor({ name: 'm', plugins: [{ name: 'bar', source }] }, 'bar', 'them/market', at);
+  assert.equal(listing({ source: 'git-subdir', url: 'https://github.com/Me/Repo.git', path: './plugins/bar' }), 'm');
+  // Same name, someone else's code.
+  assert.equal(listing({ source: 'github', repo: 'attacker/evil' }), null);
+  assert.equal(listing('./plugins/bar'), null);
+  // The right repo, another folder.
+  assert.equal(listing({ source: 'url', url: 'https://github.com/me/repo' }), null);
+  assert.equal(listing({ source: 'git-subdir', url: 'me/repo', path: 'legacy/bar' }), null);
+  assert.equal(listing(undefined), null);
 });

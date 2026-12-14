@@ -134,12 +134,15 @@ export async function getTags(kind: string | undefined, signal?: AbortSignal): P
   }
 }
 
-/** Plugin counts per content filter, or null when the API does not answer or predates them. */
-export async function getContentCounts(signal?: AbortSignal): Promise<ContentCounts | null> {
+/**
+ * Plugin counts per content filter. 'unsupported' from an API that predates them (which would
+ * also ignore the filter); null when it does not answer.
+ */
+export async function getContentCounts(signal?: AbortSignal): Promise<ContentCounts | 'unsupported' | null> {
   try {
     return readContentCounts(await getJson<unknown>(`${API_URL}/api/v1/contents`, signal));
-  } catch {
-    return null;
+  } catch (error) {
+    return error instanceof Error && error.message === '404' ? 'unsupported' : null;
   }
 }
 
@@ -286,8 +289,10 @@ export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Pr
   if (item.kind === 'plugin' && isRepo(item.repo)) {
     const candidates: Array<[string, string]> = [[item.repo, isCommit(commit) ? commit : 'HEAD']];
     for (const repo of listedBy(item).slice(0, 3)) candidates.push([repo, 'HEAD']);
+    const path = pathFromId(item.id, item.repo);
+    if (path === null) return null;
     for (const [repo, ref] of candidates) {
-      const name = marketplaceNameFor(await readMarketplace(repo, ref, signal), item.name);
+      const name = marketplaceNameFor(await readMarketplace(repo, ref, signal), item.name, repo, { repo: item.repo, path });
       if (name) return pluginInstall(item.name, repo, name);
     }
     return null;

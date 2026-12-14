@@ -67,6 +67,9 @@ The review found 40 of 40 searched mods absent from the index. Three causes are 
 Not done: splitting queries by file size to get past 1,000 results each. It would grow the index
 several times over, with the storage and scan cost that brings. That is John's call.
 
+Because plugins now share repos and names, the item page builds a fallback install command only
+from a marketplace entry that points at the same repo and folder. A matching name is not enough.
+
 Plugins found this way are only as current as the next crawl, and they raise the plugin count.
 
 ## Read API
