@@ -87,6 +87,14 @@ The CLI and the desktop app each generate their own ID, so they count as separat
 
 Rows older than 400 days are deleted. Pages Functions cannot run a scheduled job; a separate Worker could. For now deletion is a script the maintainer runs by hand, about once a month: `scripts/telemetry-prune.mjs`. Between runs, rows can stay somewhat longer than 400 days.
 
+## The website and the marketplace index
+
+This is separate from the daily event above, and the opt-outs above do not change it.
+
+- **harnesskit.ai** uses Cloudflare Web Analytics, which sets no cookies and does not track you across sites. It counts page views, referrers and countries.
+- **The marketplace index** (the API behind harnesskit.ai/marketplace and `harness-kit add`) keeps its request logs: the time, URL (including search text), user agent, referrer, status and your IP address. They are kept for 60 days. Each day they are rolled up into counts per day, action, item and search text, with no IP addresses, and the counts are kept.
+- `harness-kit add` tells the index it is the CLI by sending the user agent `harness-kit-cli`, so installs can be counted. It sends nothing else about you or your machine.
+
 ## Where the code lives
 
 - `packages/core/src/telemetry/` builds and validates the event and decides whether telemetry may send.
@@ -94,3 +102,4 @@ Rows older than 400 days are deleted. Pages Functions cannot run a scheduled job
 - `apps/desktop/src/lib/telemetry.ts` sends from the desktop app. The banner is `apps/desktop/src/components/TelemetryBanner.tsx`.
 - `functions/t.ts` receives events and stores them.
 - `scripts/telemetry-report.mjs` and `scripts/telemetry-prune.mjs` read and prune the stored rows.
+- `scripts/marketplace-report.mjs` reads the marketplace index usage counts.

@@ -18,6 +18,7 @@
     "build": "turbo run build",
     "build:cli-npm": "pnpm turbo run build --filter=@harness-kit/cli^... && pnpm --filter @harness-kit/cli build:npm",
     "telemetry:report": "node scripts/telemetry-report.mjs",
+    "marketplace:report": "node scripts/marketplace-report.mjs",
     "test:all": "turbo run test",
     "test:coverage": "pnpm -r test -- --coverage",
     "test:desktop:unit": "pnpm --filter harness-kit-desktop test",

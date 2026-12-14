@@ -44,10 +44,12 @@ export function fakeIndex(skills: FakeSkill[], options: { blocked?: string[] } =
   });
   const idOf = (skill: FakeSkill) => (skill.path ? `gh:${skill.repo}/${skill.path}` : `gh:${skill.repo}`);
   const requests: string[] = [];
+  const userAgents = new Map<string, string | undefined>();
 
-  const fetch = (async (input: string) => {
+  const fetch = (async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     requests.push(input);
+    userAgents.set(input, new Headers(init?.headers).get("user-agent") ?? undefined);
     if (url.host === "codeload.github.com") {
       const repo = url.pathname.split("/").slice(1, 3).join("/");
       return new Response(new Uint8Array(await tarball(skills.filter((skill) => skill.repo === repo))));
@@ -90,6 +92,7 @@ export function fakeIndex(skills: FakeSkill[], options: { blocked?: string[] } =
       keys: { [KEY_ID]: publicKey.export({ type: "spki", format: "pem" }).toString() },
     },
     requests,
+    userAgents,
     ref: (skill: FakeSkill) => ({ itemId: idOf(skill), digest: digestOf(skill.files).slice(0, 32) }),
   };
 }

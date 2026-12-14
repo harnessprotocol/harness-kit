@@ -18,6 +18,8 @@ export const DEFAULT_INDEX_URL = "https://index-api-4w223y4jzq-uc.a.run.app";
 const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 120_000;
+/** Sent to the index only, so its request logs can tell CLI installs from other clients. */
+export const INDEX_USER_AGENT = "harness-kit-cli";
 
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -156,15 +158,15 @@ export async function prepareKit(refs: KitRef[], options: PrepareOptions = {}): 
   const request = options.fetch ?? fetch;
   let base = options.indexUrl ?? DEFAULT_INDEX_URL;
   while (base.endsWith("/")) base = base.slice(0, -1);
-  const get = async (url: string): Promise<Response> => {
+  const get = async (url: string, headers?: Record<string, string>): Promise<Response> => {
     try {
-      return await request(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return await request(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers });
     } catch {
       throw new Refused(`could not reach ${new URL(url).host}`);
     }
   };
   const getJson = async (path: string, missing: string): Promise<unknown> => {
-    const response = await get(`${base}${path}`);
+    const response = await get(`${base}${path}`, { "user-agent": INDEX_USER_AGENT });
     if (response.status === 404) throw new Refused(missing);
     if (!response.ok) throw new Refused(`the index answered ${response.status}`);
     try {

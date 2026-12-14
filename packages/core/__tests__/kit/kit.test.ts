@@ -84,6 +84,16 @@ describe("preparing a kit (K-2, K-10)", () => {
     expect(index.requests).toContain("https://index.test/api/v1/blocklist");
   });
 
+  it("names the CLI to the index but not to GitHub", async () => {
+    const item = skill("review");
+    const index = fakeIndex([item]);
+    await prepareKit([index.ref(item)], index.options);
+    for (const url of index.requests) {
+      expect(index.userAgents.get(url)).toBe(url.includes("codeload") ? undefined : "harness-kit-cli");
+    }
+    expect(index.requests.some((url) => url.includes("codeload"))).toBe(true);
+  });
+
   it("gives same-named folders distinct entry names", async () => {
     const other = { ...skill("review"), path: "more/review" };
     expect((await prepared(skill("review"), other)).map((item) => item.name)).toEqual(["review", "review-2"]);

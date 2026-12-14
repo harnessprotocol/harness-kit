@@ -174,6 +174,10 @@ Cursor and VS Code get `${env:NAME}`; harness.yaml and every other target keep `
 
 The only process the webview can start is an allowlisted plugin installer through `run_plugin_installer` (`apps/desktop/src-tauri/src/commands/plugin_installer.rs`). Widening the allowlist (a binary, verb or flag) is ask-first. `marketplace add` is pinned to `CATALOG_SOURCE` (`harnessprotocol/harness-kit`); if the owner or name in `.claude-plugin/marketplace.json` changes, update that constant or Apply cannot add the marketplace.
 
+## Marketplace usage
+
+`pnpm marketplace:report` prints marketplace use from BigQuery (`augustino-platform`, dataset `index_usage`; the sink and the 03:00 UTC rollup are in augustino-platform `stacks/harness-index/usage.tf`). Your own traffic is split out by network: any network that loaded the site from `localhost` or ran the report counts as own, and the report pings the index once per run so the current network is learned. Agents on another network (CI, a cloud session) show as `scripts_bots`, not as you. Page views are in Cloudflare Web Analytics, which cannot separate your visits. Changing what the index logs or keeps means updating `website/content/docs/telemetry.md` too.
+
 ---
 
 ## Release checklist
