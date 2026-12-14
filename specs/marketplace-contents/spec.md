@@ -39,6 +39,17 @@ Detection
 - [ ] F-16: WHEN a plugin is listed by a marketplace and has no `plugin.json` THE SYSTEM SHALL still record its contents from the default locations.
 - [ ] F-5: WHEN the change ships THE SYSTEM SHALL record contents for every listed plugin already scanned, without waiting for a new version.
 
+Discovery (added after review, 2026-12-13)
+
+The crawler listed only plugins that a repo's own `marketplace.json` pointed at by path, so most
+plugins, and most mods, were missing. Without these the filters have little to filter.
+
+- [ ] F-17: WHEN a crawled repo has a folder with `.claude-plugin/plugin.json` that no marketplace entry covers THE SYSTEM SHALL list it as a plugin, except under `node_modules`, test and fixture folders.
+- [ ] F-18: WHEN a marketplace entry's `url`, `github` or `git-subdir` source names its own repo THE SYSTEM SHALL list that folder as a plugin.
+- [ ] F-19: WHEN a `git-subdir` source names another GitHub repo THE SYSTEM SHALL crawl that repo.
+- [ ] F-20: THE SYSTEM SHALL search GitHub for mods and for `plugin.json` files.
+- [ ] F-21: WHEN the discovery rules change THE SYSTEM SHALL read already crawled repos again, once.
+
 Filtering
 
 - [ ] F-6: WHILE the Plugins tab is selected THE SYSTEM SHALL offer filters for mods, commands, agents and hooks, each with the number of matching plugins.

@@ -64,6 +64,40 @@ describe("findItemsInRepo", () => {
     ]);
   });
 
+  it("F-17: lists a plugin.json folder no marketplace entry covers", () => {
+    const r = findItemsInRepo("o/r", [
+      manifest([{ name: "a", source: "./plugins/a" }]),
+      f("plugins/a/.claude-plugin/plugin.json", "{}"),
+      f("tools/b/.claude-plugin/plugin.json", JSON.stringify({ name: "bee", description: "Does b" })),
+      f("tools/b/agents/x.md", "x"),
+      f("node_modules/c/.claude-plugin/plugin.json", "{}"),
+      f("test/fixtures/d/.claude-plugin/plugin.json", "{}"),
+    ]);
+    expect(r.items.map((i) => [i.path, i.name])).toEqual([["plugins/a", "a"], ["tools/b", "bee"]]);
+    expect(r.items[1]).toMatchObject({ kind: "plugin", description: "Does b", via: "manifest" });
+    expect(r.items[1]!.files).toHaveLength(2);
+  });
+
+  it("F-17: a repo that is one plugin is listed under its repo name, even with a broken manifest", () => {
+    const r = findItemsInRepo("o/solo", [f(".claude-plugin/plugin.json", "{")]);
+    expect(r.items.map((i) => [i.path, i.name])).toEqual([["", "solo"]]);
+  });
+
+  it("F-18, F-19: reads git-subdir and self-referencing sources", () => {
+    const r = findItemsInRepo("o/r", [
+      manifest([
+        { name: "self", source: { source: "url", url: "https://github.com/O/R.git" } }, 
+        { name: "sub", source: { source: "git-subdir", url: "o/r", path: "plugins/sub" } },
+        { name: "far", source: { source: "git-subdir", url: "https://github.com/x/y.git", path: "p" } },
+        { name: "bad", source: { source: "git-subdir", url: "x/y", path: "../up" } },
+      ]),
+      f("plugins/sub/agents/a.md", "a"),
+    ]);
+    expect(r.items.map((i) => [i.name, i.path])).toEqual([["self", ""], ["sub", "plugins/sub"]]);
+    expect(r.referencedRepos).toEqual(["x/y"]);
+    expect(r.errors).toEqual(["invalid-source:bad"]);
+  });
+
   it("standalone skills", () => {
     const r = findItemsInRepo("o/r", [
       manifest([{ name: "a", source: "./plugins/a" }]),

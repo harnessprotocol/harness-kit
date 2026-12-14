@@ -16,7 +16,15 @@ import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES,
 import { packFiles } from "./crawl/pack.js";
 import { noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
-export const SEARCH_QUERIES = ["filename:marketplace.json path:.claude-plugin", "filename:SKILL.md"];
+export const SEARCH_QUERIES = [
+  // Mods first: few enough to fit under the result limit, and nothing else finds them.
+  '"modules" filename:hooks.json',
+  "filename:marketplace.json path:.claude-plugin",
+  "filename:plugin.json path:.claude-plugin",
+  "filename:SKILL.md",
+];
+/** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
+export const CRAWL_RULES = 2;
 export const MAX_SEARCH_PAGES = 10;
 export const ITEM_TIMEOUT_MS = 120_000;
 /** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
@@ -364,13 +372,16 @@ class Crawler {
     const state: RepoState = value && typeof value.name === "string" && value.locations ? value : { name: requested, locations: {} };
     const name = state.name;
     let identity = state.identity;
-    const save = (etag: string | undefined, locations: Record<string, Location>, goneSince?: string) =>
+    // Repos read under older rules are fetched even when their head has not moved.
+    const etag = state.rules === CRAWL_RULES ? prev?.etag : undefined;
+    const save = (etag: string | undefined, locations: Record<string, Location>, goneSince?: string, rules: number | undefined = CRAWL_RULES) =>
       writeState(this.repo, key, this.at(), {
         cursor: JSON.stringify({
           name,
           locations,
           ...(identity ? { identity } : {}),
           ...(goneSince !== undefined ? { goneSince } : {}),
+          ...(rules !== undefined ? { rules } : {}),
         } satisfies RepoState),
         ...(etag ? { etag } : {}),
       });
@@ -380,7 +391,7 @@ class Crawler {
     let head;
     try {
       try {
-        head = await this.deps.github.headCommit(name, prev?.etag);
+        head = await this.deps.github.headCommit(name, etag);
       } catch (e) {
         if (e instanceof RateLimited) throw e;
         this.count("error:github");
@@ -421,7 +432,7 @@ class Crawler {
       this.count(reportKey(fetched.reason));
       if (fetched.retry) {
         // Transient (timeout, GitHub error): nothing durable; the old etag makes the next run retry this commit.
-        await save(prev?.etag, state.locations);
+        await save(prev?.etag, state.locations, undefined, state.rules);
         return;
       }
       if (fetched.noindex) {

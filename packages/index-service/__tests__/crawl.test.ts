@@ -255,6 +255,18 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(report).toMatchObject({ reposChecked: 1, reposChanged: 0, versionsAdded: 0, githubCalls: 1 });
   });
 
+  it("F-21: a repo read under older rules is fetched once more though its head has not moved", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
+    await crawl(deps(gh));
+    // What a crawl before this change left behind: the same state with no rules version.
+    const state = (await repo.getCrawlState("repo:o/a"))!;
+    const { rules: _, ...older } = JSON.parse(state.cursor!);
+    await repo.putCrawlState({ ...state, cursor: JSON.stringify(older) });
+    gh.calls = [];
+    expect((await crawl(deps(gh))).reposChanged).toBe(1);
+    expect((await crawl(deps(gh))).reposChanged).toBe(0);
+  });
+
   it("dedupes repos case-insensitively", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
     await crawl(deps(gh, { seeds: ["O/A", "o/a"] }));
@@ -876,7 +888,12 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const gh = new FakeGitHub({});
     const { searchQueries: _, ...rest } = deps(gh, { seeds: [] });
     await crawl(rest);
-    expect(gh.calls).toEqual(["search filename:marketplace.json path:.claude-plugin 1", "search filename:SKILL.md 1"]);
+    expect(gh.calls).toEqual([
+      'search "modules" filename:hooks.json 1',
+      "search filename:marketplace.json path:.claude-plugin 1",
+      "search filename:plugin.json path:.claude-plugin 1",
+      "search filename:SKILL.md 1",
+    ]);
   });
 
   describe("review hardening", () => {

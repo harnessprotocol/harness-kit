@@ -4,7 +4,8 @@ Covers [spec.md](spec.md).
 
 ## Where contents are stored
 
-Contents go in the scan report beside the other facts, at `report.facts.contents`. Search reads
+Contents go in the scan report beside the other facts, at `report.facts.contents`. Like other facts
+they are not signed. Search reads
 them from the current version's scan. There is no new column, grant or index: the read role can
 already select `scans`, and the lookup runs over a few thousand plugins.
 
@@ -48,6 +49,26 @@ looks paths up in the version's file list and never touches a disk.
 A marketplace entry can declare components that the plugin's folder does not show. The index
 does not store the entry, so the page says "found in the plugin's files" and never "has none".
 
+## Discovery
+
+The review found 40 of 40 searched mods absent from the index. Three causes are in
+`src/sources/` and one in the search queries.
+
+- A `plugin.json` folder becomes a plugin item when no marketplace entry covers it (F-17). Its
+  name and description come from the manifest. It has no install command, because there is no
+  marketplace to add.
+- `git-subdir` is read as repo plus path, and a source naming its own repo is read as a local
+  path (F-18, F-19). The entry's `ref` and `sha` are ignored: the index holds the default branch.
+- Two queries join the search list, mods first: `"modules" filename:hooks.json` (about 300 files,
+  under the 1,000-result limit) and `filename:plugin.json path:.claude-plugin`.
+- `RepoState` records the rules version. A repo read under older rules is fetched without its
+  etag (F-21). This costs one full pass, spread over several daily runs.
+
+Not done: splitting queries by file size to get past 1,000 results each. It would grow the index
+several times over, with the storage and scan cost that brings. That is John's call.
+
+Plugins found this way are only as current as the next crawl, and they raise the plugin count.
+
 ## Read API
 
 - `GET /api/v1/items?contains=mods|commands|agents|hooks`. Implies `kind=plugin`; combines with
@@ -72,11 +93,11 @@ The in-memory repository gets the same behaviour, held to Postgres by the shared
 
 ## Rescan
 
-`015_plugin_contents.sql` queues every listed plugin whose report lacks `facts.contents`, in the
-same way `012_item_facts.sql` did.
+`015_plugin_contents.sql` queues the current version of every listed plugin whose report lacks
+`facts.contents`.
 
 A rescan replaces the whole report, so findings can change if the security rules have changed
-since the last one. A rescan that fails keeps the old report, and that plugin stays "not checked".
+since the last one, and changed counts are signed again. A rescan that fails keeps the old report, and that plugin stays "not checked".
 
 ## Rollout
 
@@ -84,8 +105,8 @@ Order matters: an old scanner would consume the new jobs and record nothing.
 
 1. Wait for the current scan queue to drain. On 2026-12-13 the latest run stopped at its limit
    (`scanned=10000`), and 23 of 100 sampled plugins had facts.
-2. Deploy the new index image to the scan job and the API.
-3. Run `index-migrate`, then `index-scan`.
+2. Deploy the new index image to the crawl job, scan job and API.
+3. Run `index-migrate`, then `index-scan`. The next crawls find the new plugins.
 4. Release the website.
 
 Steps 2 to 4 each need John's go-ahead.
@@ -98,4 +119,5 @@ Steps 2 to 4 each need John's go-ahead.
 | F-5 | migration test: queues plugins without contents, and nothing else |
 | F-6 to F-10 | read API and repository contract tests; website client tests; browser check |
 | F-11 to F-13 | website tests and browser check |
+| F-17 to F-21 | adapter and crawl tests in `packages/index-service` |
 | F-14, F-15 | existing search, scan and signing tests stay unchanged and pass |
