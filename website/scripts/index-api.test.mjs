@@ -12,6 +12,7 @@ import {
   safePath,
   skillInstall,
 } from '../lib/index-api/install.ts';
+import { avatarUrl, coverImageUrl, imageFit, initials, seeded } from '../lib/index-api/cover.ts';
 
 const SHA = 'a'.repeat(40);
 
@@ -113,4 +114,39 @@ test('install facts from the index still pass every pattern', () => {
   assert.equal(planFromIndex({ kind: 'mcp', remotes: [{ type: 'sse', url: 'https://a.io/$(id)' }], packages: [] }, 'mcp:a/b'), null);
   assert.equal(planFromIndex({ kind: 'mcp', remotes: [], packages: [] }, 'gh:a/b'), null);
   assert.equal(planFromIndex(null, 'gh:a/b'), null);
+});
+
+test('avatars come from GitHub and pictures only from our own host', () => {
+  assert.equal(avatarUrl('obra/superpowers'), 'https://github.com/obra.png?size=160');
+  for (const bad of [undefined, '', 'obra', '../etc/passwd', 'a.evil.com/x', 'o/r/extra']) assert.equal(avatarUrl(bad), null);
+  const ours = 'https://images.harnesskit.ai/covers/abc/def.webp';
+  assert.equal(coverImageUrl(ours), ours);
+  for (const bad of [
+    'http://images.harnesskit.ai/covers/a.webp',
+    'https://images.harnesskit.ai.evil.example/covers/a.webp',
+    'https://user@images.harnesskit.ai/covers/a.webp',
+    'https://images.harnesskit.ai/covers/../x.webp',
+    'https://raw.githubusercontent.com/o/r/main/x.png',
+    'javascript:alert(1)',
+    42,
+  ])
+    assert.equal(coverImageUrl(bad), null, String(bad));
+});
+
+test('a cover image fills, fits or is skipped by its shape', () => {
+  assert.equal(imageFit(1280, 640), 'fill');
+  assert.equal(imageFit(600, 600), 'fit');
+  assert.equal(imageFit(1600, 500), 'fit');
+  assert.equal(imageFit(128, 128), 'skip');
+  assert.equal(imageFit(1600, 200), 'skip');
+  assert.equal(imageFit(400, 900), 'skip');
+});
+
+test('cover initials and pattern are stable', () => {
+  assert.equal(initials('ai.aard/mcp'), 'AA');
+  assert.equal(initials('superpowers'), 'SU');
+  assert.equal(initials('///'), '?');
+  const a = seeded('gh:o/r');
+  const b = seeded('gh:o/r');
+  assert.deepEqual([a(), a(), a()], [b(), b(), b()]);
 });

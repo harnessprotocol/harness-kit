@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { SiteNav } from '@/components/site/SiteNav';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { IndexBrowser } from '@/components/marketplace/IndexBrowser';
+import { categoryAccent } from '@/lib/marketplace/category';
 import { getAllPlugins, getAllProfiles } from '@/lib/marketplace/data';
 import { loadSnapshot } from '@/lib/index-api/client';
 
@@ -21,7 +22,7 @@ export default async function MarketplacePage() {
   const profiles = getAllProfiles();
   const featured = FEATURED.map((slug) => plugins.find((p) => p.slug === slug))
     .filter((p) => p !== undefined)
-    .map((p) => ({ slug: p.slug, name: p.name, description: p.description }));
+    .map((p) => ({ slug: p.slug, name: p.name, description: p.description, hue: categoryAccent(p.category) }));
 
   return (
     <main className="min-h-screen">

@@ -23,6 +23,9 @@ export interface IndexItem {
   lastActivity?: string;
   license?: string;
   excerpt?: string;
+  /** Our copy of a picture from the repo's README, and who it is from. Absent from API versions before covers. */
+  image?: string;
+  imageCredit?: { repo: string; license: string; licenseUrl: string };
   /** Topic tags. Absent from API versions before the tags migration. */
   tags?: string[];
 }

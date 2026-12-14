@@ -1,6 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
+import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
+import { Avatar } from './Avatar';
+import { ItemCover } from './ItemCover';
 import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
@@ -14,6 +18,8 @@ export interface FeaturedPlugin {
   slug: string;
   name: string;
   description: string;
+  /** Its category colour, for the cover. */
+  hue: string;
 }
 
 const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
@@ -23,7 +29,7 @@ const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: 'mcp-server', label: 'MCP servers' },
 ];
 
-const KIND_COLOR: Record<string, string> = {
+export const KIND_COLOR: Record<string, string> = {
   plugin: 'var(--success-text)',
   skill: 'var(--chart-2)',
   workflow: 'var(--chart-3)',
@@ -303,9 +309,12 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
 
       <div className="min-h-[24rem]" aria-live="polite" aria-busy={pending || state.status === 'loading'}>
         {state.status === 'loading' && (
-          <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
+          <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
             {Array.from({ length: 6 }, (_, i) => (
-              <li key={i} className="h-[232px] animate-pulse rounded-2xl" style={{ background: 'var(--bg-surface)' }} />
+              <li key={i} className="overflow-hidden rounded-2xl" style={{ background: 'var(--bg-surface)' }}>
+                <div className="aspect-[40/21] animate-pulse" style={{ background: 'var(--bg-elevated)' }} />
+                <div className="h-[232px]" />
+              </li>
             ))}
           </ul>
         )}
@@ -343,7 +352,7 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
                 )}
               </div>
             ) : (
-              <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
                 {showFeatured &&
                   featured.map((p) => (
                     <li key={`hk-${p.slug}`}>
@@ -397,6 +406,9 @@ function Star() {
   );
 }
 
+/** The colour an item's cover and labels are tinted with: its first topic's, else its kind's. */
+export const itemHue = (item: IndexItem) => (item.tags?.[0] ? topicColor(item.tags[0]) : (KIND_COLOR[item.kind] ?? 'var(--accent-text)'));
+
 function CardShell({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl transition-colors" style={{ background: 'var(--bg-surface)' }}>
@@ -434,7 +446,11 @@ function IndexCard({ item }: { item: IndexItem }) {
         </>
       }
     >
-      <Link href={detailHref(item.id)} prefetch={false} className={`group flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
+      <Link href={detailHref(item.id)} prefetch={false} className={`group flex flex-1 flex-col no-underline hover:bg-white/[0.02] ${focusRing}`}>
+        <ItemCover seed={item.id} hue={itemHue(item)} image={item.imageCredit ? coverImageUrl(item.image) : null}>
+          <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-20 text-2xl shadow-[var(--shadow-md)]" />
+        </ItemCover>
+        <div className="flex flex-1 flex-col gap-3 p-6">
         <div className="flex items-start justify-between gap-3">
           <span className="pt-1 text-[15px]">
             <span className="font-medium" style={{ color: KIND_COLOR[item.kind] }}>{KIND_LABEL[item.kind] ?? item.kind}</span>
@@ -461,6 +477,7 @@ function IndexCard({ item }: { item: IndexItem }) {
           {item.license && <span>{item.license}</span>}
           {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
         </div>
+        </div>
       </Link>
     </CardShell>
   );
@@ -478,7 +495,11 @@ function FeaturedCard({ plugin }: { plugin: FeaturedPlugin }) {
         </>
       }
     >
-      <Link href={`/marketplace/${plugin.slug}`} className={`flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
+      <Link href={`/marketplace/${plugin.slug}`} className={`flex flex-1 flex-col no-underline hover:bg-white/[0.02] ${focusRing}`}>
+        <ItemCover seed={plugin.slug} hue={plugin.hue}>
+          <HarnessKitLogo tile className="size-20" />
+        </ItemCover>
+        <div className="flex flex-1 flex-col gap-3 p-6">
         <div className="flex items-start justify-between gap-3">
           <span className="pt-1 text-[15px] font-medium" style={{ color: 'var(--accent-text)' }}>harness-kit</span>
           <span className="rounded-[10px] px-2.5 py-1.5 text-sm font-medium" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
@@ -487,6 +508,7 @@ function FeaturedCard({ plugin }: { plugin: FeaturedPlugin }) {
         </div>
         <h2 className="text-xl font-semibold text-fd-foreground">{plugin.name}</h2>
         <p className="line-clamp-3 flex-1 text-[15px] leading-relaxed text-fd-muted-foreground">{plugin.description}</p>
+        </div>
       </Link>
     </CardShell>
   );
