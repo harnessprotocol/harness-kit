@@ -6,7 +6,7 @@ import { KeyManagementServiceClient } from "@google-cloud/kms";
 import { PostgresIndexRepository } from "../postgres.js";
 import { KmsSigner, runSignJob } from "../signing.js";
 import type { SignJobResult } from "../signing.js";
-import { createPool, SHORT_STATEMENT_MS } from "../db.js";
+import { createPool, LONG_STATEMENT_MS } from "../db.js";
 import { isEntryScript, required } from "./util.js";
 
 /** Env: DATABASE_URL, KMS_KEY_VERSION (full cryptoKeyVersions resource name). */
@@ -17,7 +17,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<SignJo
     throw new Error("KMS_KEY_VERSION must be a full cryptoKeyVersions resource name");
   }
 
-  const pool = createPool(databaseUrl, { statementTimeoutMs: SHORT_STATEMENT_MS });
+  const pool = createPool(databaseUrl, { statementTimeoutMs: LONG_STATEMENT_MS });
   try {
     const result = await runSignJob({
       repo: new PostgresIndexRepository(pool),
