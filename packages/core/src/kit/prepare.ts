@@ -154,7 +154,8 @@ function asText(files: ExtractedFile[]): DirectSkillFile[] {
 
 export async function prepareKit(refs: KitRef[], options: PrepareOptions = {}): Promise<KitResult[]> {
   const request = options.fetch ?? fetch;
-  const base = (options.indexUrl ?? DEFAULT_INDEX_URL).replace(/\/+$/, "");
+  let base = options.indexUrl ?? DEFAULT_INDEX_URL;
+  while (base.endsWith("/")) base = base.slice(0, -1);
   const get = async (url: string): Promise<Response> => {
     try {
       return await request(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });

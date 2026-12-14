@@ -77,6 +77,13 @@ describe("preparing a kit (K-2, K-10)", () => {
     expect(index.requests.filter((url) => url.includes("blocklist"))).toHaveLength(1);
   });
 
+  it("accepts an index address with trailing slashes", async () => {
+    const item = skill("review");
+    const index = fakeIndex([item]);
+    await prepareKit([index.ref(item)], { ...index.options, indexUrl: "https://index.test//" });
+    expect(index.requests).toContain("https://index.test/api/v1/blocklist");
+  });
+
   it("gives same-named folders distinct entry names", async () => {
     const other = { ...skill("review"), path: "more/review" };
     expect((await prepared(skill("review"), other)).map((item) => item.name)).toEqual(["review", "review-2"]);
@@ -151,6 +158,13 @@ describe("writing a kit (K-11, K-12, K-13)", () => {
     }
     const compiled = await compile(yaml, ["claude-code"], new Sandboxed(context.cwd), { dryRun: true });
     expect(compiled.skippedPlugins).toEqual([]);
+  });
+
+  it("names a new profile after its folder", async () => {
+    context = { ...context, cwd: join(root, "--My  Project--") };
+    mkdirSync(context.cwd);
+    await applyKitInstall(await planKitInstall(await prepared(skill("review")), context), context);
+    expect(read(inProject("harness.yaml"))).toContain('name: "my-project"');
   });
 
   it("writes personal skills to each tool's global folder", async () => {
