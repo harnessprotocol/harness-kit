@@ -43,7 +43,11 @@ export interface IndexDetail {
   current: { digest: string; commit?: string; files: number; installedDigest: string } | null;
   blocked: boolean;
   signed: boolean;
-  latest: { record: { signedAt?: string }; signature: string; keyId: string } | null;
+  latest: {
+    record: { signedAt?: string; itemId?: string; kind?: string; repo?: string; path?: string; commit?: string; digest?: string };
+    signature: string;
+    keyId: string;
+  } | null;
   scan: {
     status: string;
     criticalCount: number;
