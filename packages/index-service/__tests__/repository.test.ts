@@ -250,6 +250,45 @@ for (const harness of harnesses) {
       ]);
     });
 
+    it("lists identical installed files once and reports the copies", async () => {
+      const add = async (name: string, stars: number, installed: string, extra: Partial<Item> = {}) => {
+        await repo.upsertItem(item(name, stars, extra));
+        await repo.addVersion({ ...version(`gh:acme/${name}`, installed), installedDigest: installed });
+      };
+      await add("copy-small", 1, "7".repeat(64));
+      await add("copy-big", 50, "7".repeat(64));
+      await add("copy-plugin", 3, "7".repeat(64), { kind: "plugin" });
+      await add("other", 2, "8".repeat(64));
+      await repo.upsertItem(item("bare", 0, { kind: "mcp-server" }));
+
+      // Nothing collapses until copies are marked.
+      expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(5);
+      expect(await repo.markCopies()).toBe(2);
+      expect(await repo.markCopies()).toBe(0);
+      expect((await repo.getItem("gh:acme/copy-small"))?.copyOf).toBe("gh:acme/copy-big");
+      // A scoped (first-party only) list keeps every copy.
+      expect((await repo.searchItems({ idScope: "gh:acme/copy-small", limit: 10, offset: 0 })).total).toBe(1);
+
+      const found = await repo.searchItems({ limit: 10, offset: 0 });
+      expect(found.total).toBe(4);
+      expect(found.items.map((i) => [i.id, i.copies])).toEqual([
+        ["gh:acme/copy-big", 2],
+        ["gh:acme/copy-plugin", undefined],
+        ["gh:acme/other", undefined],
+        ["gh:acme/bare", undefined],
+      ]);
+      expect((await repo.searchItems({ limit: 10, offset: 20 })).total).toBe(4);
+      expect(await repo.kindCounts({})).toEqual({ skill: 2, plugin: 1, "mcp-server": 1 });
+      expect((await repo.copiesOf("gh:acme/copy-small")).map((i) => i.id)).toEqual(["gh:acme/copy-big", "gh:acme/copy-small"]);
+      expect(await repo.copiesOf("gh:acme/bare")).toEqual([]);
+
+      // A newer version with other content leaves the group.
+      await repo.addVersion({ ...version("gh:acme/copy-small", "9".repeat(64)), installedDigest: "9".repeat(64) });
+      expect(await repo.markCopies()).toBe(2);
+      expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(5);
+      expect((await repo.copiesOf("gh:acme/copy-big")).map((i) => i.id)).toEqual(["gh:acme/copy-big"]);
+    });
+
     it("stores a report whose text was cut inside a surrogate pair", async () => {
       const report = cleanDeep({ scan_status: "passed", snippet: "cut \ud83d", ok: "\ud83d\ude00" }) as never;
       await repo.putScan({ itemId: "gh:acme/pdf", digest: DIGEST_A, report, label: "clean" });
@@ -509,6 +548,7 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
 
   it("index_crawler writes the crawl's tables and nothing else", async () => {
     await asRole("index_crawler", async (repo) => {
+      await repo.markCopies();
       await repo.upsertItem(item("crawled", 1));
       expect(await repo.getItem("gh:acme/crawled")).not.toBeNull();
       await repo.enqueueScan("gh:acme/crawled", DIGEST_A, "archives/c");

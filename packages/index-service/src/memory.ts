@@ -34,6 +34,15 @@ export interface MemoryIndexOptions {
   now?: () => number;
 }
 
+/** Which of a set of copies is listed: most stars, then first indexed, then id. */
+function canonical(a: Item, b: Item): number {
+  return (
+    (b.stars ?? -1) - (a.stars ?? -1) ||
+    Date.parse(a.firstSeen) - Date.parse(b.firstSeen) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
 /** Whether a signed version record still states the stored scan's results. */
 function statesScan(payload: unknown, scan: ScanRecord): boolean {
   const p = payload as Record<string, unknown>;
@@ -57,6 +66,8 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   private items = new Map<string, Item>();
+
+  private marks = new Map<string, { copyOf?: string; copies: number }>();
   private versions = new Map<string, Version[]>();
   private scans = new Map<string, ScanRecord>();
   private queue: Array<ScanJob & { claimedAt: number | null }> = [];
@@ -75,7 +86,7 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async getItem(id: string): Promise<Item | null> {
     const item = this.items.get(id);
-    return item ? { ...item } : null;
+    return item ? this.marked(item) : null;
   }
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
@@ -88,6 +99,7 @@ export class MemoryIndexRepository implements IndexRepository {
       if (q.kind && item.kind !== q.kind) continue;
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
       if (q.tag !== undefined && !item.tags?.includes(q.tag)) continue;
+      if (q.idScope === undefined && this.marks.get(item.id)?.copyOf !== undefined) continue;
       if (queryTokens.length > 0) {
         const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
@@ -107,9 +119,56 @@ export class MemoryIndexRepository implements IndexRepository {
     else if (q.sort === "recent") scored.sort((a, b) => time(b.item.lastActivity) - time(a.item.lastActivity) || byId(a, b));
     else scored.sort((a, b) => b.score - a.score || byId(a, b));
     return {
-      items: scored.slice(q.offset, q.offset + q.limit).map((s) => ({ ...s.item })),
+      items: scored.slice(q.offset, q.offset + q.limit).map((s) => this.marked(s.item)),
       total: scored.length,
     };
+  }
+
+  async markCopies(): Promise<number> {
+    const groups = new Map<string, Item[]>();
+    for (const item of this.items.values()) {
+      if (item.status !== "active") continue;
+      const key = `${item.kind} ${(await this.currentInstalled(item.id)) ?? item.id}`;
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    let changed = 0;
+    for (const group of groups.values()) {
+      const shown = [...group].sort(canonical)[0]!;
+      for (const item of group) {
+        const mark = item === shown ? { copies: group.length } : { copyOf: shown.id, copies: 1 };
+        const old = this.marks.get(item.id) ?? { copies: 1 };
+        if (old.copyOf !== mark.copyOf || old.copies !== mark.copies) changed++;
+        this.marks.set(item.id, mark);
+      }
+    }
+    return changed;
+  }
+
+  private marked(item: Item): Item {
+    const mark = this.marks.get(item.id);
+    return {
+      ...item,
+      ...(mark?.copyOf !== undefined ? { copyOf: mark.copyOf } : {}),
+      ...(mark && mark.copies > 1 ? { copies: mark.copies } : {}),
+    };
+  }
+
+  private async currentInstalled(itemId: string): Promise<string | undefined> {
+    const digest = await this.currentDigest(itemId);
+    return this.versions.get(itemId)?.find((v) => v.digest === digest)?.installedDigest;
+  }
+
+  async copiesOf(itemId: string, idScope?: string): Promise<Item[]> {
+    const me = this.items.get(itemId);
+    const installed = await this.currentInstalled(itemId);
+    if (!me || installed === undefined) return [];
+    const out: Item[] = [];
+    for (const item of this.items.values()) {
+      if (item.status !== "active" || item.kind !== me.kind) continue;
+      if (idScope !== undefined && item.id !== idScope && !item.id.startsWith(`${idScope}/`)) continue;
+      if ((await this.currentInstalled(item.id)) === installed) out.push(this.marked(item));
+    }
+    return out.sort(canonical);
   }
 
   async tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>> {
@@ -118,6 +177,7 @@ export class MemoryIndexRepository implements IndexRepository {
       if (item.status !== "active") continue;
       if (q.kind && item.kind !== q.kind) continue;
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      if (q.idScope === undefined && this.marks.get(item.id)?.copyOf !== undefined) continue;
       for (const t of item.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
     }
     return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
@@ -181,6 +241,7 @@ export class MemoryIndexRepository implements IndexRepository {
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      if (q.idScope === undefined && this.marks.get(item.id)?.copyOf !== undefined) continue;
       counts[item.kind] = (counts[item.kind] ?? 0) + 1;
     }
     return counts;

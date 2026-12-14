@@ -100,6 +100,8 @@ async function doDelist(repo: IndexRepository, args: string[], at: string): Prom
   if (!item) throw new AdminError(`no such item: ${id}`);
   if (item.status === "delisted") return `${id} is already delisted; nothing changed`;
   if (await delist(repo, id, reason, at)) await releaseCopies(repo, id, at);
+  // If the delisted item was the listed one of a set of copies, the others show again now.
+  await repo.markCopies();
   return `delisted ${id}: ${reason}\nThe item is hidden from search and its versions are kept.`;
 }
 
