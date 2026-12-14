@@ -1,6 +1,6 @@
 import { extractRepoArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, type Caps, type ExtractedFile, type RepoBounds } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
-import { ArchiveTooLarge, RateLimited, REFRESH_BATCH, type GitHubApi, type RepoMeta } from "./github.js";
+import { ArchiveTooLarge, MAX_SEARCH_PAGES, RateLimited, REFRESH_BATCH, SEARCH_PAGE_SIZE, type GitHubApi, type RepoMeta, type SearchPage } from "./github.js";
 import { licenseAllowsExcerpt } from "./licenses.js";
 import type { IndexRepository } from "./repository.js";
 import { REPO_RE } from "./sources/common.js";
@@ -14,22 +14,12 @@ import { publishCover, sweepCovers, type ImageStore } from "./covers.js";
 import { crawlMcp } from "./crawl/mcp.js";
 import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
 import { packFiles } from "./crawl/pack.js";
-import { noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
+import { overCap, rootRange, sliceQuery, splitSlice, SWEEP_CYCLE_MS, SWEEP_QUERIES, sweepKey, type SweepQuery } from "./crawl/sweep.js";
+import { MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
-export const SEARCH_QUERIES = [
-  // Mods first: few enough to fit under the result limit, and nothing else finds them.
-  '"modules" filename:hooks.json',
-  "filename:marketplace.json path:.claude-plugin",
-  "filename:plugin.json path:.claude-plugin",
-  "filename:SKILL.md",
-];
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
 export const CRAWL_RULES = 2;
-export const MAX_SEARCH_PAGES = 10;
-/**
- * Time kept for code search at the end of a run. Re-checking known repos stops when only
- * this much is left, so a run that cannot re-check them all still searches.
- */
+/** Time the sweep gets at the start of a run, at most half the run; the walk gets the rest. */
 export const SEARCH_SHARE_MS = 15 * 60_000;
 export const ITEM_TIMEOUT_MS = 120_000;
 /** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
@@ -45,6 +35,7 @@ export const PENDING_LIMIT = 5000;
 export const FAIL_BACKOFF_MS = 6 * 3600_000;
 /** Most of a run spent on the batched repo check before walking. */
 export const REFRESH_SHARE_MS = 10 * 60_000;
+
 const NOINDEX_FILE = ".harness-noindex";
 
 export interface CrawlDeps {
@@ -59,10 +50,14 @@ export interface CrawlDeps {
   deadlineMs: number;
   /** Defaults to seeds.json. */
   seeds?: string[];
-  /** Defaults to SEARCH_QUERIES. */
-  searchQueries?: string[];
-  /** Defaults to SEARCH_SHARE_MS, at most half the run. Unused with no search queries. */
+  /** Defaults to SWEEP_QUERIES. */
+  sweepQueries?: readonly SweepQuery[];
+  /** Defaults to SEARCH_SHARE_MS, at most half the run. Unused with no sweep queries. */
   searchShareMs?: number;
+  /** Defaults to WIDE_GATE_ITEMS. */
+  wideGateItems?: number;
+  /** Defaults to PENDING_LIMIT; tests lower it. */
+  pendingLimit?: number;
   /** Per-item caps. Defaults to DEFAULT_CAPS. */
   caps?: Caps;
   /** Items taken from one repo. Defaults to MAX_REPO_ITEMS; tests lower it. */
@@ -85,6 +80,10 @@ export interface CrawlReport {
   reposChecked: number;
   reposChanged: number;
   versionsAdded: number;
+  /** Items first indexed in the run. */
+  itemsAdded?: number;
+  /** Time markCopies took at the end of the run. */
+  markCopiesMs?: number;
   skipped: Record<string, number>;
   githubCalls: number;
   stoppedEarly?: StopReason;
@@ -160,8 +159,14 @@ type Fetched =
 class Crawler {
   readonly queue: string[] = [];
   readonly queued = new Set<string>();
-  /** Repos found this run and not yet stored as candidates, by how they were found. */
-  readonly found = new Map<"reference" | "search", string[]>();
+  /** Repos marketplaces referenced this run, not yet stored as candidates. */
+  readonly found: string[] = [];
+  /** Repos queued this run that were found by search and never walked, by lowercased name. */
+  readonly newFinds = new Set<string>();
+  /** Items first indexed this run. */
+  itemsAdded = 0;
+  /** Items counted toward the wide-crawl gate, or "open" once an operator lifted it. */
+  gate: number | "open" = 0;
   /** Repos queued this run per owner (lowercased), for MAX_PER_OWNER_RUN. */
   readonly perOwner = new Map<string, number>();
   /** Head commit each pending repo had at the last check, by lowercased name. */
@@ -171,8 +176,6 @@ class Crawler {
   next = 0;
   /** End of the current phase, when it ends before the run does. */
   phaseEnd: number | undefined;
-  /** Core requests were refused for the rest of the run: search finds repos without fetching them. */
-  coreLimited = false;
 
   constructor(
     readonly deps: CrawlDeps,
@@ -231,18 +234,38 @@ class Crawler {
     return true;
   }
 
-  /** Remembers a repo found by reference or search, so later runs re-check it, and queues it. Stored by flushDiscovered. */
-  discover(name: string, how: "reference" | "search" = "reference"): boolean {
+  /** Remembers a repo a marketplace references, so later runs re-check it, and queues it. Stored by flushDiscovered. */
+  discover(name: string): boolean {
     if (!REPO_RE.test(name)) return false;
-    const list = this.found.get(how) ?? [];
-    list.push(name);
-    this.found.set(how, list);
+    this.found.push(name);
     return this.enqueue(name);
   }
 
   async flushDiscovered(): Promise<void> {
-    for (const [how, names] of this.found) if (names.length > 0) await this.repo.addCandidates(names, how, this.at());
-    this.found.clear();
+    if (this.found.length > 0) await this.repo.addCandidates(this.found, "reference", this.at());
+    this.found.length = 0;
+  }
+
+  gateClosed(): boolean {
+    return this.gate !== "open" && this.gate >= (this.deps.wideGateItems ?? WIDE_GATE_ITEMS);
+  }
+
+  async loadGate(): Promise<void> {
+    const cursor = (await this.repo.getCrawlState(WIDE_GATE_KEY))?.cursor;
+    const n = Number(cursor);
+    this.gate = cursor === "open" ? "open" : Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  }
+
+  /**
+   * Counts items a search find added toward the gate after each such repo. Adds to the stored
+   * count, so an operator's resume-wide during the run is kept.
+   */
+  async countTowardGate(added: number): Promise<void> {
+    if (added <= 0) return;
+    await this.loadGate();
+    if (this.gate === "open") return;
+    this.gate += added;
+    await writeState(this.repo, WIDE_GATE_KEY, this.at(), { cursor: String(this.gate) });
   }
 
   /** Forgets a repo found by reference or search. Seeds stay. */
@@ -276,11 +299,24 @@ class Crawler {
   async drain(): Promise<void> {
     while (this.next < this.queue.length) {
       const name = this.queue[this.next];
+      const key = name.toLowerCase();
       try {
         if (this.deadlineHit()) throw new Stop("deadline");
-        const result = await this.processRepo(name);
-        const done = result === "unchanged" ? this.heads.get(name.toLowerCase()) : result;
-        await this.repo.markWalked(name, done, CRAWL_RULES, this.at(), result === undefined);
+        if (this.newFinds.has(key) && this.gateClosed()) {
+          // Waits, unwalked, until an operator has seen the cost and lifted the gate.
+          this.count("cap:wideGate");
+          this.next++;
+          continue;
+        }
+        const before = this.itemsAdded;
+        try {
+          const result = await this.processRepo(name);
+          const done = result === "unchanged" ? this.heads.get(key) : result;
+          await this.repo.markWalked(name, done, CRAWL_RULES, this.at(), result === undefined);
+        } finally {
+          // Also when a stop or a failed write ends the repo partway: its items so far are indexed.
+          if (this.newFinds.has(key)) await this.countTowardGate(this.itemsAdded - before);
+        }
       } catch (e) {
         if (e instanceof Stop) throw e;
         // One repo's failure (a rejected write, a bug on hostile input) must not stall the crawl:
@@ -295,48 +331,64 @@ class Crawler {
   async walkRepos(refreshEnd: number): Promise<void> {
     await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
     await this.refresh(refreshEnd);
-    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS)) {
+    // Held back in the query, so finds waiting on the gate cannot crowd indexed repos out of the limit.
+    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, this.deps.pendingLimit ?? PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS, this.gateClosed())) {
       if (c.head !== undefined) this.heads.set(c.name.toLowerCase(), c.head);
-      this.enqueue(c.name);
+      if (this.enqueue(c.name) && c.newFind) this.newFinds.add(c.name.toLowerCase());
     }
     await this.drain();
   }
 
-  async walkSearch(): Promise<void> {
-    for (const query of this.deps.searchQueries ?? SEARCH_QUERIES) {
-      const key = `search:${query}`;
-      const saved = Number((await this.repo.getCrawlState(key))?.cursor);
-      let page = Number.isInteger(saved) && saved >= 1 && saved <= MAX_SEARCH_PAGES ? saved : 1;
-      for (; page <= MAX_SEARCH_PAGES; page++) {
-        let repos: string[];
-        try {
-          if (this.deadlineHit()) throw new Stop("deadline");
-          try {
-            repos = await this.deps.github.searchCode(query, page);
-          } catch (e) {
-            if (e instanceof RateLimited) throw new Stop("rate-limit");
-            this.count("error:search");
-            break;
-          }
-          for (const r of repos) this.discover(r, "search");
-          await this.flushDiscovered();
-          if (!this.coreLimited) {
-            try {
-              await this.drain();
-            } catch (e) {
-              // Core refused: keep searching; what is found is saved and fetched by a later run.
-              if (!(e instanceof Stop) || e.reason !== "rate-limit") throw e;
-              this.coreLimited = true;
-            }
-          }
-        } catch (e) {
-          if (e instanceof Stop) await writeState(this.repo, key, this.at(), { cursor: String(page) });
-          throw e;
+  /**
+   * Advances each query's sweep in order until the phase ends: reads the lowest pending range a
+   * page at a time, splits a range holding more than a search returns, and starts a query again
+   * a week after its last range was read. Found repos are stored, not walked: the walk takes
+   * them most stars first. A search refusal ends the sweep for this run.
+   */
+  async sweep(): Promise<void> {
+    for (const q of this.deps.sweepQueries ?? SWEEP_QUERIES) {
+      const key = sweepKey(q);
+      for (;;) {
+        if (this.deadlineHit()) return;
+        const slice = await this.repo.nextSweepSlice(key);
+        if (slice === null) {
+          const finished = await this.repo.sweepFinishedAt(key);
+          if (finished !== null && this.deps.now().getTime() - Date.parse(finished) < SWEEP_CYCLE_MS) break;
+          const [lo, hi] = rootRange(q, this.deps.now());
+          await this.repo.startSweep(key, lo, hi, this.at());
+          continue;
         }
-        if (repos.length === 0) break;
-        await writeState(this.repo, key, this.at(), { cursor: String(page + 1) });
+        let page: SearchPage;
+        try {
+          page = await this.deps.github.search(q.kind, sliceQuery(q, slice), slice.page);
+        } catch (e) {
+          if (e instanceof RateLimited) {
+            this.count("rate-limit:search");
+            return;
+          }
+          // Left pending: a later run tries the same page again.
+          this.count("error:search");
+          break;
+        }
+        const repos = page.repos.filter((r) => REPO_RE.test(r));
+        if (repos.length > 0) await this.repo.addCandidates(repos, "search", this.at());
+        if (slice.page === 1 && overCap(page.total) && slice.hi > slice.lo) {
+          await this.repo.putSweepSlices(splitSlice(slice, page.total, this.at()));
+          continue;
+        }
+        const last = page.repos.length === 0 || slice.page * SEARCH_PAGE_SIZE >= page.total || slice.page >= MAX_SEARCH_PAGES;
+        // One file size or one day with more results than a search returns: read what it gives.
+        if (last && overCap(page.total)) this.count("cap:searchSlice");
+        await this.repo.putSweepSlices([
+          {
+            ...slice,
+            total: page.total,
+            page: last ? slice.page : slice.page + 1,
+            state: last ? (overCap(page.total) ? "truncated" : "done") : "pending",
+            updatedAt: this.at(),
+          },
+        ]);
       }
-      await writeState(this.repo, key, this.at(), { cursor: "1" });
     }
   }
 
@@ -700,6 +752,7 @@ class Crawler {
     }
 
     if (isNew) {
+      this.itemsAdded++;
       await this.repo.appendEvent({ at, type: "new-item", itemId: plan.loc, digest: plan.digest });
       await writeState(this.repo, pendingKey, at, {});
     } else if (lastInstalled !== undefined && lastInstalled !== plan.installedDigest) {
@@ -723,10 +776,10 @@ class Crawler {
 }
 
 /**
- * One crawl run. Order: a batched check of known repos (seeds, marketplace references,
- * code search finds), a walk of those that changed, most stars first, then code search
- * in the share of the run kept for it, then the MCP Registry, which uses no GitHub
- * budget and runs even after a rate-limit stop.
+ * One crawl run. Order: the sweep, in the share of the run kept for it; a batched check of
+ * known repos (seeds, marketplace references, search finds); a walk of those that changed,
+ * most stars first, holding back search finds while the wide-crawl gate is closed; then the
+ * MCP Registry, which uses no GitHub budget and runs even after a rate-limit stop.
  */
 export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   const started = deps.now().getTime();
@@ -750,33 +803,24 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
 
   const crawler = new Crawler(deps, report, started);
   let stopped: StopReason | undefined;
-  const queries = deps.searchQueries ?? SEARCH_QUERIES;
-  if (queries.length > 0) {
-    const share = Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
-    crawler.phaseEnd = started + deps.deadlineMs - share;
+  await crawler.loadGate();
+  if ((deps.sweepQueries ?? SWEEP_QUERIES).length > 0) {
+    crawler.phaseEnd = started + Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
+    crawler.capWaits();
+    await crawler.sweep();
+    crawler.phaseEnd = undefined;
   }
-  crawler.capWaits();
-  const walkEnd = crawler.phaseEnd ?? started + deps.deadlineMs;
-  try {
-    await crawler.walkRepos(Math.min(walkEnd, started + (deps.refreshShareMs ?? REFRESH_SHARE_MS)));
-  } catch (e) {
-    if (!(e instanceof Stop)) throw e;
-    if (e.reason === "rate-limit") crawler.coreLimited = true;
-    else if (crawler.runOver()) stopped = "deadline";
-    // Otherwise the walk used its share; the rest of the queue waits for the next run.
-  }
-  crawler.phaseEnd = undefined;
-  crawler.capWaits();
-  crawler.queue.length = crawler.next;
-  if (!stopped) {
+  if (crawler.runOver()) stopped = "deadline";
+  else {
+    crawler.capWaits();
     try {
-      await crawler.walkSearch();
+      await crawler.walkRepos(deps.now().getTime() + (deps.refreshShareMs ?? REFRESH_SHARE_MS));
     } catch (e) {
       if (!(e instanceof Stop)) throw e;
-      stopped = e.reason;
+      stopped = e.reason === "rate-limit" ? "rate-limit" : "deadline";
     }
   }
-  if (!stopped && crawler.coreLimited) stopped = "rate-limit";
+  report.itemsAdded = crawler.itemsAdded;
 
   if (stopped !== "deadline") {
     const mcp = await crawlMcp({
@@ -789,7 +833,10 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     });
     if (mcp.stoppedByDeadline) stopped = "deadline";
   }
+  const copiesStarted = deps.now().getTime();
   await deps.repo.markCopies();
+  report.markCopiesMs = deps.now().getTime() - copiesStarted;
+  await writeState(deps.repo, MARK_COPIES_KEY, crawler.at(), { cursor: String(report.markCopiesMs) });
   await sweep();
   return finish(stopped);
 }

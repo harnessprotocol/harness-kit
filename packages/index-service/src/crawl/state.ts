@@ -4,13 +4,24 @@ import type { IndexRepository } from "../repository.js";
  * Crawl bookkeeping lives in `crawl_state` rows. Keys:
  * - `repo:<owner/repo lowercased>`: etag of the last processed head, cursor = JSON RepoState
  * - `repos:discovered`, `crawl:position`: no longer written; the `candidates` table replaced them
- * - `search:<query>`: cursor = next code-search page (1-10)
+ * - `search:<query>`: no longer written; the `sweep_slices` table replaced it
+ * - `gate:wide`: cursor = items search finds have added toward WIDE_GATE_ITEMS, or "open" once
+ *   `admin resume-wide` lifted the gate
+ * - `stats:markCopies`: cursor = milliseconds the last run's markCopies took
  * - `digest:<digest>`: cursor = id of an item that held this tree when it was indexed (dedupe);
  *   a copy joins it only while that item is active and its current version is still this tree
  * - `mcp:ids`: cursor = JSON array of MCP item ids seen
  * - `referrers:<owner/repo lowercased>`: cursor = JSON array of marketplace repos listing it
  * - `pending-new:<item id>`: cursor "1" between writing a new item and its new-item event
  */
+export const WIDE_GATE_KEY = "gate:wide";
+export const MARK_COPIES_KEY = "stats:markCopies";
+/**
+ * Items search finds may add before the crawl stops walking new ones, until an operator has
+ * seen the cost and runs `admin resume-wide`. Indexed repos carry on.
+ */
+export const WIDE_GATE_ITEMS = 5000;
+
 export interface RepoState {
   /** Spelling used in item ids; the first one seen wins. */
   name: string;

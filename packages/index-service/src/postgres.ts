@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
-import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateSource, type RepoHead, CONTENT_FILTERS } from "./types.js";
+import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -449,7 +449,8 @@ export class PostgresIndexRepository implements IndexRepository {
     await this.db.query(
       `INSERT INTO candidates (key, name, source, discovered_at)
        SELECT lower(n), n, $2, $3 FROM unnest($1::text[]) WITH ORDINALITY AS t(n, o) ORDER BY o
-       ON CONFLICT (key) DO UPDATE SET source = 'seed' WHERE $2 = 'seed' AND candidates.source <> 'seed'`,
+       ON CONFLICT (key) DO UPDATE SET source = EXCLUDED.source
+         WHERE ($2 = 'seed' AND candidates.source <> 'seed') OR ($2 = 'reference' AND candidates.source = 'search')`,
       [[...new Map(names.map((n) => [n.toLowerCase(), n])).values()], source, at],
     );
   }
@@ -475,15 +476,76 @@ export class PostgresIndexRepository implements IndexRepository {
     );
   }
 
-  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]> {
-    const result = await this.db.query<{ name: string; stars: number | null; head: string | null }>(
-      `SELECT c.name, c.stars, c.head FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
+  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
+    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean }>(
+      `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
        WHERE (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
          AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
+         AND NOT ($5 AND c.source = 'search' AND c.done IS NULL)
        ORDER BY c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
-      [rules, limit, now, backoffMs],
+      [rules, limit, now, backoffMs, holdNewFinds],
     );
-    return result.rows.map((r) => ({ name: r.name, ...(r.stars !== null ? { stars: r.stars } : {}), ...(r.head !== null ? { head: r.head } : {}) }));
+    return result.rows.map((r) => ({
+      name: r.name,
+      ...(r.stars !== null ? { stars: r.stars } : {}),
+      ...(r.head !== null ? { head: r.head } : {}),
+      ...(r.new_find ? { newFind: true } : {}),
+    }));
+  }
+
+  async nextSweepSlice(query: string): Promise<SweepSlice | null> {
+    const result = await this.db.query<SliceRow>(
+      `SELECT ${SLICE_COLUMNS} FROM sweep_slices WHERE query = $1 AND state = 'pending' ORDER BY lo LIMIT 1`,
+      [query],
+    );
+    return result.rows[0] ? sliceFromRow(result.rows[0]) : null;
+  }
+
+  async sweepFinishedAt(query: string): Promise<string | null> {
+    const result = await this.db.query<{ at: Date | null }>("SELECT max(updated_at) AS at FROM sweep_slices WHERE query = $1", [query]);
+    return result.rows[0]?.at ? result.rows[0].at.toISOString() : null;
+  }
+
+  async startSweep(query: string, lo: number, hi: number, at: string): Promise<void> {
+    // The new range first: a crash between the two leaves settled old ranges beside it, never no range.
+    await this.putSweepSlices([{ query, lo, hi, page: 1, state: "pending", updatedAt: at }]);
+    await this.db.query("DELETE FROM sweep_slices WHERE query = $1 AND lo <> $2", [query, lo]);
+  }
+
+  async putSweepSlices(slices: SweepSlice[]): Promise<void> {
+    if (slices.length === 0) return;
+    // One statement, so a split's parts land together or not at all.
+    await this.db.query(
+      `INSERT INTO sweep_slices (query, lo, hi, page, total, state, updated_at)
+       SELECT * FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::int[], $5::int[], $6::text[], $7::timestamptz[])
+       ON CONFLICT (query, lo) DO UPDATE SET hi = EXCLUDED.hi, page = EXCLUDED.page, total = EXCLUDED.total,
+         state = EXCLUDED.state, updated_at = EXCLUDED.updated_at`,
+      [
+        slices.map((s) => s.query),
+        slices.map((s) => s.lo),
+        slices.map((s) => s.hi),
+        slices.map((s) => s.page),
+        slices.map((s) => s.total ?? null),
+        slices.map((s) => s.state),
+        slices.map((s) => s.updatedAt),
+      ],
+    );
+  }
+
+  async costReport(): Promise<CostReport> {
+    const result = await this.db.query<{ bytes: string; versions: string; queued: string; oldest: Date | null }>(
+      `SELECT pg_database_size(current_database())::text AS bytes,
+              (SELECT count(*) FROM versions)::text AS versions,
+              (SELECT count(*) FROM scan_queue)::text AS queued,
+              (SELECT min(enqueued_at) FROM scan_queue) AS oldest`,
+    );
+    const r = result.rows[0]!;
+    return {
+      databaseBytes: Number(r.bytes),
+      versions: Number(r.versions),
+      scanQueue: Number(r.queued),
+      ...(r.oldest ? { oldestQueued: r.oldest.toISOString() } : {}),
+    };
   }
 
   async markWalked(name: string, done: string | undefined, rules: number, at: string, failed = false): Promise<void> {
@@ -644,4 +706,28 @@ export class PostgresIndexRepository implements IndexRepository {
       [FLAG_KEYS[name], value],
     );
   }
+}
+
+const SLICE_COLUMNS = "query, lo, hi, page, total, state, updated_at";
+
+interface SliceRow {
+  query: string;
+  lo: string;
+  hi: string;
+  page: number;
+  total: number | null;
+  state: SweepSlice["state"];
+  updated_at: Date;
+}
+
+function sliceFromRow(r: SliceRow): SweepSlice {
+  return {
+    query: r.query,
+    lo: Number(r.lo),
+    hi: Number(r.hi),
+    page: r.page,
+    ...(r.total !== null ? { total: r.total } : {}),
+    state: r.state,
+    updatedAt: r.updated_at.toISOString(),
+  };
 }

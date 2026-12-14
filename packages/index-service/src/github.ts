@@ -64,13 +64,29 @@ export type HeadResult =
   | { status: "changed"; commit: string; etag: string }
   | { status: "gone" };
 
+export type SearchKind = "code" | "repo";
+
+export interface SearchPage {
+  repos: string[];
+  total: number;
+}
+
+/** Results per search page, and the most a search returns however it is paged. */
+export const SEARCH_PAGE_SIZE = 100;
+export const SEARCH_RESULT_CAP = 1000;
+export const MAX_SEARCH_PAGES = SEARCH_RESULT_CAP / SEARCH_PAGE_SIZE;
+
 export interface GitHubApi {
   headCommit(repo: string, etag?: string): Promise<HeadResult>;
   repoMeta(repo: string): Promise<RepoMeta>;
   archive(repo: string, commit: string, signal?: AbortSignal): Promise<Uint8Array>;
   /** Whether `path` (a file, link or folder) exists in the repo at `commit`. */
   hasFile(repo: string, commit: string, path: string): Promise<boolean>;
-  searchCode(query: string, page: number): Promise<string[]>;
+  /**
+   * One page (SEARCH_PAGE_SIZE results) of a code search (`code`) or repository search
+   * (`repo`): the repos on it, once each, and how many results GitHub reports in all.
+   */
+  search(kind: SearchKind, query: string, page: number): Promise<SearchPage>;
   /**
    * Stars and default-branch commit of up to REFRESH_BATCH repos in one request, keyed by the
    * name as given; null for a repo that is gone. Optional: without it every repo is walked.
@@ -330,10 +346,15 @@ export class GitHubClient implements GitHubApi {
     return out;
   }
 
-  async searchCode(query: string, page: number): Promise<string[]> {
-    const res = await this.#call(`/search/code?q=${encodeURIComponent(query)}&per_page=100&page=${page}`);
-    if (!res.ok) this.#fail("searchCode", res);
-    const b = (await res.json()) as { items: Array<{ repository: { full_name: string } }> };
-    return [...new Set(b.items.map((i) => i.repository.full_name))];
+  async search(kind: SearchKind, query: string, page: number): Promise<SearchPage> {
+    const path = kind === "code" ? "code" : "repositories";
+    const res = await this.#call(`/search/${path}?q=${encodeURIComponent(query)}&per_page=${SEARCH_PAGE_SIZE}&page=${page}`);
+    if (!res.ok) this.#fail("search", res);
+    const b = (await res.json()) as {
+      total_count?: number;
+      items: Array<{ full_name?: string; repository?: { full_name: string } }>;
+    };
+    const names = b.items.map((i) => (kind === "code" ? i.repository?.full_name : i.full_name)).filter((n): n is string => typeof n === "string");
+    return { repos: [...new Set(names)], total: typeof b.total_count === "number" ? b.total_count : 0 };
   }
 }

@@ -1,4 +1,4 @@
-import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignableVersion, SignatureKind, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateSource, RepoHead } from "./types.js";
+import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignableVersion, SignatureKind, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateSource, RepoHead, SweepSlice, CostReport } from "./types.js";
 
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
@@ -61,7 +61,10 @@ export interface IndexRepository {
   blocklist(): Promise<BlockEntry[]>;
   /** Item counts by status, with every status present. */
   countItemsByStatus(): Promise<Record<ItemStatus, number>>;
-  /** Adds repos not yet known. A repo added as a seed becomes one even when known already. */
+  /**
+   * Adds repos not yet known. A repo added as a seed becomes one even when known already; a
+   * search find a marketplace references becomes a reference, so the wide-crawl gate never holds it.
+   */
   addCandidates(names: string[], source: CandidateSource, at: string): Promise<void>;
   /** Repos not checked since `before`, never-checked first, at most `limit`. */
   candidatesToRefresh(before: string, limit: number): Promise<string[]>;
@@ -72,7 +75,7 @@ export interface IndexRepository {
    * whose last walks failed waits `fails` × `backoffMs` after the last one. Most stars first,
    * then least recently walked. At most `limit`.
    */
-  pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]>;
+  pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds?: boolean): Promise<Candidate[]>;
   /**
    * Notes a walk; with `done`, the commit now processed under `rules`. A failed walk (nothing
    * settled) adds one to the repo's fails; any other resets them.
@@ -80,6 +83,16 @@ export interface IndexRepository {
   markWalked(name: string, done: string | undefined, rules: number, at: string, failed?: boolean): Promise<void>;
   /** Forgets a repo, unless it is a seed. */
   removeCandidate(name: string): Promise<void>;
+  /** The sweep slice to read next for `query`: the lowest pending range, or null. */
+  nextSweepSlice(query: string): Promise<SweepSlice | null>;
+  /** When `query`'s last slice was settled; null when it has none. Ask only with none pending. */
+  sweepFinishedAt(query: string): Promise<string | null>;
+  /** Drops `query`'s slices and starts a new cycle with one range. */
+  startSweep(query: string, lo: number, hi: number, at: string): Promise<void>;
+  /** Writes slices, replacing any with the same query and lo (a split's first part replaces its parent). */
+  putSweepSlices(slices: SweepSlice[]): Promise<void>;
+  /** Database size, versions and scan backlog, for the operator. */
+  costReport(): Promise<CostReport>;
   getCrawlState(key: string): Promise<CrawlState | null>;
   putCrawlState(state: CrawlState): Promise<void>;
   /** Notes a file written to the image store for an item. */

@@ -110,9 +110,34 @@ export interface Candidate {
   stars?: number;
   /** Head commit at the last check, when known. */
   head?: string;
+  /** Found by search and never walked to the end: what the wide-crawl gate holds back. */
+  newFind?: boolean;
 }
 
 /** What one batched check found: null head for an empty repo; the whole entry null when gone. */
+/** One range of a sweep query: file sizes in bytes for code search, days since 1970 for repo search. */
+export interface SweepSlice {
+  query: string;
+  lo: number;
+  hi: number;
+  /** Next page to read, from 1. */
+  page: number;
+  /** Results GitHub reported for the range, once read. */
+  total?: number;
+  /** truncated: a range that cannot be split further and holds more than a search returns. */
+  state: "pending" | "done" | "truncated";
+  updatedAt: string;
+}
+
+/** What an operator sees before lifting the wide-crawl gate. */
+export interface CostReport {
+  databaseBytes: number;
+  versions: number;
+  scanQueue: number;
+  /** Oldest queued scan, when any. */
+  oldestQueued?: string;
+}
+
 export interface RepoHead {
   head: string | null;
   stars: number;
