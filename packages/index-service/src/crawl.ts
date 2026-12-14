@@ -542,10 +542,11 @@ class Crawler {
   /** The copy an item should show after this crawl, stored if it is new. */
   async coverFor(plan: PlannedItem, item: Item, license: string | undefined, current: Item["cover"]): Promise<Item["cover"]> {
     if (item.status !== "active" || license === undefined || !licenseAllowsExcerpt(license)) return undefined;
-    if ((await this.repo.getCrawlState(noCoverKey(item.id)))?.cursor === "1") return undefined;
     // An item over a cap records nothing new, and keeps the copy it has.
     if (!this.deps.images || plan.skip !== undefined) return current;
     if (!plan.cover) return undefined;
+    // Asked only of items with a picture: a query for every item slows a large repo's crawl.
+    if ((await this.repo.getCrawlState(noCoverKey(item.id)))?.cursor === "1") return undefined;
     try {
       return await publishCover(this.repo, this.deps.images, { id: item.id, repo: item.repo!, license, source: plan.cover }, current, this.deps.now());
     } catch {
