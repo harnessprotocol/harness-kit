@@ -1858,6 +1858,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         { id: "gh:star/repo", kind: "plugin", repo: "star/repo", stars: 40, lastActivity: OLD_PUSH },
         { id: "gh:young/repo", kind: "skill", repo: "young/repo", stars: 0, lastActivity: iso(now - DAY), firstSeen: iso(now - 5 * DAY) },
         { id: "gh:quiet/repo/skills/q", kind: "skill", repo: "quiet/repo", path: "skills/q", stars: 1, lastActivity: iso(now - 200 * DAY) },
+        { id: "gh:prev/repo/skills/p", kind: "skill", repo: "prev/repo", path: "skills/p", stars: 1, lastActivity: iso(now - 200 * DAY) },
         { id: "gh:low/repo/skills/l", kind: "skill", repo: "low/repo", path: "skills/l", stars: 2, lastActivity: iso(now - 90 * DAY) },
         { id: "gh:fork/repo/skills/pdf", kind: "skill", repo: "fork/repo", path: "skills/pdf", stars: 1, lastActivity: OLD_PUSH },
         { id: "gh:arch/repo", kind: "skill", repo: "arch/repo", stars: 90, lastActivity: OLD_PUSH },
@@ -1887,6 +1888,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       const seen = (name: string, stars: number, extra: Partial<RepoHead> = {}) =>
         repo.recordRefresh(new Map([[name, { head: null, stars, pushedAt: OLD_PUSH, ...extra }]]), iso(now));
       await seen("star/repo", 40);
+      // Checked before migration 018: stars, but no push time stored.
+      await repo.recordRefresh(new Map([["prev/repo", { head: null, stars: 1 }]]), iso(now));
       await seen("young/repo", 0, { pushedAt: iso(now - DAY) });
       await seen("arch/repo", 90, { archived: true });
       await seen("app/repo", 13000, { pushedAt: iso(now - DAY) });
@@ -1899,10 +1902,10 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
       const dry = await runAdmin(["judge-index"], repo, () => new Date(now));
       const expected = {
-        items: 16,
+        items: 17,
         unlisted: {
           "below-bar": { skill: 1, "mcp-server": 1 },
-          quiet: { skill: 2 },
+          quiet: { skill: 3 },
           archived: { skill: 1 },
           "app-skill": { skill: 2 },
           "test-folder": { skill: 1 },
@@ -1911,14 +1914,14 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         mcpUnchecked: 1,
       };
       const report = await judgeIndex(repo, new Date(now), false);
-      expect(report).toMatchObject({ ...expected, kept: 7, applied: false, repos: 9, reposWatched: 4 });
+      expect(report).toMatchObject({ ...expected, kept: 7, applied: false, repos: 10, reposWatched: 5 });
       expect(report.unlisted).toEqual(expected.unlisted);
       expect(dry).toContain("dry run, nothing changed");
       await expect(runAdmin(["judge-index", "--force"], repo)).rejects.toThrow("judge-index takes only --apply");
-      expect(dry).toContain("quiet: 2 (skill 2)");
+      expect(dry).toContain("quiet: 3 (skill 3)");
       expect(dry).toContain("app-skill: 2 (skill 2)");
       expect(await events()).toEqual(before);
-      expect((await repo.countItemsByStatus()).active).toBe(16);
+      expect((await repo.countItemsByStatus()).active).toBe(17);
       expect(await repo.getCrawlState(JUDGED_KEY)).toBeNull();
 
       const applied = await judgeIndex(repo, new Date(now), true);
@@ -1932,6 +1935,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         "gh:star/repo": "active",
         "gh:young/repo": "active",
         "gh:quiet/repo/skills/q": "quiet",
+        "gh:prev/repo/skills/p": "quiet",
         "gh:low/repo/skills/l": "below-bar",
         "gh:fork/repo/skills/pdf": "quiet",
         "gh:arch/repo": "archived",
@@ -1946,13 +1950,13 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         "mcp:io.github.unseen/srv": "active",
         "mcp:io.x/none": "no-repo",
       });
-      expect((await events()).filter((e) => e.type === "delisted")).toHaveLength(9);
+      expect((await events()).filter((e) => e.type === "delisted")).toHaveLength(10);
       expect(await repo.getCandidate("quiet/repo")).toMatchObject({ watch: "quiet" });
       expect(await repo.getCandidate("arch/repo")).toMatchObject({ watch: "archived" });
       expect((await repo.getCrawlState("repo:quiet/repo"))?.etag).toBeUndefined();
       expect(await repo.getCrawlState(JUDGED_KEY)).not.toBeNull();
       // Nothing is deleted.
-      expect((await repo.countItemsByStatus()).delisted).toBe(9);
+      expect((await repo.countItemsByStatus()).delisted).toBe(10);
 
       // The crawl now keeps the watched repos unwalked.
       const pending = (await repo.pendingCandidates(CRAWL_RULES, 100, iso(now), 0)).map((c) => c.name);

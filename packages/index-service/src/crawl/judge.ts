@@ -73,8 +73,11 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     // What the check last saw; for a repo it has not seen, what the last walk stored on the items.
     let facts: RepoFacts = { archived: c?.archived === true, firstSeen: c?.firstSeen };
     for (const i of items) facts = { ...facts, firstSeen: minIso(facts.firstSeen, i.firstSeen) };
-    if (c?.checked) facts = { ...facts, stars: c.stars, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}) };
-    else for (const i of items) facts = { ...facts, stars: Math.max(facts.stars ?? 0, i.stars ?? 0), pushedAt: maxIso(facts.pushedAt, i.lastActivity) };
+    // A check from before migration 018 stored stars but no push time: the items' last push stands in.
+    let itemPush: string | undefined;
+    for (const i of items) itemPush = maxIso(itemPush, i.lastActivity);
+    if (c?.checked) facts = { ...facts, stars: c.stars, pushedAt: c.pushedAt ?? itemPush };
+    else facts = { ...facts, stars: Math.max(0, ...items.map((i) => i.stars ?? 0)), pushedAt: itemPush };
     const reason = judgeReason(facts, now);
     if (reason !== null) {
       report.reposWatched++;
