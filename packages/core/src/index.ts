@@ -630,3 +630,16 @@ export {
   utcDay,
   validateEvent,
 } from "./telemetry/index.js";
+
+// ── Marketplace index records ────────────────────────────────
+// Shapes and signed bytes only; signature checks are in "./node".
+export { SIGNING_PREFIX, canonicalJson, signedBytes } from "./index-records/records.js";
+export type {
+  BlocklistEntry,
+  BlocklistPayload,
+  IndexItemKind,
+  ScanStatus,
+  SignedEnvelope,
+  SignedKind,
+  SignedVersionRecord,
+} from "./index-records/records.js";

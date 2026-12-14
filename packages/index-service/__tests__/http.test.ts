@@ -541,6 +541,29 @@ describe("scan view", () => {
   });
 });
 
+describe("signed version (K-2)", () => {
+  const signed = async (repo: IndexRepository, digest: string) =>
+    repo.putSignature({ kind: "version", subject: `${PDF}|${digest}`, keyId: KEY, payload: { digest }, signature: "c2ln", signedAt: AT });
+
+  it("serves an earlier version's envelope by its digest or a 12 character prefix", async () => {
+    const repo = await seeded();
+    await addVersion(repo, PDF, D2, { status: "passed", label: "No findings" });
+    await signed(repo, D1);
+    const get = await start(repo);
+    const envelope = { record: { digest: D1 }, signature: "c2ln", keyId: KEY };
+    expect((await get(`${PDF_URL}/versions/${D1}`)).body).toEqual(envelope);
+    expect((await get(`${PDF_URL}/versions/${D1.slice(0, 12)}`)).body).toEqual(envelope);
+  });
+
+  it("is not found for an unsigned or unknown version, and refuses a malformed digest", async () => {
+    const get = await start(await seeded());
+    expect((await get(`${PDF_URL}/versions/${D1}`)).status).toBe(404);
+    expect((await get(`${PDF_URL}/versions/${D2.slice(0, 12)}`)).status).toBe(404);
+    expect((await get(`${PDF_URL}/versions/${D1.slice(0, 11)}`)).status).toBe(400);
+    expect((await get(`${PDF_URL}/versions/zzzzzzzzzzzz`)).status).toBe(400);
+  });
+});
+
 describe("events, blocklist, verify", () => {
   it("events paginate by seq with next", async () => {
     const repo = await seeded();

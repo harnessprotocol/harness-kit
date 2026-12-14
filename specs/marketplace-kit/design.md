@@ -67,10 +67,12 @@ reject an id or digest that fails strict validation (K-6).
 
 ## Trust (2a)
 
-- `verifyRecord` moves from the index service to core. The CLI carries the public key and key
-  id of the index signing key, and checks a blocklist's expiry itself.
+- `verifyRecord` moves from the index service to core (`@harness-kit/core/node`), with the
+  public key and key id of the index signing key. `checkIndexedVersion` refuses a version
+  unless its signature, item, digest and a current signed blocklist all check out. A rotated
+  key ships in a CLI release before the index signs with it.
 - The API serves only the current version's signature today. A command copied yesterday must
-  still verify, so the versions route returns each version's stored signature.
+  still verify, so `items/:id/versions/:digest` returns any version's stored signature.
 - The signed record has no name or facts. The entry name comes from the item's folder, and
   access shown by the command is recomputed from the downloaded bytes.
 

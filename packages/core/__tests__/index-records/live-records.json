@@ -1,0 +1,32 @@
+{
+  "version": {
+    "record": {
+      "kind": "plugin",
+      "path": "plugins/research",
+      "repo": "harnessprotocol/harness-kit",
+      "commit": "2c788e1ae1053a07c08d19b5981850cc0c921f54",
+      "digest": "5ef5f91c9f9f3593c551cd6480c6b41fd6ca735e86c52b4ce482af2d453b8bea",
+      "itemId": "gh:harnessprotocol/harness-kit/plugins/research",
+      "license": "Apache-2.0",
+      "signedAt": "2026-12-11T02:27:51.475Z",
+      "scanLabel": "No known patterns found · 10 of 10 files scanned",
+      "scanStatus": "no-findings",
+      "totalFiles": 10,
+      "scannedFiles": 10,
+      "warningCount": 0,
+      "criticalCount": 0,
+      "installedDigest": "5ef5f91c9f9f3593c551cd6480c6b41fd6ca735e86c52b4ce482af2d453b8bea"
+    },
+    "signature": "MEYCIQDuDlaa/Cge/VQjebBqG6ARFeUzsaU06MvIRPImq6mOugIhAM9eDE2OV7WofDCyT/ONMRahzGKui74aSvURjzh4jn56",
+    "keyId": "projects/augustino-platform/locations/us-central1/keyRings/index/cryptoKeys/signing/cryptoKeyVersions/1"
+  },
+  "blocklist": {
+    "record": {
+      "entries": [],
+      "signedAt": "2026-12-13T22:02:08.238Z",
+      "expiresAt": "2026-12-20T22:02:08.238Z"
+    },
+    "signature": "MEUCIQCAFZ0C4GAir2Ky6fkYPVEhbx7M+eAfWJs1ns23V8AEJgIgSdyC+GUJMtEIbU1ftxcmQ2E/RfEvENbsplb8cHCYQmk=",
+    "keyId": "projects/augustino-platform/locations/us-central1/keyRings/index/cryptoKeys/signing/cryptoKeyVersions/1"
+  }
+}

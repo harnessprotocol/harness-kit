@@ -105,6 +105,7 @@ All responses are JSON, `GET`/`HEAD` only, CORS open. Errors are `{ "error": "<c
 - `GET /api/v1/stats`: active items per kind, their total, and `updatedAt` (when the newest event was written, the index's last change).
 - `GET /api/v1/items/:id`: `{ item, current, blocked, install, signed, latest, scan }`. `install` holds validated install facts or null: a plugin's own marketplace (`marketplaceRepo`, `marketplaceName`, `plugin`), or an MCP server's https remotes and npm/PyPI stdio packages. It is third-party data: validate it again before building a command. `latest` holds the signed record, signature and key id. `blocked` is true when the blocklist has an entry for the item with no digest or with the current digest.
 - `GET /api/v1/items/:id/versions`: versions newest first, each with `current` and `blocked`.
+- `GET /api/v1/items/:id/versions/:digest`: one version's signed envelope, current or earlier. `:digest` is the folder digest or its first 12 characters or more.
 - `GET /api/v1/events?since=&limit=`: event log (`new-item`, `new-version`, `delisted`, `blocked`, `unblocked`, `missing`) with `next` cursor.
 - `GET /api/v1/blocklist`: the signed blocklist envelope; 503 until one is signed.
 - `GET /api/v1/verify?item=&digest=`: `{ match, blocked }` for a listed item and an indexed digest.
