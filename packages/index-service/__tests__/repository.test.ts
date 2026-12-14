@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { MARK_COPIES_SQL } from "../src/postgres.js";
 import { cleanDeep } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
@@ -638,6 +640,12 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
   it("the migration creates index_signer", async () => {
     const roles = await pg.pool.query("SELECT rolname FROM pg_roles WHERE rolname = 'index_signer'");
     expect(roles.rowCount).toBe(1);
+  });
+});
+
+describe("migration 011", () => {
+  it("fills copies with exactly the query the crawl runs", () => {
+    expect(readFileSync(new URL("../migrations/011_copies.sql", import.meta.url), "utf8")).toContain(MARK_COPIES_SQL);
   });
 });
 
