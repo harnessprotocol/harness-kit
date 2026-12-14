@@ -43,3 +43,66 @@ scanner's findings. Each of shell, network, files and environment variables is `
   Opening one never changes the visitor's tray; a button adds the items.
 - Tray and comparison logic are plain modules in `website/lib/index-api/`, tested with
   `node --test`.
+
+# Phase 2: the kit command
+
+Covers K-1 to K-19. Decided 2026-12-13: skills ship first, end to end; a plugin's skills are
+carried as skill entries until a protocol change can pin a whole plugin.
+
+## Slices
+
+| Slice | Delivers | Criteria |
+|---|---|---|
+| 2a Trust | Verifier in core, public key in the CLI, signed records served for older versions | K-2, K-10 |
+| 2b Skills | Fetch and pin, `add` command, kit panel on the website | K-1 to K-13 |
+| 2c Plugins | A plugin's skills as entries, with what is left behind | K-15 |
+| 2d MCP | `mcp-servers` entries | K-16 to K-19 |
+| Later, needs a HEP | Whole plugin install for Claude Code | K-14 |
+
+## The command
+
+`npx @harnessprotocol/cli add <id>@<digest12> …`. Twelve characters of the folder digest
+name the version, so 20 items stay short enough to paste. The website and the command both
+reject an id or digest that fails strict validation (K-6).
+
+## Trust (2a)
+
+- `verifyRecord` moves from the index service to core (`@harness-kit/core/node`), with the
+  public key and key id of the index signing key. `checkIndexedVersion` refuses a version
+  unless its signature, item, digest and a current signed blocklist all check out. A rotated
+  key ships in a CLI release before the index signs with it.
+- The API serves only the current version's signature today. A command copied yesterday must
+  still verify, so `items/:id/versions/:digest` returns any version's stored signature.
+- The signed record has no name or facts. The entry name comes from the item's folder, and
+  access shown by the command is recomputed from the downloaded bytes.
+
+## Fetch and pin (2b)
+
+1. Read the signed record and blocklist; stop the item on any failure.
+2. Download the repository at the record's commit from GitHub, take the item's folder with
+   the caps and link rejection the crawler uses, and match the folder digest.
+3. Store the bytes unchanged in the content store and add one `skills` entry with
+   `source: owner/repo/path@commit` and `integrity.sha256`.
+
+Core reads stored files as text and skips some names, so its digest can differ from the
+index's for a folder with a binary file or a `.env.example`. Verification and the store
+become byte-exact over every file before anything else is built.
+
+## Writing safely
+
+- Scope is asked every time: the project's `harness.yaml` or `~/.harness/harness.yaml`
+  (K-8). No terminal and no `--project` or `--personal` flag is an error (K-9).
+- The YAML edit keeps comments and asks before replacing a name (K-12).
+- Compile runs as a dry run, and its file actions plus the YAML edit apply through
+  `applyFileTransaction`, so a failure restores everything (K-13). Only the new entries
+  are compiled.
+- Personal scope writes to each tool's global skill folder. Compile writes project folders
+  only today.
+- The command does not turn on `require-integrity`: it would reject a user's own unpinned
+  entries and every package-based MCP server.
+
+## Open
+
+- Slice 2d: MCP servers have no version or signed record. Registry facts are read at add
+  time and shown as unverified.
+- Slice 2c: skill names from one plugin can collide with each other.

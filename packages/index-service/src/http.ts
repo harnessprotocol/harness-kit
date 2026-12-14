@@ -200,6 +200,20 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     );
   }
 
+  /**
+   * One version's signed record, current or earlier, so a command copied before an update still
+   * verifies. `wanted` is the folder digest or its first 12 characters or more. The client
+   * checks the signed blocklist itself.
+   */
+  async function signedVersion(id: string, wanted: string): Promise<Result> {
+    if (!/^[0-9a-f]{12,64}$/.test(wanted)) throw new HttpError(400, "invalid-digest");
+    await listedItem(id);
+    const matches = (await repo.listVersions(id, MAX_VERSIONS)).filter((v) => v.digest.startsWith(wanted));
+    const stored = matches.length === 1 ? await repo.getSignature("version", `${id}|${matches[0]!.digest}`, keyId) : null;
+    if (!stored) throw new HttpError(404, "not-found");
+    return ok({ record: stored.payload, signature: stored.signature, keyId: stored.keyId }, 300);
+  }
+
   async function events(params: URLSearchParams): Promise<Result> {
     const since = intParam(params, "since", 0, 0, Number.MAX_SAFE_INTEGER);
     const limit = intParam(params, "limit", MAX_LIMIT, 1, MAX_LIMIT);
@@ -266,6 +280,9 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
       } else if (rest[0] === "items" && rest.length === 3 && rest[2] === "versions") {
         route("/api/v1/items/:id/versions");
         return versions(decodeId(rest[1]!));
+      } else if (rest[0] === "items" && rest.length === 4 && rest[2] === "versions") {
+        route("/api/v1/items/:id/versions/:digest");
+        return signedVersion(decodeId(rest[1]!), rest[3]!);
       }
     }
     throw new HttpError(404, "not-found");

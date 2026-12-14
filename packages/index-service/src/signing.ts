@@ -1,108 +1,26 @@
 /**
- * Signed index records.
- *
- * The desktop app verifies these signatures (Rust, compiled-in public key) and refuses to
- * install anything whose record does not verify, so the signed bytes must be reproducible
- * from the record alone. The format, which the Rust twin mirrors:
- *
- *   signed bytes = UTF-8( PREFIX[kind] + canonicalJson(record) )
- *   PREFIX.version   = "harness-kit-index/v1/version\n"
- *   PREFIX.blocklist = "harness-kit-index/v1/blocklist\n"
- *
- * The prefix separates the two kinds so a signature for one cannot be replayed as the other.
- * The signature is ECDSA P-256 over SHA-256 of those bytes, DER encoded, then base64
- * (standard alphabet, padded). The envelope is { record, signature, keyId }. keyId is not
- * signed; a verifier compares it with the key id it holds the public key for.
- *
- * canonicalJson(value):
- *   - objects: keys must be ASCII (U+0000-U+007F), so UTF-16 code unit order, UTF-8 byte
- *     order and code point order all agree; keys sorted by that order, no whitespace,
- *     `{"k":v,...}`; plain objects only (prototype Object.prototype or null). String values
- *     may be any Unicode text.
- *   - arrays keep their order, `[v,...]`
- *   - strings: JSON.stringify escaping (`"` `\` and U+0000-U+001F escaped, the short forms
- *     \b \t \n \f \r where they exist, otherwise \u00xx lowercase hex; everything else,
- *     including U+007F, U+2028 and U+2029, is written as is, as UTF-8)
- *   - numbers: safe integers only, plain decimal, `-0` is written `0`
- *   - true, false, null as is
- *   - throws on non-ASCII keys, undefined, NaN, Infinity, fractions, bigint, symbols, functions, class
- *     instances (Date, Map, ...), sparse arrays, lone surrogates, a `__proto__` key,
- *     cycles and nesting deeper than 64
- *
- * A version record carries the item's kind ("plugin" | "skill" | "workflow" | "mcp-server")
- * and omits fields it does not have (repo, path, commit, license); it never carries null or
- * undefined for them. scanStatus is "no-findings" | "warnings" | "critical" |
- * "not-scanned" (from the scan report's passed | warnings | failed | not_scanned). A client
- * must treat "not-scanned" as unknown, not as clean: criticalCount is 0 for it.
- *
- * verifyRecord models the app: the caller looks the public key up by keyId in a pinned map,
- * rejects unknown ids, and passes both; an envelope whose keyId differs fails, and so does a
- * version record without a known kind.
+ * Signing for the index: the Cloud KMS and local signers and the sign job. The record shapes,
+ * the signed bytes and the verifier live in core (packages/core/src/index-records), shared with
+ * the clients that check these signatures.
  */
-import { createHash, createPrivateKey, createPublicKey, createSign, createVerify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, createSign } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import { canonicalJson, signedBytes } from "@harness-kit/core";
+import type { BlocklistPayload, ScanStatus, SignedEnvelope, SignedVersionRecord } from "@harness-kit/core";
+import { verifyRecord } from "@harness-kit/core/node";
 import { itemId as ghItemId } from "./crawl/items.js";
 import { isValidItemId } from "./ids.js";
 import type { IndexRepository } from "./repository.js";
 import { REPO_RE } from "./sources/common.js";
 import type { BlockEntry, Item, ItemKind, SignatureKind, Version } from "./types.js";
 
-export const SIGNING_PREFIX: Record<SignatureKind, string> = {
-  version: "harness-kit-index/v1/version\n",
-  blocklist: "harness-kit-index/v1/blocklist\n",
-};
+export { SIGNING_PREFIX, canonicalJson, signedBytes } from "@harness-kit/core";
+export type { BlocklistPayload, ScanStatus, SignedEnvelope, SignedVersionRecord } from "@harness-kit/core";
+export { verifyRecord };
 
 export const BLOCKLIST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** The signer job re-signs an unchanged blocklist once it is this old. */
 export const BLOCKLIST_RESIGN_MS = 24 * 60 * 60 * 1000;
-
-const MAX_DEPTH = 64;
-const ASCII_KEY = /^[\u0000-\u007f]*$/;
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-
-export function canonicalJson(value: unknown): string {
-  return write(value, 0);
-}
-
-function write(value: unknown, depth: number): string {
-  if (depth > MAX_DEPTH) throw new Error("canonicalJson: nesting too deep or cyclic");
-  if (value === null) return "null";
-  switch (typeof value) {
-    case "boolean":
-      return value ? "true" : "false";
-    case "string":
-      if (LONE_SURROGATE.test(value)) throw new Error("canonicalJson: string has a lone surrogate");
-      return JSON.stringify(value);
-    case "number":
-      if (!Number.isSafeInteger(value)) throw new Error(`canonicalJson: number is not a safe integer: ${value}`);
-      return String(value);
-    case "object":
-      break;
-    default:
-      throw new Error(`canonicalJson: unsupported ${typeof value}`);
-  }
-  if (Array.isArray(value)) {
-    const parts: string[] = [];
-    for (let i = 0; i < value.length; i++) {
-      if (!(i in value)) throw new Error("canonicalJson: sparse array");
-      parts.push(write(value[i], depth + 1));
-    }
-    return `[${parts.join(",")}]`;
-  }
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) throw new Error("canonicalJson: not a plain object");
-  if (Object.getOwnPropertySymbols(value).length > 0) throw new Error("canonicalJson: symbol key");
-  const keys = Object.keys(value).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const parts: string[] = [];
-  for (const key of keys) {
-    if (!ASCII_KEY.test(key)) throw new Error("canonicalJson: non-ASCII key");
-    if (key === "__proto__") throw new Error("canonicalJson: __proto__ key");
-    parts.push(`${write(key, depth + 1)}:${write((value as Record<string, unknown>)[key], depth + 1)}`);
-  }
-  return `{${parts.join(",")}}`;
-}
-
-export type ScanStatus = "no-findings" | "warnings" | "critical" | "not-scanned";
 
 const SCAN_STATUS: Record<string, ScanStatus> = {
   passed: "no-findings",
@@ -118,38 +36,6 @@ export function scanStatusOf(status: string): ScanStatus | undefined {
 
 const ITEM_KINDS: ReadonlySet<string> = new Set<ItemKind>(["plugin", "skill", "workflow", "mcp-server"]);
 
-export interface SignedVersionRecord {
-  itemId: string;
-  kind: ItemKind;
-  repo?: string;
-  path?: string;
-  commit?: string;
-  digest: string;
-  installedDigest: string;
-  scanLabel: string;
-  scanStatus: ScanStatus;
-  criticalCount: number;
-  warningCount: number;
-  scannedFiles: number;
-  totalFiles: number;
-  license?: string;
-  signedAt: string;
-}
-
-export interface BlocklistPayload {
-  entries: BlockEntry[];
-  signedAt: string;
-  /** signedAt + 7 days. The app enforces it; verifyRecord does not. */
-  expiresAt: string;
-}
-
-export interface SignedEnvelope<T> {
-  record: T;
-  /** Base64 DER ECDSA signature. */
-  signature: string;
-  keyId: string;
-}
-
 export interface Signer {
   keyId: string;
   /** SPKI PEM of the signing key; the job checks every signature against it before storing. */
@@ -158,42 +44,9 @@ export interface Signer {
   sign(bytes: Uint8Array): Promise<Uint8Array>;
 }
 
-export function signedBytes(kind: SignatureKind, record: unknown): Uint8Array {
-  return new TextEncoder().encode(SIGNING_PREFIX[kind] + canonicalJson(record));
-}
-
 export async function signRecord<T>(kind: SignatureKind, record: T, signer: Signer): Promise<SignedEnvelope<T>> {
   const der = await signer.sign(signedBytes(kind, record));
   return { record, signature: Buffer.from(der).toString("base64"), keyId: signer.keyId };
-}
-
-/**
- * Reference verifier. Returns false for any failure, including malformed input and a key that
- * is not ECDSA P-256. The envelope's keyId must equal `expectedKeyId`. Does not check blocklist
- * expiry.
- */
-export function verifyRecord<T>(
-  kind: SignatureKind,
-  envelope: SignedEnvelope<T>,
-  publicKeyPem: string,
-  expectedKeyId: string,
-): boolean {
-  try {
-    if (envelope.keyId !== expectedKeyId) return false;
-    if (kind === "version") {
-      const record = envelope.record as { kind?: unknown } | null;
-      if (typeof record?.kind !== "string" || !ITEM_KINDS.has(record.kind)) return false;
-    }
-    const der = Buffer.from(envelope.signature, "base64");
-    if (der.length === 0 || der.toString("base64") !== envelope.signature) return false;
-    const key = createPublicKey(publicKeyPem);
-    if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return false;
-    return createVerify("SHA256")
-      .update(signedBytes(kind, envelope.record))
-      .verify({ key, dsaEncoding: "der" }, der);
-  } catch {
-    return false;
-  }
 }
 
 /** Test signer. Production signing goes through KmsSigner. */
