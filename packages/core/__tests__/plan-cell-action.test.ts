@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planCellAction } from "../src/write/plan-cell-action.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
 import { registryWithoutMcp } from "./helpers/registry-variants.js";
+import { fakeSecret } from "./helpers/fake-secret.js";
 
 const OPTS = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
 
@@ -55,7 +56,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
   it("carries the literal value, not the sanitized canonical form (AC-21)", async () => {
     const fs = machine({
       "/home/user/.claude.json": JSON.stringify({
-        mcpServers: { postgres: { command: "pg-mcp", env: { API_TOKEN: "sk-live-abc123" } } },
+        mcpServers: { postgres: { command: "pg-mcp", env: { API_TOKEN: fakeSecret("sk-", "live-abc123") } } },
       }),
     });
     const plan = await planCellAction(
@@ -65,7 +66,7 @@ describe("single-resource cell actions (AC-15, AC-21)", () => {
     );
     // The inventory's canonicalForm is sanitized; a same-machine copy is not,
     // or the target would receive a placeholder instead of a working config.
-    expect(plan.changes[0]!.after).toContain("sk-live-abc123");
+    expect(plan.changes[0]!.after).toContain(fakeSecret("sk-", "live-abc123"));
     expect(plan.carriesSecret).toBe(true);
   });
 
