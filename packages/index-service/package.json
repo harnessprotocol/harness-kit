@@ -19,7 +19,9 @@
     "@google-cloud/storage": "^9.0.0",
     "@harness-kit/core": "workspace:*",
     "@harness-kit/shared": "workspace:*",
+    "aws4fetch": "^1.0.20",
     "pg": "^8.23.1",
+    "sharp": "^0.35.5",
     "tar-stream": "^3.3.0",
     "yaml": "^2.9.1"
   },

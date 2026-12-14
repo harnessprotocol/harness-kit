@@ -303,6 +303,19 @@ describe("search", () => {
     expect(JSON.stringify(detail.body.scan)).not.toMatch(/passed|safe/i);
   });
 
+  it("an item's picture and credit follow the excerpt's license rule", async () => {
+    const repo = await seeded();
+    const cover = { key: "covers/a/b.webp", licenseKey: "covers/a/c.txt", url: "https://images.example/covers/a/b.webp", licenseUrl: "https://images.example/covers/a/c.txt", license: "MIT", repo: "x/y" };
+    await repo.upsertItem(item("gh:x/y/skills/pic", { name: "pic", license: "MIT", cover }));
+    await repo.upsertItem(item("gh:x/y/skills/picgpl", { name: "picgpl", license: "GPL-3.0", cover }));
+    const get = await start(repo);
+    const shown = (await get(`/api/v1/items/${encodeURIComponent("gh:x/y/skills/pic")}`)).body.item;
+    expect(shown.image).toBe(cover.url);
+    expect(shown.imageCredit).toEqual({ repo: "x/y", license: "MIT", licenseUrl: cover.licenseUrl });
+    const hidden = (await get(`/api/v1/items/${encodeURIComponent("gh:x/y/skills/picgpl")}`)).body.item;
+    expect("image" in hidden || "imageCredit" in hidden).toBe(false);
+  });
+
   it("excerpt is omitted when the license does not allow it", async () => {
     const repo = await seeded();
     await repo.upsertItem(item("gh:x/y/skills/gpl", { name: "gpl", license: "GPL-3.0", excerpt: "secret text" }));

@@ -9,10 +9,12 @@ import { findItemsInRepo, loadSeeds } from "./sources/index.js";
 import type { Item } from "./types.js";
 import { itemId, planItem, type PlannedItem } from "./crawl/items.js";
 import { pluginInstall } from "./install.js";
+import { pickCover } from "./crawl/cover.js";
+import { publishCover, sweepCovers, type ImageStore } from "./covers.js";
 import { crawlMcp } from "./crawl/mcp.js";
 import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
 import { packFiles } from "./crawl/pack.js";
-import { readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
+import { noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
 export const SEARCH_QUERIES = ["filename:marketplace.json path:.claude-plugin", "filename:SKILL.md"];
 export const MAX_SEARCH_PAGES = 10;
@@ -36,6 +38,8 @@ export interface CrawlDeps {
   repo: IndexRepository;
   github: GitHubApi;
   blobs: BlobStore;
+  /** Where picture copies go. Without it no picture is copied. */
+  images?: ImageStore;
   fetch: typeof fetch;
   now: () => Date;
   /** Run budget in milliseconds, measured with `now()` from the start of the run. */
@@ -343,7 +347,11 @@ class Crawler {
         if (paths.has(d.path)) continue;
         paths.add(d.path);
         if (plans.length >= (this.deps.maxRepoItems ?? MAX_REPO_ITEMS)) overflow.push(itemId(name, d.path));
-        else plans.push(planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS));
+        else {
+          const plan = planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS);
+          const cover = licensed && this.deps.images ? pickCover(extracted, name, plan.path) : undefined;
+          plans.push(cover ? { ...plan, cover } : plan);
+        }
       }
     }
     return { ok: true, meta, files: extracted.files, plans, overflow, referencedRepos: found.referencedRepos, noindex, errors: found.errors };
@@ -531,6 +539,22 @@ class Crawler {
     return (await this.repo.latestVersion(id))?.digest === digest && (await this.repo.currentDigest(id)) === digest;
   }
 
+  /** The copy an item should show after this crawl, stored if it is new. */
+  async coverFor(plan: PlannedItem, item: Item, license: string | undefined, current: Item["cover"]): Promise<Item["cover"]> {
+    if (item.status !== "active" || license === undefined || !licenseAllowsExcerpt(license)) return undefined;
+    if ((await this.repo.getCrawlState(noCoverKey(item.id)))?.cursor === "1") return undefined;
+    // An item over a cap records nothing new, and keeps the copy it has.
+    if (!this.deps.images || plan.skip !== undefined) return current;
+    if (!plan.cover) return undefined;
+    try {
+      return await publishCover(this.repo, this.deps.images, { id: item.id, repo: item.repo!, license, source: plan.cover }, current, this.deps.now());
+    } catch {
+      // A picture is never a reason to lose the item: keep what it had and try again next change.
+      this.count("error:cover");
+      return current;
+    }
+  }
+
   async recordItem(
     plan: PlannedItem,
     prevLoc: Location | undefined,
@@ -592,6 +616,8 @@ class Crawler {
       ...(plan.excerpt !== undefined ? { excerpt: plan.excerpt } : {}),
       ...installFor(plan, repoName),
     };
+    const cover = await this.coverFor(plan, item, meta.license, own?.cover);
+    if (cover) item.cover = cover;
 
     if (plan.skip !== undefined) {
       // Over a per-item cap or holding a link: keep the item and say why, but record no version,
@@ -665,6 +691,13 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     durationMs: deps.now().getTime() - started,
   });
 
+  // Removals run even while crawling is paused, and again at the end for this run's changes.
+  const sweep = async () => {
+    if (!deps.images) return;
+    const { failed } = await sweepCovers(deps.repo, deps.images, deps.now());
+    if (failed > 0) report.skipped["error:coverRemoval"] = (report.skipped["error:coverRemoval"] ?? 0) + failed;
+  };
+  await sweep();
   if ((await deps.repo.getFlags()).crawlPaused) return finish("paused");
 
   const crawler = new Crawler(deps, report, started);
@@ -689,6 +722,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     if (mcp.stoppedByDeadline) stopped = "deadline";
   }
   await deps.repo.markCopies();
+  await sweep();
   return finish(stopped);
 }
 

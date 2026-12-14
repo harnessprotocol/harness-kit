@@ -37,6 +37,9 @@ export interface ItemSummary {
   scanStatus: ScanStatus;
   license?: string;
   excerpt?: string;
+  image?: string;
+  /** Who the picture is from and under what license; present with `image`. */
+  imageCredit?: { repo: string; license: string; licenseUrl: string };
   tags: string[];
   /** How many items share these installed files, on the listed one. */
   copies?: number;
@@ -94,6 +97,9 @@ export function summarize(item: Item, scan?: { label: string; status: string }):
     scanStatus,
     ...(item.license !== undefined ? { license: item.license } : {}),
     ...(licenseAllowsExcerpt(item.license) && item.excerpt ? { excerpt: item.excerpt } : {}),
+    ...(item.cover && item.status === "active" && licenseAllowsExcerpt(item.license)
+      ? { image: item.cover.url, imageCredit: { repo: item.cover.repo, license: item.cover.license, licenseUrl: item.cover.licenseUrl } }
+      : {}),
     tags: (item.tags ?? []).filter((t) => TOPIC_TAGS.has(t)),
     ...(item.copies !== undefined ? { copies: item.copies } : {}),
   };

@@ -22,7 +22,7 @@ Run with `pnpm --filter @harness-kit/index-service <crawl|scan|sign|serve|migrat
 ## Environment per bin
 
 - `migrate`: `DATABASE_URL`.
-- `crawl`: `DATABASE_URL`, `GITHUB_TOKEN`, `ARCHIVE_BUCKET`; optional `GITHUB_CALL_BUDGET`, `CRAWL_DEADLINE_MS`.
+- `crawl`: `DATABASE_URL`, `GITHUB_TOKEN`, `ARCHIVE_BUCKET`; optional `GITHUB_CALL_BUDGET`, `CRAWL_DEADLINE_MS`, and the five `IMAGE_*` under "Listing pictures".
 - `scan`: `DATABASE_URL`, `ARCHIVE_BUCKET`; optional `MAX_JOBS`.
 - `sign`: `DATABASE_URL`, `KMS_KEY_VERSION` (full `cryptoKeyVersions` resource name).
 - `server`: `DATABASE_URL` (reader role), `SIGNING_KEY_ID` (no default); optional `PORT` (default 8080).
@@ -51,6 +51,20 @@ Migrations are run manually via the `index-migrate` job. A deploy only swaps ima
 
 `blocked` and `verify` responses are cached for up to 300 seconds (`Cache-Control: public, max-age=300`), as are search results and item pages. Consumers that must act on a block sooner read the signed blocklist.
 
+### Listing pictures
+
+The crawler can keep a small copy of one picture per item (`src/covers.ts`, `src/crawl/cover.ts`). This is republishing someone's work, so the rules are narrow:
+
+- Only for a repo whose license is on the list in `src/licenses.ts` and that has a license file at its root.
+- Only a PNG, JPEG or WebP that is a file in that repo (8 KiB to 1 MiB) and is shown in the item's README. GitHub attachments and other hosts are never copied.
+- Nothing from a folder with its own license file, and nothing from a repo that licenses parts separately (REUSE, or a root file such as `LICENSE-ASSETS`).
+- The copy is resized to WebP with metadata removed, stored beside the license and NOTICE text, and credited on the item page.
+- A copy is deleted by the next crawl once its item is delisted, goes missing, opts out, changes license, is blocked or is hidden. A file is kept for at least an hour after it is written.
+
+`admin hide-cover <itemId>` removes one picture and keeps it off. `admin recrawl` makes the next crawls read every repo again, to fill in pictures after the store is first set up.
+
+Copying is off until the crawl job has all of `IMAGE_ENDPOINT` (the R2 S3 API address), `IMAGE_BUCKET`, `IMAGE_ACCESS_KEY_ID`, `IMAGE_SECRET_ACCESS_KEY` and `IMAGE_PUBLIC_URL` (where the bucket is served, matching the website's `NEXT_PUBLIC_IMAGE_URL`, default `https://images.harnesskit.ai`). The two keys are secrets.
+
 ### Database connections
 
 Every bin opens its pool from a plain `DATABASE_URL` (`src/db.ts`: 10 s connect timeout, statement timeout 10 s, or 5 min for crawl and migrate). Cloud SQL IAM database login does not work with a plain connection string: it needs either password users whose URLs come from Secret Manager, or the Cloud SQL Node connector with IAM auth. The infrastructure step decides which; until then the bins expect a password-bearing `DATABASE_URL`.
@@ -75,6 +89,8 @@ admin block <itemId> [--digest <digest>] --reason <text>
 admin unblock <itemId> [--digest <digest>] --reason <text>
 admin pause crawl|first-party-only on|off
 admin status
+admin hide-cover <itemId>
+admin recrawl
 ```
 
 Reasons are 1 to 500 characters; control and format characters are rejected and whitespace is collapsed. Delist hides the item from search and keeps its versions. Events are at-least-once: after a crash, re-running a command completes it and may leave one extra event.

@@ -11,6 +11,7 @@ import type { FlagName } from "../types.js";
 import { isValidItemId, MAX_ID_LENGTH } from "../ids.js";
 import { createPool, SHORT_STATEMENT_MS } from "../db.js";
 import { isEntryScript } from "./util.js";
+import { noCoverKey } from "../crawl/state.js";
 
 const USAGE = `usage:
   admin delist <itemId> --reason <text>
@@ -18,6 +19,8 @@ const USAGE = `usage:
   admin unblock <itemId> [--digest <digest>] --reason <text>
   admin pause crawl|first-party-only on|off
   admin status
+  admin hide-cover <itemId>
+  admin recrawl
 Item ids: gh:<owner>/<repo>[/<path>] or mcp:<name>. Digests: 64 lowercase hex characters.
 Reasons: 1 to 500 characters.`;
 
@@ -113,6 +116,8 @@ async function doBlock(repo: IndexRepository, args: string[], at: string): Promi
   const reason = validReason(flags.get("--reason"));
   const known = (await repo.getItem(id)) !== null;
   await repo.block({ itemId: id, ...(digest !== undefined ? { digest } : {}), reason, at });
+  // A blocked item keeps no public copy of its picture.
+  await hideCover(repo, id, at);
   await repo.appendEvent({ at, type: "blocked", itemId: id, ...(digest !== undefined ? { digest } : {}), reason });
   const lines = [`blocked ${id}${digest ? ` ${digest}` : ""}: ${reason}`];
   if (!known) lines.push(`warning: ${id} is not in the index; the entry applies if it appears`);
@@ -146,6 +151,26 @@ async function doPause(repo: IndexRepository, args: string[]): Promise<string> {
   return `${name}: ${label(value)}`;
 }
 
+/** The flag first: a crawl that saves the picture again after this loses it at its next sweep. */
+async function hideCover(repo: IndexRepository, id: string, at: string): Promise<void> {
+  await repo.putCrawlState({ key: noCoverKey(id), cursor: "1", updatedAt: at });
+  await repo.clearCover(id);
+}
+
+async function doHideCover(repo: IndexRepository, args: string[], at: string): Promise<string> {
+  const id = validId(args[0]);
+  if (args.length > 1) throw new UsageError("hide-cover takes one item id");
+  const item = await repo.getItem(id);
+  if (!item) throw new AdminError("no such item");
+  await hideCover(repo, id, at);
+  return "picture hidden; the next crawl deletes the copy";
+}
+
+async function doRecrawl(repo: IndexRepository, args: string[]): Promise<string> {
+  if (args.length > 0) throw new UsageError("recrawl takes no arguments");
+  return `repos to be read again: ${await repo.clearRepoEtags()}`;
+}
+
 async function doStatus(repo: IndexRepository, args: string[]): Promise<string> {
   if (args.length > 0) throw new UsageError("status takes no arguments");
   const [flags, counts, blocklist] = await Promise.all([repo.getFlags(), repo.countItemsByStatus(), repo.blocklist()]);
@@ -174,6 +199,10 @@ export async function runAdmin(argv: string[], repo: IndexRepository, now: () =>
       return doPause(repo, args);
     case "status":
       return doStatus(repo, args);
+    case "hide-cover":
+      return doHideCover(repo, args, now().toISOString());
+    case "recrawl":
+      return doRecrawl(repo, args);
     default:
       throw new UsageError(command === undefined ? "missing command" : `unknown command: ${command.slice(0, 40)}`);
   }
