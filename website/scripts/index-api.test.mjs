@@ -13,6 +13,7 @@ import {
   skillInstall,
 } from '../lib/index-api/install.ts';
 import { avatarUrl, coverImageUrl, imageFit, initials, seeded } from '../lib/index-api/cover.ts';
+import { groupFindings } from '../lib/index-api/scan.ts';
 
 const SHA = 'a'.repeat(40);
 
@@ -149,4 +150,10 @@ test('cover initials and pattern are stable', () => {
   const a = seeded('gh:o/r');
   const b = seeded('gh:o/r');
   assert.deepEqual([a(), a(), a()], [b(), b(), b()]);
+});
+
+test('findings group by message, critical first, without informational notes', () => {
+  const f = (severity, message, line_number) => ({ severity, message, category: 'x', file_path: 'a.sh', line_number });
+  const groups = groupFindings([f('warning', 'a', 1), f('info', 'url', 2), f('warning', 'b', 3), f('warning', 'b', 4), f('critical', 'c', 5)]);
+  assert.deepEqual(groups.map((g) => [g.severity, g.message, g.places.length]), [['critical', 'c', 1], ['warning', 'b', 2], ['warning', 'a', 1]]);
 });
