@@ -29,12 +29,12 @@ baked into the static marketplace data — there is no server, database, or runt
 | Badge | Scan status | Meaning |
 |-------|-------------|---------|
 | **Verified** | passed | No warning- or critical-level findings (informational notes may still appear). |
-| **Caution** | warnings | One or more warning-level findings worth a glance — e.g. a detected external URL, network access, or a broad filesystem write path. |
+| **Caution** | warnings | One or more warning-level findings worth a glance, such as a secret the plugin reads, a shell command it runs, or a broad filesystem path. |
 | **Review** | failed | One or more critical findings — read the security panel before installing. |
 | **Unscanned** | not scanned | No scan result available. |
 
 A **Caution** badge is normal and expected for plugins that legitimately reach the network
-or write files — for example, a plugin whose skill references an external URL. The badge
+or write files, for example a plugin that calls an API with your token. The badge
 surfaces *what* a plugin can do so you can decide whether that matches what you expect it
 to do.
 
@@ -60,5 +60,24 @@ The data generator supports a `--strict` mode that fails the build if any first-
 plugin scans as **failed**. The documentation site runs the generator in strict mode, so
 a plugin that introduces a critical finding cannot ship silently.
 
-> Trust signals describe first-party plugins today. The same scan runs for any future
-> source, so the badges stay meaningful as the catalog grows.
+## The marketplace index
+
+The same scanner runs on every plugin and skill in the [marketplace](/marketplace) index,
+once for each new version, and the result is signed. MCP servers from the MCP Registry are
+not scanned: the index holds no code for them.
+
+A finding is **critical** only for a pattern that is harmful on its own:
+
+- A secret sent as data: in a request body, a query string or a URL path.
+- Credential files (private keys, `.env`, `~/.aws/credentials`) read and sent over the network.
+- Code that is decoded and run in one step, such as base64 piped into a shell.
+- A script fetched from a bare IP address, plain http or a paste site and piped into a shell.
+- A request to write to the root or home directory.
+
+Common patterns that legitimate tools also use are **warnings**: reading a secret, sending
+it as an API credential, `eval`, and piping an https installer into a shell. Findings in
+test files are informational.
+
+A marketplace card shows a flag only when the scan found something critical. Each item's
+page lists every critical finding and warning, with a link to the file and line on GitHub.
+A scan finds known patterns; it cannot prove an item is safe.
