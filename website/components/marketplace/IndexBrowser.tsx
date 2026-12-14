@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
 import { Avatar } from './Avatar';
 import { ItemCover } from './ItemCover';
@@ -13,14 +12,6 @@ import { SelectButton } from './tray';
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
 // Scan labels stay off the cards: stored scans predate the rule fixes in #506.
-
-export interface FeaturedPlugin {
-  slug: string;
-  name: string;
-  description: string;
-  /** Its category colour, for the cover. */
-  hue: string;
-}
 
 const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: '', label: 'All' },
@@ -70,7 +61,7 @@ function readUrl() {
  * `snapshot` is the unfiltered first page as the build fetched it: the static HTML paints it
  * at once, and the browser replaces it with a fresh copy when the API answers.
  */
-export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[]; snapshot: IndexSnapshot | null }) {
+export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -183,7 +174,6 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
     return () => controller.abort();
   }, [search, kind, tag, sort, offset, attempt, ready]);
 
-  const showFeatured = !search && !tag && sort === 'popular' && offset === 0 && (kind === '' || kind === 'plugin') && featured.length > 0;
   const allCount = counts[''];
   // Rendered after mount only: the static HTML would carry the build's "ago".
   const ago = ready ? timeAgo(updatedAt) : null;
@@ -330,7 +320,7 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
 
         {state.status === 'ready' && (
           <div className={`transition-opacity ${pending ? 'opacity-50' : ''}`}>
-            {state.items.length === 0 && !showFeatured ? (
+            {state.items.length === 0 ? (
               <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
                 <p className="mb-4 text-fd-muted-foreground">
                   {search ? `Nothing matches “${search}”${tag ? ` in ${topicLabel(tag)}` : ''}.` : 'Nothing matches.'}
@@ -353,12 +343,6 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
               </div>
             ) : (
               <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
-                {showFeatured &&
-                  featured.map((p) => (
-                    <li key={`hk-${p.slug}`}>
-                      <FeaturedCard plugin={p} />
-                    </li>
-                  ))}
                 {state.items.map((item) => (
                   <li key={item.id}>
                     <IndexCard item={item} />
@@ -477,37 +461,6 @@ function IndexCard({ item }: { item: IndexItem }) {
           {item.license && <span>{item.license}</span>}
           {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
         </div>
-        </div>
-      </Link>
-    </CardShell>
-  );
-}
-
-function FeaturedCard({ plugin }: { plugin: FeaturedPlugin }) {
-  return (
-    <CardShell
-      footer={
-        <>
-          <span>by harness-kit</span>
-          <Link href={`/marketplace/${plugin.slug}`} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
-            <span className="font-mono">&gt;_</span> Install
-          </Link>
-        </>
-      }
-    >
-      <Link href={`/marketplace/${plugin.slug}`} className={`flex flex-1 flex-col no-underline hover:bg-white/[0.02] ${focusRing}`}>
-        <ItemCover seed={plugin.slug} hue={plugin.hue}>
-          <HarnessKitLogo tile className="size-20" />
-        </ItemCover>
-        <div className="flex flex-1 flex-col gap-3 p-6">
-        <div className="flex items-start justify-between gap-3">
-          <span className="pt-1 text-[15px] font-medium" style={{ color: 'var(--accent-text)' }}>harness-kit</span>
-          <span className="rounded-[10px] px-2.5 py-1.5 text-sm font-medium" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
-            Featured
-          </span>
-        </div>
-        <h2 className="text-xl font-semibold text-fd-foreground">{plugin.name}</h2>
-        <p className="line-clamp-3 flex-1 text-[15px] leading-relaxed text-fd-muted-foreground">{plugin.description}</p>
         </div>
       </Link>
     </CardShell>
