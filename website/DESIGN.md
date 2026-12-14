@@ -73,3 +73,11 @@ Rules:
 - No borders on elements. Separate with surface steps and spacing.
 - Radii are 10 to 14px on blocks and 6px on inline code.
 - Shadows are only for the demo video, and use `--site-shadow`.
+
+## Marketplace covers
+
+Every marketplace card and item page opens with a cover (`components/marketplace/ItemCover.tsx`).
+
+- Our copy of a README image when the index has one and its shape fits. Copies come only from permissively licensed repos, are served from our image host, and are credited on the item page.
+- Otherwise a drawn cover: tiles in the topic or kind colour, one in the accent, with the owner's avatar or initials. The same item always draws the same tiles.
+- harness-kit's own plugins carry the Rail mark on their category colour.

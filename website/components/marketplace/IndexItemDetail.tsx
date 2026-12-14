@@ -6,9 +6,12 @@ import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
+import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
 import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallPlan } from '@/lib/index-api/install';
-import { formatStars, sharesRepoStars } from './IndexBrowser';
+import { Avatar } from './Avatar';
+import { formatStars, itemHue, sharesRepoStars } from './IndexBrowser';
+import { ItemCover } from './ItemCover';
 import { ScanReport } from './ScanReport';
 import { SelectButton } from './tray';
 
@@ -83,6 +86,7 @@ export function IndexItemDetail() {
         <div className={`${bar} mb-7 h-5 w-48`} style={fill} />
         <div className="flex flex-wrap items-start gap-10">
           <div className="min-w-0 flex-[999_1_560px]">
+            <div className={`${bar} mb-7 aspect-[12/5] w-full`} style={fill} />
             <div className={`${bar} mb-4 h-6 w-20`} style={fill} />
             <div className={`${bar} mb-4 h-10 w-2/3`} style={fill} />
             <div className={`${bar} mb-2 h-6 w-full`} style={fill} />
@@ -116,6 +120,10 @@ export function IndexItemDetail() {
   const marketplaces = listedBy(item);
   const owner = item.repo?.split('/')[0];
   const lead = item.excerpt ? leadParagraphs(item.excerpt) : '';
+  const picture = blocked ? null : coverImageUrl(item.image);
+  // A copy is shown only with its credit: the license asks for it.
+  const credit = picture && item.imageCredit && coverImageUrl(item.imageCredit.licenseUrl) ? item.imageCredit : null;
+  const removal = `https://github.com/harnessprotocol/harness-kit/issues/new?title=${encodeURIComponent(`Remove a picture: ${item.id}`)}`;
   const apiItem = `${API_URL}/api/v1/items/${encodeURIComponent(item.id)}`;
 
   return (
@@ -136,6 +144,17 @@ export function IndexItemDetail() {
 
       <div className="flex flex-wrap items-start gap-10">
         <div className="min-w-0 flex-[999_1_560px]">
+          <ItemCover seed={item.id} hue={itemHue(item)} image={credit ? picture : null} className={`${credit ? 'mb-2' : 'mb-7'} aspect-[12/5] rounded-2xl`}>
+            <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-24 text-3xl shadow-[var(--shadow-md)]" />
+          </ItemCover>
+          {credit && (
+            <p className="mb-6 text-[13px] text-fd-muted-foreground">
+              Image from {credit.repo}, resized.{' '}
+              <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license} license</a>
+              <span className="mx-2 opacity-40">·</span>
+              <a href={removal} target="_blank" rel="noreferrer">Request removal</a>
+            </p>
+          )}
           <span className="mb-3.5 inline-block rounded-lg px-2.5 py-1 text-[13px]" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
             {KIND_LABEL[item.kind] ?? item.kind}
           </span>
@@ -170,6 +189,11 @@ export function IndexItemDetail() {
                 <a href={`${gh}#readme`} target="_blank" rel="noreferrer nofollow" className="mt-3 inline-block text-[15px]">
                   Read the full README on GitHub
                 </a>
+              )}
+              {owner && item.license && (
+                <p className="mt-2 text-[13px] text-fd-muted-foreground">
+                  Excerpt from {item.repo}, {item.license} license.
+                </p>
               )}
             </section>
           )}
@@ -279,7 +303,10 @@ export function IndexItemDetail() {
               {owner && (
                 <>
                   <dt className="text-fd-muted-foreground">Author</dt>
-                  <dd className="truncate text-right text-fd-foreground">@{owner}</dd>
+                  <dd className="flex min-w-0 items-center justify-end gap-2 text-fd-foreground">
+                    <Avatar src={avatarUrl(item.repo)} label={initials(owner)} className="size-5 text-[9px]" />
+                    <span className="truncate">@{owner}</span>
+                  </dd>
                 </>
               )}
               {typeof item.stars === 'number' && (
