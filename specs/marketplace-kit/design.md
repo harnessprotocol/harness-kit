@@ -84,20 +84,28 @@ reject an id or digest that fails strict validation (K-6).
 3. Store the bytes unchanged in the content store and add one `skills` entry with
    `source: owner/repo/path@commit` and `integrity.sha256`.
 
-Core reads stored files as text and skips some names, so its digest can differ from the
-index's for a folder with a binary file or a `.env.example`. Verification and the store
-become byte-exact over every file before anything else is built.
+The download is checked byte for byte against the signed digest, with the crawler's own
+unpacking code (moved into core). Everything after that writes text, so a skill holding a
+file that is not valid UTF-8, a `.git` folder or a `capsule.json` is refused with that
+reason: an installed folder must keep the signed digest. Binary files wait for a byte-level
+file transaction. In a check of 39 live skills on 2026-12-13, one was refused for this.
+
+Entry names are the item's folder name (the repo name at a repo root). Two skills of the
+same folder name in one command get `name` and `name-2`.
 
 ## Writing safely
 
 - Scope is asked every time: the project's `harness.yaml` or `~/.harness/harness.yaml`
   (K-8). No terminal and no `--project` or `--personal` flag is an error (K-9).
 - The YAML edit keeps comments and asks before replacing a name (K-12).
-- Compile runs as a dry run, and its file actions plus the YAML edit apply through
-  `applyFileTransaction`, so a failure restores everything (K-13). Only the new entries
-  are compiled.
-- Personal scope writes to each tool's global skill folder. Compile writes project folders
-  only today.
+- The verified files for the content store, the compiled skill folders and the YAML edit
+  apply through one `applyFileTransaction`, so a failure restores everything (K-13). Only
+  the new entries are compiled, by the same function `compile` uses.
+- A skill folder that already differs is treated like an existing entry: the command asks
+  before replacing it, `--yes` does not, and files the new version lacks are removed.
+- The profile's source policy applies; a deny rule may name the repo, the folder or the pin.
+- Personal scope writes to each tool's global skill folder. `compile` writes project
+  folders only.
 - The command does not turn on `require-integrity`: it would reject a user's own unpinned
   entries and every package-based MCP server.
 
