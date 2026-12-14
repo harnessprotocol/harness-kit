@@ -475,21 +475,23 @@ export class PostgresIndexRepository implements IndexRepository {
     );
   }
 
-  async pendingCandidates(rules: number, limit: number): Promise<Candidate[]> {
+  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]> {
     const result = await this.db.query<{ name: string; stars: number | null; head: string | null }>(
       `SELECT c.name, c.stars, c.head FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
-       WHERE c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL
+       WHERE (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
+         AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
        ORDER BY c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
-      [rules, limit],
+      [rules, limit, now, backoffMs],
     );
     return result.rows.map((r) => ({ name: r.name, ...(r.stars !== null ? { stars: r.stars } : {}), ...(r.head !== null ? { head: r.head } : {}) }));
   }
 
-  async markWalked(name: string, done: string | undefined, rules: number, at: string): Promise<void> {
+  async markWalked(name: string, done: string | undefined, rules: number, at: string, failed = false): Promise<void> {
+    const fails = failed ? "fails + 1" : "0";
     await this.db.query(
       done === undefined
-        ? "UPDATE candidates SET walked_at = $2 WHERE key = $1"
-        : "UPDATE candidates SET walked_at = $2, done = $3, rules = $4 WHERE key = $1",
+        ? `UPDATE candidates SET walked_at = $2, fails = ${fails} WHERE key = $1`
+        : `UPDATE candidates SET walked_at = $2, done = $3, rules = $4, fails = ${fails} WHERE key = $1`,
       done === undefined ? [name.toLowerCase(), at] : [name.toLowerCase(), at, done, rules],
     );
   }

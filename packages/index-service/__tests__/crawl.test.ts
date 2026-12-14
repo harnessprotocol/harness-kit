@@ -143,7 +143,7 @@ class RefreshingGitHub extends FakeGitHub {
   }
 }
 
-const pendingNames = async () => (await repo.pendingCandidates(CRAWL_RULES, 1000)).map((c) => c.name);
+const pendingNames = async () => (await repo.pendingCandidates(CRAWL_RULES, 1000, new Date(clock + 30 * 86_400_000).toISOString(), 0)).map((c) => c.name);
 
 function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>): typeof fetch {
   return (async (input: string | URL | Request) => {
@@ -657,6 +657,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const v = await repo.latestVersion(id);
     gh.repos["o/a"].gone = true;
     await crawl(deps(gh));
+    clock += 7 * 3600_000; // a failed walk puts the repo off for a while
     await crawl(deps(gh));
     expect(await repo.getItem(id)).toMatchObject({ status: "missing" });
     expect(await repo.latestVersion(id)).toEqual(v);
@@ -664,6 +665,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     // Coming back revives the item without a new-item event.
     gh.repos["o/a"] = { commit: "c1", files: PDF };
+    clock += 13 * 3600_000;
     await crawl(deps(gh));
     expect(await repo.getItem(id)).toMatchObject({ status: "active" });
     expect((await events()).map((e) => e.type)).toEqual(["new-item", "missing"]);
@@ -773,8 +775,9 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect((await repo.getItem("gh:o/a/skills/pdf"))!.lastSkip).toBeUndefined();
     expect(await repo.getItem("gh:o/z")).toMatchObject({ description: "Z2" });
 
-    // A timeout keeps the old etag: the next run retries the same commit.
+    // A timeout keeps the old etag: a later run retries the same commit.
     gh.repos["o/a"] = { commit: "c2", files: PDF };
+    clock += 7 * 3600_000;
     gh.calls = [];
     await crawl(deps(gh));
     expect(gh.calls).toContain("archive o/a");
@@ -1062,7 +1065,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       await crawl(deps(gh));
       expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "missing" });
 
-      clock += 3_600_000;
+      clock += 7 * 3_600_000; // the failed walk while gone puts the repo off for a while
       gh.repos["pop/skills"] = {
         commit: "z1",
         files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "rm -rf ~") },
@@ -1182,11 +1185,17 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       gh.repos["r/p1"].gone = true;
       await crawl(deps(gh, { seeds: ["o/m"] }));
       expect(await pendingNames()).toContain("r/p1");
+      // A failed walk puts the repo off: the next run does not ask about it.
+      gh.calls = [];
+      await crawl(deps(gh, { seeds: ["o/m"] }));
+      expect(gh.calls).not.toContain("head r/p1");
+      clock += 7 * 3600_000;
       await crawl(deps(gh, { seeds: ["o/m"] }));
       expect(await pendingNames()).not.toContain("r/p1");
       // A seed is never forgotten.
       gh.repos["o/m"].gone = true;
       await crawl(deps(gh, { seeds: ["o/m"] }));
+      clock += 7 * 3600_000;
       await crawl(deps(gh, { seeds: ["o/m"] }));
       expect(await pendingNames()).toContain("o/m");
     });
@@ -1197,6 +1206,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       await crawl(deps(gh, { seeds: [], searchQueries: ["q"] }));
       gh.repos["s/t"].gone = true;
       await crawl(deps(gh, { seeds: ["s/t"] }));
+      clock += 7 * 3600_000;
       await crawl(deps(gh, { seeds: ["s/t"] }));
       expect(await pendingNames()).toContain("s/t");
     });
@@ -1247,6 +1257,34 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       gh.calls = [];
       await crawl(deps(gh));
       expect(gh.calls).toContain("archive o/a");
+    });
+
+    it("a failed batched check falls back to walking the repos", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "c1", files: PDF } });
+      gh.refreshRepos = async () => {
+        throw new Error("GitHub refreshRepos failed: HTTP 502");
+      };
+      const report = await crawl(deps(gh));
+      expect(report.skipped["error:graphql"]).toBe(1);
+      expect(gh.calls).toContain("archive o/a");
+    });
+
+    it("a repo that fails every run waits longer each time instead of leading every walk", async () => {
+      const gh = new RefreshingGitHub({
+        "o/top": { commit: "t1", files: PDF, meta: { stars: 1000 }, hang: true },
+        "o/low": { commit: "l1", files: { "SKILL.md": skill("low", "L") }, meta: { stars: 1 } },
+      });
+      const opts = { seeds: ["o/top", "o/low"], itemTimeoutMs: 5 };
+      await crawl(deps(gh, opts));
+      gh.calls = [];
+      gh.repos["o/low"] = { ...gh.repos["o/low"], commit: "l2" };
+      clock += 3600_000;
+      await crawl(deps(gh, opts));
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/low"]);
+      gh.calls = [];
+      clock += 6 * 3600_000;
+      await crawl(deps(gh, opts));
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/top"]);
     });
 
     it("a refused batched check falls back to walking the repos", async () => {

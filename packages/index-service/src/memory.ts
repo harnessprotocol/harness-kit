@@ -55,6 +55,7 @@ interface MemoryCandidate {
   rules?: number;
   checkedAt?: string;
   walkedAt?: string;
+  fails: number;
 }
 
 export class MemoryIndexRepository implements IndexRepository {
@@ -382,7 +383,7 @@ export class MemoryIndexRepository implements IndexRepository {
         if (source === "seed") known.source = "seed";
         continue;
       }
-      this.candidates.set(key, { name, source, seq: ++this.candidateSeq, discoveredAt: at });
+      this.candidates.set(key, { name, source, seq: ++this.candidateSeq, discoveredAt: at, fails: 0 });
     }
   }
 
@@ -404,9 +405,10 @@ export class MemoryIndexRepository implements IndexRepository {
     }
   }
 
-  async pendingCandidates(rules: number, limit: number): Promise<Candidate[]> {
+  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]> {
     return [...this.candidates.entries()]
       .filter(([key, c]) => c.head === undefined || c.done !== c.head || c.rules !== rules || !this.crawl.get(`repo:${key}`)?.etag)
+      .filter(([, c]) => c.fails === 0 || c.walkedAt === undefined || Date.parse(c.walkedAt) <= Date.parse(now) - c.fails * backoffMs)
       .map(([, c]) => c)
       .sort(
         (a, b) =>
@@ -416,10 +418,11 @@ export class MemoryIndexRepository implements IndexRepository {
       .map((c) => ({ name: c.name, ...(c.stars !== undefined ? { stars: c.stars } : {}), ...(c.head !== undefined ? { head: c.head } : {}) }));
   }
 
-  async markWalked(name: string, done: string | undefined, rules: number, at: string): Promise<void> {
+  async markWalked(name: string, done: string | undefined, rules: number, at: string, failed = false): Promise<void> {
     const c = this.candidates.get(name.toLowerCase());
     if (!c) return;
     c.walkedAt = at;
+    c.fails = failed ? c.fails + 1 : 0;
     if (done !== undefined) {
       c.done = done;
       c.rules = rules;

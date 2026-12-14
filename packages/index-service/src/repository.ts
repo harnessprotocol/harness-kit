@@ -68,12 +68,16 @@ export interface IndexRepository {
   /** Stores each check (keyed by name, any case); a null result means the repo is gone. */
   recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void>;
   /**
-   * Repos to walk: head unknown, head not yet processed under `rules`, or etag cleared.
-   * Most stars first, then least recently walked. At most `limit`.
+   * Repos to walk: head unknown, head not yet processed under `rules`, or etag cleared; a repo
+   * whose last walks failed waits `fails` × `backoffMs` after the last one. Most stars first,
+   * then least recently walked. At most `limit`.
    */
-  pendingCandidates(rules: number, limit: number): Promise<Candidate[]>;
-  /** Notes a walk; with `done`, the commit now processed under `rules`. */
-  markWalked(name: string, done: string | undefined, rules: number, at: string): Promise<void>;
+  pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]>;
+  /**
+   * Notes a walk; with `done`, the commit now processed under `rules`. A failed walk (nothing
+   * settled) adds one to the repo's fails; any other resets them.
+   */
+  markWalked(name: string, done: string | undefined, rules: number, at: string, failed?: boolean): Promise<void>;
   /** Forgets a repo, unless it is a seed. */
   removeCandidate(name: string): Promise<void>;
   getCrawlState(key: string): Promise<CrawlState | null>;

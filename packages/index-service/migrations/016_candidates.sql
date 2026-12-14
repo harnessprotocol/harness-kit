@@ -13,7 +13,10 @@ CREATE TABLE IF NOT EXISTS candidates (
   rules integer,
   discovered_at timestamptz NOT NULL,
   checked_at timestamptz,
-  walked_at timestamptz
+  walked_at timestamptz,
+  -- Walks in a row that settled nothing (gone, empty, timed out, errored). Each puts the repo
+  -- off for FAIL_BACKOFF more, so a repo that always fails cannot hold the front of the walk.
+  fails integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS candidates_checked_idx ON candidates (checked_at NULLS FIRST, seq);
 CREATE INDEX IF NOT EXISTS candidates_walk_idx ON candidates (stars DESC NULLS LAST, walked_at NULLS FIRST, seq);

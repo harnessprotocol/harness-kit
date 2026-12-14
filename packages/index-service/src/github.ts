@@ -319,8 +319,8 @@ export class GitHubClient implements GitHubApi {
     names.forEach((n, i) => {
       const r = b.data![`r${i}`];
       if (r === null || r === undefined) {
-        // Missing without an error for it: unknown, not gone. Left out, so it is walked as before.
-        if (r === null) out.set(n, null);
+        // Null for gone, renamed, blocked or failed alike: the walk asks GitHub per repo and decides.
+        out.set(n, null);
         return;
       }
       const oid = r.defaultBranchRef?.target?.oid;

@@ -41,6 +41,8 @@ export const MAX_REPO_ITEMS = 500;
 export const MAX_PER_OWNER_RUN = 20;
 /** Most pending repos read for one run's walk, most stars first. */
 export const PENDING_LIMIT = 5000;
+/** How much longer a repo waits after each walk in a row that settled nothing. */
+export const FAIL_BACKOFF_MS = 6 * 3600_000;
 /** Most of a run spent on the batched repo check before walking. */
 export const REFRESH_SHARE_MS = 10 * 60_000;
 const NOINDEX_FILE = ".harness-noindex";
@@ -260,8 +262,8 @@ class Crawler {
       try {
         results = await ask(names);
       } catch (e) {
-        if (!(e instanceof RateLimited)) throw e;
-        this.count("rate-limit:graphql");
+        // The check only saves requests: when it fails, the walk falls back to asking per repo.
+        this.count(e instanceof RateLimited ? "rate-limit:graphql" : "error:graphql");
         return;
       }
       // A name the answer left out is noted as checked with nothing known, so it is walked.
@@ -278,7 +280,7 @@ class Crawler {
         if (this.deadlineHit()) throw new Stop("deadline");
         const result = await this.processRepo(name);
         const done = result === "unchanged" ? this.heads.get(name.toLowerCase()) : result;
-        await this.repo.markWalked(name, done, CRAWL_RULES, this.at());
+        await this.repo.markWalked(name, done, CRAWL_RULES, this.at(), result === undefined);
       } catch (e) {
         if (e instanceof Stop) throw e;
         // One repo's failure (a rejected write, a bug on hostile input) must not stall the crawl:
@@ -293,7 +295,7 @@ class Crawler {
   async walkRepos(refreshEnd: number): Promise<void> {
     await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
     await this.refresh(refreshEnd);
-    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, PENDING_LIMIT)) {
+    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS)) {
       if (c.head !== undefined) this.heads.set(c.name.toLowerCase(), c.head);
       this.enqueue(c.name);
     }

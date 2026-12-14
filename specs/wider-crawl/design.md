@@ -89,7 +89,7 @@ Each step is its own PR.
 
 1. Sign job fix.
 2. Client pacing and waiting; each run keeps its last 15 minutes for search, so re-checks cannot crowd it out. Waits end by the phase's end and within half a repo's time limit.
-3. Candidates table, GraphQL refresh, priority fetch. Built as: walk a repo when its checked head differs from the commit last processed, its crawl rules are old, or its etag was cleared (so every existing forced re-read still works); a repo unchanged since the check costs no request. Fetch still uses the existing per-repo path (head, metadata, archive); using the check's metadata to skip those calls is left for later.
+3. Candidates table, GraphQL refresh, priority fetch. Built as: walk a repo when its checked head differs from the commit last processed, its crawl rules are old, or its etag was cleared (so every existing forced re-read still works); a repo unchanged since the check costs no request. Fetch still uses the existing per-repo path (head, metadata, archive); using the check's metadata to skip those calls is left for later. A repo whose walk settles nothing (gone, empty, timed out) waits 6 hours longer after each such walk, so it cannot hold the front of the queue. The check covers about 100 repos a call within a 10-minute share; past roughly 50k repos a push may be seen only every few runs.
 4. Sweep and cost gate.
 5. Two-hourly schedules in the infrastructure repo, after approval.
 
