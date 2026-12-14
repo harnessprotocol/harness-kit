@@ -195,6 +195,17 @@ class Crawler {
     return this.runOver() || (this.phaseEnd !== undefined && this.deps.now().getTime() >= this.phaseEnd);
   }
 
+  /**
+   * Rate-limit waits end by the run's end, the current phase's end and `itemEnd`, so a wait
+   * never eats the search share or outlives a repo's time limit (it stops the walk instead).
+   */
+  capWaits(itemEnd?: number): void {
+    const ends = [this.started + this.deps.deadlineMs];
+    if (this.phaseEnd !== undefined) ends.push(this.phaseEnd);
+    if (itemEnd !== undefined) ends.push(itemEnd);
+    this.deps.github.limitWaits?.(Math.min(...ends));
+  }
+
   runOver(): boolean {
     return this.deps.now().getTime() - this.started >= this.deps.deadlineMs || this.deps.signal?.aborted === true;
   }
@@ -440,7 +451,14 @@ class Crawler {
       this.report.reposChanged++;
       const commit = head.commit;
       try {
-        fetched = await withDeadline(this.deps.itemTimeoutMs ?? ITEM_TIMEOUT_MS, this.deps.signal, (signal) => this.fetchRepo(name, commit, signal));
+        const itemMs = this.deps.itemTimeoutMs ?? ITEM_TIMEOUT_MS;
+        // A wait must end well inside the item limit, or the timeout would orphan the sleeping request.
+        this.capWaits(this.deps.now().getTime() + itemMs / 2);
+        try {
+          fetched = await withDeadline(itemMs, this.deps.signal, (signal) => this.fetchRepo(name, commit, signal));
+        } finally {
+          this.capWaits();
+        }
       } catch (e) {
         if (e instanceof ItemTimeout) fetched = { ok: false, reason: "cap:timeout", retry: true };
         else if (e instanceof RateLimited || e instanceof Stop) throw e;
@@ -745,6 +763,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     const share = Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
     crawler.phaseEnd = started + deps.deadlineMs - share;
   }
+  crawler.capWaits();
   try {
     await crawler.walkRepos();
   } catch (e) {
@@ -754,6 +773,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     // Otherwise the walk used its share; the rest of the queue waits for the next run.
   }
   crawler.phaseEnd = undefined;
+  crawler.capWaits();
   crawler.queue.length = crawler.next;
   if (!stopped) {
     try {

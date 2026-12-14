@@ -236,6 +236,15 @@ describe("GitHubClient", () => {
       expect(slept).toEqual([]);
     });
 
+    it("does not wait past a limit the caller sets, and starts counting again after giving up", async () => {
+      const { c, slept } = client([refused(), refused(), ok]);
+      c.limitWaits(1_000_000 + 30_000);
+      await expect(c.headCommit("o/r")).rejects.toBeInstanceOf(RateLimited);
+      c.limitWaits(undefined);
+      expect(await c.headCommit("o/r")).toMatchObject({ status: "changed" });
+      expect(slept).toEqual([60_000]);
+    });
+
     it("without a deadline, a refusal throws at once", async () => {
       const { c, slept } = client([refused(), ok], { waitUntil: undefined });
       await expect(c.headCommit("o/r")).rejects.toBeInstanceOf(RateLimited);

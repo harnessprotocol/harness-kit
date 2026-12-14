@@ -68,6 +68,8 @@ export interface GitHubApi {
   hasFile(repo: string, commit: string, path: string): Promise<boolean>;
   searchCode(query: string, page: number): Promise<string[]>;
   callsUsed(): number;
+  /** Rate-limit waits must end by `until` (epoch ms) as well; undefined lifts it. */
+  limitWaits?(until: number | undefined): void;
 }
 
 export class GitHubClient implements GitHubApi {
@@ -84,6 +86,7 @@ export class GitHubClient implements GitHubApi {
   #resetAt: string;
   readonly #refusals: Record<Quota, number> = { core: 0, search: 0 };
   #lastSearch = -Infinity;
+  #limit: number | undefined;
 
   /**
    * `waitUntil` (epoch ms): a refusal whose wait ends by then is waited out and the request
@@ -116,6 +119,10 @@ export class GitHubClient implements GitHubApi {
     return this.#used;
   }
 
+  limitWaits(until: number | undefined): void {
+    this.#limit = until;
+  }
+
   async #call(path: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
     const quota: Quota = path.startsWith("/search/") ? "search" : "core";
     for (;;) {
@@ -136,7 +143,9 @@ export class GitHubClient implements GitHubApi {
       const strikes = ++this.#refusals[quota];
       const wait = Math.max(refused.waitMs, BASE_WAIT_MS * 2 ** (strikes - 1));
       this.#resetAt = refused.resetAt ?? new Date(this.#now() + wait).toISOString();
-      if (this.#waitUntil === undefined || strikes >= MAX_REFUSALS || this.#now() + wait > this.#waitUntil) {
+      const end = this.#now() + wait;
+      if (this.#waitUntil === undefined || strikes >= MAX_REFUSALS || end > this.#waitUntil || (this.#limit !== undefined && end > this.#limit)) {
+        this.#refusals[quota] = 0;
         throw new RateLimited(this.#resetAt);
       }
       await this.#sleep(wait);

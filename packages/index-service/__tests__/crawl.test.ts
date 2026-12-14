@@ -60,6 +60,11 @@ class FakeGitHub implements GitHubApi {
   coreCalls = 0;
   /** Called on each archive download, e.g. to move a test clock. */
   onArchive?: () => void;
+  /** Every wait limit the crawler set, in order. */
+  waitLimits: Array<number | undefined> = [];
+  limitWaits(until: number | undefined): void {
+    this.waitLimits.push(until);
+  }
   search = new Map<string, string[][]>();
   constructor(public repos: Record<string, FakeRepo>) {}
 
@@ -899,9 +904,18 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } },
     });
     gh.search.set("q", [["s/t"]]);
-    gh.onArchive = () => (clock += 300);
-    const opts = { seeds: ["o/a", "o/b", "o/c"], searchQueries: ["q"], deadlineMs: 1000, searchShareMs: 400 };
+    const limitsAtArchive: Array<number | undefined> = [];
+    gh.onArchive = () => {
+      limitsAtArchive.push(gh.waitLimits.at(-1));
+      clock += 300;
+    };
+    const start = clock;
+    const opts = { seeds: ["o/a", "o/b", "o/c"], searchQueries: ["q"], deadlineMs: 1000, searchShareMs: 400, itemTimeoutMs: 100 };
     const report = await crawl(deps(gh, opts));
+    // Waits end by the walk's share while walking, by half the item limit inside a repo, and by the run's end once searching.
+    expect(gh.waitLimits[0]).toBe(start + 600);
+    expect(limitsAtArchive.slice(0, 2)).toEqual([start + 50, start + 300 + 50]);
+    expect(gh.waitLimits).toContain(start + 1000);
     expect(report.stoppedEarly).toBeUndefined();
     expect(await repo.getItem("gh:s/t")).not.toBeNull();
     expect(gh.calls.some((c) => c.includes("o/c"))).toBe(false);

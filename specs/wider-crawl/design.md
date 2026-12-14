@@ -88,7 +88,7 @@ Code search does not see everything: it reads default branches and small files, 
 Each step is its own PR.
 
 1. Sign job fix.
-2. Client pacing and waiting; search before repo re-checks.
+2. Client pacing and waiting; each run keeps its last 15 minutes for search, so re-checks cannot crowd it out. Waits end by the phase's end and within half a repo's time limit.
 3. Candidates table, GraphQL refresh, priority fetch.
 4. Sweep and cost gate.
 5. Two-hourly schedules in the infrastructure repo, after approval.
