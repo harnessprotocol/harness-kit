@@ -97,6 +97,7 @@ describe("factsView", () => {
     expect(factsView(record({ context: { startTokens: -1, useTokens: "9" }, access: { shell: "safe", envNames: ["OK_NAME", "<b>"] } }))).toEqual({
       context: { startTokens: null, useTokens: null, mcp: false },
       access: { shell: "unknown", network: "unknown", files: "unknown", env: "unknown", envNames: ["OK_NAME"] },
+      contents: null,
     });
   });
 });

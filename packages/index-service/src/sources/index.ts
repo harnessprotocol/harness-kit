@@ -2,6 +2,7 @@ import type { ExtractedFile } from "../archive.js";
 import type { DiscoveredItem } from "./common.js";
 import { findFragments } from "./fragments.js";
 import { readMarketplace } from "./marketplace.js";
+import { findPlugins } from "./plugins.js";
 import { findSkills, manifestPluginDirs } from "./skills.js";
 
 export type { DiscoveredItem } from "./common.js";
@@ -35,7 +36,9 @@ export function findItemsInRepo(repo: string, files: ExtractedFile[]): RepoFindi
     out.referencedRepos.push(...mp.referencedRepos);
     out.errors.push(...mp.errors);
   }
-  const pluginDirs = [...(mp?.pluginDirs ?? []), ...(run("plugins", () => manifestPluginDirs(files)) ?? [])];
+  const manifestDirs = run("plugins", () => manifestPluginDirs(files)) ?? [];
+  out.items.push(...(run("plugin-items", () => findPlugins(repo, files, manifestDirs, mp?.pluginDirs ?? [])) ?? []));
+  const pluginDirs = [...(mp?.pluginDirs ?? []), ...manifestDirs];
   const skills = run("skills", () => findSkills(repo, files, pluginDirs));
   if (skills) {
     out.items.push(...skills.items);

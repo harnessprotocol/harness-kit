@@ -1,25 +1,7 @@
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
-import type {
-  BlockEntry,
-  CrawlState,
-  FlagName,
-  Flags,
-  IndexEvent,
-  Item,
-  ItemStatus,
-  ScanJob,
-  ScanRecord,
-  ScanSummary,
-  SearchQuery,
-  SignableVersion,
-  TagCountQuery,
-  SignatureKind,
-  StoredSignature,
-  Version,
-  ItemKind,
-} from "./types.js";
+import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -55,6 +37,12 @@ function statesScan(payload: unknown, scan: ScanRecord): boolean {
     p.totalFiles === scan.report.total_files
   );
 }
+
+/** True when `contents` counts `type` above zero, as the Postgres query decides it: numbers only. */
+const holds = (contents: Record<string, unknown> | undefined, type: ContentFilter): boolean => {
+  const count = contents?.[type];
+  return typeof count === "number" && count > 0;
+};
 
 export class MemoryIndexRepository implements IndexRepository {
   private readonly staleClaimMs: number;
@@ -145,6 +133,10 @@ export class MemoryIndexRepository implements IndexRepository {
       if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
       if (q.tag !== undefined && !item.tags?.includes(q.tag)) continue;
       if (q.idScope === undefined && this.marks.get(item.id)?.copyOf !== undefined) continue;
+      if (q.contains !== undefined) {
+        const contents = item.kind === "plugin" ? await this.currentContents(item.id) : undefined;
+        if (!holds(contents, q.contains)) continue;
+      }
       if (queryTokens.length > 0) {
         const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
@@ -168,6 +160,27 @@ export class MemoryIndexRepository implements IndexRepository {
       items: scored.slice(q.offset, q.offset + q.limit).map((s) => this.marked(s.item)),
       total: scored.length,
     };
+  }
+
+  private async currentContents(itemId: string): Promise<Record<string, unknown> | undefined> {
+    const digest = await this.currentDigest(itemId);
+    const scan = digest === null ? null : await this.getScan(itemId, digest);
+    const contents = (scan?.report as { facts?: { contents?: unknown } } | undefined)?.facts?.contents;
+    return contents && typeof contents === "object" ? (contents as Record<string, unknown>) : undefined;
+  }
+
+  async contentCounts(q: { idScope?: string }): Promise<ContentCounts> {
+    const counts = Object.fromEntries(CONTENT_FILTERS.map((f) => [f, 0])) as ContentCounts["counts"];
+    let unchecked = 0;
+    for (const item of this.items.values()) {
+      if (item.status !== "active" || item.kind !== "plugin") continue;
+      if (q.idScope !== undefined && item.id !== q.idScope && !item.id.startsWith(`${q.idScope}/`)) continue;
+      if (q.idScope === undefined && this.marks.get(item.id)?.copyOf !== undefined) continue;
+      const contents = await this.currentContents(item.id);
+      if (!contents) unchecked++;
+      else for (const f of CONTENT_FILTERS) if (holds(contents, f)) counts[f]++;
+    }
+    return { counts, unchecked };
   }
 
   async markCopies(): Promise<number> {

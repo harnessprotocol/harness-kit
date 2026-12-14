@@ -1,22 +1,4 @@
-import type {
-  BlockEntry,
-  CrawlState,
-  FlagName,
-  Flags,
-  IndexEvent,
-  Item,
-  ItemStatus,
-  ScanJob,
-  ScanRecord,
-  ScanSummary,
-  SearchQuery,
-  TagCountQuery,
-  SignableVersion,
-  SignatureKind,
-  StoredSignature,
-  Version,
-  ItemKind,
-} from "./types.js";
+import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignableVersion, SignatureKind, StoredSignature, Version, ItemKind, ContentCounts } from "./types.js";
 
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
@@ -25,6 +7,8 @@ export interface IndexRepository {
   searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }>;
   /** Active items per topic tag, tags with none left out. */
   tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>>;
+  /** Over listed plugins, copies hidden as in search. */
+  contentCounts(q: { idScope?: string }): Promise<ContentCounts>;
   /** Active items per kind, kinds with none left out. */
   kindCounts(q: { idScope?: string }): Promise<Partial<Record<ItemKind, number>>>;
   /** When the newest event was written, or null with none: the index's last change. */

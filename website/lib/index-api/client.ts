@@ -2,6 +2,8 @@
 // third-party text: render it as text, never as HTML, and link only to GitHub.
 import { isCommit, isRepo, marketplaceNameFor, mcpInstall, pathFromId, planFromIndex, pluginInstall, skillInstall } from './install';
 import type { InstallPlan } from './install';
+import { readContentCounts } from './contents';
+import type { ContentCounts } from './contents';
 
 export const API_URL = process.env.NEXT_PUBLIC_INDEX_API_URL ?? 'https://index-api-4w223y4jzq-uc.a.run.app';
 const REGISTRY_URL = 'https://registry.modelcontextprotocol.io';
@@ -60,6 +62,8 @@ type Access = 'found' | 'none-found' | 'unknown';
 export interface ItemFacts {
   context: { startTokens: number | null; useTokens: number | null; mcp: boolean };
   access: { shell: Access; network: Access; files: Access; env: Access; envNames: string[] };
+  /** Absent or null for a version scanned before contents were recorded. Read with `inside`. */
+  contents?: unknown;
 }
 
 export interface IndexDetail {
@@ -102,13 +106,14 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function searchItems(
-  params: { q?: string; kind?: string; tag?: string; sort?: SortKey; offset: number },
+  params: { q?: string; kind?: string; tag?: string; contains?: string; sort?: SortKey; offset: number },
   signal?: AbortSignal,
 ) {
   const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(params.offset) });
   if (params.q) qs.set('q', params.q);
   if (params.kind) qs.set('kind', params.kind);
   if (params.tag) qs.set('tag', params.tag);
+  if (params.contains) qs.set('contains', params.contains);
   if (params.sort && params.sort !== 'popular') qs.set('sort', params.sort);
   return getJson<{ items: IndexItem[]; total: number }>(`${API_URL}/api/v1/items?${qs}`, signal);
 }
@@ -126,6 +131,18 @@ export async function getTags(kind: string | undefined, signal?: AbortSignal): P
     );
   } catch {
     return null;
+  }
+}
+
+/**
+ * Plugin counts per content filter. 'unsupported' from an API that predates them (which would
+ * also ignore the filter); null when it does not answer.
+ */
+export async function getContentCounts(signal?: AbortSignal): Promise<ContentCounts | 'unsupported' | null> {
+  try {
+    return readContentCounts(await getJson<unknown>(`${API_URL}/api/v1/contents`, signal));
+  } catch (error) {
+    return error instanceof Error && error.message === '404' ? 'unsupported' : null;
   }
 }
 
@@ -272,8 +289,10 @@ export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Pr
   if (item.kind === 'plugin' && isRepo(item.repo)) {
     const candidates: Array<[string, string]> = [[item.repo, isCommit(commit) ? commit : 'HEAD']];
     for (const repo of listedBy(item).slice(0, 3)) candidates.push([repo, 'HEAD']);
+    const path = pathFromId(item.id, item.repo);
+    if (path === null) return null;
     for (const [repo, ref] of candidates) {
-      const name = marketplaceNameFor(await readMarketplace(repo, ref, signal), item.name);
+      const name = marketplaceNameFor(await readMarketplace(repo, ref, signal), item.name, repo, { repo: item.repo, path });
       if (name) return pluginInstall(item.name, repo, name);
     }
     return null;

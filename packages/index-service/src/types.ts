@@ -116,6 +116,8 @@ export interface SearchQuery {
   idScope?: string;
   /** One topic tag from TOPICS. */
   tag?: string;
+  /** Only plugins whose current version holds this. */
+  contains?: ContentFilter;
   /** popular (default): name match, stars, recent activity. new: first seen. recent: last activity. */
   sort?: SearchSort;
   limit: number;
@@ -123,6 +125,17 @@ export interface SearchQuery {
 }
 
 export type SearchSort = "popular" | "new" | "recent";
+
+/** The plugin contents search can filter on: the ones with no listing of their own. */
+export const CONTENT_FILTERS = ["mods", "commands", "agents", "hooks"] as const;
+export type ContentFilter = (typeof CONTENT_FILTERS)[number];
+
+export interface ContentCounts {
+  /** Listed plugins holding each. */
+  counts: Record<ContentFilter, number>;
+  /** Listed plugins whose current version has no recorded contents. */
+  unchecked: number;
+}
 
 export interface TagCountQuery {
   kind?: ItemKind;

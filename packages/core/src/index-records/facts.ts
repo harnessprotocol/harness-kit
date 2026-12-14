@@ -2,6 +2,7 @@
 // from the archived files at scan time (specs/marketplace-kit/design.md). Files are untrusted:
 // nothing is executed, and every pattern is linear.
 import type { ExtractedFile } from "./archive.js";
+import { pluginContents, type Contents } from "./contents.js";
 
 export type Access = "found" | "none-found" | "unknown";
 
@@ -15,6 +16,8 @@ export interface ItemFacts {
     mcp: boolean;
   };
   access: { shell: Access; network: Access; files: Access; env: Access; envNames: string[] };
+  /** Null when served from a scan made before contents were recorded. */
+  contents: Contents | null;
 }
 
 const MAX_ENV_NAMES = 20;
@@ -158,6 +161,7 @@ export function itemFacts(files: ExtractedFile[]): ItemFacts {
   }, 0);
 
   return {
+    contents: pluginContents(files),
     context: {
       // No frontmatter means nothing to measure, which is not the same as costing nothing.
       startTokens: announced ? tokens(announced) : null,

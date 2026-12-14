@@ -1,6 +1,6 @@
 // Public shapes of the read API. Everything stored is treated as untrusted text: strings are
 // clamped, unknown fields are dropped, and the scanner's code_snippet and error never leave.
-import type { Access, ItemFacts } from "../facts.js";
+import { CONTENT_TYPES, type Access, type Contents, type ItemFacts } from "../facts.js";
 import { licenseAllowsExcerpt } from "../licenses.js";
 import { TOPIC_TAGS } from "../topics.js";
 import { scanStatusOf } from "../signing.js";
@@ -148,9 +148,15 @@ const ACCESS: readonly string[] = ["found", "none-found", "unknown"];
 const access = (value: unknown): Access => (typeof value === "string" && ACCESS.includes(value) ? (value as Access) : "unknown");
 const estimate = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
 
+/** Stored contents, each count checked; null for a version scanned before they were recorded. */
+function contentsView(stored: Record<string, unknown> | undefined): Contents | null {
+  if (!stored || typeof stored !== "object") return null;
+  return Object.fromEntries(CONTENT_TYPES.map((t) => [t, estimate(stored[t])])) as unknown as Contents;
+}
+
 /** The stored facts of a version, or null for one scanned before they were recorded. */
 export function factsView(record: ScanRecord | null): ItemFacts | null {
-  const facts = (record?.report as { facts?: { context?: Record<string, unknown>; access?: Record<string, unknown> } } | undefined)?.facts;
+  const facts = (record?.report as { facts?: { context?: Record<string, unknown>; access?: Record<string, unknown>; contents?: Record<string, unknown> } } | undefined)?.facts;
   if (!facts?.context || !facts.access) return null;
   const names = Array.isArray(facts.access.envNames) ? facts.access.envNames : [];
   return {
@@ -166,6 +172,7 @@ export function factsView(record: ScanRecord | null): ItemFacts | null {
       env: access(facts.access.env),
       envNames: names.filter((n): n is string => typeof n === "string" && /^[A-Z_][A-Z0-9_]{1,63}$/.test(n)).slice(0, 20),
     },
+    contents: contentsView(facts.contents),
   };
 }
 

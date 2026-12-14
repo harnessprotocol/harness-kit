@@ -19,6 +19,8 @@ export interface RepoState {
   locations: Record<string, Location>;
   /** The GitHub repo these locations came from. A different one under the same name is a new repo. */
   identity?: RepoIdentity;
+  /** CRAWL_RULES the repo was last read under. */
+  rules?: number;
   /** When the repo was first found gone, cleared when it answers again. */
   goneSince?: string;
 }

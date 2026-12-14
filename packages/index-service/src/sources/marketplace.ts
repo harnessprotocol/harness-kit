@@ -41,7 +41,8 @@ function githubRepoFromUrl(url: string): string | undefined {
 
 type Resolved =
   | { type: "local"; path: string }
-  | { type: "repo"; repo: string }
+  /** `path` is the folder inside that repo ("" for its root). */
+  | { type: "repo"; repo: string; path: string }
   | { type: "error"; error: "invalid-source" | "unsupported-source" };
 
 function resolveSource(source: unknown): Resolved {
@@ -53,14 +54,25 @@ function resolveSource(source: unknown): Resolved {
     const s = source as Record<string, unknown>;
     if (s.source === "github") {
       const repo = str(s.repo);
-      return repo && REPO_RE.test(repo) ? { type: "repo", repo } : { type: "error", error: "invalid-source" };
+      return repo && REPO_RE.test(repo) ? { type: "repo", repo, path: "" } : { type: "error", error: "invalid-source" };
     }
     if (s.source === "url") {
       const url = str(s.url);
       if (!url) return { type: "error", error: "invalid-source" };
       const repo = githubRepoFromUrl(url);
       if (!repo) return { type: "error", error: "unsupported-source" };
-      return REPO_RE.test(repo) ? { type: "repo", repo } : { type: "error", error: "invalid-source" };
+      return REPO_RE.test(repo) ? { type: "repo", repo, path: "" } : { type: "error", error: "invalid-source" };
+    }
+    if (s.source === "git-subdir") {
+      // `url` is a GitHub address or the owner/repo shorthand.
+      // A trailing .git on the shorthand is a clone address, not part of the name.
+      const url = str(s.url)?.replace(/^([^/:]+\/[^/:]+)\.git$/i, "$1");
+      const folder = str(s.path);
+      const path = folder === undefined ? undefined : safeRelativePath(folder);
+      if (!url || path === undefined) return { type: "error", error: "invalid-source" };
+      const repo = REPO_RE.test(url) ? url : githubRepoFromUrl(url);
+      if (!repo) return { type: "error", error: "unsupported-source" };
+      return REPO_RE.test(repo) ? { type: "repo", repo, path } : { type: "error", error: "invalid-source" };
     }
     return { type: "error", error: "unsupported-source" };
   }
@@ -101,11 +113,13 @@ export function readMarketplace(repo: string, files: ExtractedFile[]): Marketpla
       result.errors.push(`invalid-plugin:${index}`);
       return;
     }
-    const resolved = resolveSource(e.source);
+    let resolved = resolveSource(e.source);
+    // An entry may name its own repo by address: that is a folder here, not another repo to crawl.
+    if (resolved.type === "repo" && resolved.repo.toLowerCase() === repo.toLowerCase()) resolved = { type: "local", path: resolved.path };
     if (resolved.type === "error") {
       result.errors.push(`${resolved.error}:${name}`);
     } else if (resolved.type === "repo") {
-      if (resolved.repo !== repo && !seenRepos.has(resolved.repo)) {
+      if (!seenRepos.has(resolved.repo)) {
         seenRepos.add(resolved.repo);
         if (result.referencedRepos.length < MAX_REFERENCES) result.referencedRepos.push(resolved.repo);
         else if (!overReferences) {

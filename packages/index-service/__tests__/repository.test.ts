@@ -499,6 +499,38 @@ for (const harness of harnesses) {
         expect((await repo.listUnsignedVersions("k1")).map((s) => s.item.id).sort()).toEqual(["gh:acme/one", "gh:acme/two"]);
       });
     });
+
+    it("F-5, F-6, F-7: filters and counts plugins by their current version's contents", async () => {
+      const add = async (name: string, contents: Record<string, unknown> | undefined, extra: Partial<Item> = {}) => {
+        const it = item(name, 1, { kind: "plugin", ...extra });
+        await repo.upsertItem(it);
+        await repo.addVersion(version(it.id, DIGEST_A));
+        const report = { scan_status: "passed", ...(contents ? { facts: { contents } } : {}) };
+        await repo.putScan({ itemId: it.id, digest: DIGEST_A, report: report as never, label: "No findings" });
+      };
+      await add("mod", { mods: 1, hooks: 2, agents: 0, commands: null });
+      await add("agent", { mods: 0, hooks: 0, agents: 3, commands: "7" });
+      await add("unchecked", undefined);
+      await add("skillful", { mods: 1 }, { kind: "skill" });
+
+      const ids = async (contains: "mods" | "hooks" | "agents" | "commands") =>
+        (await repo.searchItems({ contains, limit: 10, offset: 0 })).items.map((i) => i.name);
+      expect(await ids("mods")).toEqual(["mod"]);
+      expect(await ids("agents")).toEqual(["agent"]);
+      expect(await ids("commands")).toEqual([]);
+      expect(await repo.contentCounts({})).toEqual({ counts: { mods: 1, commands: 0, agents: 1, hooks: 1 }, unchecked: 1 });
+      expect(await repo.contentCounts({ idScope: "gh:acme/agent" })).toEqual({ counts: { mods: 0, commands: 0, agents: 1, hooks: 0 }, unchecked: 0 });
+
+      // A newer version that has no scan yet makes the plugin unchecked again.
+      await repo.addVersion(version("gh:acme/mod", DIGEST_B));
+      expect(await ids("mods")).toEqual([]);
+      expect((await repo.contentCounts({})).unchecked).toBe(2);
+    });
+
+    it("F-14: an unfiltered search still returns every listed item", async () => {
+      await repo.upsertItem(item("plain", 1, { kind: "plugin" }));
+      expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(1);
+    });
   });
 }
 
@@ -692,6 +724,33 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
 describe("migration 011", () => {
   it("fills copies with exactly the query the crawl runs", () => {
     expect(readFileSync(new URL("../migrations/011_copies.sql", import.meta.url), "utf8")).toContain(MARK_COPIES_SQL);
+  });
+});
+
+describe("migration 015", () => {
+  it.skipIf(!databaseUrl)("F-5: queues the current version of plugins without contents, and nothing else", async () => {
+    const repo = PostgresIndexRepository.fromConnectionString(databaseUrl!);
+    try {
+      await applyMigrations(repo.pool);
+      await repo.pool.query("TRUNCATE items, versions, scans, scan_queue, events RESTART IDENTITY CASCADE");
+      const add = async (name: string, kind: Item["kind"], contents?: object) => {
+        const it = item(name, 1, { kind });
+        await repo.upsertItem(it);
+        for (const digest of [DIGEST_A, DIGEST_B]) {
+          await repo.addVersion(version(it.id, digest));
+          const report = { scan_status: "passed", ...(contents ? { facts: { contents } } : {}) };
+          await repo.putScan({ itemId: it.id, digest, report: report as never, label: "No findings" });
+        }
+      };
+      await add("old", "plugin");
+      await add("done", "plugin", { mods: 0 });
+      await add("skill", "skill");
+      await repo.pool.query(readFileSync(new URL("../migrations/015_plugin_contents.sql", import.meta.url), "utf8"));
+      const queued = await repo.pool.query("SELECT item_id, digest FROM scan_queue");
+      expect(queued.rows).toEqual([{ item_id: "gh:acme/old", digest: DIGEST_B }]);
+    } finally {
+      await repo.pool.end();
+    }
   });
 });
 

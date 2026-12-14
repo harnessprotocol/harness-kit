@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
+import { inside, runsNothing } from '@/lib/index-api/contents';
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
 import { capabilitiesFrom } from '@/lib/index-api/install';
@@ -114,6 +115,8 @@ export function IndexItemDetail() {
   }
 
   const { item, current, blocked, signed, latest, scan } = detail.value;
+  // Hooks, mods and servers run on their own, whatever the scan's patterns matched.
+  const textOnly = item.kind !== 'plugin' || runsNothing(detail.value.facts?.contents);
   const gh = repoUrl(item.repo);
   const stars = formatStars(item.stars);
   const caps = capabilitiesFrom(scan?.findings.map((f) => f.category) ?? []);
@@ -278,7 +281,9 @@ export function IndexItemDetail() {
                 ))}
               </div>
             ) : (
-              <p className="mb-3 text-sm text-fd-muted-foreground">Instructions and text only. The scan found no file, shell or network access.</p>
+              <p className="mb-3 text-sm text-fd-muted-foreground">
+                {textOnly ? 'Instructions and text only. ' : ''}The scan found no file, shell or network access.
+              </p>
             )}
             {current && scan !== null && (
               <p className="mb-1.5 text-[13px] text-fd-muted-foreground">
@@ -296,6 +301,8 @@ export function IndexItemDetail() {
               <a href={`${API_URL}/api/v1/blocklist`} target="_blank" rel="noreferrer">Blocklist</a>
             </p>
           </section>
+
+          {item.kind === 'plugin' && <WhatsInside contents={detail.value.facts?.contents} />}
 
           <section aria-labelledby="det-h" className={panel} style={panelStyle}>
             <h2 id="det-h" className="mb-3 text-[15px] font-semibold text-fd-foreground">Details</h2>
@@ -422,5 +429,34 @@ function InstallBody({ plan, blocked, gh }: { plan: Load<InstallPlan | null>; bl
         Installs from the author&apos;s source, not from harness-kit. Read what you install.
       </p>
     </>
+  );
+}
+
+function WhatsInside({ contents }: { contents: unknown }) {
+  const held = inside(contents);
+  return (
+    <section aria-labelledby="inside-h" className={panel} style={panelStyle}>
+      <h2 id="inside-h" className="mb-3 text-[15px] font-semibold text-fd-foreground">What&rsquo;s inside</h2>
+      {held === null ? (
+        <p className="text-sm text-fd-muted-foreground">Not checked yet.</p>
+      ) : (
+        <>
+          {held.found.length > 0 ? (
+            <dl className="grid grid-cols-2 gap-y-2.5 text-sm">
+              {held.found.map((f) => (
+                <Fragment key={f.type}>
+                  <dt className="text-fd-muted-foreground">{f.label}</dt>
+                  <dd className="text-right text-fd-foreground">{f.count.toLocaleString()}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          ) : (
+            <p className="text-sm text-fd-muted-foreground">No skills, commands, agents, hooks, mods or MCP servers found in the plugin&rsquo;s files.</p>
+          )}
+          {held.unread.length > 0 && <p className="mt-3 text-[13px] text-fd-muted-foreground">Could not be read: {held.unread.join(', ')}.</p>}
+          {held.mod && <p className="mt-3 text-[13px] text-fd-muted-foreground">A mod runs its own code inside Claude Code, and works only there.</p>}
+        </>
+      )}
+    </section>
   );
 }
