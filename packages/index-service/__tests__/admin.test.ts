@@ -41,6 +41,17 @@ describe("admin delist", () => {
     ]);
   });
 
+  it("delisting the listed copy lists another at once", async () => {
+    const repo = await setup();
+    await repo.upsertItem({ ...(await repo.getItem("gh:acme/pdf"))!, id: "gh:acme/pdf-copy", stars: 0 });
+    for (const id of ["gh:acme/pdf", "gh:acme/pdf-copy"]) {
+      await repo.addVersion({ itemId: id, digest: "e".repeat(64), installedDigest: "e".repeat(64), files: 1, indexedAt: NOW.toISOString() });
+    }
+    await repo.markCopies();
+    await run(["delist", "gh:acme/pdf", "--reason", "malware"], repo);
+    expect((await repo.getItem("gh:acme/pdf-copy"))?.copyOf).toBeUndefined();
+  });
+
   it("delisting an already delisted item is a no-op that says so", async () => {
     const repo = await setup();
     await run(["delist", "gh:acme/pdf", "--reason", "malware"], repo);

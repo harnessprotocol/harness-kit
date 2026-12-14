@@ -42,6 +42,16 @@ export interface IndexRepository {
    * event, the most recent version by insertion. Null when the item has neither.
    */
   currentDigest(itemId: string): Promise<string | null>;
+  /**
+   * Recomputes which item of each set of identical installed files is listed. Searches and counts
+   * with no idScope leave the others out. Returns how many items changed.
+   */
+  markCopies(): Promise<number>;
+  /**
+   * The active items of the same kind whose current installed files are identical to this item's,
+   * itself included, listed one first. Empty when it has no version.
+   */
+  copiesOf(itemId: string, idScope?: string): Promise<Item[]>;
   /** Scan label and status of each listed item's current version. Items with no scan are left out. */
   currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]>;
   appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent>;

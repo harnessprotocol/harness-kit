@@ -20,6 +20,7 @@ export interface IndexItem {
   sourcesTotal?: number;
   stars?: number;
   firstSeen: string;
+  lastActivity?: string;
   license?: string;
   excerpt?: string;
   /** Topic tags. Absent from API versions before the tags migration. */
@@ -51,6 +52,13 @@ export interface ScanView {
 
 export type SortKey = 'popular' | 'new' | 'recent';
 
+type Access = 'found' | 'none-found' | 'unknown';
+
+export interface ItemFacts {
+  context: { startTokens: number | null; useTokens: number | null; mcp: boolean };
+  access: { shell: Access; network: Access; files: Access; env: Access; envNames: string[] };
+}
+
 export interface IndexDetail {
   item: IndexItem;
   /** Validated install facts, or null. Absent from API versions before the tags migration. */
@@ -60,6 +68,8 @@ export interface IndexDetail {
   signed: boolean;
   latest: { record: { signedAt?: string }; signature: string; keyId: string } | null;
   scan: ScanView | null;
+  /** Context cost and access. Null or absent for a version scanned before they were recorded. */
+  facts?: ItemFacts | null;
 }
 
 export interface IndexVersion {

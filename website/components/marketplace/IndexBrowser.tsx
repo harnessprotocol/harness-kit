@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
+import { SelectButton } from './tray';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
@@ -43,6 +44,11 @@ export function formatStars(n?: number): string | null {
   if (typeof n !== 'number' || n <= 0) return null;
   if (n < 1000) return String(n);
   return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+}
+
+/** Stars belong to the repository; an item below its root (gh:owner/repo/path) only shares them. */
+export function sharesRepoStars(id: string): boolean {
+  return id.startsWith('gh:') && id.split('/').length > 2;
 }
 
 function readUrl() {
@@ -417,6 +423,7 @@ function IndexCard({ item }: { item: IndexItem }) {
         <>
           <span className="min-w-0 truncate">{owner ? `by ${owner}` : 'MCP Registry'}</span>
           <span className="flex shrink-0 gap-4">
+            <SelectButton item={item} className="hover:text-fd-foreground" />
             <Link href={detailHref(item.id)} prefetch={false} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
               <span className="font-mono">&gt;_</span> Install
             </Link>
@@ -444,6 +451,7 @@ function IndexCard({ item }: { item: IndexItem }) {
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-sm font-medium text-fd-foreground" style={{ background: 'var(--bg-elevated)' }}>
               <Star />
               {stars}
+              {sharesRepoStars(item.id) && <span className="font-normal text-fd-muted-foreground">repo</span>}
             </span>
           )}
         </div>

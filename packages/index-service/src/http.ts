@@ -7,9 +7,10 @@ import type { ItemKind, SearchSort } from "./types.js";
 import { TOPIC_TAGS } from "./topics.js";
 import { readInstall } from "./install.js";
 import { isValidItemId, MAX_ID_LENGTH } from "./ids.js";
-import { currentView, scanView, summarize } from "./http/views.js";
+import { currentView, factsView, scanView, summarize } from "./http/views.js";
 import type { ItemSummary } from "./http/views.js";
 
+const MAX_ALIASES = 50;
 export const FIRST_PARTY_PREFIX = "gh:harnessprotocol/harness-kit";
 
 const KINDS: readonly string[] = ["plugin", "skill", "workflow", "mcp-server"];
@@ -166,16 +167,25 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const record = version ? await repo.getScan(id, version.digest) : null;
     const stored = version ? await repo.getSignature("version", `${id}|${version.digest}`, keyId) : null;
     const blocked = version ? blockedIn(await repo.blocklist(), id, version.digest) : false;
+    const { firstPartyOnly } = await repo.getFlags();
+    const copies = await repo.copiesOf(id, firstPartyOnly ? FIRST_PARTY_PREFIX : undefined);
+    const others = copies.filter((c) => c.id !== id);
     const summary: ItemSummary = summarize(item, record ? { label: record.label, status: String((record.report as { scan_status?: unknown })?.scan_status ?? "") } : undefined);
     return ok(
       {
         item: summary,
         current: version ? currentView(version) : null,
+        // Other listings of the same installed files; `canonical` is the one search results show.
+        // The stored mark spans the whole index; first-party-only mode may not show that item.
+        canonical: firstPartyOnly ? (copies[0]?.id ?? id) : (item.copyOf ?? id),
+        aliases: others.slice(0, MAX_ALIASES).map((c) => ({ id: c.id, ...(c.repo !== undefined ? { repo: c.repo } : {}), ...(c.stars !== undefined ? { stars: c.stars } : {}) })),
+        ...(others.length > MAX_ALIASES ? { aliasesTotal: others.length } : {}),
         blocked,
         install: readInstall(item.install) ?? null,
         signed: stored !== null,
         latest: stored ? { record: stored.payload, signature: stored.signature, keyId: stored.keyId } : null,
         scan: version ? scanView(record) : null,
+        facts: version ? factsView(record) : null,
       },
       300,
     );

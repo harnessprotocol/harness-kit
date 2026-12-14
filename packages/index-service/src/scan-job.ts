@@ -3,6 +3,7 @@ import type { SecurityReport } from "@harness-kit/shared";
 import { ArchiveFs } from "./archive-fs.js";
 import { DEFAULT_CAPS, extractArchive } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
+import { itemFacts } from "./facts.js";
 import type { IndexRepository } from "./repository.js";
 import type { ScanJob } from "./types.js";
 import { cleanDeep, cleanText } from "./text.js";
@@ -66,7 +67,9 @@ async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> 
   // manifest makes it a plugin, anything else is scanned as a skill folder.
   const kind = extracted.files.some((f) => f.path === MANIFEST) ? "plugin" : "skill";
   const fs = new ArchiveFs(extracted.files);
-  return scanDirectory({ dir: fs.root, fs, kind });
+  const report = await scanDirectory({ dir: fs.root, fs, kind });
+  // Stored beside the scan so comparing items needs no archive read (facts.ts).
+  return { ...report, facts: itemFacts(extracted.files) } as SecurityReport;
 }
 
 class JobTimeout extends Error {}

@@ -8,8 +8,9 @@ import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoU
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallPlan } from '@/lib/index-api/install';
-import { formatStars } from './IndexBrowser';
+import { formatStars, sharesRepoStars } from './IndexBrowser';
 import { ScanReport } from './ScanReport';
+import { SelectButton } from './tray';
 
 // One item from the index. All of it is third-party text: rendered as text (the README
 // excerpt as markdown with HTML and images dropped), linked only to GitHub and the index API.
@@ -219,6 +220,7 @@ export function IndexItemDetail() {
                   <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z" />
                 </svg>
                 {stars}
+                {sharesRepoStars(item.id) && <span className="font-normal text-fd-muted-foreground">repo</span>}
               </span>
             )}
             {gh && (
@@ -227,6 +229,8 @@ export function IndexItemDetail() {
               </a>
             )}
           </div>
+
+          <SelectButton item={item} className="h-11 rounded-xl bg-[var(--bg-surface)] font-medium text-fd-foreground hover:brightness-110" />
 
           {plan.status === 'ready' && plan.value && !blocked && <QuickInstall plan={plan.value} />}
 
@@ -280,7 +284,7 @@ export function IndexItemDetail() {
               )}
               {typeof item.stars === 'number' && (
                 <>
-                  <dt className="text-fd-muted-foreground">GitHub stars</dt>
+                  <dt className="text-fd-muted-foreground">{sharesRepoStars(item.id) ? 'Repo stars' : 'GitHub stars'}</dt>
                   <dd className="text-right text-fd-foreground">{item.stars.toLocaleString()}</dd>
                 </>
               )}
