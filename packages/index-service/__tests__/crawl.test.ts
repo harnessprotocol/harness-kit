@@ -121,10 +121,13 @@ class FakeGitHub implements GitHubApi {
 
   async search(_kind: SearchKind, query: string, page: number): Promise<SearchPage> {
     this.#call(`search ${query} ${page}`);
-    const m = /^(.*) (?:size:(\d+)\.\.(\d+)|created:(\S+)\.\.(\S+))$/.exec(query);
-    if (!m) throw new Error(`search without a range: ${query}`);
-    const [lo, hi] = m[2] !== undefined ? [Number(m[2]), Number(m[3])] : [dayOf(m[4]), dayOf(m[5])];
-    const all = (this.found.get(m[1]) ?? []).filter((e) => e.at >= lo && e.at <= hi);
+    // The range is the last word: "size:lo..hi" or "created:YYYY-MM-DD..YYYY-MM-DD".
+    const cut = query.lastIndexOf(" ");
+    const [qualifier, range] = query.slice(cut + 1).split(":");
+    const [a, b] = (range ?? "").split("..");
+    if (cut < 0 || a === undefined || b === undefined) throw new Error(`search without a range: ${query}`);
+    const [lo, hi] = qualifier === "size" ? [Number(a), Number(b)] : [dayOf(a), dayOf(b)];
+    const all = (this.found.get(query.slice(0, cut)) ?? []).filter((e) => e.at >= lo && e.at <= hi);
     const items = all.slice((page - 1) * SEARCH_PAGE_SIZE, page * SEARCH_PAGE_SIZE);
     return { repos: [...new Set(items.map((e) => e.repo))], total: all.length };
   }
