@@ -61,13 +61,14 @@ function Photo({ src, hue }: { src: string; hue: string }) {
 const COLUMNS = 9;
 const ROWS = 6;
 
+// Kept quiet on purpose: the tiles only hint at the item's colour, so the avatar reads first
+// and a page of drawn covers does not turn into noise.
 function Drawn({ seed, hue, children }: { seed: string; hue: string; children: React.ReactNode }) {
   const next = seeded(seed);
-  const lit = Math.floor(next() * COLUMNS * ROWS);
   return (
     <div
       className="absolute inset-0 grid place-items-center"
-      style={{ background: `radial-gradient(120% 100% at 20% 0%, color-mix(in oklch, ${hue} 24%, var(--bg-elevated)), var(--bg-elevated) 75%)` }}
+      style={{ background: `radial-gradient(120% 100% at 20% 0%, color-mix(in oklch, ${hue} 14%, var(--bg-elevated)), var(--bg-elevated) 70%)` }}
     >
       <svg viewBox="0 0 360 189" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full" aria-hidden="true">
         <g transform="rotate(-6 180 94)">
@@ -79,8 +80,8 @@ function Drawn({ seed, hue, children }: { seed: string; hue: string; children: R
               width="36"
               height="32"
               rx="8"
-              fill={i === lit ? 'var(--accent-text)' : hue}
-              opacity={(0.06 + next() * 0.2).toFixed(3)}
+              fill={hue}
+              opacity={(0.03 + next() * 0.07).toFixed(3)}
             />
           ))}
         </g>

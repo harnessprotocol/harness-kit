@@ -8,6 +8,8 @@ import type { ContentCounts } from './contents';
 export const API_URL = process.env.NEXT_PUBLIC_INDEX_API_URL ?? 'https://index-api-4w223y4jzq-uc.a.run.app';
 const REGISTRY_URL = 'https://registry.modelcontextprotocol.io';
 export const PAGE_SIZE = 24;
+/** Rows per page in the table view: a multiple of PAGE_SIZE, so an offset fits either view. */
+export const TABLE_PAGE_SIZE = 48;
 export const MAX_OFFSET = 10_000;
 
 export type ItemKind = 'plugin' | 'skill' | 'workflow' | 'mcp-server';
@@ -106,10 +108,10 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function searchItems(
-  params: { q?: string; kind?: string; tag?: string; contains?: string; sort?: SortKey; offset: number },
+  params: { q?: string; kind?: string; tag?: string; contains?: string; sort?: SortKey; offset: number; limit?: number },
   signal?: AbortSignal,
 ) {
-  const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(params.offset) });
+  const qs = new URLSearchParams({ limit: String(params.limit ?? PAGE_SIZE), offset: String(params.offset) });
   if (params.q) qs.set('q', params.q);
   if (params.kind) qs.set('kind', params.kind);
   if (params.tag) qs.set('tag', params.tag);
