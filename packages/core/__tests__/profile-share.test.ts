@@ -199,7 +199,7 @@ describe("profile share: second adversarial round", () => {
     ["inline --db-password=", mcp(["--db-password=hunter2xyz"]), "hunter2xyz"],
     ["--env=API_TOKEN=", mcp(["--env=API_TOKEN=abc123LEAK3"]), "abc123LEAK3"],
     ["--header=X-Api-Key:", mcp(["--header=X-Api-Key: abcLEAK4zz"]), "abcLEAK4zz"],
-    ["header inside a shell string", mcp(["-c", "curl -H 'X-Api-Key: abcLEAK5zz' https://h.example"]), "abcLEAK5zz"],
+    ["header inside a shell string", mcp(["-c", `curl -H '${fakeSecret("X-Api-Key: ", "abcLEAK5zz")}' https://h.example`]), "abcLEAK5zz"],
     ["Authorization Basic inside prose", prose("curl -H 'Authorization: Basic SECRETEEE555' https://h.example"), "SECRETEEE555"],
     ["header in prose", prose("Send X-API-Key: SECRETDDD444 with each request."), "SECRETDDD444"],
     ["header on its own line", prose("Use:\nX-Api-Key: abcLEAK7zz\nok"), "abcLEAK7zz"],

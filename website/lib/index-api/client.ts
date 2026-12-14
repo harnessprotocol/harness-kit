@@ -23,8 +23,34 @@ export interface IndexItem {
   lastActivity?: string;
   license?: string;
   excerpt?: string;
+  /** Our copy of a picture from the repo's README, and who it is from. Absent from API versions before covers. */
+  image?: string;
+  imageCredit?: { repo: string; license: string; licenseUrl: string };
   /** Topic tags. Absent from API versions before the tags migration. */
   tags?: string[];
+  scanStatus?: ScanStatus;
+}
+
+export type ScanStatus = 'no-findings' | 'warnings' | 'critical' | 'not-scanned';
+
+export interface ScanFinding {
+  severity: string;
+  category: string;
+  message: string;
+  file_path?: string;
+  line_number?: number;
+  recommendation?: string;
+}
+
+export interface ScanView {
+  label: string;
+  status: ScanStatus;
+  criticalCount: number;
+  warningCount: number;
+  scannedFiles: number;
+  totalFiles: number;
+  findings: ScanFinding[];
+  findingsTruncated?: true;
 }
 
 export type SortKey = 'popular' | 'new' | 'recent';
@@ -44,14 +70,7 @@ export interface IndexDetail {
   blocked: boolean;
   signed: boolean;
   latest: { record: { signedAt?: string }; signature: string; keyId: string } | null;
-  scan: {
-    status: string;
-    criticalCount: number;
-    warningCount: number;
-    scannedFiles: number;
-    totalFiles: number;
-    findings: Array<{ category: string; severity: string; message: string }>;
-  } | null;
+  scan: ScanView | null;
   /** Context cost and access. Null or absent for a version scanned before they were recorded. */
   facts?: ItemFacts | null;
 }

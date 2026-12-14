@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
 import type { MarketplacePlugin } from '@/lib/marketplace/types';
+import { ItemCover } from './ItemCover';
 import { TrustBadge } from './TrustBadge';
 import { categoryAccent } from '@/lib/marketplace/category';
 
@@ -10,8 +12,12 @@ export function PluginCard({ plugin, categoryName }: { plugin: MarketplacePlugin
   return (
     <Link
       href={`/marketplace/${plugin.slug}`}
-      className="group surface-card flex cursor-pointer flex-col rounded-xl p-5 no-underline"
+      className="group surface-card flex cursor-pointer flex-col overflow-hidden rounded-xl no-underline"
     >
+      <ItemCover seed={plugin.slug} hue={accent}>
+        <HarnessKitLogo tile className="size-16" />
+      </ItemCover>
+      <div className="flex flex-1 flex-col p-5">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <span
           className="rounded-full px-2 py-0.5 text-[11px] font-medium"
@@ -54,6 +60,7 @@ export function PluginCard({ plugin, categoryName }: { plugin: MarketplacePlugin
             {needsKey ? 'API key' : 'env var'}
           </span>
         )}
+      </div>
       </div>
     </Link>
   );

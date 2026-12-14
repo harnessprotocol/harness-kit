@@ -4,7 +4,9 @@ import { notFound } from 'next/navigation';
 import { SiteNav } from '@/components/site/SiteNav';
 import { SiteFooter } from '@/components/site/SiteFooter';
 import { MarkdownViewer } from '@/components/markdown-viewer';
+import { HarnessKitLogo } from '@/components/site/HarnessKitLogo';
 import { InstallWidget } from '@/components/marketplace/InstallWidget';
+import { ItemCover } from '@/components/marketplace/ItemCover';
 import { SecurityPanel } from '@/components/marketplace/SecurityPanel';
 import { RankingBadges } from '@/components/marketplace/RankingBadges';
 import { categoryAccent } from '@/lib/marketplace/category';
@@ -41,8 +43,12 @@ export default async function PluginDetailPage(props: { params: Promise<{ slug: 
           ← Marketplace
         </Link>
 
+        <ItemCover seed={plugin.slug} hue={accent} className="mt-4 aspect-[12/5] rounded-2xl">
+          <HarnessKitLogo tile className="size-24" />
+        </ItemCover>
+
         {/* Header */}
-        <header className="mb-8 mt-4">
+        <header className="mb-8 mt-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span
               className="rounded-full px-2.5 py-0.5 text-xs font-medium"
