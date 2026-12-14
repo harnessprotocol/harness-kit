@@ -12,6 +12,7 @@ import type { InstallPlan } from '@/lib/index-api/install';
 import { Avatar } from './Avatar';
 import { formatStars, itemHue, sharesRepoStars } from './IndexBrowser';
 import { ItemCover } from './ItemCover';
+import { ScanReport } from './ScanReport';
 import { SelectButton } from './tray';
 
 // One item from the index. All of it is third-party text: rendered as text (the README
@@ -201,6 +202,8 @@ export function IndexItemDetail() {
             <h2 id="install-h" className="mb-3 text-xl font-bold text-fd-foreground">Install</h2>
             <InstallBody plan={plan} blocked={blocked} gh={gh} />
           </section>
+
+          {scan !== null && <ScanReport id={item.id} repo={item.repo} commit={current?.commit} scan={scan} />}
 
           {versions.length > 0 && (
             <section aria-labelledby="ver-h">
