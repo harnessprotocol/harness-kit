@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { MARK_COPIES_SQL } from "../src/postgres.js";
 import { cleanDeep } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
@@ -259,6 +261,14 @@ for (const harness of harnesses) {
       await add("other", 2, "8".repeat(64));
       await repo.upsertItem(item("bare", 0, { kind: "mcp-server" }));
 
+      // Nothing collapses until copies are marked.
+      expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(5);
+      expect(await repo.markCopies()).toBe(2);
+      expect(await repo.markCopies()).toBe(0);
+      expect((await repo.getItem("gh:acme/copy-small"))?.copyOf).toBe("gh:acme/copy-big");
+      // A scoped (first-party only) list keeps every copy.
+      expect((await repo.searchItems({ idScope: "gh:acme/copy-small", limit: 10, offset: 0 })).total).toBe(1);
+
       const found = await repo.searchItems({ limit: 10, offset: 0 });
       expect(found.total).toBe(4);
       expect(found.items.map((i) => [i.id, i.copies])).toEqual([
@@ -274,6 +284,7 @@ for (const harness of harnesses) {
 
       // A newer version with other content leaves the group.
       await repo.addVersion({ ...version("gh:acme/copy-small", "9".repeat(64)), installedDigest: "9".repeat(64) });
+      expect(await repo.markCopies()).toBe(2);
       expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(5);
       expect((await repo.copiesOf("gh:acme/copy-big")).map((i) => i.id)).toEqual(["gh:acme/copy-big"]);
     });
@@ -537,6 +548,7 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
 
   it("index_crawler writes the crawl's tables and nothing else", async () => {
     await asRole("index_crawler", async (repo) => {
+      await repo.markCopies();
       await repo.upsertItem(item("crawled", 1));
       expect(await repo.getItem("gh:acme/crawled")).not.toBeNull();
       await repo.enqueueScan("gh:acme/crawled", DIGEST_A, "archives/c");
@@ -668,6 +680,12 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
   it("the migration creates index_signer", async () => {
     const roles = await pg.pool.query("SELECT rolname FROM pg_roles WHERE rolname = 'index_signer'");
     expect(roles.rowCount).toBe(1);
+  });
+});
+
+describe("migration 011", () => {
+  it("fills copies with exactly the query the crawl runs", () => {
+    expect(readFileSync(new URL("../migrations/011_copies.sql", import.meta.url), "utf8")).toContain(MARK_COPIES_SQL);
   });
 });
 

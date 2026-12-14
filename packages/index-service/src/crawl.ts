@@ -688,6 +688,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     });
     if (mcp.stoppedByDeadline) stopped = "deadline";
   }
+  await deps.repo.markCopies();
   return finish(stopped);
 }
 

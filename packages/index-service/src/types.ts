@@ -26,7 +26,9 @@ export interface Item {
   tags?: string[];
   /** Validated install facts (src/install.ts), when the crawler found any. */
   install?: ItemInstall;
-  /** Set on search results only: how many matching items share these installed files, when over 1. */
+  /** The listed item with the same installed files, when this one is not it. Written by markCopies. */
+  copyOf?: string;
+  /** How many items share these installed files, when this is the listed one and there are more. */
   copies?: number;
 }
 

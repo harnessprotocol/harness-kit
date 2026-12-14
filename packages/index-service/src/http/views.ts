@@ -36,7 +36,7 @@ export interface ItemSummary {
   license?: string;
   excerpt?: string;
   tags: string[];
-  /** How many matching items share these installed files, when more than this one. */
+  /** How many items share these installed files, on the listed one. */
   copies?: number;
 }
 

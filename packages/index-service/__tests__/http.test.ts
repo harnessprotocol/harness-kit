@@ -277,6 +277,7 @@ describe("search", () => {
     const repo = await seeded();
     await repo.upsertItem(item("gh:x/y/skills/copy", { name: "copy", stars: 9999, repo: "x/y" }));
     await addVersion(repo, "gh:x/y/skills/copy", D1);
+    await repo.markCopies();
     const get = await start(repo);
     const list = (await get("/api/v1/items?kind=skill")).body.items;
     expect(list.filter((i: { copies?: number }) => i.copies === 2).map((i: { id: string }) => i.id)).toEqual(["gh:x/y/skills/copy"]);

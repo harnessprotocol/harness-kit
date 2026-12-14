@@ -176,7 +176,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
         item: summary,
         current: version ? currentView(version) : null,
         // Other listings of the same installed files; `canonical` is the one search results show.
-        canonical: copies[0]?.id ?? id,
+        canonical: item.copyOf ?? id,
         aliases: others.slice(0, MAX_ALIASES).map((c) => ({ id: c.id, ...(c.repo !== undefined ? { repo: c.repo } : {}), ...(c.stars !== undefined ? { stars: c.stars } : {}) })),
         ...(others.length > MAX_ALIASES ? { aliasesTotal: others.length } : {}),
         blocked,
