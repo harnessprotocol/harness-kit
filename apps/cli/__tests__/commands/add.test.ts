@@ -105,6 +105,20 @@ describe("harness-kit add", () => {
     expect(written()).toEqual([]);
   });
 
+  it("rejects one item named at two versions", async () => {
+    const id = "gh:acme/skills/skills/review";
+    await addCommand([`${id}@${"a".repeat(32)}`, `${id}@${"b".repeat(32)}`], flags, { interactive: false, cwd, home });
+    expect(text()).toContain("two versions");
+    expect(written()).toEqual([]);
+  });
+
+  it("reports a failure without passing control characters to the terminal", async () => {
+    writeFileSync(join(cwd, "harness.yaml"), "\u001b]0;x\u0007: [");
+    await add([skill("review")], flags, { interactive: false });
+    expect(process.exitCode).toBe(1);
+    expect(text()).not.toMatch(/\u001b\]0|\u0007/);
+  });
+
   it("does not replace anything without being asked, even with --yes (K-12)", async () => {
     mkdirSync(join(cwd, ".claude/skills/review"), { recursive: true });
     writeFileSync(join(cwd, ".claude/skills/review/SKILL.md"), "mine\n");

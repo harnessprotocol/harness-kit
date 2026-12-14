@@ -61,8 +61,9 @@ carried as skill entries until a protocol change can pin a whole plugin.
 
 ## The command
 
-`npx @harnessprotocol/cli add <id>@<digest12> …`. Twelve characters of the folder digest
-name the version, so 20 items stay short enough to paste. The website and the command both
+`npx @harnessprotocol/cli add <id>@<digest32> …`. Thirty-two characters of the folder digest
+name the version. Twelve would be shorter, but a publisher can prepare two versions that
+share them. The website and the command both
 reject an id or digest that fails strict validation (K-6).
 
 ## Trust (2a)
@@ -89,6 +90,10 @@ unpacking code (moved into core). Everything after that writes text, so a skill 
 file that is not valid UTF-8, a `.git` folder or a `capsule.json` is refused with that
 reason: an installed folder must keep the signed digest. Binary files wait for a byte-level
 file transaction. In a check of 39 live skills on 2026-12-13, one was refused for this.
+
+File names must be safe on any disk: ASCII letters, accents on them and scripts without
+letter case. Other cased letters are refused, because a disk can treat two of them as one
+name and overwrite a signed file.
 
 Entry names are the item's folder name (the repo name at a repo root). Two skills of the
 same folder name in one command get `name` and `name-2`.

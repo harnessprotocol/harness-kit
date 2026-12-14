@@ -3,14 +3,15 @@
 
 export interface KitRef {
   itemId: string;
-  /** The first 12 to 64 characters of the folder digest. */
+  /** The first 32 to 64 characters of the folder digest. */
   digest: string;
 }
 
 /** Most items one command may name, matching the website's tray. */
 export const MAX_KIT_ITEMS = 20;
 
-const DIGEST = /^[0-9a-f]{12,64}$/;
+// 128 bits at least: a short prefix can be matched by two versions a publisher prepares.
+const DIGEST = /^[0-9a-f]{32,64}$/;
 const REPO = /^gh:[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}(\/|$)/;
 // Control, bidi and invisible characters: they can make an id read as another one.
 const UNSAFE = /[\u0000-\u001F\u007F-\u009F؜​‎‏‪-‮⁠-⁤⁦-⁩﻿]/;

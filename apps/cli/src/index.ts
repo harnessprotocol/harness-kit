@@ -115,7 +115,7 @@ program
     "after",
     `
 Examples:
-  harness-kit add gh:owner/repo/skills/review@0123456789ab
+  harness-kit add gh:owner/repo/skills/review@<version>
   harness-kit add <item> --project --target claude-code,codex --yes`,
   )
   .action(async (items: string[], flags) => {

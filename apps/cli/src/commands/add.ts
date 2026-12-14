@@ -37,9 +37,19 @@ function printable(text: string): string {
   return text.replace(/[\u0000-\u001F\u007F-\u009F؜​‎‏‪-‮⁠-⁤⁦-⁩﻿]/g, " ");
 }
 
+/** An error message with its line breaks kept and everything else made safe to print. */
 function fail(message: string): void {
-  console.error(`${chalk.red("Error:")} ${message}`);
+  console.error(`${chalk.red("Error:")} ${message.split("\n").map(printable).join("\n")}`);
   process.exitCode = 1;
+}
+
+const MAX_CRITICAL_SHOWN = 50;
+
+function criticalLines(messages: string[]): string[] {
+  const distinct = [...new Set(messages)];
+  const lines = distinct.slice(0, MAX_CRITICAL_SHOWN).map((message) => `  ${chalk.red("critical")} ${printable(message).slice(0, 200)}`);
+  const more = distinct.length - MAX_CRITICAL_SHOWN;
+  return more > 0 ? [...lines, `  and ${more} more critical findings`] : lines;
 }
 
 function describe(skill: KitSkill): string {
@@ -59,18 +69,28 @@ function describe(skill: KitSkill): string {
     ...(access.envNames.length ? [`  reads    ${access.envNames.join(", ")}`] : []),
     `  context  ${tokens(context.startTokens)} tokens at start, ${tokens(context.useTokens)} on use (estimates)`,
     `  scan     ${scan}`,
-    ...skill.critical.slice(0, 10).map((message) => `  ${chalk.red("critical")} ${printable(message).slice(0, 200)}`),
+    ...criticalLines(skill.critical),
   ];
   return lines.join("\n");
 }
 
 /** `harness-kit add <id>@<digest> …`: verify, show, ask, then write. */
 export async function addCommand(references: string[], flags: AddFlags, deps: AddDeps = {}): Promise<void> {
+  try {
+    await run(references, flags, deps);
+  } catch (error) {
+    // Messages here can carry file and folder names a publisher chose.
+    fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function run(references: string[], flags: AddFlags, deps: AddDeps): Promise<void> {
   const interactive = deps.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
   const refs = new Map<string, KitRef>();
   for (const text of references) {
     const ref = parseKitRef(text);
-    if (!ref) return fail(`'${printable(text)}' is not an item reference like gh:owner/repo/path@0123456789ab`);
+    if (!ref) return fail(`'${text}' is not an item reference like gh:owner/repo/path@<32 characters of its version>`);
+    if ((refs.get(ref.itemId)?.digest ?? ref.digest) !== ref.digest) return fail(`${ref.itemId} is named at two versions`);
     refs.set(ref.itemId, ref);
   }
   if (refs.size > MAX_KIT_ITEMS) return fail(`one command adds at most ${MAX_KIT_ITEMS} items`);

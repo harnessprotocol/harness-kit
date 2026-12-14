@@ -90,7 +90,7 @@ export function fakeIndex(skills: FakeSkill[], options: { blocked?: string[] } =
       keys: { [KEY_ID]: publicKey.export({ type: "spki", format: "pem" }).toString() },
     },
     requests,
-    ref: (skill: FakeSkill) => ({ itemId: idOf(skill), digest: digestOf(skill.files).slice(0, 12) }),
+    ref: (skill: FakeSkill) => ({ itemId: idOf(skill), digest: digestOf(skill.files).slice(0, 32) }),
   };
 }
 

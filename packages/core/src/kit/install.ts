@@ -9,7 +9,7 @@ import { directSkillActions, projectSkillDir } from "../compile/skills.js";
 import { NodeFsProvider } from "../fs-node.js";
 import { parseHarness } from "../parser/parse-harness.js";
 import { evaluatePolicy } from "../portability/layers.js";
-import { PERSONAL_PROFILE_PATH } from "../portability/profile-path.js";
+import { LEGACY_PERSONAL_PROFILE_PATH, PERSONAL_PROFILE_PATH } from "../portability/profile-path.js";
 import type { HarnessResource } from "../portability/types.js";
 import { applyFileTransaction } from "../portability/transaction.js";
 import type { TransactionFileChange, TransactionResult, TransactionRootId } from "../portability/types.js";
@@ -143,10 +143,18 @@ async function loadConfig(path: string, directory: string): Promise<{ text: stri
 /** The target file, and the policies that apply to it: its own and the personal profile's. */
 async function loadProfile(context: KitContext): Promise<Profile> {
   const root = profileRoot(context);
+  // The older personal path is read only while the current one is absent.
+  const current = join(context.home, PERSONAL_PROFILE_PATH);
+  const older = join(context.home, LEGACY_PERSONAL_PROFILE_PATH);
+  const legacy = !(await exists(current)) && (await exists(older));
+  // A new file at the current path would take over from the older one and drop what it holds.
+  if (context.scope === "personal" && legacy) {
+    throw new Error("your personal profile is at ~/.claude/harness.yaml. Move it to ~/.harness/harness.yaml first.");
+  }
   const target = await loadConfig(join(root.directory, root.file), root.directory);
   const policies = [target.config?.policy];
   if (context.scope === "project") {
-    const personal = join(context.home, PERSONAL_PROFILE_PATH);
+    const personal = legacy ? older : current;
     policies.push((await loadConfig(personal, dirname(personal))).config?.policy);
   }
   return { text: target.text, policies: policies.filter((policy): policy is HarnessPolicy => policy !== undefined) };
@@ -154,7 +162,8 @@ async function loadProfile(context: KitContext): Promise<Profile> {
 
 /** Why policy refuses this skill, or null. A deny rule may name the repo, the folder or the pin. */
 function policyRefusal(skill: KitSkill, policies: HarnessPolicy[]): string | null {
-  const [path] = skill.source.split("@") as [string];
+  // The commit follows the last "@"; a folder name may hold one too.
+  const path = skill.source.slice(0, skill.source.lastIndexOf("@"));
   const forms = [...new Set([skill.source, path, path.split("/").slice(0, 2).join("/")])];
   for (const policy of policies) {
     const results = forms.map((source) =>

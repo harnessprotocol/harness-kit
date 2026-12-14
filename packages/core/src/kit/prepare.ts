@@ -68,7 +68,7 @@ async function readCapped(response: Response, max: number): Promise<Uint8Array> 
     if (size > max) throw new Refused("the download is larger than allowed");
     chunks.push(chunk);
   }
-  return new Uint8Array(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
 }
 
 /** The slug of the item's folder, or of the repo for an item at its root. */
@@ -96,21 +96,54 @@ function itemFiles(repo: RepoExtract, path: string): ExtractedFile[] {
   return files;
 }
 
+// Control and invisible characters: unreadable on screen, and some disks ignore them.
+const HIDDEN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/;
+/** Leaves room under the 255-byte limit for the temporary suffix a write adds. */
+const MAX_NAME_BYTES = 180;
+
+/**
+ * A key equal for any two names a disk may treat as one, or null when that cannot be told
+ * here. Disks fold letter case by their own tables (`\u017F` is `s` to macOS), so only ASCII
+ * letters, accents on them and scripts without case are accepted.
+ */
+function diskKey(name: string): string | null {
+  const decomposed = name.normalize("NFD");
+  for (const char of decomposed) {
+    if (char.codePointAt(0)! > 0x7f && (char.toUpperCase() !== char || char.toLowerCase() !== char)) return null;
+  }
+  return decomposed.toLowerCase();
+}
+
+/** Refuses names that would land on each other, or could not be written. */
+function checkNames(paths: string[]): void {
+  const spelled = new Map<string, string>();
+  for (const path of paths) {
+    const parts = path.split("/");
+    for (const part of parts) {
+      if (HIDDEN.test(part)) throw new Refused("it holds a file name with hidden characters");
+      if (Buffer.byteLength(part) > MAX_NAME_BYTES) throw new Refused("it holds a file name that is too long");
+    }
+    for (let length = 1; length <= parts.length; length += 1) {
+      const prefix = parts.slice(0, length).join("/");
+      const key = diskKey(prefix);
+      if (key === null) throw new Refused(`it holds a file name with letters whose case a disk may change (${prefix})`);
+      if ((spelled.get(key) ?? prefix) !== prefix) throw new Refused(`two of its names differ only in letter case (${prefix})`);
+      spelled.set(key, prefix);
+    }
+  }
+}
+
 /**
  * The files as text, refusing anything that would not be written back byte for byte: the
  * install path writes text, and an installed folder must keep the signed digest.
  */
 function asText(files: ExtractedFile[]): DirectSkillFile[] {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const seen = new Set<string>();
+  checkNames(files.map((file) => file.path));
   return files.map((file) => {
     const parts = file.path.split("/");
     // Compile leaves these names out when it reads a pinned folder.
     if (parts.includes(".git") || parts.at(-1) === "capsule.json") throw new Refused(`it holds a reserved file name (${file.path})`);
-    // Two names one disk would treat as the same file.
-    const folded = file.path.normalize("NFC").toLowerCase();
-    if (seen.has(folded)) throw new Refused(`two of its files differ only in letter case (${file.path})`);
-    seen.add(folded);
     try {
       return { path: file.path, content: decoder.decode(file.bytes) };
     } catch {

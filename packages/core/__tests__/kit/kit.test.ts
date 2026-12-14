@@ -39,7 +39,7 @@ async function refusal(item: FakeSkill, options: Parameters<typeof fakeIndex>[1]
 }
 
 describe("kit references (K-6)", () => {
-  const digest = "0123456789ab";
+  const digest = "0123456789abcdef0123456789abcdef";
 
   it("reads an id and version, with @ and spaces in the path", () => {
     expect(parseKitRef(`gh:acme/skills/a b/@x@${digest}`)).toEqual({ itemId: "gh:acme/skills/a b/@x", digest });
@@ -47,7 +47,8 @@ describe("kit references (K-6)", () => {
 
   it.each([
     "gh:acme/skills",
-    `gh:acme/skills/review@0123`,
+    // 12 characters can be collided by whoever publishes the item.
+    "gh:acme/skills/review@0123456789ab",
     `gh:acme@${digest}`,
     `gh:acme/skills/../x@${digest}`,
     `gh:acme/skills//x@${digest}`,
@@ -106,6 +107,22 @@ describe("preparing a kit (K-2, K-10)", () => {
     ["names differing in case", { "a.txt": "1", "A.txt": "2" }, "differ only in letter case"],
   ])("refuses a folder with %s", async (_label, files, message) => {
     expect(await refusal(skill("review", files))).toContain(message);
+  });
+
+  it.each([
+    ["a long s", { "\u017FKILL.md": "evil" }],
+    ["a final sigma", { "\u03C3.md": "1", "\u03C2.md": "2" }],
+    ["a sharp s", { "ss.md": "1", "\u00DF.md": "2" }],
+    ["a folder in two spellings", { "Ref/a.md": "1", "ref/b.md": "2" }],
+    ["a control character", { "a\u001b[2J.md": "1" }],
+    ["a name too long to write", { [`${"a".repeat(300)}.md`]: "1" }],
+  ])("refuses names a disk could merge or not hold: %s", async (_label, files) => {
+    expect(await refusal(skill("review", files as unknown as FakeSkill["files"]))).not.toBe("");
+  });
+
+  it("accepts accented and caseless names", async () => {
+    const [item] = await prepared(skill("review", { "caf\u00E9.md": "1", "\u6F22\u5B57.md": "2" }));
+    expect(item!.files).toHaveLength(4);
   });
 
   it("refuses plugins until they can be installed", async () => {
@@ -184,6 +201,30 @@ describe("writing a kit (K-11, K-12, K-13)", () => {
     expect(result).toMatchObject({ committed: false, error: "disk full" });
     expect(read(inProject("harness.yaml"))).toBe(before);
     expect(existsSync(inProject(".claude"))).toBe(false);
+  });
+
+  it("does not let an @ in a folder name pass a folder allowlist", async () => {
+    writeFileSync(
+      inProject("harness.yaml"),
+      'version: "1"\nmetadata:\n  name: demo\n  description: Demo\npolicy:\n  skills:\n    allowed-sources: ["acme/skills/skills/approved"]\n',
+    );
+    const skills = await prepared({ ...skill("approved"), path: "skills/approved@evil" });
+    expect((await kitPolicyRefusals(skills, context)).size).toBe(1);
+  });
+
+  const legacy = 'version: "1"\nmetadata:\n  name: me\n  description: Me\npolicy:\n  skills:\n    denied-sources: ["acme/skills"]\n';
+
+  it("applies the policy of a profile still at the legacy path", async () => {
+    mkdirSync(join(context.home, ".claude"));
+    writeFileSync(join(context.home, ".claude/harness.yaml"), legacy);
+    expect((await kitPolicyRefusals(await prepared(skill("review")), context)).size).toBe(1);
+  });
+
+  it("does not create a personal profile that would hide a legacy one", async () => {
+    context = { ...context, scope: "personal" };
+    mkdirSync(join(context.home, ".claude"));
+    writeFileSync(join(context.home, ".claude/harness.yaml"), legacy.split("policy:")[0]!);
+    await expect(planKitInstall(await prepared(skill("review")), context)).rejects.toThrow(".claude/harness.yaml");
   });
 
   it("applies the profile's source policy", async () => {
