@@ -26,6 +26,11 @@ export const SEARCH_QUERIES = [
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
 export const CRAWL_RULES = 2;
 export const MAX_SEARCH_PAGES = 10;
+/**
+ * Time kept for code search at the end of a run. Re-checking known repos stops when only
+ * this much is left, so a run that cannot re-check them all still searches.
+ */
+export const SEARCH_SHARE_MS = 15 * 60_000;
 export const ITEM_TIMEOUT_MS = 120_000;
 /** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
 export const MAX_REPO_ITEMS = 500;
@@ -56,6 +61,8 @@ export interface CrawlDeps {
   seeds?: string[];
   /** Defaults to SEARCH_QUERIES. */
   searchQueries?: string[];
+  /** Defaults to SEARCH_SHARE_MS, at most half the run. Unused with no search queries. */
+  searchShareMs?: number;
   /** Per-item caps. Defaults to DEFAULT_CAPS. */
   caps?: Caps;
   /** Items taken from one repo. Defaults to MAX_REPO_ITEMS; tests lower it. */
@@ -161,6 +168,10 @@ class Crawler {
   /** Repos (lowercased) whose etags releaseCopies cleared while the current repo was processed. */
   released = new Set<string>();
   next = 0;
+  /** End of the current phase, when it ends before the run does. */
+  phaseEnd: number | undefined;
+  /** Core requests were refused for the rest of the run: search finds repos without fetching them. */
+  coreLimited = false;
 
   constructor(
     readonly deps: CrawlDeps,
@@ -181,6 +192,10 @@ class Crawler {
   }
 
   deadlineHit(): boolean {
+    return this.runOver() || (this.phaseEnd !== undefined && this.deps.now().getTime() >= this.phaseEnd);
+  }
+
+  runOver(): boolean {
     return this.deps.now().getTime() - this.started >= this.deps.deadlineMs || this.deps.signal?.aborted === true;
   }
 
@@ -242,8 +257,11 @@ class Crawler {
     await writeState(this.repo, "crawl:position", this.at(), name ? { cursor: name.toLowerCase() } : {});
   }
 
-  /** Processes the queue to its end; on a stop, records where to resume. */
-  async drain(): Promise<void> {
+  /**
+   * Processes the queue to its end. On a stop, records where to resume the repo walk unless
+   * `walking` is false: repos found by search are in the discovered list and walked later.
+   */
+  async drain(walking = true): Promise<void> {
     while (this.next < this.queue.length) {
       const name = this.queue[this.next];
       try {
@@ -251,7 +269,7 @@ class Crawler {
         await this.processRepo(name);
       } catch (e) {
         if (e instanceof Stop) {
-          await this.savePosition(name);
+          if (walking) await this.savePosition(name);
           throw e;
         }
         // One repo's failure (a rejected write, a bug on hostile input) must not stall the crawl:
@@ -305,7 +323,15 @@ class Crawler {
           }
           for (const r of repos) this.discover(r);
           await this.flushDiscovered();
-          await this.drain();
+          if (!this.coreLimited) {
+            try {
+              await this.drain(false);
+            } catch (e) {
+              // Core refused: keep searching; what is found is saved and fetched by a later run.
+              if (!(e instanceof Stop) || e.reason !== "rate-limit") throw e;
+              this.coreLimited = true;
+            }
+          }
         } catch (e) {
           if (e instanceof Stop) await writeState(this.repo, key, this.at(), { cursor: String(page) });
           throw e;
@@ -714,13 +740,30 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
 
   const crawler = new Crawler(deps, report, started);
   let stopped: StopReason | undefined;
+  const queries = deps.searchQueries ?? SEARCH_QUERIES;
+  if (queries.length > 0) {
+    const share = Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
+    crawler.phaseEnd = started + deps.deadlineMs - share;
+  }
   try {
     await crawler.walkRepos();
-    await crawler.walkSearch();
   } catch (e) {
     if (!(e instanceof Stop)) throw e;
-    stopped = e.reason;
+    if (e.reason === "rate-limit") crawler.coreLimited = true;
+    else if (crawler.runOver()) stopped = "deadline";
+    // Otherwise the walk used its share; the rest of the queue waits for the next run.
   }
+  crawler.phaseEnd = undefined;
+  crawler.queue.length = crawler.next;
+  if (!stopped) {
+    try {
+      await crawler.walkSearch();
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e;
+      stopped = e.reason;
+    }
+  }
+  if (!stopped && crawler.coreLimited) stopped = "rate-limit";
 
   if (stopped !== "deadline") {
     const mcp = await crawlMcp({

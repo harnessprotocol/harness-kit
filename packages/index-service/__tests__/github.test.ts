@@ -179,4 +179,76 @@ describe("GitHubClient", () => {
     expect(err).not.toBeInstanceOf(RateLimited);
     expect(err.message).toContain("403");
   });
+
+  describe("pacing and waiting", () => {
+    const SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const ok = () => new Response(SHA, { headers: { etag: "e" } });
+    const refused = (headers: Record<string, string> = { "retry-after": "30" }) => () =>
+      new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "9", ...headers } });
+    function client(responses: Array<() => Response>, opts: { waitUntil?: number } = {}) {
+      let t = 1_000_000;
+      const slept: number[] = [];
+      const s = stub(responses);
+      const c = new GitHubClient({
+        token: "t",
+        fetch: s.fetch,
+        budget: 100,
+        now: () => t,
+        sleep: async (ms) => {
+          slept.push(ms);
+          t += ms;
+        },
+        waitUntil: "waitUntil" in opts ? opts.waitUntil : t + 3_600_000,
+      });
+      return { c, slept, calls: s.calls };
+    }
+
+    it("waits out a refusal for at least a minute and sends the request again", async () => {
+      const { c, slept, calls } = client([refused(), ok]);
+      expect(await c.headCommit("o/r")).toMatchObject({ status: "changed" });
+      expect(slept).toEqual([60_000]);
+      expect(calls).toHaveLength(2);
+    });
+
+    it("waits as long as GitHub asks when that is longer", async () => {
+      const { c, slept } = client([refused({ "retry-after": "300" }), ok]);
+      await c.headCommit("o/r");
+      expect(slept).toEqual([300_000]);
+    });
+
+    it("doubles the wait on refusals in a row and gives up after five", async () => {
+      const { c, slept, calls } = client([refused()]);
+      await expect(c.headCommit("o/r")).rejects.toBeInstanceOf(RateLimited);
+      expect(slept).toEqual([60_000, 120_000, 240_000, 480_000]);
+      expect(calls).toHaveLength(5);
+    });
+
+    it("a success resets the doubling", async () => {
+      const { c, slept } = client([refused(), ok, refused(), ok]);
+      await c.headCommit("o/r");
+      await c.headCommit("o/r");
+      expect(slept).toEqual([60_000, 60_000]);
+    });
+
+    it("does not wait past the deadline", async () => {
+      const { c, slept } = client([refused({ "retry-after": "600" }), ok], { waitUntil: 1_000_000 + 300_000 });
+      await expect(c.headCommit("o/r")).rejects.toBeInstanceOf(RateLimited);
+      expect(slept).toEqual([]);
+    });
+
+    it("without a deadline, a refusal throws at once", async () => {
+      const { c, slept } = client([refused(), ok], { waitUntil: undefined });
+      await expect(c.headCommit("o/r")).rejects.toBeInstanceOf(RateLimited);
+      expect(slept).toEqual([]);
+    });
+
+    it("spaces code searches ten seconds apart and leaves other calls alone", async () => {
+      const page = () => json({ items: [] });
+      const { c, slept } = client([page]);
+      await c.searchCode("q", 1);
+      await c.repoMeta("o/r").catch(() => {});
+      await c.searchCode("q", 2);
+      expect(slept).toEqual([10_000]);
+    });
+  });
 });

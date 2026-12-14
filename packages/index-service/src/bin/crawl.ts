@@ -3,7 +3,7 @@
 import { Storage } from "@google-cloud/storage";
 import { GcsBlobStore } from "../blobs.js";
 import { R2ImageStore } from "../covers.js";
-import { crawl, type CrawlReport } from "../crawl.js";
+import { crawl, SEARCH_SHARE_MS, type CrawlReport } from "../crawl.js";
 import { GitHubClient } from "../github.js";
 import { PostgresIndexRepository } from "../postgres.js";
 import { createPool, LONG_STATEMENT_MS } from "../db.js";
@@ -26,7 +26,7 @@ export function imageStore(env: NodeJS.ProcessEnv): R2ImageStore | undefined {
   return new R2ImageStore({ endpoint: endpoint.replace(/\/+$/, ""), bucket, accessKeyId, secretAccessKey, publicUrl: publicUrl.replace(/\/+$/, "") });
 }
 
-/** Env: DATABASE_URL, GITHUB_TOKEN, ARCHIVE_BUCKET; optional IMAGE_* (imageStore above), GITHUB_CALL_BUDGET, CRAWL_DEADLINE_MS. The token is never logged. */
+/** Env: DATABASE_URL, GITHUB_TOKEN, ARCHIVE_BUCKET; optional IMAGE_* (imageStore above), GITHUB_CALL_BUDGET, CRAWL_DEADLINE_MS, CRAWL_SEARCH_MS. The token is never logged. */
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlReport> {
   const databaseUrl = required(env, "DATABASE_URL");
   const token = required(env, "GITHUB_TOKEN");
@@ -35,6 +35,9 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
   // The job's task timeout is 60 minutes. The deadline is checked between repos, so one slow
   // repo can run past it: 50 minutes left too little room (the 2026-12-11 run was killed).
   const deadlineMs = positiveInt(env, "CRAWL_DEADLINE_MS", 40 * 60_000);
+  const searchShareMs = positiveInt(env, "CRAWL_SEARCH_MS", SEARCH_SHARE_MS);
+  // A rate-limit wait that would end past the deadline is not waited out: the run stops instead.
+  const waitUntil = Date.now() + deadlineMs;
 
   const images = imageStore(env);
 
@@ -42,12 +45,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
   try {
     const report = await crawl({
       repo: new PostgresIndexRepository(pool),
-      github: new GitHubClient({ token, budget }),
+      github: new GitHubClient({ token, budget, waitUntil }),
       blobs: new GcsBlobStore(new Storage(), bucket),
       ...(images ? { images } : {}),
       fetch: globalThis.fetch,
       now: () => new Date(),
       deadlineMs,
+      searchShareMs,
     });
     console.log(JSON.stringify(report));
     return report;
