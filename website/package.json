@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test scripts/index-api.test.mjs scripts/compare.test.mjs scripts/kit.test.mjs"
+    "test": "node --test scripts/index-api.test.mjs scripts/compare.test.mjs scripts/kit.test.mjs scripts/contents.test.mjs"
   },
   "dependencies": {
     "fumadocs-core": "^16.19.8",

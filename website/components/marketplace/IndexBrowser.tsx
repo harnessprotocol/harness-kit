@@ -5,7 +5,9 @@ import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
 import { Avatar } from './Avatar';
 import { ItemCover } from './ItemCover';
 import { useEffect, useRef, useState } from 'react';
-import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
+import { CONTENT_FILTERS, CONTENT_LABEL, contentFilter } from '@/lib/index-api/contents';
+import type { ContentCounts, ContentFilter } from '@/lib/index-api/contents';
+import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getContentCounts, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
 import { SelectButton } from './tray';
 
@@ -54,7 +56,9 @@ function readUrl() {
   const sort = SORTS.find((x) => x.value === p.get('sort'))?.value ?? 'popular';
   const tag = /^[a-z][a-z-]{0,30}$/.test(p.get('tag') ?? '') ? p.get('tag')! : '';
   const page = Math.max(1, Number.parseInt(p.get('page') ?? '1', 10) || 1);
-  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
+  // A content filter belongs to the Plugins tab; elsewhere it is dropped.
+  const has = kind === 'plugin' ? contentFilter(p.get('has')) : '';
+  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
 }
 
 /**
@@ -67,6 +71,9 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<'' | ItemKind>('');
   const [tag, setTag] = useState('');
+  const [has, setHas] = useState<'' | ContentFilter>('');
+  // Null until the API answers; an API without content filters never does, so none are offered.
+  const [contents, setContents] = useState<ContentCounts | null>(null);
   const [sort, setSort] = useState<SortKey>('popular');
   const [topics, setTopics] = useState<TopicCount[]>(snapshot?.topics ?? []);
   const [offset, setOffset] = useState(0);
@@ -86,9 +93,10 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     setKind(initial.kind);
     setSort(initial.sort);
     setTag(initial.tag);
+    setHas(initial.has);
     setOffset(initial.offset);
     // The snapshot is the unfiltered first page: a filtered link shows placeholders, not it.
-    if (initial.q || initial.kind || initial.tag || initial.sort !== 'popular' || initial.offset) setState({ status: 'loading' });
+    if (initial.q || initial.kind || initial.tag || initial.has || initial.sort !== 'popular' || initial.offset) setState({ status: 'loading' });
     setReady(true);
   }, []);
 
@@ -108,6 +116,18 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     const controller = new AbortController();
     getTags(kind || undefined, controller.signal).then((t) => {
       if (t && !controller.signal.aborted) setTopics(t);
+    });
+    return () => controller.abort();
+  }, [kind, ready]);
+
+  useEffect(() => {
+    if (!ready || kind !== 'plugin') return;
+    const controller = new AbortController();
+    getContentCounts(controller.signal).then((c) => {
+      if (controller.signal.aborted) return;
+      setContents(c);
+      // An API that ignores the filter would answer with every plugin.
+      if (!c) setHas('');
     });
     return () => controller.abort();
   }, [kind, ready]);
@@ -142,6 +162,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     if (search) p.set('q', search);
     if (kind) p.set('kind', kind);
     if (tag) p.set('tag', tag);
+    if (has) p.set('has', has);
     if (sort !== 'popular') p.set('sort', sort);
     if (offset) p.set('page', String(offset / PAGE_SIZE + 1));
     const qs = p.toString();
@@ -154,7 +175,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
       setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
       setPending(true);
     }
-    searchItems({ q: search || undefined, kind: kind || undefined, tag: tag || undefined, sort, offset }, controller.signal)
+    searchItems({ q: search || undefined, kind: kind || undefined, tag: tag || undefined, contains: has || undefined, sort, offset }, controller.signal)
       .then((body) => {
         shown.current = qs;
         setState({ status: 'ready', items: body.items, total: body.total });
@@ -172,12 +193,12 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
         setPending(false);
       });
     return () => controller.abort();
-  }, [search, kind, tag, sort, offset, attempt, ready]);
+  }, [search, kind, tag, has, sort, offset, attempt, ready]);
 
   // Rendered after mount only: the static HTML would carry the build's "ago".
   const ago = ready ? timeAgo(updatedAt) : null;
   const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
-  const filtered = Boolean(search || tag);
+  const filtered = Boolean(search || tag || has);
 
   return (
     <div>
@@ -232,6 +253,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                 }`}
                 onClick={() => {
                   setKind(k.value);
+                  setHas('');
                   setOffset(0);
                 }}
               >
@@ -261,6 +283,37 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
           ))}
         </div>
       </div>
+
+      {kind === 'plugin' && contents && (
+        <div role="group" aria-label="Contains" className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-sm text-fd-muted-foreground">Contains</span>
+          {CONTENT_FILTERS.map((f) => {
+            const active = has === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={active}
+                className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl px-4 text-sm transition-colors ${focusRing} ${
+                  active ? 'bg-[var(--bg-elevated)] font-semibold text-fd-foreground' : 'bg-[var(--bg-surface)] text-fd-muted-foreground hover:text-fd-foreground'
+                }`}
+                onClick={() => {
+                  setHas(active ? '' : f);
+                  setOffset(0);
+                }}
+              >
+                {CONTENT_LABEL[f]}
+                <span className="text-[13px] font-normal opacity-75">{contents.counts[f].toLocaleString()}</span>
+              </button>
+            );
+          })}
+          {has && contents.unchecked > 0 && (
+            <span className="w-full text-[13px] text-fd-muted-foreground">
+              {contents.unchecked.toLocaleString()} {contents.unchecked === 1 ? 'plugin has' : 'plugins have'} not been checked yet and {contents.unchecked === 1 ? 'is' : 'are'} not included.
+            </span>
+          )}
+        </div>
+      )}
 
       {topics.length > 0 ? (
         <div role="group" aria-label="Topic" className="mb-10 flex flex-wrap gap-2">
@@ -336,10 +389,11 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                       setQuery('');
                       setSearch('');
                       setTag('');
+                      setHas('');
                       setOffset(0);
                     }}
                   >
-                    Clear search and topic
+                    Clear search and filters
                   </button>
                 )}
               </div>
