@@ -7,6 +7,7 @@ import { KIND_LABEL, detailHref, getItem } from '@/lib/index-api/client';
 import type { ItemKind } from '@/lib/index-api/client';
 import { MAX_TRAY, addToTray, compareHref, parseTray, removeFromTray } from '@/lib/index-api/tray';
 import type { TrayItem } from '@/lib/index-api/tray';
+import { kitHref } from '@/lib/index-api/kit';
 
 // The selection lives in this browser's storage; nothing about it reaches a server.
 
@@ -125,7 +126,7 @@ export function TrayBar() {
   return (
     <>
       {/* Keeps the bar from covering the end of the page. */}
-      <div aria-hidden="true" className="h-28" />
+      <div aria-hidden="true" className="h-40 sm:h-28" />
       <aside aria-label="Selected items" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-[720px] rounded-2xl p-2 shadow-[var(--shadow-md)]" style={{ background: 'var(--bg-surface)' }}>
         {open && (
           <ul id="tray-list" className="m-0 mb-2 max-h-[50vh] list-none overflow-y-auto p-0">
@@ -151,8 +152,8 @@ export function TrayBar() {
         <div role="status" className="px-3 text-sm" style={{ color: 'var(--warning-text)' }}>
           {tray.full && <p className="m-0 pb-2">The selection holds {MAX_TRAY} items. Remove one to add another.</p>}
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-expanded={open} aria-controls="tray-list" className={`h-11 flex-1 cursor-pointer rounded-xl px-3 text-left text-sm text-fd-foreground ${focusRing}`} onClick={() => setOpen(!open)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-expanded={open} aria-controls="tray-list" className={`h-11 basis-full cursor-pointer rounded-xl px-3 text-left sm:flex-1 sm:basis-0 text-sm text-fd-foreground ${focusRing}`} onClick={() => setOpen(!open)}>
             {n} selected <span className="text-fd-muted-foreground">{open ? '· hide' : '· show'}</span>
           </button>
           <button type="button" className={`h-11 cursor-pointer rounded-xl px-4 text-sm text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`} onClick={tray.clear}>
@@ -162,10 +163,19 @@ export function TrayBar() {
             href={compareHref(tray.items.map((t) => t.id))}
             prefetch={false}
             onClick={() => setOpen(false)}
-            className={`inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold no-underline ${focusRing}`}
-            style={n > 1 ? { background: 'var(--accent)', color: 'var(--bg-base)' } : { ...elevated, color: 'var(--fg-base)' }}
+            className={`inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm no-underline max-sm:flex-1 ${focusRing}`}
+            style={{ ...elevated, color: 'var(--fg-base)' }}
           >
             Compare
+          </Link>
+          <Link
+            href={kitHref(tray.items.map((t) => t.id))}
+            prefetch={false}
+            onClick={() => setOpen(false)}
+            className={`inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl px-4 text-sm font-semibold no-underline max-sm:flex-1 ${focusRing}`}
+            style={{ background: 'var(--accent)', color: 'var(--bg-base)' }}
+          >
+            Get command
           </Link>
         </div>
       </aside>
