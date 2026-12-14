@@ -33,36 +33,42 @@ One crawl job, as now, run every two hours. No new service.
 `candidates(repo_key primary key, name, owner, owner_seq, source, stars, pushed_at, head_oid, seen_oid, state, discovered_at, checked_at, fetched_at, note)`
 
 - `state`: new, waiting, fetched, gone, skipped.
-- Replaces `repos:discovered` and `crawl:position`. The migration copies the existing list in as `known`.
+- Everything that forces a re-read today (`releaseCopies`, `addReferrer`, `admin rescan`, a `CRAWL_RULES` change) sets `waiting` and clears `seen_oid`.
+- Replaces `repos:discovered` and `crawl:position`. The migration copies the existing list in with `source` `known` and `seen_oid` from each repo's last version commit, so it is not all fetched again.
 - No count cap and no per-owner cap. `owner_seq` is the owner's nth repo and gives fairness at selection.
 - `repo:<name>` state stays as it is: item locations and identity.
+- The migration grants the new tables to `index_crawler`, and indexes `state`, `checked_at` and `discovered_at`.
 
 ### 3. Run order and time shares
 
 Each phase has its own slice of the run, so none can starve another.
 
-1. **Refresh** (GraphQL, 100 per query): fill stars and head commit for new candidates, then re-check the longest unchecked. A changed head, or new crawl rules, sets `waiting`. A missing repo goes to the existing gone handling.
+1. **Refresh** (GraphQL, 100 per query): half the slice fills stars and head commit for new candidates, half re-checks the longest unchecked. A changed head sets `waiting`. Gone, replaced and `.harness-noindex` are applied here, without waiting for a fetch.
 2. **Discover** (10 minutes): advance the sweep.
-3. **Fetch** (the rest): `waiting`, ordered by already-indexed first, then `owner_seq / 20`, then stars. One tarball call per repo; metadata and head come from the refresh.
+3. **Fetch** (the rest): `waiting`, most stars first. One owner gets at most 20 repos a run. Re-fetches of indexed repos take at most half while new repos wait. One tarball call per repo; metadata and head come from the refresh.
 
 ### 4. Sweep
 
 - A work list in `sweep_slices(query, lo, hi, page, state, total)`.
 - Code search: a size range, 0 to 384 KB. Over 1,000 results, split the range. A single size still over 1,000 is read as far as it goes and recorded `truncated`.
 - Repo search for topics: the same with created-date ranges.
-- Order: mod hooks, `marketplace.json`, `plugin.json`, topics, then `SKILL.md`.
-- `SKILL.md` will take far longer than the rest and is not promised complete.
-- A finished sweep starts again after 7 days.
+- Each query has its own cycle and restarts 7 days after it finishes, so a long one cannot hold back the others.
+- Within a run: mod hooks, `marketplace.json`, `plugin.json` and topics first; `SKILL.md` gets what is left.
+- `SKILL.md` will take months and is not promised complete.
+
+Code search does not see everything: it reads default branches and small files, skips most forks and may skip inactive repos. Topic search and marketplace references cover part of the gap.
 
 ### 5. Cost gate
 
 - Count items first indexed from a repo whose `source` is `sweep`.
-- At 5,000, set the `wideFetchPaused` flag: those repos are refreshed but not fetched. Known repos carry on.
-- `admin resume-wide` clears it, after storage, scan time and database size have been reported.
+- At 5,000, stop fetching `sweep` repos that have no items yet. Indexed repos carry on, including opt-outs.
+- The gate lives in `crawl_state`; the crawler role can only read `flags`.
+- `admin resume-wide` clears it, after storage, database size, scan lag and `markCopies` time have been reported.
 
 ### 6. Downstream
 
-- Sign: use the long statement timeout, and sign in bounded batches.
+- Sign: use the long statement timeout, and page through unsigned versions by `n` instead of asking for a growing batch.
+- Scan takes up to 10,000 jobs a run in production; the daily report shows the queue's age.
 - Scan and sign schedules follow the crawl (infrastructure repo).
 - The daily report (WC-14) is a query over `candidates` and `sweep_slices`, printed by `admin crawl-status`.
 - Items keep a `lastSkip` reason when their repo was fetched and no version was stored (WC-17).
@@ -89,4 +95,4 @@ Each step is its own PR.
 
 ## Not changed
 
-- The 500-items-per-repo cap. It is a safety bound, but it means large collections are listed in part.
+- The 500-items-per-repo cap. It skipped 43,999 items on 2026-12-14, the largest single gap, some of them probably copies. Whether to raise it is open.
