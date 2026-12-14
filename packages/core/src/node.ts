@@ -9,6 +9,8 @@ export { DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, extractArchive, extractRepoArchive }
 export type { Caps, ExtractedFile, ExtractResult, RepoBounds, RepoExtract, RepoExtractResult } from "./index-records/archive.js";
 export { itemFacts } from "./index-records/facts.js";
 export type { Access, ItemFacts } from "./index-records/facts.js";
+export { CONTENT_TYPES } from "./index-records/contents.js";
+export type { Contents } from "./index-records/contents.js";
 export { MAX_KIT_ITEMS, parseKitRef } from "./kit/ref.js";
 export type { KitRef } from "./kit/ref.js";
 export { DEFAULT_INDEX_URL, prepareKit } from "./kit/prepare.js";
