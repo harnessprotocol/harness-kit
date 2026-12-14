@@ -1,4 +1,4 @@
-import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignatureKind, UnsignedVersionPage, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateSource, RepoHead, SweepSlice, CostReport } from "./types.js";
+import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignatureKind, UnsignedVersionPage, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateInfo, CandidateSource, BarReasonName, WatchChange, RepoHead, SweepSlice, CostReport } from "./types.js";
 
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
@@ -71,9 +71,21 @@ export interface IndexRepository {
   /** Stores each check (keyed by name, any case); a null result means the repo is gone. */
   recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void>;
   /**
+   * Re-judges every checked repo by the listing bar (src/crawl/bar.ts `verdict`) at `now`, and
+   * stores why each is watched. `judged`: the one-time judgement has run, so listed repos may be
+   * unlisted. Returns the repos whose reason changed, and how many are watched in all.
+   */
+  judgeCandidates(now: string, judged: boolean): Promise<{ changes: WatchChange[]; watched: number }>;
+  /** Marks a repo watched for `reason`, so it is not walked until the judge clears it. */
+  watchCandidate(name: string, reason: BarReasonName): Promise<void>;
+  getCandidate(name: string): Promise<CandidateInfo | null>;
+  /** Active items with an id above `after` (code-unit order), at most `limit`. */
+  activeItemsAfter(after: string, limit: number): Promise<Item[]>;
+  /**
    * Repos to walk: head unknown, head not yet processed under `rules`, or etag cleared; a repo
-   * whose last walks failed waits `fails` × `backoffMs` after the last one. Most stars first,
-   * then least recently walked. At most `limit`.
+   * whose last walks failed waits `fails` × `backoffMs` after the last one. Watched repos and
+   * repos only an MCP entry names are left out. Most stars first, then least recently walked.
+   * At most `limit`.
    */
   pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds?: boolean): Promise<Candidate[]>;
   /**

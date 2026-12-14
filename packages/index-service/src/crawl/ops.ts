@@ -1,7 +1,8 @@
 import type { IndexRepository } from "../repository.js";
 import { REPO_RE } from "../sources/common.js";
 import type { Item, ItemStatus } from "../types.js";
-import { writeState } from "./state.js";
+import { QUALITY_REASONS } from "./bar.js";
+import { readJson, writeState, type RepoState } from "./state.js";
 
 export const NOINDEX = "noindex";
 /** Delist reason for the items of a repo whose name now belongs to a different GitHub repo. */
@@ -9,13 +10,19 @@ export const REPO_REPLACED = "repo-replaced";
 /** Most sources stored on one item. Copies past it are not recorded (`cap:sources`). */
 export const MAX_SOURCES = 100;
 
+/** Delistings that end when the item is found listable again: the author's opt-out and the listing bar's. */
+export function revives(reason: string | undefined): boolean {
+  return reason === NOINDEX || (reason !== undefined && QUALITY_REASONS.includes(reason));
+}
+
 /**
- * Missing items, and items the author delisted with `.harness-noindex`, come back when found again.
- * Other delistings stand, REPO_REPLACED among them: an admin decides whether the new repo's item is listed.
+ * Missing items, items the author delisted with `.harness-noindex`, and items the listing bar
+ * unlisted come back when found again (the crawl walks a repo only while it meets the bar). Other
+ * delistings stand, REPO_REPLACED among them: an admin decides whether the new repo's item is listed.
  */
 export function revivedStatus(existing: Item | null): Pick<Item, "status" | "delistReason"> {
   if (!existing || existing.status === "missing") return { status: "active" };
-  if (existing.status === "delisted" && existing.delistReason !== NOINDEX) {
+  if (existing.status === "delisted" && !revives(existing.delistReason)) {
     return { status: "delisted", ...(existing.delistReason !== undefined ? { delistReason: existing.delistReason } : {}) };
   }
   return { status: "active" };
@@ -115,4 +122,24 @@ export async function releaseCopies(repo: IndexRepository, id: string, at: strin
     }
   }
   return released;
+}
+
+/**
+ * Unlists the listed items of a repo for a listing-bar reason, releases their copies, and clears
+ * the repo's etag so the walk reads it again once it meets the bar. Items already delisted (opt-out,
+ * operator) or missing are left alone. Returns how many were unlisted.
+ */
+export async function unlistRepo(repo: IndexRepository, repoName: string, reason: string, at: string): Promise<number> {
+  const { value } = await readJson<RepoState>(repo, `repo:${repoName.toLowerCase()}`);
+  let n = 0;
+  for (const [loc, l] of Object.entries(value?.locations ?? {})) {
+    if (l.item !== loc) continue;
+    if ((await repo.getItem(loc))?.status !== "active") continue;
+    if (await delist(repo, loc, reason, at)) {
+      n++;
+      await releaseCopies(repo, loc, at);
+    }
+  }
+  await clearEtag(repo, repoName, at);
+  return n;
 }

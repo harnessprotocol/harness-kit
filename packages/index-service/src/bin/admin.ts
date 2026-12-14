@@ -1,4 +1,4 @@
-// Operator CLI: delist, block, unblock, pause, status, wide-crawl cost and gate. Importing this file runs nothing: the
+// Operator CLI: delist, block, unblock, pause, status, wide-crawl cost and gate, the one-time judgement. Importing this file runs nothing: the
 // guard below calls the CLI only when this file is the process's entry script. It runs with an
 // operator's DATABASE_URL, not a service account, and works without a crawl. It never signs
 // anything: the signer re-signs the blocklist on its next run. Output holds item ids, digests and
@@ -11,6 +11,7 @@ import type { FlagName } from "../types.js";
 import { isValidItemId, MAX_ID_LENGTH } from "../ids.js";
 import { createPool, SHORT_STATEMENT_MS } from "../db.js";
 import { isEntryScript } from "./util.js";
+import { formatJudgeReport, judgeIndex } from "../crawl/judge.js";
 import { MARK_COPIES_KEY, noCoverKey, WIDE_GATE_ITEMS, WIDE_GATE_KEY } from "../crawl/state.js";
 
 const USAGE = `usage:
@@ -23,6 +24,7 @@ const USAGE = `usage:
   admin recrawl
   admin wide
   admin resume-wide
+  admin judge-index [--apply]
 Item ids: gh:<owner>/<repo>[/<path>] or mcp:<name>. Digests: 64 lowercase hex characters.
 Reasons: 1 to 500 characters.`;
 
@@ -200,6 +202,15 @@ async function doResumeWide(repo: IndexRepository, args: string[], at: string): 
   return [...report, "wide-crawl gate lifted: the next crawl walks every repo search found"].join("\n");
 }
 
+/**
+ * The one-time judgement of the index by the listing bar (specs/index-quality IQ-12). A dry run
+ * unless --apply is given: it prints what would be unlisted, by reason, and changes nothing.
+ */
+async function doJudgeIndex(repo: IndexRepository, args: string[], now: Date): Promise<string> {
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--apply")) throw new UsageError("judge-index takes only --apply");
+  return formatJudgeReport(await judgeIndex(repo, now, args[0] === "--apply"));
+}
+
 async function doStatus(repo: IndexRepository, args: string[]): Promise<string> {
   if (args.length > 0) throw new UsageError("status takes no arguments");
   const [flags, counts, blocklist] = await Promise.all([repo.getFlags(), repo.countItemsByStatus(), repo.blocklist()]);
@@ -236,6 +247,8 @@ export async function runAdmin(argv: string[], repo: IndexRepository, now: () =>
       return doWide(repo, args);
     case "resume-wide":
       return doResumeWide(repo, args, now().toISOString());
+    case "judge-index":
+      return doJudgeIndex(repo, args, now());
     default:
       throw new UsageError(command === undefined ? "missing command" : `unknown command: ${command.slice(0, 40)}`);
   }

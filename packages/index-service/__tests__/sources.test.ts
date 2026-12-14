@@ -153,7 +153,7 @@ describe("findItemsInRepo", () => {
   });
 
   it("empty file list does not throw", () => {
-    expect(findItemsInRepo("o/r", [])).toEqual({ items: [], referencedRepos: [], noindex: false, errors: [] });
+    expect(findItemsInRepo("o/r", [])).toEqual({ items: [], excluded: [], referencedRepos: [], noindex: false, errors: [] });
   });
 });
 

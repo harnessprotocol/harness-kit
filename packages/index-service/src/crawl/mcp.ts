@@ -5,6 +5,7 @@ import { isValidItemId } from "../ids.js";
 import { mcpInstall } from "../install.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
+import { NO_REPO } from "./bar.js";
 import { readJson, writeState } from "./state.js";
 
 export const MCP_SOURCE = "mcp-registry";
@@ -16,9 +17,35 @@ export interface McpRunResult {
 }
 
 /**
+ * How an entry stands with the listing bar: null listed; a reason unlisted; undefined when its
+ * repo has not been checked yet. An entry with no GitHub repo is never listed (IQ-9); one with a
+ * repo is listed while the repo meets the bar, judged by the crawl's batched check.
+ */
+async function barReason(repo: IndexRepository, s: McpServerRecord): Promise<string | null | undefined> {
+  if (!s.repo) return NO_REPO;
+  const c = await repo.getCandidate(s.repo);
+  if (!c?.checked) return undefined;
+  return c.watch ?? null;
+}
+
+/** The status an entry gets. Before the one-time judgement (`judged`), an entry listed now stays listed. */
+function statusFor(existing: Item | null, reason: string | null | undefined, judged: boolean): Pick<Item, "status" | "delistReason"> {
+  const base = revivedStatus(existing);
+  if (reason === undefined) {
+    // Not checked yet: a new entry waits unlisted; a known one keeps what it has.
+    if (!existing) return { status: "delisted", delistReason: "below-bar" };
+    return existing.status === "delisted" ? { status: "delisted", ...(existing.delistReason !== undefined ? { delistReason: existing.delistReason } : {}) } : base;
+  }
+  if (reason === null || base.status !== "active") return base;
+  if (existing?.status === "active" && !judged) return base;
+  return { status: "delisted", delistReason: reason };
+}
+
+/**
  * Walks the MCP Registry from the start. Uses no GitHub budget. Entries that drop
  * out are marked missing only after a walk that finished with no skipped entries,
- * so a partial or malformed listing never hides servers.
+ * so a partial or malformed listing never hides servers. Each entry's GitHub repo is
+ * stored as a candidate the batched check watches, so the entry follows the bar.
  */
 export async function crawlMcp(opts: {
   repo: IndexRepository;
@@ -27,6 +54,10 @@ export async function crawlMcp(opts: {
   signal?: AbortSignal;
   deadlineHit: () => boolean;
   count: (key: string, n?: number) => void;
+  /** The one-time judgement has run: listed entries may be unlisted. */
+  judged?: boolean;
+  /** Called for each entry unlisted, with the reason. */
+  unlisted?: (reason: string) => void;
 }): Promise<McpRunResult> {
   const { repo, at } = opts;
   const prev = (await readJson<string[]>(repo, IDS_KEY)).value ?? [];
@@ -77,6 +108,7 @@ export async function crawlMcp(opts: {
       const isNew = !existing || (await repo.getCrawlState(pendingKey))?.cursor === "1";
       if (!existing) await writeState(repo, pendingKey, at, { cursor: "1" });
       const install = mcpInstall(s.remotes, s.packages);
+      const status = statusFor(existing, await barReason(repo, s), opts.judged === true);
       const item: Item = {
         id: s.id,
         kind: "mcp-server",
@@ -85,11 +117,17 @@ export async function crawlMcp(opts: {
         ...(s.repo ? { repo: s.repo } : {}),
         sources: existing ? (existing.sources.includes(MCP_SOURCE) ? existing.sources : [...existing.sources, MCP_SOURCE]) : [MCP_SOURCE],
         firstSeen: existing?.firstSeen ?? at,
-        ...revivedStatus(existing),
+        ...status,
         ...(install ? { install } : {}),
       };
+      if (existing?.status === "active" && status.status === "delisted") {
+        // Event first, as in delist().
+        await repo.appendEvent({ at, type: "delisted", itemId: s.id, reason: status.delistReason! });
+        opts.unlisted?.(status.delistReason!);
+      }
       await repo.upsertItem(item);
-      if (isNew) {
+      // An entry stored unlisted keeps its pending-new marker: its new-item event comes when it is first listed.
+      if (isNew && status.status === "active") {
         await repo.appendEvent({ at, type: "new-item", itemId: s.id });
         await writeState(repo, pendingKey, at, {});
       }
@@ -98,6 +136,9 @@ export async function crawlMcp(opts: {
       opts.count("error:db");
     }
   }
+
+  const repos = [...seen.values()].flatMap((s) => (s.repo ? [s.repo] : []));
+  if (repos.length > 0) await repo.addCandidates(repos, "mcp", at);
 
   const finished = complete && clean;
   if (finished) {

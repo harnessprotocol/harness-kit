@@ -79,6 +79,12 @@ describe("GitHubClient", () => {
     expect(await c.repoMeta("o/r")).toEqual({ stars: 7, license: "MIT", pushedAt: "p", createdAt: "c", fork: true, parent: "x/y" });
   });
 
+  it("repoMeta reads the archived flag and the topics", async () => {
+    const s = stub([json({ stargazers_count: 1, pushed_at: "p", created_at: "c", fork: false, archived: true, topics: ["claude-skills", 5] })]);
+    const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+    expect(await c.repoMeta("o/r")).toMatchObject({ archived: true, topics: ["claude-skills"] });
+  });
+
   it("repoMeta keeps the numeric repo id", async () => {
     const s = stub([json({ id: 42, stargazers_count: 1, pushed_at: "p", created_at: "c", fork: false })]);
     const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
@@ -203,6 +209,22 @@ describe("GitHubClient", () => {
       expect(body.variables).toMatchObject({ o0: "o", n0: "a", o1: "o", n1: "gone" });
       // Names travel only as variables, never inside the query text.
       expect(body.query).not.toContain("gone");
+    });
+
+    it("reads the last push, the archived flag and the topics the listing bar needs", async () => {
+      const repoNode = {
+        stargazerCount: 2,
+        pushedAt: "2026-11-01T10:00:00Z",
+        isArchived: true,
+        repositoryTopics: { nodes: [{ topic: { name: "agent-skills" } }, null, { topic: {} }] },
+        defaultBranchRef: { target: { oid: sha } },
+      };
+      const s = stub([json({ data: { r0: repoNode, r1: { stargazerCount: 1, pushedAt: "not a date", defaultBranchRef: null } } })]);
+      const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+      const out = await c.refreshRepos(["o/a", "o/b"]);
+      expect(out.get("o/a")).toEqual({ head: sha, stars: 2, pushedAt: "2026-11-01T10:00:00.000Z", archived: true, topics: ["agent-skills"] });
+      expect(out.get("o/b")).toEqual({ head: null, stars: 1 });
+      expect(JSON.parse(String(s.calls[0].init.body)).query).toContain("isArchived");
     });
 
     it("a rate limit inside a 200 answer throws RateLimited", async () => {

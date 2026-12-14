@@ -1,7 +1,8 @@
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
-import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { verdict } from "./crawl/bar.js";
+import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -56,7 +57,14 @@ interface MemoryCandidate {
   checkedAt?: string;
   walkedAt?: string;
   fails: number;
+  pushedAt?: string;
+  archived?: boolean;
+  topical?: boolean;
+  watch?: BarReasonName;
 }
+
+/** Walked before, not watched since, and walkable at all: its items are listed. */
+const isListed = (c: MemoryCandidate): boolean => c.done !== undefined && c.watch === undefined && c.source !== "mcp";
 
 export class MemoryIndexRepository implements IndexRepository {
   private readonly staleClaimMs: number;
@@ -385,7 +393,7 @@ export class MemoryIndexRepository implements IndexRepository {
       const key = name.toLowerCase();
       const known = this.candidates.get(key);
       if (known) {
-        if (source === "seed" || (source === "reference" && known.source === "search")) known.source = source;
+        if (source === "seed" || (source === "reference" && known.source === "search") || (source !== "mcp" && known.source === "mcp")) known.source = source;
         continue;
       }
       this.candidates.set(key, { name, source, seq: ++this.candidateSeq, discoveredAt: at, fails: 0 });
@@ -406,12 +414,67 @@ export class MemoryIndexRepository implements IndexRepository {
       if (!c) continue;
       c.checkedAt = at;
       c.head = r?.head ?? undefined;
-      if (r) c.stars = r.stars;
+      if (r) {
+        c.stars = r.stars;
+        if (r.pushedAt !== undefined) c.pushedAt = r.pushedAt;
+        if (r.archived !== undefined) c.archived = r.archived;
+        if (r.topical !== undefined) c.topical = r.topical;
+      }
     }
+  }
+
+  async judgeCandidates(now: string, judged: boolean): Promise<{ changes: WatchChange[]; watched: number }> {
+    const changes: WatchChange[] = [];
+    let watched = 0;
+    for (const c of this.candidates.values()) {
+      if (c.stars !== undefined) {
+        const facts = { stars: c.stars, firstSeen: c.discoveredAt, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}), archived: c.archived === true };
+        const to = verdict(facts, isListed(c), judged, new Date(now), c.watch);
+        const from = c.watch ?? null;
+        if (to !== from) {
+          changes.push({ name: c.name, from, to, wasListed: isListed(c) });
+          if (to === null) delete c.watch;
+          else c.watch = to;
+        }
+      }
+      if (c.watch !== undefined) watched++;
+    }
+    return { changes, watched };
+  }
+
+  async watchCandidate(name: string, reason: BarReasonName): Promise<void> {
+    const c = this.candidates.get(name.toLowerCase());
+    if (c) c.watch = reason;
+  }
+
+  async getCandidate(name: string): Promise<CandidateInfo | null> {
+    const c = this.candidates.get(name.toLowerCase());
+    if (!c) return null;
+    return {
+      name: c.name,
+      source: c.source,
+      firstSeen: c.discoveredAt,
+      checked: c.stars !== undefined,
+      ...(c.stars !== undefined ? { stars: c.stars } : {}),
+      ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}),
+      archived: c.archived === true,
+      ...(c.topical !== undefined ? { topical: c.topical } : {}),
+      ...(c.watch !== undefined ? { watch: c.watch } : {}),
+      listed: isListed(c),
+    };
+  }
+
+  async activeItemsAfter(after: string, limit: number): Promise<Item[]> {
+    return [...this.items.values()]
+      .filter((i) => i.status === "active" && i.id > after)
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, limit)
+      .map((i) => this.marked(i));
   }
 
   async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
     return [...this.candidates.entries()]
+      .filter(([, c]) => c.watch === undefined && c.source !== "mcp")
       .filter(([, c]) => !(holdNewFinds && c.source === "search" && c.done === undefined))
       .filter(([key, c]) => c.head === undefined || c.done !== c.head || c.rules !== rules || !this.crawl.get(`repo:${key}`)?.etag)
       .filter(([, c]) => c.fails === 0 || c.walkedAt === undefined || Date.parse(c.walkedAt) <= Date.parse(now) - c.fails * backoffMs)
@@ -426,6 +489,8 @@ export class MemoryIndexRepository implements IndexRepository {
         ...(c.stars !== undefined ? { stars: c.stars } : {}),
         ...(c.head !== undefined ? { head: c.head } : {}),
         ...(c.source === "search" && c.done === undefined ? { newFind: true } : {}),
+        firstSeen: c.discoveredAt,
+        listed: isListed(c),
       }));
   }
 
