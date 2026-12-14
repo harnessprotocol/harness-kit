@@ -7,7 +7,7 @@ import { ItemCover } from './ItemCover';
 import { useEffect, useRef, useState } from 'react';
 import { CONTENT_FILTERS, CONTENT_LABEL, contentFilter } from '@/lib/index-api/contents';
 import type { ContentCounts, ContentFilter } from '@/lib/index-api/contents';
-import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getContentCounts, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
+import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, TABLE_PAGE_SIZE, byFamily, detailHref, getContentCounts, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
 import { SelectButton } from './tray';
 
@@ -35,6 +35,10 @@ const SORTS: Array<{ value: SortKey; label: string }> = [
   { value: 'recent', label: 'Recently updated' },
 ];
 
+type View = 'cards' | 'table';
+const VIEW_KEY = 'marketplace-view';
+const pageSizeFor = (view: View) => (view === 'table' ? TABLE_PAGE_SIZE : PAGE_SIZE);
+
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: IndexItem[]; total: number };
 
 const focusRing = 'outline-none focus-visible:ring-2 focus-visible:ring-fd-primary/50';
@@ -58,7 +62,18 @@ function readUrl() {
   const page = Math.max(1, Number.parseInt(p.get('page') ?? '1', 10) || 1);
   // A content filter belongs to the Plugins tab; elsewhere it is dropped.
   const has = kind === 'plugin' ? contentFilter(p.get('has')) : '';
-  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, offset: Math.min((page - 1) * PAGE_SIZE, MAX_OFFSET) };
+  // A link names its view; otherwise the visitor's last choice.
+  let stored: string | null = null;
+  try {
+    stored = window.localStorage.getItem(VIEW_KEY);
+  } catch {}
+  const view: View = (p.get('view') ?? stored) === 'table' ? 'table' : 'cards';
+  const size = pageSizeFor(view);
+  // A link without a view was made in the cards view, so its page counts cards. Opened in
+  // the table, it lands on the table page that holds that card page's first item.
+  const linkSize = p.has('view') ? size : PAGE_SIZE;
+  const offset = Math.floor(((page - 1) * linkSize) / size) * size;
+  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, view, offset: Math.min(offset, Math.floor(MAX_OFFSET / size) * size) };
 }
 
 /**
@@ -75,6 +90,8 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   // Null until the API answers; an API without content filters never does, so none are offered.
   const [contents, setContents] = useState<ContentCounts | null>(null);
   const [sort, setSort] = useState<SortKey>('popular');
+  const [view, setView] = useState<View>('cards');
+  const pageSize = pageSizeFor(view);
   const [topics, setTopics] = useState<TopicCount[]>(snapshot?.topics ?? []);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -94,6 +111,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     setSort(initial.sort);
     setTag(initial.tag);
     setHas(initial.has);
+    setView(initial.view);
     setOffset(initial.offset);
     // The snapshot is the unfiltered first page: a filtered link shows placeholders, not it.
     if (initial.q || initial.kind || initial.tag || initial.has || initial.sort !== 'popular' || initial.offset) setState({ status: 'loading' });
@@ -164,7 +182,8 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     if (tag) p.set('tag', tag);
     if (has) p.set('has', has);
     if (sort !== 'popular') p.set('sort', sort);
-    if (offset) p.set('page', String(offset / PAGE_SIZE + 1));
+    if (offset) p.set('page', String(offset / pageSize + 1));
+    if (view === 'table') p.set('view', 'table');
     const qs = p.toString();
     window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
 
@@ -175,7 +194,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
       setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
       setPending(true);
     }
-    searchItems({ q: search || undefined, kind: kind || undefined, tag: tag || undefined, contains: has || undefined, sort, offset }, controller.signal)
+    searchItems({ q: search || undefined, kind: kind || undefined, tag: tag || undefined, contains: has || undefined, sort, offset, limit: pageSize }, controller.signal)
       .then((body) => {
         shown.current = qs;
         setState({ status: 'ready', items: body.items, total: body.total });
@@ -193,7 +212,17 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
         setPending(false);
       });
     return () => controller.abort();
-  }, [search, kind, tag, has, sort, offset, attempt, ready]);
+  }, [search, kind, tag, has, sort, offset, pageSize, view, attempt, ready]);
+
+  const chooseView = (next: View) => {
+    if (next === view) return;
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {}
+    // Keep the first item on screen within the new page size.
+    setOffset(Math.floor(offset / pageSizeFor(next)) * pageSizeFor(next));
+    setView(next);
+  };
 
   // Rendered after mount only: the static HTML would carry the build's "ago".
   const ago = ready ? timeAgo(updatedAt) : null;
@@ -266,6 +295,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
             );
           })}
         </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
           {SORTS.map((o) => (
             <button
@@ -281,6 +311,8 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
               {o.label}
             </button>
           ))}
+        </div>
+        <ViewToggle view={view} onChange={chooseView} />
         </div>
       </div>
 
@@ -353,7 +385,18 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
       )}
 
       <div className="min-h-[24rem]" aria-live="polite" aria-busy={pending || state.status === 'loading'}>
-        {state.status === 'loading' && (
+        {state.status === 'loading' && view === 'table' && (
+          <div className="overflow-hidden rounded-2xl" style={{ background: 'var(--bg-surface)' }} aria-label="Loading">
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className="flex h-[68px] items-center gap-4 px-5">
+                <div className="size-9 animate-pulse rounded-[24%]" style={{ background: 'var(--bg-elevated)' }} />
+                <div className="h-3 w-1/3 animate-pulse rounded" style={{ background: 'var(--bg-elevated)' }} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {state.status === 'loading' && view === 'cards' && (
           <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
             {Array.from({ length: 6 }, (_, i) => (
               <li key={i} className="overflow-hidden rounded-2xl" style={{ background: 'var(--bg-surface)' }}>
@@ -397,6 +440,8 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                   </button>
                 )}
               </div>
+            ) : view === 'table' ? (
+              <IndexTable items={state.items} />
             ) : (
               <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
                 {state.items.map((item) => (
@@ -406,26 +451,26 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                 ))}
               </ul>
             )}
-            {state.total > PAGE_SIZE && (
+            {state.total > pageSize && (
               <div className="mt-10 flex items-center justify-center gap-3">
                 <button
                   type="button"
                   className={pageButton}
                   style={{ background: 'var(--bg-surface)' }}
                   disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                  onClick={() => setOffset(Math.max(0, offset - pageSize))}
                 >
                   Previous
                 </button>
                 <span className="text-sm text-fd-muted-foreground">
-                  Page {offset / PAGE_SIZE + 1} of {Math.ceil(Math.min(state.total, MAX_OFFSET + PAGE_SIZE) / PAGE_SIZE).toLocaleString()}
+                  Page {offset / pageSize + 1} of {Math.min(Math.ceil(state.total / pageSize), Math.floor(MAX_OFFSET / pageSize) + 1).toLocaleString()}
                 </span>
                 <button
                   type="button"
                   className={pageButton}
                   style={{ background: 'var(--bg-surface)' }}
-                  disabled={offset + PAGE_SIZE >= state.total || offset + PAGE_SIZE > MAX_OFFSET}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
+                  disabled={offset + pageSize >= state.total || offset + pageSize > MAX_OFFSET}
+                  onClick={() => setOffset(offset + pageSize)}
                 >
                   Next
                 </button>
@@ -529,5 +574,143 @@ function IndexCard({ item }: { item: IndexItem }) {
         </div>
       </Link>
     </CardShell>
+  );
+}
+
+function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  const options: Array<{ value: View; label: string; icon: React.ReactNode }> = [
+    {
+      value: 'cards',
+      label: 'Cards',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+          <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+        </svg>
+      ),
+    },
+    {
+      value: 'table',
+      label: 'Table',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      ),
+    },
+  ];
+  return (
+    <div role="group" aria-label="View" className="flex rounded-xl p-1" style={{ background: 'var(--bg-surface)' }}>
+      {options.map((o) => {
+        const active = view === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={active}
+            aria-label={`${o.label} view`}
+            title={`${o.label} view`}
+            className={`grid size-8 cursor-pointer place-items-center rounded-lg transition-colors ${focusRing} ${
+              active ? 'bg-[var(--bg-elevated)] text-fd-foreground' : 'text-fd-muted-foreground hover:text-fd-foreground'
+            }`}
+            onClick={() => onChange(o.value)}
+          >
+            {o.icon}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// One row per item on a shared grid, for scanning many at once. The name links to the
+// detail page, which has the install command; the description stays to one line.
+function IndexTable({ items }: { items: IndexItem[] }) {
+  const head = 'px-4 py-3 text-xs font-medium uppercase tracking-wide text-fd-muted-foreground';
+  return (
+    <div className="overflow-x-auto rounded-2xl" style={{ background: 'var(--bg-surface)' }}>
+      <table className="w-full min-w-[760px] table-fixed border-collapse text-[15px]">
+        <thead style={{ background: 'color-mix(in srgb, var(--bg-surface) 70%, var(--bg-base))' }}>
+          <tr>
+            <th scope="col" className={`${head} pl-5 text-left`}>Name</th>
+            <th scope="col" className={`${head} w-[160px] text-left`}>Type</th>
+            <th scope="col" className={`${head} w-[110px] text-left`}>Stars</th>
+            <th scope="col" className={`${head} w-[120px] text-left max-lg:hidden`}>Updated</th>
+            <th scope="col" className={`${head} w-[140px] text-left max-md:hidden`}>Author</th>
+            <th scope="col" className={`${head} w-[180px] pr-5`}>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <IndexRow key={item.id} item={item} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function IndexRow({ item }: { item: IndexItem }) {
+  const gh = repoUrl(item.repo);
+  const stars = formatStars(item.stars);
+  const owner = item.repo?.split('/')[0];
+  const updated = timeAgo(item.lastActivity);
+  // The divider sits on the cells: a row's own shadow does not paint in a collapsed table.
+  const cell = 'px-4 py-3 align-middle shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-fd-foreground)_6%,transparent)]';
+  return (
+    <tr className="transition-colors hover:bg-[color-mix(in_srgb,var(--color-fd-foreground)_3%,transparent)]">
+      <td className={`${cell} pl-5`}>
+        <Link href={detailHref(item.id)} prefetch={false} className={`flex min-w-0 items-center gap-3.5 no-underline ${focusRing} rounded-lg`}>
+          <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-9 text-xs" />
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span className="truncate font-semibold text-fd-foreground">{item.name}</span>
+              {item.scanStatus === 'critical' && (
+                <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--danger-text)' }} title="Flagged by security scan">
+                  Flagged
+                </span>
+              )}
+            </span>
+            <span className="block truncate text-sm text-fd-muted-foreground">{item.description || 'No description.'}</span>
+          </span>
+        </Link>
+      </td>
+      <td className={`${cell} whitespace-nowrap text-sm`}>
+        <span className="font-medium" style={{ color: KIND_COLOR[item.kind] }}>{KIND_LABEL[item.kind] ?? item.kind}</span>
+        {item.tags?.[0] && (
+          <>
+            <span className="mx-1.5 text-fd-muted-foreground/50">/</span>
+            <span style={{ color: topicColor(item.tags[0]) }}>{topicLabel(item.tags[0])}</span>
+          </>
+        )}
+      </td>
+      <td className={`${cell} whitespace-nowrap tabular-nums text-fd-foreground`}>
+        {stars ? (
+          <span className="inline-flex items-center gap-1.5" title={sharesRepoStars(item.id) ? 'Stars of the repository it lives in' : undefined}>
+            <Star />
+            {stars}
+            {sharesRepoStars(item.id) && <span className="text-xs text-fd-muted-foreground">repo</span>}
+          </span>
+        ) : (
+          <span className="text-fd-muted-foreground">–</span>
+        )}
+      </td>
+      <td className={`${cell} whitespace-nowrap text-sm text-fd-muted-foreground max-lg:hidden`}>{updated ?? '–'}</td>
+      <td className={`${cell} truncate text-sm text-fd-muted-foreground max-md:hidden`}>{owner ?? 'MCP Registry'}</td>
+      <td className={`${cell} whitespace-nowrap pr-5 text-sm text-fd-muted-foreground`}>
+        <span className="flex justify-end gap-4">
+          <SelectButton item={item} className="hover:text-fd-foreground" />
+          {gh && (
+            <a href={gh} target="_blank" rel="noreferrer nofollow" className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`} aria-label={`${item.name} on GitHub`}>
+              GitHub ↗
+            </a>
+          )}
+        </span>
+      </td>
+    </tr>
   );
 }
