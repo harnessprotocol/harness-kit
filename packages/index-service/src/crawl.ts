@@ -12,9 +12,10 @@ import { pluginInstall } from "./install.js";
 import { pickCover } from "./crawl/cover.js";
 import { publishCover, sweepCovers, type ImageStore } from "./covers.js";
 import { crawlMcp } from "./crawl/mcp.js";
-import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus } from "./crawl/ops.js";
+import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus, unlistRepo } from "./crawl/ops.js";
+import { JUDGED_KEY, verdict, type BarReason } from "./crawl/bar.js";
 import { packFiles } from "./crawl/pack.js";
-import { overCap, rootRange, sliceQuery, splitSlice, SWEEP_CYCLE_MS, SWEEP_QUERIES, sweepKey, type SweepQuery } from "./crawl/sweep.js";
+import { overCap, rootRange, sliceQuery, splitSlice, SWEEP_CYCLE_MS, SWEEP_QUERIES, SWEEP_TOPICS, sweepKey, type SweepQuery } from "./crawl/sweep.js";
 import { MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
@@ -76,6 +77,23 @@ export interface CrawlDeps {
 
 export type StopReason = "rate-limit" | "deadline" | "paused";
 
+/** What the listing bar did in one run (IQ-13). */
+export interface QualityReport {
+  /** Repos walked this run whose items are listed. */
+  reposListed: number;
+  /** Repos watched and not walked, after this run. */
+  reposWatched: number;
+  /** Watched repos that met the bar this run, queued for a walk in the same run. */
+  reposPromoted: number;
+  /** Items unlisted this run, by reason. */
+  unlisted: Record<string, number>;
+}
+
+/** Whether `topics` holds one the sweep searches. */
+export function isTopical(topics: readonly string[]): boolean {
+  return topics.some((t) => SWEEP_TOPICS.includes(t.toLowerCase()));
+}
+
 export interface CrawlReport {
   reposChecked: number;
   reposChanged: number;
@@ -85,6 +103,7 @@ export interface CrawlReport {
   /** Time markCopies took at the end of the run. */
   markCopiesMs?: number;
   skipped: Record<string, number>;
+  quality?: QualityReport;
   githubCalls: number;
   stoppedEarly?: StopReason;
   durationMs: number;
@@ -143,6 +162,8 @@ function reportKey(reason: string): string {
 }
 
 type Fetched =
+  /** Below the listing bar: no archive was fetched. */
+  | { ok: "watch"; reason: BarReason; meta: RepoMeta; topical: boolean }
   | {
       ok: true;
       meta: RepoMeta;
@@ -151,6 +172,8 @@ type Fetched =
       /** Ids of the items past MAX_REPO_ITEMS, not planned. */
       overflow: string[];
       referencedRepos: string[];
+      /** Ids of the items found and not listed, with why (app-skill, test-folder). */
+      excluded: Array<{ loc: string; reason: string }>;
       noindex: boolean;
       errors: string[];
     }
@@ -176,6 +199,9 @@ class Crawler {
   next = 0;
   /** End of the current phase, when it ends before the run does. */
   phaseEnd: number | undefined;
+  /** The one-time judgement has run: listed repos and items may now be unlisted. */
+  judged = false;
+  readonly quality: QualityReport = { reposListed: 0, reposWatched: 0, reposPromoted: 0, unlisted: {} };
 
   constructor(
     readonly deps: CrawlDeps,
@@ -193,6 +219,30 @@ class Crawler {
 
   count(key: string, n = 1): void {
     this.report.skipped[key] = (this.report.skipped[key] ?? 0) + n;
+  }
+
+  unlisted(reason: string, n = 1): void {
+    if (n > 0) this.quality.unlisted[reason] = (this.quality.unlisted[reason] ?? 0) + n;
+  }
+
+  async loadJudged(): Promise<void> {
+    this.judged = (await this.repo.getCrawlState(JUDGED_KEY))?.cursor !== undefined;
+  }
+
+  /**
+   * Re-judges every checked repo by the listing bar. A watched repo that meets it again is walked
+   * in this run (IQ-4); a listed repo gone quiet or archived has its items unlisted (IQ-8, IQ-10).
+   */
+  async judge(): Promise<void> {
+    const { changes, watched } = await this.repo.judgeCandidates(this.at(), this.judged);
+    this.quality.reposWatched += watched;
+    for (const c of changes) {
+      if (c.to === null) {
+        if (c.from !== null) this.quality.reposPromoted++;
+      } else if (c.wasListed) {
+        this.unlisted(c.to, await unlistRepo(this.repo, c.name, c.to, this.at()));
+      }
+    }
   }
 
   deadlineHit(): boolean {
@@ -292,6 +342,7 @@ class Crawler {
       }
       // A name the answer left out is noted as checked with nothing known, so it is walked.
       for (const n of names) if (!results.has(n)) results.set(n, null);
+      for (const r of results.values()) if (r?.topics) r.topical = isTopical(r.topics);
       await this.repo.recordRefresh(results, this.at());
     }
   }
@@ -327,8 +378,11 @@ class Crawler {
         const before = this.itemsAdded;
         try {
           const result = await this.processRepo(name);
-          const done = result === "unchanged" ? this.heads.get(key) : result;
-          await this.repo.markWalked(name, done, CRAWL_RULES, this.at(), result === undefined);
+          if (result === "watched") await this.repo.markWalked(name, undefined, CRAWL_RULES, this.at());
+          else {
+            const done = result === "unchanged" ? this.heads.get(key) : result;
+            await this.repo.markWalked(name, done, CRAWL_RULES, this.at(), result === undefined);
+          }
         } finally {
           // Also when a stop or a failed write ends the repo partway: its items so far are indexed.
           if (this.newFinds.has(key)) await this.countTowardGate(this.itemsAdded - before);
@@ -347,6 +401,7 @@ class Crawler {
   async walkRepos(refreshEnd: number): Promise<void> {
     await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
     await this.refresh(refreshEnd);
+    await this.judge();
     // Held back in the query, so finds waiting on the gate cannot crowd indexed repos out of the limit.
     for (const c of await this.repo.pendingCandidates(CRAWL_RULES, this.deps.pendingLimit ?? PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS, this.gateClosed())) {
       if (c.head !== undefined) this.heads.set(c.name.toLowerCase(), c.head);
@@ -418,8 +473,12 @@ class Crawler {
     }
   }
 
-  async fetchRepo(name: string, commit: string, signal: AbortSignal): Promise<Fetched> {
+  async fetchRepo(name: string, commit: string, signal: AbortSignal, listed: boolean, firstSeen: string): Promise<Fetched> {
     const meta = await this.deps.github.repoMeta(name);
+    const topical = isTopical(meta.topics ?? []);
+    // The bar is judged on the repo's own stars, a fork's included (IQ-5), before any content is fetched (IQ-3).
+    const watch = verdict({ stars: meta.stars, pushedAt: meta.pushedAt, archived: meta.archived === true, firstSeen }, listed, this.judged, this.deps.now());
+    if (watch !== null) return { ok: "watch", reason: watch, meta, topical };
     let tgz: Uint8Array;
     try {
       tgz = await this.deps.github.archive(name, commit, signal);
@@ -430,7 +489,7 @@ class Crawler {
     const extracted = await extractRepoArchive(tgz, this.deps.repoBounds ?? DEFAULT_REPO_BOUNDS);
     // A repo over a bound can still opt out: the marker is looked up on its own.
     if (!extracted.ok) return { ok: false, reason: extracted.reason, retry: false, noindex: await this.noindexAt(name, commit) };
-    const found = findItemsInRepo(name, extracted.files);
+    const found = findItemsInRepo(name, extracted.files, { topical });
     // The opt-out counts even when the marker is a link or too large to keep.
     const noindex =
       found.noindex || extracted.large.some((f) => f.path === NOINDEX_FILE) || extracted.links.some((l) => l.path === NOINDEX_FILE);
@@ -453,14 +512,16 @@ class Crawler {
         }
       }
     }
-    return { ok: true, meta, files: extracted.files, plans, overflow, referencedRepos: found.referencedRepos, noindex, errors: found.errors };
+    const excluded = noindex ? [] : found.excluded.map((e) => ({ loc: itemId(name, e.path), reason: e.reason }));
+    return { ok: true, meta, files: extracted.files, plans, overflow, referencedRepos: found.referencedRepos, excluded, noindex, errors: found.errors };
   }
 
   /**
    * Re-checks one repo and records what changed. Returns the commit now processed, "unchanged"
-   * when the head matched the stored etag, or undefined when nothing was settled.
+   * when the head matched the stored etag, "watched" when the repo is below the listing bar, or
+   * undefined when nothing was settled.
    */
-  async processRepo(requested: string): Promise<string | "unchanged" | undefined> {
+  async processRepo(requested: string): Promise<string | "unchanged" | "watched" | undefined> {
     const key = `repo:${requested.toLowerCase()}`;
     const prev = await this.repo.getCrawlState(key);
     const { value } = await readJson<RepoState>(this.repo, key);
@@ -481,6 +542,9 @@ class Crawler {
         ...(etag ? { etag } : {}),
       });
     this.released = new Set();
+    const candidate = await this.repo.getCandidate(requested);
+    const listed = candidate ? candidate.listed : Object.entries(state.locations).some(([loc, l]) => l.item === loc);
+    const firstSeen = candidate?.firstSeen ?? this.at();
 
     let fetched: Fetched;
     let head;
@@ -513,7 +577,7 @@ class Crawler {
         // A wait must end well inside the item limit, or the timeout would orphan the sleeping request.
         this.capWaits(this.deps.now().getTime() + itemMs / 2);
         try {
-          fetched = await withDeadline(itemMs, this.deps.signal, (signal) => this.fetchRepo(name, commit, signal));
+          fetched = await withDeadline(itemMs, this.deps.signal, (signal) => this.fetchRepo(name, commit, signal, listed, firstSeen));
         } finally {
           this.capWaits();
         }
@@ -530,6 +594,19 @@ class Crawler {
     // Writes only from here on: nothing below calls GitHub, so a stop never leaves a partial version.
     // A deadline can still stop between items; the repo is then left unsaved and redone next run.
     const at = this.at();
+    if (fetched.ok === "watch") {
+      const { meta, reason } = fetched;
+      await this.repo.recordRefresh(
+        new Map([[name, { head: head.commit, stars: meta.stars, pushedAt: meta.pushedAt, archived: meta.archived === true, topical: fetched.topical }]]),
+        at,
+      );
+      await this.repo.watchCandidate(name, reason);
+      this.quality.reposWatched++;
+      if (listed) this.unlisted(reason, await unlistRepo(this.repo, name, reason, at));
+      // No etag: once the repo meets the bar again, the walk reads it in full and revives its items.
+      await save(undefined, state.locations);
+      return "watched";
+    }
     if (!fetched.ok) {
       this.count(reportKey(fetched.reason));
       if (fetched.retry) {
@@ -560,6 +637,7 @@ class Crawler {
     }
     for (const err of fetched.errors) this.count(reportKey(err));
     if (fetched.overflow.length > 0) this.count("cap:repoItems", fetched.overflow.length);
+    if (!fetched.noindex) this.quality.reposListed++;
     for (const r of fetched.referencedRepos) await this.addReferrer(r, name);
     await this.flushDiscovered();
 
@@ -595,6 +673,22 @@ class Crawler {
       for (const loc of fetched.overflow) {
         const l = state.locations[loc];
         if (l && !locations[loc]) locations[loc] = l;
+      }
+    }
+    // App skills and skills in test folders are not listed (IQ-6, IQ-7). One listed before keeps its
+    // location, so it is not marked missing; after the one-time judgement it is unlisted with the reason.
+    for (const { loc, reason } of fetched.excluded) {
+      this.count(`skip:${reason}`);
+      const l = fresh ? undefined : state.locations[loc];
+      if (!l || locations[loc]) continue;
+      locations[loc] = l;
+      if (!this.judged) continue;
+      if (l.item !== loc) {
+        await removeSource(this.repo, l.item, loc);
+        delete locations[loc];
+      } else if (await delist(this.repo, loc, reason, at)) {
+        this.unlisted(reason);
+        await this.releaseCopies(loc);
       }
     }
     for (const [loc, l] of Object.entries(state.locations)) {
@@ -820,6 +914,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   const crawler = new Crawler(deps, report, started);
   let stopped: StopReason | undefined;
   await crawler.loadGate();
+  await crawler.loadJudged();
   if ((deps.sweepQueries ?? SWEEP_QUERIES).length > 0) {
     crawler.phaseEnd = started + Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
     crawler.capWaits();
@@ -837,6 +932,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     }
   }
   report.itemsAdded = crawler.itemsAdded;
+  report.quality = crawler.quality;
 
   if (stopped !== "deadline") {
     const mcp = await crawlMcp({
@@ -846,6 +942,8 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
       signal: deps.signal,
       deadlineHit: () => crawler.deadlineHit(),
       count: (key, n) => crawler.count(key, n),
+      judged: crawler.judged,
+      unlisted: (reason) => crawler.unlisted(reason),
     });
     if (mcp.stoppedByDeadline) stopped = "deadline";
   }

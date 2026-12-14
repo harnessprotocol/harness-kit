@@ -15,6 +15,12 @@ export type DiscoveredItem = {
   marketplace?: string;
 };
 
+/** An item found in a repo and not listed, with why: `app-skill` or `test-folder` (specs/index-quality). */
+export interface ExcludedItem {
+  path: string;
+  reason: string;
+}
+
 /** owner/repo as GitHub allows it; the repo part is never "." or "..", and never ends in ".git" (a clone URL, not a name). */
 export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/(?!\.\.?$)(?!.*\.[gG][iI][tT]$)[A-Za-z0-9._-]{1,100}$/;
 

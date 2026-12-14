@@ -1,8 +1,8 @@
 import type { ExtractedFile } from "../archive.js";
 import { basename, filesUnder, isUnder, str, text, type DiscoveredItem } from "./common.js";
 
-/** Folders whose plugin.json is someone's dependency or test data, not a plugin on offer. */
-const NOT_OFFERED = /(^|\/)(node_modules|tests?|__tests__|fixtures|__fixtures__|testdata)(\/|$)/;
+/** Folders whose plugin.json or SKILL.md is someone's dependency or test data, not on offer. */
+export const NOT_OFFERED = /(^|\/)(node_modules|tests?|__tests__|fixtures|__fixtures__|testdata)(\/|$)/;
 
 /** Plugins that declare themselves with a plugin.json and that no marketplace entry here covers. */
 export function findPlugins(repo: string, files: ExtractedFile[], manifestDirs: string[], listedDirs: string[]): DiscoveredItem[] {

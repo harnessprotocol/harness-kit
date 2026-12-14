@@ -1,0 +1,142 @@
+// The one-time judgement (IQ-12): every item listed under the old rules is judged by the listing
+// bar once. A dry run counts what would be unlisted, by reason and kind, and writes nothing; an
+// applied run unlists those items, watches their repos and lets the crawl unlist from then on.
+// Nothing is deleted: unlisted items keep their versions, archives and scans.
+import type { IndexRepository } from "../repository.js";
+import type { Item, ItemKind } from "../types.js";
+import { NOT_OFFERED } from "../sources/plugins.js";
+import { APP_SKILL, JUDGED_KEY, judgeReason, NO_REPO, TEST_FOLDER, type BarReason, type RepoFacts } from "./bar.js";
+import { clearEtag, delist, releaseCopies } from "./ops.js";
+import { writeState } from "./state.js";
+
+const PAGE = 1000;
+
+export interface JudgeReport {
+  applied: boolean;
+  /** Listed items judged. */
+  items: number;
+  /** Items that stay listed. */
+  kept: number;
+  /** Items unlisted (or that would be), by reason, then by kind. */
+  unlisted: Record<string, Partial<Record<ItemKind, number>>>;
+  /** GitHub repos judged, and those found below the bar. */
+  repos: number;
+  reposWatched: number;
+  /** MCP entries whose repo the batched check has not seen yet: kept as they are. */
+  mcpUnchecked: number;
+}
+
+type Slim = Pick<Item, "id" | "kind" | "path" | "repo" | "stars" | "firstSeen" | "lastActivity" | "install">;
+
+const minIso = (a: string | undefined, b: string | undefined): string | undefined => (a === undefined ? b : b === undefined || a <= b ? a : b);
+const maxIso = (a: string | undefined, b: string | undefined): string | undefined => (a === undefined ? b : b === undefined || a >= b ? a : b);
+
+/**
+ * A collection as far as its listed items show it (decision 9): a plugin at the root or listed by
+ * the repo's own marketplace.json, a SKILL.md at the root or under skills/, or a sweep topic. The
+ * walk sees the whole tree and decides again on each push.
+ */
+function looksLikeCollection(items: Slim[], topical: boolean | undefined): boolean {
+  if (topical) return true;
+  return items.some(
+    (i) =>
+      (i.kind === "plugin" && (i.path === undefined || i.install !== undefined)) ||
+      (i.kind === "skill" && (i.path === undefined || i.path.startsWith("skills/"))),
+  );
+}
+
+export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolean): Promise<JudgeReport> {
+  const at = now.toISOString();
+  const report: JudgeReport = { applied: apply, items: 0, kept: 0, unlisted: {}, repos: 0, reposWatched: 0, mcpUnchecked: 0 };
+  const byRepo = new Map<string, Slim[]>();
+  const mcp: Slim[] = [];
+  for (let after = ""; ; ) {
+    const page = await repo.activeItemsAfter(after, PAGE);
+    if (page.length === 0) break;
+    after = page.at(-1)!.id;
+    for (const i of page) {
+      const slim: Slim = { id: i.id, kind: i.kind, firstSeen: i.firstSeen, ...(i.path !== undefined ? { path: i.path } : {}), ...(i.repo !== undefined ? { repo: i.repo } : {}), ...(i.stars !== undefined ? { stars: i.stars } : {}), ...(i.lastActivity !== undefined ? { lastActivity: i.lastActivity } : {}), ...(i.install !== undefined ? { install: i.install } : {}) };
+      report.items++;
+      if (i.id.startsWith("gh:") && i.repo !== undefined) {
+        const key = i.repo.toLowerCase();
+        byRepo.set(key, [...(byRepo.get(key) ?? []), slim]);
+      } else mcp.push(slim);
+    }
+  }
+
+  const verdicts: Array<{ id: string; kind: ItemKind; reason: string }> = [];
+  const watch: Array<{ name: string; reason: BarReason }> = [];
+  for (const items of byRepo.values()) {
+    report.repos++;
+    const name = items[0]!.repo!;
+    const c = await repo.getCandidate(name);
+    // What the check last saw; for a repo it has not seen, what the last walk stored on the items.
+    let facts: RepoFacts = { archived: c?.archived === true, firstSeen: c?.firstSeen };
+    for (const i of items) facts = { ...facts, firstSeen: minIso(facts.firstSeen, i.firstSeen) };
+    if (c?.checked) facts = { ...facts, stars: c.stars, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}) };
+    else for (const i of items) facts = { ...facts, stars: Math.max(facts.stars ?? 0, i.stars ?? 0), pushedAt: maxIso(facts.pushedAt, i.lastActivity) };
+    const reason = judgeReason(facts, now);
+    if (reason !== null) {
+      report.reposWatched++;
+      watch.push({ name, reason });
+      for (const i of items) verdicts.push({ id: i.id, kind: i.kind, reason });
+      continue;
+    }
+    const collection = looksLikeCollection(items, c?.topical);
+    for (const i of items) {
+      if (i.kind !== "skill") continue;
+      if (NOT_OFFERED.test(i.path ?? "")) verdicts.push({ id: i.id, kind: i.kind, reason: TEST_FOLDER });
+      else if (!collection) verdicts.push({ id: i.id, kind: i.kind, reason: APP_SKILL });
+    }
+  }
+  for (const i of mcp) {
+    if (i.repo === undefined) {
+      verdicts.push({ id: i.id, kind: i.kind, reason: NO_REPO });
+      continue;
+    }
+    const c = await repo.getCandidate(i.repo);
+    if (!c?.checked) {
+      report.mcpUnchecked++;
+      continue;
+    }
+    const reason = judgeReason({ stars: c.stars, archived: c.archived, firstSeen: c.firstSeen, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}) }, now);
+    if (reason !== null) verdicts.push({ id: i.id, kind: i.kind, reason });
+  }
+
+  for (const v of verdicts) {
+    const counts = (report.unlisted[v.reason] ??= {});
+    counts[v.kind] = (counts[v.kind] ?? 0) + 1;
+  }
+  report.kept = report.items - verdicts.length;
+  if (!apply) return report;
+
+  for (const v of verdicts) if (await delist(repo, v.id, v.reason, at)) await releaseCopies(repo, v.id, at);
+  for (const w of watch) {
+    if (!(await repo.getCandidate(w.name))) await repo.addCandidates([w.name], "known", at);
+    await repo.watchCandidate(w.name, w.reason);
+    // Read again in full once it meets the bar, so the walk revives its items.
+    await clearEtag(repo, w.name, at);
+  }
+  // Last, so an interrupted run is simply run again. The next crawl's markCopies shows copies of unlisted items.
+  await writeState(repo, JUDGED_KEY, at, { cursor: at });
+  return report;
+}
+
+/** The report as the admin CLI prints it. */
+export function formatJudgeReport(r: JudgeReport): string {
+  const lines = [
+    r.applied ? "index judged by the listing bar:" : "dry run, nothing changed. The index judged by the listing bar would give:",
+    `  listed items judged: ${r.items}`,
+    `  stay listed: ${r.kept}`,
+    `  ${r.applied ? "unlisted" : "to unlist"}: ${r.items - r.kept}`,
+  ];
+  for (const [reason, kinds] of Object.entries(r.unlisted).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const total = Object.values(kinds).reduce((n, k) => n + (k ?? 0), 0);
+    const parts = Object.entries(kinds).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, n]) => `${k} ${n}`);
+    lines.push(`    ${reason}: ${total} (${parts.join(", ")})`);
+  }
+  lines.push(`  GitHub repos judged: ${r.repos}, below the bar: ${r.reposWatched}`);
+  lines.push(`  MCP entries whose repo is not checked yet, kept: ${r.mcpUnchecked}`);
+  if (!r.applied) lines.push("Run with --apply to unlist them. Nothing is deleted.");
+  return lines.join("\n");
+}

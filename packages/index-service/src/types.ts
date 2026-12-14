@@ -102,7 +102,8 @@ export interface CrawlState {
   updatedAt: string;
 }
 
-export type CandidateSource = "seed" | "reference" | "search" | "known";
+/** `mcp`: named only by an MCP registry entry. Checked for the bar, never walked; any other source replaces it. */
+export type CandidateSource = "seed" | "reference" | "search" | "known" | "mcp";
 
 /** A repo to walk, as pendingCandidates lists it. */
 export interface Candidate {
@@ -112,6 +113,38 @@ export interface Candidate {
   head?: string;
   /** Found by search and never walked to the end: what the wide-crawl gate holds back. */
   newFind?: boolean;
+  /** When the index first saw the repo. */
+  firstSeen?: string;
+  /** Walked before and not watched since: its items are listed. */
+  listed?: boolean;
+}
+
+/** What the index knows of one repo for the listing bar (src/crawl/bar.ts). */
+export interface CandidateInfo {
+  name: string;
+  source: CandidateSource;
+  firstSeen: string;
+  /** Set once the batched check (or a walk) has seen the repo. */
+  checked: boolean;
+  stars?: number;
+  pushedAt?: string;
+  archived: boolean;
+  /** Carries one of the topics the sweep searches; unknown until checked. */
+  topical?: boolean;
+  /** Why it is watched and not walked; absent when it is walked. */
+  watch?: BarReasonName;
+  listed: boolean;
+}
+
+export type BarReasonName = "below-bar" | "quiet" | "archived";
+
+/** A repo whose watch reason the judge changed. */
+export interface WatchChange {
+  name: string;
+  from: BarReasonName | null;
+  to: BarReasonName | null;
+  /** Its items were listed before the change. */
+  wasListed: boolean;
 }
 
 /** What one batched check found: null head for an empty repo; the whole entry null when gone. */
@@ -141,6 +174,13 @@ export interface CostReport {
 export interface RepoHead {
   head: string | null;
   stars: number;
+  /** Last push, when the check returned one. */
+  pushedAt?: string;
+  archived?: boolean;
+  /** The repo's topics, as GitHub returned them. */
+  topics?: string[];
+  /** Carries one of the topics the sweep searches (the crawl sets it from `topics`). */
+  topical?: boolean;
 }
 
 export interface Flags {

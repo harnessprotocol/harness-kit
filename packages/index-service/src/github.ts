@@ -57,6 +57,8 @@ export interface RepoMeta {
   createdAt: string;
   fork: boolean;
   parent?: string;
+  archived?: boolean;
+  topics?: string[];
 }
 
 export type HeadResult =
@@ -88,8 +90,9 @@ export interface GitHubApi {
    */
   search(kind: SearchKind, query: string, page: number): Promise<SearchPage>;
   /**
-   * Stars and default-branch commit of up to REFRESH_BATCH repos in one request, keyed by the
-   * name as given; null for a repo that is gone. Optional: without it every repo is walked.
+   * Stars, last push, archived flag, topics and default-branch commit of up to REFRESH_BATCH
+   * repos in one request, keyed by the name as given; null for a repo that is gone. Optional:
+   * without it every repo is walked.
    */
   refreshRepos?(names: string[]): Promise<Map<string, RepoHead | null>>;
   callsUsed(): number;
@@ -252,6 +255,8 @@ export class GitHubClient implements GitHubApi {
       created_at: string;
       fork: boolean;
       parent?: { full_name: string };
+      archived?: unknown;
+      topics?: unknown;
     };
     const out: RepoMeta = {
       ...(typeof b.id === "number" && Number.isSafeInteger(b.id) ? { id: b.id } : {}),
@@ -262,6 +267,8 @@ export class GitHubClient implements GitHubApi {
     };
     if (b.license?.spdx_id) out.license = b.license.spdx_id;
     if (b.parent?.full_name) out.parent = b.parent.full_name;
+    if (typeof b.archived === "boolean") out.archived = b.archived;
+    if (Array.isArray(b.topics)) out.topics = b.topics.filter((t): t is string => typeof t === "string");
     return out;
   }
 
@@ -320,13 +327,22 @@ export class GitHubClient implements GitHubApi {
       vars[`o${i}`] = owner ?? "";
       vars[`n${i}`] = name ?? "";
       decls.push(`$o${i}: String!, $n${i}: String!`);
-      fields.push(`r${i}: repository(owner: $o${i}, name: $n${i}) { stargazerCount defaultBranchRef { target { oid } } }`);
+      fields.push(`r${i}: repository(owner: $o${i}, name: $n${i}) { stargazerCount pushedAt isArchived repositoryTopics(first: 20) { nodes { topic { name } } } defaultBranchRef { target { oid } } }`);
     });
     const query = `query(${decls.join(", ")}) { ${fields.join(" ")} }`;
     const res = await this.#call("/graphql", { "Content-Type": "application/json" }, undefined, JSON.stringify({ query, variables: vars }));
     if (!res.ok) this.#fail("refreshRepos", res);
     const b = (await res.json()) as {
-      data?: Record<string, { stargazerCount?: unknown; defaultBranchRef?: { target?: { oid?: unknown } } | null } | null> | null;
+      data?: Record<
+        string,
+        {
+          stargazerCount?: unknown;
+          pushedAt?: unknown;
+          isArchived?: unknown;
+          repositoryTopics?: { nodes?: Array<{ topic?: { name?: unknown } } | null> } | null;
+          defaultBranchRef?: { target?: { oid?: unknown } } | null;
+        } | null
+      > | null;
       errors?: Array<{ type?: string }>;
     };
     // A rate limit inside a 200 answer stops the batch like a refusal would.
@@ -341,7 +357,15 @@ export class GitHubClient implements GitHubApi {
       }
       const oid = r.defaultBranchRef?.target?.oid;
       const stars = typeof r.stargazerCount === "number" && Number.isSafeInteger(r.stargazerCount) ? r.stargazerCount : 0;
-      out.set(n, { head: typeof oid === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) ? oid : null, stars });
+      const pushed = typeof r.pushedAt === "string" && !Number.isNaN(Date.parse(r.pushedAt)) ? new Date(r.pushedAt).toISOString() : undefined;
+      const topics = r.repositoryTopics?.nodes?.map((t) => t?.topic?.name).filter((t): t is string => typeof t === "string");
+      out.set(n, {
+        head: typeof oid === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) ? oid : null,
+        stars,
+        ...(pushed !== undefined ? { pushedAt: pushed } : {}),
+        ...(typeof r.isArchived === "boolean" ? { archived: r.isArchived } : {}),
+        ...(topics !== undefined ? { topics } : {}),
+      });
     });
     return out;
   }

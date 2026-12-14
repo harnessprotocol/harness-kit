@@ -28,6 +28,9 @@ export const SWEEP_QUERIES: readonly SweepQuery[] = [
   { kind: "code", q: "filename:SKILL.md" },
 ];
 
+/** The topics the sweep searches: a repo carrying one is a collection (specs/index-quality). */
+export const SWEEP_TOPICS: readonly string[] = SWEEP_QUERIES.filter((q) => q.kind === "repo" && q.q.startsWith("topic:")).map((q) => q.q.slice(6));
+
 /** A query starts again this long after its last range is read. */
 export const SWEEP_CYCLE_MS = 7 * 24 * 3600_000;
 /** Code search indexes files up to 384 KiB. */

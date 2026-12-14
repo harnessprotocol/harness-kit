@@ -2,7 +2,8 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
-import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { BAR } from "./crawl/bar.js";
+import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -450,7 +451,8 @@ export class PostgresIndexRepository implements IndexRepository {
       `INSERT INTO candidates (key, name, source, discovered_at)
        SELECT lower(n), n, $2, $3 FROM unnest($1::text[]) WITH ORDINALITY AS t(n, o) ORDER BY o
        ON CONFLICT (key) DO UPDATE SET source = EXCLUDED.source
-         WHERE ($2 = 'seed' AND candidates.source <> 'seed') OR ($2 = 'reference' AND candidates.source = 'search')`,
+         WHERE ($2 = 'seed' AND candidates.source <> 'seed') OR ($2 = 'reference' AND candidates.source = 'search')
+           OR ($2 <> 'mcp' AND candidates.source = 'mcp')`,
       [[...new Map(names.map((n) => [n.toLowerCase(), n])).values()], source, at],
     );
   }
@@ -466,20 +468,109 @@ export class PostgresIndexRepository implements IndexRepository {
   async recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void> {
     if (results.size === 0) return;
     const keys = [...results.keys()].map((k) => k.toLowerCase());
-    const found = [...results.values()].map((r) => r !== null);
-    const heads = [...results.values()].map((r) => r?.head ?? null);
-    const stars = [...results.values()].map((r) => r?.stars ?? null);
+    const rows = [...results.values()];
     await this.db.query(
-      `UPDATE candidates c SET checked_at = $5, head = t.head, stars = CASE WHEN t.found THEN t.stars ELSE c.stars END
-       FROM unnest($1::text[], $2::bool[], $3::text[], $4::int[]) AS t(key, found, head, stars) WHERE c.key = t.key`,
-      [keys, found, heads, stars, at],
+      `UPDATE candidates c SET checked_at = $5, head = t.head, stars = CASE WHEN t.found THEN t.stars ELSE c.stars END,
+         pushed_at = coalesce(t.pushed, c.pushed_at), archived = coalesce(t.archived, c.archived), topical = coalesce(t.topical, c.topical)
+       FROM unnest($1::text[], $2::bool[], $3::text[], $4::int[], $6::timestamptz[], $7::bool[], $8::bool[])
+         AS t(key, found, head, stars, pushed, archived, topical)
+       WHERE c.key = t.key`,
+      [
+        keys,
+        rows.map((r) => r !== null),
+        rows.map((r) => r?.head ?? null),
+        rows.map((r) => r?.stars ?? null),
+        at,
+        rows.map((r) => r?.pushedAt ?? null),
+        rows.map((r) => r?.archived ?? null),
+        rows.map((r) => r?.topical ?? null),
+      ],
     );
   }
 
+  async judgeCandidates(now: string, judged: boolean): Promise<{ changes: WatchChange[]; watched: number }> {
+    // The same rules as verdict() in src/crawl/bar.ts; repository tests hold the two together.
+    const result = await this.db.query<{ name: string; old: BarReasonName | null; new: BarReasonName | null; listed: boolean }>(
+      `WITH v AS (
+         SELECT key, name, watch AS old, archived,
+           (done IS NOT NULL AND watch IS NULL AND source <> 'mcp') AS listed,
+           (stars >= $2 OR (discovered_at >= $1::timestamptz - make_interval(days => $3)
+                            AND pushed_at >= $1::timestamptz - make_interval(days => $3))) AS meets,
+           (pushed_at < $1::timestamptz - make_interval(days => $4)) AS quiet
+         FROM candidates WHERE stars IS NOT NULL),
+       j AS (
+         SELECT key, name, old, listed,
+           CASE WHEN listed AND NOT $5 THEN NULL
+                WHEN archived THEN 'archived'
+                WHEN meets THEN NULL
+                WHEN listed THEN CASE WHEN quiet THEN 'quiet' END
+                WHEN old IS NULL OR old = 'archived' THEN 'below-bar'
+                ELSE old END AS new
+         FROM v)
+       UPDATE candidates c SET watch = j.new FROM j
+       WHERE c.key = j.key AND j.old IS DISTINCT FROM j.new
+       RETURNING j.name, j.old, j.new, j.listed`,
+      [now, BAR.stars, BAR.youngDays, BAR.quietDays, judged],
+    );
+    const watched = await this.db.query<{ n: string }>("SELECT count(*)::text AS n FROM candidates WHERE watch IS NOT NULL");
+    return {
+      changes: result.rows.map((r) => ({ name: r.name, from: r.old, to: r.new, wasListed: r.listed })),
+      watched: Number(watched.rows[0]!.n),
+    };
+  }
+
+  async watchCandidate(name: string, reason: BarReasonName): Promise<void> {
+    await this.db.query("UPDATE candidates SET watch = $2 WHERE key = $1", [name.toLowerCase(), reason]);
+  }
+
+  async getCandidate(name: string): Promise<CandidateInfo | null> {
+    const result = await this.db.query<{
+      name: string;
+      source: CandidateSource;
+      discovered_at: Date;
+      checked: boolean;
+      stars: number | null;
+      pushed_at: Date | null;
+      archived: boolean;
+      topical: boolean | null;
+      watch: BarReasonName | null;
+      listed: boolean;
+    }>(
+      `SELECT name, source, discovered_at, stars IS NOT NULL AS checked, stars, pushed_at, archived, topical, watch,
+         (done IS NOT NULL AND watch IS NULL AND source <> 'mcp') AS listed
+       FROM candidates WHERE key = $1`,
+      [name.toLowerCase()],
+    );
+    const r = result.rows[0];
+    if (!r) return null;
+    return {
+      name: r.name,
+      source: r.source,
+      firstSeen: iso(r.discovered_at),
+      checked: r.checked,
+      ...(r.stars !== null ? { stars: r.stars } : {}),
+      ...(r.pushed_at !== null ? { pushedAt: iso(r.pushed_at) } : {}),
+      archived: r.archived,
+      ...(r.topical !== null ? { topical: r.topical } : {}),
+      ...(r.watch !== null ? { watch: r.watch } : {}),
+      listed: r.listed,
+    };
+  }
+
+  async activeItemsAfter(after: string, limit: number): Promise<Item[]> {
+    const result = await this.db.query<ItemRow>(
+      `SELECT ${SELECT_COLUMNS} FROM items WHERE status = 'active' AND id COLLATE "C" > $1 ORDER BY id COLLATE "C" LIMIT $2`,
+      [after, limit],
+    );
+    return result.rows.map(itemFromRow);
+  }
+
   async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
-    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean }>(
-      `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
-       WHERE (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
+    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean; discovered_at: Date; listed: boolean }>(
+      `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find, c.discovered_at, c.done IS NOT NULL AS listed
+       FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
+       WHERE c.watch IS NULL AND c.source <> 'mcp'
+         AND (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
          AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
          AND NOT ($5 AND c.source = 'search' AND c.done IS NULL)
        ORDER BY c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
@@ -490,6 +581,8 @@ export class PostgresIndexRepository implements IndexRepository {
       ...(r.stars !== null ? { stars: r.stars } : {}),
       ...(r.head !== null ? { head: r.head } : {}),
       ...(r.new_find ? { newFind: true } : {}),
+      firstSeen: iso(r.discovered_at),
+      listed: r.listed,
     }));
   }
 

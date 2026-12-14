@@ -18,9 +18,13 @@ import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archiv
 import { ArchiveTooLarge, RateLimited, SEARCH_PAGE_SIZE, type GitHubApi, type HeadResult, type RepoMeta, type SearchKind, type SearchPage } from "../src/github.js";
 import { MAX_CODE_SIZE, SWEEP_CYCLE_MS, SWEEP_QUERIES, sweepKey, type SweepQuery } from "../src/crawl/sweep.js";
 import { runAdmin } from "../src/bin/admin.js";
-import type { RepoHead } from "../src/types.js";
+import type { Item, RepoHead } from "../src/types.js";
+import { readdirSync, readFileSync } from "node:fs";
+import { BAR, JUDGED_KEY, meetsBar, verdict, type BarReason } from "../src/crawl/bar.js";
+import { judgeIndex } from "../src/crawl/judge.js";
 
 const enc = new TextEncoder();
+const DEFAULT_PUSHED = "2026-11-01T00:00:00.000Z";
 
 type FakeRepo = {
   commit: string;
@@ -94,7 +98,7 @@ class FakeGitHub implements GitHubApi {
   async repoMeta(repo: string): Promise<RepoMeta> {
     this.#call(`meta ${repo}`);
     const r = this.#get(repo)!;
-    return { stars: 3, license: "MIT", pushedAt: "2026-11-01T00:00:00.000Z", createdAt: "2025-01-01T00:00:00.000Z", fork: false, ...r.meta };
+    return { stars: 3, license: "MIT", pushedAt: DEFAULT_PUSHED, createdAt: "2025-01-01T00:00:00.000Z", fork: false, ...r.meta };
   }
 
   async archive(repo: string, commit: string, signal?: AbortSignal): Promise<Uint8Array> {
@@ -148,7 +152,18 @@ class RefreshingGitHub extends FakeGitHub {
     for (const n of names) {
       const key = Object.keys(this.repos).find((k) => k.toLowerCase() === n.toLowerCase());
       const r = key ? this.repos[key] : undefined;
-      out.set(n, !r || r.gone ? null : { head: r.commit, stars: r.meta?.stars ?? 3 });
+      out.set(
+        n,
+        !r || r.gone
+          ? null
+          : {
+              head: r.commit,
+              stars: r.meta?.stars ?? 3,
+              pushedAt: r.meta?.pushedAt ?? DEFAULT_PUSHED,
+              archived: r.meta?.archived ?? false,
+              topics: r.meta?.topics ?? [],
+            },
+      );
     }
     return out;
   }
@@ -166,6 +181,19 @@ function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>): typeof f
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
+}
+
+/** A registry entry whose GitHub repo the registry name proves: io.github.<owner>/<repo>. */
+const mcpServer = (name: string, description = `${name} server`, extra: Record<string, unknown> = {}) => {
+  const [owner, rest] = name.replace(/^io\.github\./, "").split("/");
+  return { server: { name, description, repository: { url: `https://github.com/${owner}/${rest}` }, ...extra } };
+};
+
+/** Stores a repo as the batched check would have found it. */
+async function checkedRepo(name: string, stars: number, extra: Partial<RepoHead> = {}, source: "mcp" | "seed" = "mcp"): Promise<void> {
+  const at = new Date(clock).toISOString();
+  await repo.addCandidates([name], source, at);
+  await repo.recordRefresh(new Map([[name, { head: null, stars, pushedAt: DEFAULT_PUSHED, archived: false, ...extra }]]), at);
 }
 
 const skill = (name: string, description: string, body = "Body text.") =>
@@ -367,7 +395,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
     await crawl(deps(gh));
     clock += 86_400_000;
-    gh.repos["p/b"] = { commit: "d1", files: { "tools/pdf/SKILL.md": PDF["skills/pdf/SKILL.md"] } };
+    gh.repos["p/b"] = { commit: "d1", files: { "tools/pdf/SKILL.md": PDF["skills/pdf/SKILL.md"] }, meta: { topics: ["claude-skills"] } };
     await crawl(deps(gh, { seeds: ["p/b", "o/a"] }));
 
     expect(await repo.getItem("gh:p/b/tools/pdf")).toBeNull();
@@ -716,7 +744,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const report = await crawl(deps(gh, { fetch: mcpFetch([{ servers: [{ server: { name: "io.x/y", description: "Y" } }] }]) }));
     expect(report.stoppedEarly).toBe("rate-limit");
     expect(report.githubCalls).toBe(0);
-    expect(await repo.getItem("mcp:io.x/y")).toMatchObject({ kind: "mcp-server", status: "active" });
+    expect(await repo.getItem("mcp:io.x/y")).toMatchObject({ kind: "mcp-server" });
   });
 
   it("deadline stops the crawl and saves the position", async () => {
@@ -1194,7 +1222,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     it("caps the sources recorded on one item", async () => {
       const copies = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`copies/c${i}/SKILL.md`, PDF["skills/pdf/SKILL.md"]]));
-      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "c/c": { commit: "d1", files: copies } });
+      const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "c/c": { commit: "d1", files: copies, meta: { topics: ["agent-skills"] } } });
       const report = await crawl(deps(gh));
       expect((await repo.getItem("gh:o/a/skills/pdf"))!.sources).toHaveLength(100);
       expect(report.skipped["cap:sources"]).toBe(51);
@@ -1269,7 +1297,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       const copies = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`copies/c${i}/SKILL.md`, PDF["skills/pdf/SKILL.md"]]));
       const gh = new FakeGitHub({
         "o/a": { commit: "c1", files: PDF },
-        "c/c": { commit: "d1", files: copies },
+        "c/c": { commit: "d1", files: copies, meta: { topics: ["agent-skills"] } },
         "legit/mirror": { commit: "m1", files: PDF },
       });
       await crawl(deps(gh, { seeds: ["o/a", "c/c", "legit/mirror"] }));
@@ -1520,45 +1548,515 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
           return typeof value === "function" ? value.bind(target) : value;
         },
       });
-      const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
+      await checkedRepo("a/one", 10);
+      const fetch = mcpFetch([{ servers: [mcpServer("io.github.a/one", "1")] }]);
       await crawl(deps(new FakeGitHub({}), { repo: crashing, fetch }));
       await crawl(deps(new FakeGitHub({}), { fetch }));
-      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.a/one"]]);
+      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.github.a/one"]]);
       await crawl(deps(new FakeGitHub({}), { fetch }));
       expect(await events()).toHaveLength(1);
     });
   });
 
+  describe("index quality", () => {
+    const DAY = 86_400_000;
+    const OLD_PUSH = "2025-01-01T00:00:00.000Z";
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const markJudged = () => repo.putCrawlState({ key: JUDGED_KEY, cursor: iso(clock), updatedAt: iso(clock) });
+    const callsFor = (gh: FakeGitHub, name: string) => gh.calls.filter((c) => c.split(" ")[1] === name);
+    const one = (name: string) => ({ "SKILL.md": skill(name, `${name} skill`) });
+
+    it("IQ-1: walks and lists a repo with 3 stars; 2 stars and an old push is only watched", async () => {
+      const gh = new RefreshingGitHub({
+        "o/three": { commit: "a1", files: one("three"), meta: { stars: 3, pushedAt: OLD_PUSH } },
+        "o/two": { commit: "b1", files: one("two"), meta: { stars: 2, pushedAt: OLD_PUSH } },
+      });
+      await crawl(deps(gh));
+      expect(gh.calls).toContain("archive o/three");
+      expect(await repo.getItem("gh:o/three")).toMatchObject({ status: "active" });
+      expect(callsFor(gh, "o/two")).toEqual([]);
+      expect(await repo.getItem("gh:o/two")).toBeNull();
+    });
+
+    it("IQ-2: walks a repo under 3 stars only while it is both first seen and pushed within 60 days", async () => {
+      const recent = iso(clock - 10 * DAY);
+      const gh = new RefreshingGitHub({
+        "o/young": { commit: "a1", files: one("young"), meta: { stars: 0, pushedAt: recent } },
+        "o/known": { commit: "b1", files: one("known"), meta: { stars: 0, pushedAt: recent } },
+        "o/stale": { commit: "c1", files: one("stale"), meta: { stars: 0, pushedAt: iso(clock - 61 * DAY) } },
+      });
+      // Seen 61 days ago, pushed last week: no longer young.
+      await repo.addCandidates(["o/known"], "seed", iso(clock - 61 * DAY));
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/young")).toMatchObject({ status: "active" });
+      expect(callsFor(gh, "o/known")).toEqual([]);
+      expect(callsFor(gh, "o/stale")).toEqual([]);
+    });
+
+    it("IQ-3: keeps a repo below the bar as a watched candidate and fetches none of its contents", async () => {
+      const files = one("low");
+      // With the batched check: no request for the repo at all.
+      const gh = new RefreshingGitHub({ "o/low": { commit: "a1", files, meta: { stars: 1, pushedAt: OLD_PUSH } } });
+      const report = await crawl(deps(gh));
+      expect(gh.calls).toEqual([]);
+      expect(await repo.getCandidate("o/low")).toMatchObject({ watch: "below-bar", stars: 1 });
+      expect(report.quality).toMatchObject({ reposWatched: 1, reposListed: 0 });
+      // Watched again next run, still without a request.
+      clock += 6 * 3600_000;
+      await crawl(deps(gh));
+      expect(gh.calls).toEqual([]);
+
+      // Without it: the walk learns the stars from the repo's metadata and stops before the archive.
+      await repo.removeCandidate("o/low");
+      const plain = new FakeGitHub({ "o/low2": { commit: "a1", files, meta: { stars: 1, pushedAt: OLD_PUSH } } });
+      await crawl(deps(plain));
+      expect(plain.calls).toEqual(["head o/low2", "meta o/low2"]);
+      expect(await repo.getCandidate("o/low2")).toMatchObject({ watch: "below-bar" });
+      plain.calls = [];
+      await crawl(deps(plain));
+      expect(plain.calls).toEqual([]);
+    });
+
+    it("IQ-4: walks a watched repo in the same run its check shows it meets the bar", async () => {
+      const gh = new RefreshingGitHub({ "o/rise": { commit: "a1", files: one("rise"), meta: { stars: 1, pushedAt: OLD_PUSH } } });
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/rise")).toBeNull();
+      gh.repos["o/rise"]!.meta = { stars: 4, pushedAt: OLD_PUSH };
+      clock += 6 * 3600_000;
+      const report = await crawl(deps(gh));
+      expect(gh.calls).toContain("archive o/rise");
+      expect(await repo.getItem("gh:o/rise")).toMatchObject({ status: "active", stars: 4 });
+      expect(report.quality).toMatchObject({ reposPromoted: 1, reposListed: 1, reposWatched: 0 });
+    });
+
+    it("IQ-5: judges a fork by its own stars, not its parent's", async () => {
+      const gh = new FakeGitHub({
+        "o/big": { commit: "a1", files: PDF, meta: { stars: 5000 } },
+        "f/big": { commit: "f1", files: { "skills/pdf/SKILL.md": skill("pdf", "My fork") }, meta: { stars: 1, fork: true, parent: "o/big", pushedAt: OLD_PUSH } },
+      });
+      await crawl(deps(gh));
+      expect(gh.calls).not.toContain("archive f/big");
+      expect(await repo.getCandidate("f/big")).toMatchObject({ watch: "below-bar" });
+      gh.repos["f/big"]!.meta = { ...gh.repos["f/big"]!.meta, stars: 3 };
+      gh.calls = [];
+      clock += 6 * 3600_000;
+      // The judge clears the watch once the stars are stored; a check is what stores them.
+      await repo.recordRefresh(new Map([["f/big", { head: "f1", stars: 3, pushedAt: OLD_PUSH }]]), iso(clock));
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:f/big/skills/pdf")).toMatchObject({ status: "active", description: "My fork" });
+    });
+
+    it("IQ-6: lists no skill of a repo that is not a collection, counts each as skip:app-skill, and still lists its plugins", async () => {
+      const gh = new RefreshingGitHub({
+        "app/repo": {
+          commit: "a1",
+          files: {
+            ".claude/skills/rebase/SKILL.md": skill("rebase", "R"),
+            "apps/ext/skills/deploy/SKILL.md": skill("deploy", "D"),
+            "tools/p/.claude-plugin/plugin.json": JSON.stringify({ name: "p", description: "P" }),
+          },
+          meta: { stars: 13000 },
+        },
+        "t/topical": { commit: "t1", files: { ".claude/skills/x/SKILL.md": skill("x", "X") }, meta: { stars: 10, topics: ["Agent-Skills"] } },
+        "c/root": { commit: "c1", files: { "SKILL.md": skill("root", "Root"), ".claude/skills/y/SKILL.md": skill("y", "Y") }, meta: { stars: 10 } },
+      });
+      const report = await crawl(deps(gh));
+      expect(report.skipped["skip:app-skill"]).toBe(2);
+      expect(await repo.getItem("gh:app/repo/.claude/skills/rebase")).toBeNull();
+      expect(await repo.getItem("gh:app/repo/apps/ext/skills/deploy")).toBeNull();
+      expect(await repo.getItem("gh:app/repo/tools/p")).toMatchObject({ kind: "plugin", status: "active" });
+      expect(await repo.getItem("gh:t/topical/.claude/skills/x")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("gh:c/root/.claude/skills/y")).toMatchObject({ status: "active" });
+    });
+
+    it("IQ-6: an app skill listed before is kept until the judgement, then unlisted as app-skill, and listed again if the repo becomes a collection", async () => {
+      const gh = new RefreshingGitHub({ "app/repo": { commit: "a1", files: { "skills/s/SKILL.md": skill("s", "S") }, meta: { stars: 10 } } });
+      await crawl(deps(gh));
+      const id = "gh:app/repo/skills/s";
+      expect(await repo.getItem(id)).toMatchObject({ status: "active" });
+      // The repo moves its skill out of skills/: no longer a collection.
+      const moved = { ".claude/skills/s/SKILL.md": skill("s", "S") };
+      gh.repos["app/repo"] = { ...gh.repos["app/repo"]!, commit: "a2", files: moved };
+      clock += 6 * 3600_000;
+      await crawl(deps(gh));
+      expect(await repo.getItem(id)).toMatchObject({ status: "missing" });
+      const movedId = "gh:app/repo/.claude/skills/s";
+      expect(await repo.getItem(movedId)).toBeNull();
+
+      // A listed app skill (from before the rules) waits for the judgement.
+      await repo.upsertItem({ id: movedId, kind: "skill", name: "s", description: "S", repo: "app/repo", path: ".claude/skills/s", sources: [movedId], firstSeen: iso(clock), status: "active" });
+      const state = JSON.parse((await repo.getCrawlState("repo:app/repo"))!.cursor!);
+      state.locations[movedId] = { item: movedId };
+      await repo.putCrawlState({ key: "repo:app/repo", cursor: JSON.stringify(state), updatedAt: iso(clock) });
+      gh.repos["app/repo"] = { ...gh.repos["app/repo"]!, commit: "a3" };
+      clock += 6 * 3600_000;
+      await crawl(deps(gh));
+      expect(await repo.getItem(movedId)).toMatchObject({ status: "active" });
+      await markJudged();
+      gh.repos["app/repo"] = { ...gh.repos["app/repo"]!, commit: "a4" };
+      clock += 6 * 3600_000;
+      const report = await crawl(deps(gh));
+      expect(await repo.getItem(movedId)).toMatchObject({ status: "delisted", delistReason: "app-skill" });
+      expect(report.quality?.unlisted).toEqual({ "app-skill": 1 });
+      expect((await events()).at(-1)).toMatchObject({ type: "delisted", itemId: movedId, reason: "app-skill" });
+
+      // Adding a root SKILL.md makes it a collection: the skill is listed again.
+      gh.repos["app/repo"] = { ...gh.repos["app/repo"]!, commit: "a5", files: { ...moved, "SKILL.md": skill("root", "Root") } };
+      clock += 6 * 3600_000;
+      await crawl(deps(gh));
+      expect(await repo.getItem(movedId)).toMatchObject({ status: "active" });
+    });
+
+    it("IQ-7: lists no SKILL.md under a test, fixture or dependency folder", async () => {
+      const files: Record<string, string> = { "skills/real/SKILL.md": skill("real", "R") };
+      for (const dir of ["node_modules/x", "test/a", "tests/b", "src/__tests__/c", "fixtures/d", "pkg/__fixtures__/e", "testdata/f"]) files[`${dir}/SKILL.md`] = skill("t", "T");
+      const gh = new RefreshingGitHub({ "o/c": { commit: "a1", files, meta: { stars: 10 } } });
+      const report = await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/c/skills/real")).toMatchObject({ status: "active" });
+      expect(report.skipped["skip:test-folder"]).toBe(7);
+      expect(await repo.searchItems({ limit: 50, offset: 0 })).toMatchObject({ total: 1 });
+    });
+
+    it("IQ-8, IQ-11: unlists an archived repo's items as archived, and lists them again when it is unarchived", async () => {
+      const gh = new RefreshingGitHub({ "o/arch": { commit: "a1", files: PDF, meta: { stars: 50 } } });
+      await crawl(deps(gh));
+      gh.repos["o/arch"]!.meta = { stars: 50, archived: true };
+      clock += 6 * 3600_000;
+      // Before the one-time judgement nothing listed is unlisted.
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/arch/skills/pdf")).toMatchObject({ status: "active" });
+      await markJudged();
+      clock += 6 * 3600_000;
+      const report = await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/arch/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "archived" });
+      expect(report.quality?.unlisted).toEqual({ archived: 1 });
+      expect(await repo.latestVersion("gh:o/arch/skills/pdf")).not.toBeNull();
+      gh.repos["o/arch"]!.meta = { stars: 50, archived: false };
+      clock += 6 * 3600_000;
+      gh.calls = [];
+      await crawl(deps(gh));
+      expect(gh.calls).toContain("archive o/arch");
+      expect(await repo.getItem("gh:o/arch/skills/pdf")).toMatchObject({ status: "active" });
+    });
+
+    it("IQ-8: the walk itself unlists an archived repo without fetching it", async () => {
+      const gh = new FakeGitHub({ "o/arch": { commit: "a1", files: PDF, meta: { stars: 50 } } });
+      await crawl(deps(gh));
+      await markJudged();
+      gh.repos["o/arch"] = { ...gh.repos["o/arch"]!, commit: "a2", meta: { stars: 50, archived: true } };
+      gh.calls = [];
+      await crawl(deps(gh));
+      expect(gh.calls).not.toContain("archive o/arch");
+      expect(await repo.getItem("gh:o/arch/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "archived" });
+    });
+
+    it("IQ-9: keeps an MCP entry with no GitHub repo unlisted; one with a repo follows the bar", async () => {
+      await checkedRepo("good/srv", 10);
+      await checkedRepo("weak/srv", 1, { pushedAt: OLD_PUSH });
+      const fetch = mcpFetch([
+        {
+          servers: [
+            { server: { name: "io.x/norepo", description: "n" } },
+            mcpServer("io.github.good/srv", "g"),
+            mcpServer("io.github.weak/srv", "w"),
+            mcpServer("io.github.new/srv", "fresh"),
+          ],
+        },
+      ]);
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "delisted", delistReason: "no-repo" });
+      expect(await repo.getItem("mcp:io.github.good/srv")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("mcp:io.github.weak/srv")).toMatchObject({ status: "delisted", delistReason: "below-bar" });
+      // A repo seen for the first time waits for its check, unlisted; it is now a watched candidate, never walked.
+      expect(await repo.getItem("mcp:io.github.new/srv")).toMatchObject({ status: "delisted" });
+      expect(await repo.getCandidate("new/srv")).toMatchObject({ source: "mcp" });
+      expect((await repo.pendingCandidates(CRAWL_RULES, 100, iso(clock), 0)).map((c) => c.name)).not.toContain("new/srv");
+      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.github.good/srv"]]);
+
+      // Its check finds it meets the bar: listed, with its new-item event.
+      await checkedRepo("new/srv", 7);
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await repo.getItem("mcp:io.github.new/srv")).toMatchObject({ status: "active" });
+      expect((await events()).map((e) => e.itemId)).toContain("mcp:io.github.new/srv");
+    });
+
+    it("IQ-9: an MCP entry listed before the rules is unlisted only after the judgement", async () => {
+      const fetch = mcpFetch([{ servers: [{ server: { name: "io.x/norepo", description: "n" } }] }]);
+      await repo.upsertItem({ id: "mcp:io.x/norepo", kind: "mcp-server", name: "io.x/norepo", description: "n", sources: ["mcp-registry"], firstSeen: iso(clock), status: "active" });
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "active" });
+      await markJudged();
+      const report = await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "delisted", delistReason: "no-repo" });
+      expect(report.quality?.unlisted).toEqual({ "no-repo": 1 });
+    });
+
+    it("IQ-10, IQ-11: a listed repo below the bar stays listed until 180 days without a push, then is unlisted as quiet and listed again when it recovers", async () => {
+      const gh = new RefreshingGitHub({ "o/q": { commit: "a1", files: PDF, meta: { stars: 1, pushedAt: iso(clock - DAY) } } });
+      await markJudged();
+      await crawl(deps(gh));
+      const id = "gh:o/q/skills/pdf";
+      expect(await repo.getItem(id)).toMatchObject({ status: "active" });
+      // No longer young, but pushed within 180 days: still listed, and still walked.
+      clock += 100 * DAY;
+      await crawl(deps(gh));
+      expect(await repo.getItem(id)).toMatchObject({ status: "active" });
+      expect(await repo.getCandidate("o/q")).not.toHaveProperty("watch");
+      clock += 90 * DAY;
+      gh.calls = [];
+      const report = await crawl(deps(gh));
+      expect(await repo.getItem(id)).toMatchObject({ status: "delisted", delistReason: "quiet" });
+      expect(await repo.getCandidate("o/q")).toMatchObject({ watch: "quiet" });
+      expect(report.quality).toMatchObject({ unlisted: { quiet: 1 }, reposWatched: 1 });
+      expect(gh.calls).toEqual([]);
+      expect(await repo.latestVersion(id)).not.toBeNull();
+
+      // Still quiet next run: not walked, nothing more unlisted.
+      clock += 6 * 3600_000;
+      expect((await crawl(deps(gh))).quality?.unlisted).toEqual({});
+
+      gh.repos["o/q"] = { ...gh.repos["o/q"]!, commit: "a2", meta: { stars: 1, pushedAt: iso(clock) } };
+      clock += 6 * 3600_000;
+      await repo.addCandidates([], "seed", iso(clock));
+      // A push alone does not lift it: it was first seen long ago.
+      await crawl(deps(gh));
+      expect(await repo.getItem(id)).toMatchObject({ status: "delisted", delistReason: "quiet" });
+      gh.repos["o/q"]!.meta = { stars: 3, pushedAt: iso(clock) };
+      clock += 6 * 3600_000;
+      const back = await crawl(deps(gh));
+      expect(await repo.getItem(id)).toMatchObject({ status: "active" });
+      expect(back.quality).toMatchObject({ reposPromoted: 1, reposListed: 1 });
+    });
+
+    it("IQ-11: opt-out and operator delistings stay when the repo meets the bar again", async () => {
+      const gh = new RefreshingGitHub({
+        "o/op": { commit: "a1", files: { "skills/a/SKILL.md": skill("a", "A"), "skills/b/SKILL.md": skill("b", "B") }, meta: { stars: 1, pushedAt: iso(clock - DAY) } },
+        "o/out": { commit: "b1", files: PDF, meta: { stars: 1, pushedAt: iso(clock - DAY) } },
+      });
+      await markJudged();
+      await crawl(deps(gh));
+      await runAdmin(["delist", "gh:o/op/skills/a", "--reason", "spam"], repo, () => new Date(clock));
+      gh.repos["o/out"] = { ...gh.repos["o/out"]!, commit: "b2", files: { ...PDF, ".harness-noindex": "" } };
+      clock += 3600_000;
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/out/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "noindex" });
+      clock += 200 * DAY;
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/op/skills/b")).toMatchObject({ status: "delisted", delistReason: "quiet" });
+      for (const r of ["o/op", "o/out"]) gh.repos[r]!.meta = { stars: 9, pushedAt: iso(clock) };
+      clock += 6 * 3600_000;
+      await crawl(deps(gh));
+      expect(await repo.getItem("gh:o/op/skills/b")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("gh:o/op/skills/a")).toMatchObject({ status: "delisted", delistReason: "spam" });
+      expect(await repo.getItem("gh:o/out/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "noindex" });
+    });
+
+    it("IQ-12: judges every existing item once; a dry run counts by reason and changes nothing", async () => {
+      const now = clock;
+      const longAgo = iso(now - 400 * DAY);
+      const fixture: Array<{ id: string; kind: Item["kind"]; repo?: string; path?: string; stars?: number; lastActivity?: string; firstSeen?: string; install?: Item["install"] }> = [
+        { id: "gh:star/repo", kind: "plugin", repo: "star/repo", stars: 40, lastActivity: OLD_PUSH },
+        { id: "gh:young/repo", kind: "skill", repo: "young/repo", stars: 0, lastActivity: iso(now - DAY), firstSeen: iso(now - 5 * DAY) },
+        { id: "gh:quiet/repo/skills/q", kind: "skill", repo: "quiet/repo", path: "skills/q", stars: 1, lastActivity: iso(now - 200 * DAY) },
+        { id: "gh:low/repo/skills/l", kind: "skill", repo: "low/repo", path: "skills/l", stars: 2, lastActivity: iso(now - 90 * DAY) },
+        { id: "gh:fork/repo/skills/pdf", kind: "skill", repo: "fork/repo", path: "skills/pdf", stars: 1, lastActivity: OLD_PUSH },
+        { id: "gh:arch/repo", kind: "skill", repo: "arch/repo", stars: 90, lastActivity: OLD_PUSH },
+        { id: "gh:app/repo/.claude/skills/x", kind: "skill", repo: "app/repo", path: ".claude/skills/x", stars: 13000, lastActivity: iso(now - DAY) },
+        { id: "gh:app/repo/apps/y/skills/z", kind: "skill", repo: "app/repo", path: "apps/y/skills/z", stars: 13000, lastActivity: iso(now - DAY) },
+        { id: "gh:app/repo/tools/p", kind: "plugin", repo: "app/repo", path: "tools/p", stars: 13000, lastActivity: iso(now - DAY) },
+        { id: "gh:col/repo/skills/a", kind: "skill", repo: "col/repo", path: "skills/a", stars: 20, lastActivity: iso(now - DAY) },
+        { id: "gh:col/repo/tests/fixtures/b", kind: "skill", repo: "col/repo", path: "tests/fixtures/b", stars: 20, lastActivity: iso(now - DAY) },
+        { id: "gh:top/repo/.claude/skills/t", kind: "skill", repo: "top/repo", path: ".claude/skills/t", stars: 20, lastActivity: iso(now - DAY) },
+        { id: "mcp:io.github.ok/srv", kind: "mcp-server", repo: "ok/srv" },
+        { id: "mcp:io.github.weak/srv", kind: "mcp-server", repo: "weak/srv" },
+        { id: "mcp:io.github.unseen/srv", kind: "mcp-server", repo: "unseen/srv" },
+        { id: "mcp:io.x/none", kind: "mcp-server" },
+      ];
+      for (const f of fixture) {
+        const { firstSeen, ...rest } = f;
+        await repo.upsertItem({ name: f.id, description: "", sources: [f.id], firstSeen: firstSeen ?? longAgo, status: "active", ...rest });
+        if (f.repo && f.id.startsWith("gh:")) {
+          await repo.addCandidates([f.repo], "known", firstSeen ?? longAgo);
+          const key = `repo:${f.repo.toLowerCase()}`;
+          const state = JSON.parse((await repo.getCrawlState(key))?.cursor ?? JSON.stringify({ name: f.repo, locations: {} }));
+          state.locations[f.id] = { item: f.id };
+          await repo.putCrawlState({ key, cursor: JSON.stringify(state), etag: '"e"', updatedAt: iso(now) });
+        }
+      }
+      // What the batched check saw; the fork and the quiet and low repos it has not seen, so the items' own stars count.
+      const seen = (name: string, stars: number, extra: Partial<RepoHead> = {}) =>
+        repo.recordRefresh(new Map([[name, { head: null, stars, pushedAt: OLD_PUSH, ...extra }]]), iso(now));
+      await seen("star/repo", 40);
+      await seen("young/repo", 0, { pushedAt: iso(now - DAY) });
+      await seen("arch/repo", 90, { archived: true });
+      await seen("app/repo", 13000, { pushedAt: iso(now - DAY) });
+      await seen("col/repo", 20);
+      await seen("top/repo", 20, { topical: true });
+      await checkedRepo("ok/srv", 5);
+      await checkedRepo("weak/srv", 0, { pushedAt: iso(now - 90 * DAY) });
+      await repo.addCandidates(["unseen/srv"], "mcp", iso(now));
+      const before = await events();
+
+      const dry = await runAdmin(["judge-index"], repo, () => new Date(now));
+      const expected = {
+        items: 16,
+        unlisted: {
+          "below-bar": { skill: 1, "mcp-server": 1 },
+          quiet: { skill: 2 },
+          archived: { skill: 1 },
+          "app-skill": { skill: 2 },
+          "test-folder": { skill: 1 },
+          "no-repo": { "mcp-server": 1 },
+        },
+        mcpUnchecked: 1,
+      };
+      const report = await judgeIndex(repo, new Date(now), false);
+      expect(report).toMatchObject({ ...expected, kept: 7, applied: false, repos: 9, reposWatched: 4 });
+      expect(report.unlisted).toEqual(expected.unlisted);
+      expect(dry).toContain("dry run, nothing changed");
+      await expect(runAdmin(["judge-index", "--force"], repo)).rejects.toThrow("judge-index takes only --apply");
+      expect(dry).toContain("quiet: 2 (skill 2)");
+      expect(dry).toContain("app-skill: 2 (skill 2)");
+      expect(await events()).toEqual(before);
+      expect((await repo.countItemsByStatus()).active).toBe(16);
+      expect(await repo.getCrawlState(JUDGED_KEY)).toBeNull();
+
+      const applied = await judgeIndex(repo, new Date(now), true);
+      expect(applied).toMatchObject({ ...expected, applied: true });
+      expect(applied.unlisted).toEqual(expected.unlisted);
+      const status = async (id: string) => {
+        const i = (await repo.getItem(id))!;
+        return i.status === "active" ? "active" : i.delistReason;
+      };
+      expect(Object.fromEntries(await Promise.all(fixture.map(async (f) => [f.id, await status(f.id)])))).toEqual({
+        "gh:star/repo": "active",
+        "gh:young/repo": "active",
+        "gh:quiet/repo/skills/q": "quiet",
+        "gh:low/repo/skills/l": "below-bar",
+        "gh:fork/repo/skills/pdf": "quiet",
+        "gh:arch/repo": "archived",
+        "gh:app/repo/.claude/skills/x": "app-skill",
+        "gh:app/repo/apps/y/skills/z": "app-skill",
+        "gh:app/repo/tools/p": "active",
+        "gh:col/repo/skills/a": "active",
+        "gh:col/repo/tests/fixtures/b": "test-folder",
+        "gh:top/repo/.claude/skills/t": "active",
+        "mcp:io.github.ok/srv": "active",
+        "mcp:io.github.weak/srv": "below-bar",
+        "mcp:io.github.unseen/srv": "active",
+        "mcp:io.x/none": "no-repo",
+      });
+      expect((await events()).filter((e) => e.type === "delisted")).toHaveLength(9);
+      expect(await repo.getCandidate("quiet/repo")).toMatchObject({ watch: "quiet" });
+      expect(await repo.getCandidate("arch/repo")).toMatchObject({ watch: "archived" });
+      expect((await repo.getCrawlState("repo:quiet/repo"))?.etag).toBeUndefined();
+      expect(await repo.getCrawlState(JUDGED_KEY)).not.toBeNull();
+      // Nothing is deleted.
+      expect((await repo.countItemsByStatus()).delisted).toBe(9);
+
+      // The crawl now keeps the watched repos unwalked.
+      const pending = (await repo.pendingCandidates(CRAWL_RULES, 100, iso(now), 0)).map((c) => c.name);
+      for (const r of ["quiet/repo", "low/repo", "fork/repo", "arch/repo"]) expect(pending).not.toContain(r);
+    });
+
+    it("IQ-13: reports per run the repos listed, watched and promoted, and the items unlisted by reason", async () => {
+      const gh = new RefreshingGitHub({
+        "o/a": { commit: "a1", files: PDF, meta: { stars: 9 } },
+        "o/b": { commit: "b1", files: one("b"), meta: { stars: 0, pushedAt: OLD_PUSH } },
+        "o/c": { commit: "c1", files: one("c"), meta: { stars: 0, pushedAt: OLD_PUSH } },
+      });
+      await markJudged();
+      const first = await crawl(deps(gh));
+      expect(first.quality).toEqual({ reposListed: 1, reposWatched: 2, reposPromoted: 0, unlisted: {} });
+      gh.repos["o/b"]!.meta = { stars: 3, pushedAt: OLD_PUSH };
+      gh.repos["o/a"]!.meta = { stars: 9, archived: true };
+      clock += 6 * 3600_000;
+      const second = await crawl(deps(gh));
+      expect(second.quality).toEqual({ reposListed: 1, reposWatched: 2, reposPromoted: 1, unlisted: { archived: 1 } });
+    });
+
+    it("IQ-14: the bar's numbers live in one place, which both stores follow", async () => {
+      const at = iso(clock);
+      await repo.addCandidates(["o/ten"], "seed", at);
+      await repo.recordRefresh(new Map([["o/ten", { head: null, stars: 10, pushedAt: OLD_PUSH }]]), at);
+      const bar = BAR as { stars: number };
+      const saved = bar.stars;
+      try {
+        bar.stars = 11;
+        expect(meetsBar({ stars: 10 }, new Date(clock))).toBe(false);
+        await repo.judgeCandidates(at, true);
+        expect(await repo.getCandidate("o/ten")).toMatchObject({ watch: "below-bar" });
+      } finally {
+        bar.stars = saved;
+      }
+      await repo.judgeCandidates(at, true);
+      expect(await repo.getCandidate("o/ten")).not.toHaveProperty("watch");
+      const src = readdirSync(new URL("../src", import.meta.url), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+      const users = src.filter((f) => /\b(quietDays|youngDays)\b/.test(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8")));
+      expect(users.sort()).toEqual(["crawl/bar.ts", "postgres.ts"]);
+    });
+
+    it("both stores judge the same facts the same way", async () => {
+      const now = new Date(clock);
+      const cases: Array<{ stars: number; pushed: number; seen: number; archived?: boolean; listed?: boolean; previous?: BarReason }> = [];
+      for (const stars of [0, 2, 3])
+        for (const pushed of [10, 100, 200])
+          for (const seen of [10, 100])
+            for (const archived of [false, true])
+              for (const listed of [false, true]) cases.push({ stars, pushed, seen, archived, listed });
+      cases.push({ stars: 0, pushed: 200, seen: 300, previous: "quiet" }, { stars: 0, pushed: 10, seen: 300, previous: "archived" });
+      for (const judgedNow of [true, false]) {
+        const names = cases.map((_, i) => `j${judgedNow ? 1 : 0}/c${i}`);
+        for (const [i, c] of cases.entries()) {
+          await repo.addCandidates([names[i]!], "search", iso(clock - c.seen * DAY));
+          await repo.recordRefresh(new Map([[names[i]!, { head: "h", stars: c.stars, pushedAt: iso(clock - c.pushed * DAY), archived: c.archived === true }]]), iso(clock));
+          if (c.listed) await repo.markWalked(names[i]!, "h", CRAWL_RULES, iso(clock));
+          if (c.previous) await repo.watchCandidate(names[i]!, c.previous);
+        }
+        await repo.judgeCandidates(iso(clock), judgedNow);
+        for (const [i, c] of cases.entries()) {
+          const facts = { stars: c.stars, pushedAt: iso(clock - c.pushed * DAY), firstSeen: iso(clock - c.seen * DAY), archived: c.archived === true };
+          const want = verdict(facts, c.listed === true, judgedNow, now, c.previous);
+          expect([names[i], (await repo.getCandidate(names[i]!))?.watch ?? null]).toEqual([names[i], want]);
+        }
+        // Forgotten before the next round, which judges every candidate again.
+        await Promise.all(names.map((n) => repo.removeCandidate(n)));
+      }
+    });
+  });
+
   describe("MCP registry", () => {
-    const server =(name: string, description = `${name} server`) => ({
-      server: { name, description, repository: { url: `https://github.com/${name.replace(".", "-")}/srv` } },
+    // Entries whose repo meets the bar, so they are listed.
+    const server = (name: string, description = `${name} server`) => mcpServer(name, description);
+    beforeEach(async () => {
+      for (const r of ["a/one", "a/two"]) await checkedRepo(r, 10);
     });
 
     it("dedupes ids across pages and marks dropped entries missing after a clean walk", async () => {
       const gh = new FakeGitHub({});
-      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.a/one"), server("io.a/two")], next: "1" }, { servers: [server("io.a/one", "dup")] }]) }));
-      expect(await repo.getItem("mcp:io.a/one")).toMatchObject({ description: "io.a/one server", kind: "mcp-server", sources: ["mcp-registry"] });
-      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.a/one"], ["new-item", "mcp:io.a/two"]]);
+      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one"), server("io.github.a/two")], next: "1" }, { servers: [server("io.github.a/one", "dup")] }]) }));
+      expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ description: "io.github.a/one server", kind: "mcp-server", sources: ["mcp-registry"] });
+      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.github.a/one"], ["new-item", "mcp:io.github.a/two"]]);
 
-      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.a/one")] }]) }));
-      expect(await repo.getItem("mcp:io.a/two")).toMatchObject({ status: "missing" });
+      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }]) }));
+      expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "missing" });
       expect((await events()).map((e) => e.type)).toEqual(["new-item", "new-item", "missing"]);
 
       // Reappearing reuses the id.
-      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.a/one"), server("io.a/two")] }]) }));
-      expect(await repo.getItem("mcp:io.a/two")).toMatchObject({ status: "active" });
+      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one"), server("io.github.a/two")] }]) }));
+      expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "active" });
       expect(await events()).toHaveLength(3);
     });
 
     it("does not mark missing when a page skipped entries or the walk failed", async () => {
       const gh = new FakeGitHub({});
-      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.a/one"), server("io.a/two")] }]) }));
-      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.a/one"), { server: { name: 5 } }] }]) }));
-      expect(await repo.getItem("mcp:io.a/two")).toMatchObject({ status: "active" });
+      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one"), server("io.github.a/two")] }]) }));
+      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one"), { server: { name: 5 } }] }]) }));
+      expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "active" });
 
       const failing = (async () => new Response("no", { status: 503 })) as typeof fetch;
       const report = await crawl(deps(gh, { fetch: failing }));
-      expect(await repo.getItem("mcp:io.a/one")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ status: "active" });
       expect(report.skipped["mcp:error"]).toBe(1);
     });
   });
