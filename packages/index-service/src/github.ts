@@ -17,6 +17,14 @@ export class ArchiveTooLarge extends Error {
 }
 
 const MAX_ERROR_BODY = 64 * 1024;
+/** Code search allows 10 requests a minute; this keeps under it. */
+export const SEARCH_INTERVAL_MS = 10_000;
+/** Wait after a refusal that names no time, doubled on each refusal in a row. */
+export const BASE_WAIT_MS = 60_000;
+/** Refusals in a row on one quota before giving up on it. */
+export const MAX_REFUSALS = 5;
+
+type Quota = "core" | "search";
 
 async function readCapped(res: Response, max: number): Promise<string> {
   if (!res.body) return "";
@@ -60,6 +68,8 @@ export interface GitHubApi {
   hasFile(repo: string, commit: string, path: string): Promise<boolean>;
   searchCode(query: string, page: number): Promise<string[]>;
   callsUsed(): number;
+  /** Rate-limit waits must end by `until` (epoch ms) as well; undefined lifts it. */
+  limitWaits?(until: number | undefined): void;
 }
 
 export class GitHubClient implements GitHubApi {
@@ -68,24 +78,82 @@ export class GitHubClient implements GitHubApi {
   readonly #budget: number;
   readonly #maxArchiveBytes: number;
   readonly #timeoutMs: number;
+  readonly #now: () => number;
+  readonly #sleep: (ms: number) => Promise<void>;
+  readonly #waitUntil: number | undefined;
+  readonly #searchIntervalMs: number;
   #used = 0;
-  #resetAt = new Date(Date.now() + 3600_000).toISOString();
+  #resetAt: string;
+  readonly #refusals: Record<Quota, number> = { core: 0, search: 0 };
+  #lastSearch = -Infinity;
+  #limit: number | undefined;
 
-  constructor(opts: { token: string; fetch?: typeof fetch; budget: number; maxArchiveBytes?: number; requestTimeoutMs?: number }) {
+  /**
+   * `waitUntil` (epoch ms): a refusal whose wait ends by then is waited out and the request
+   * sent again; without it, every refusal throws RateLimited at once.
+   */
+  constructor(opts: {
+    token: string;
+    fetch?: typeof fetch;
+    budget: number;
+    maxArchiveBytes?: number;
+    requestTimeoutMs?: number;
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+    waitUntil?: number;
+    searchIntervalMs?: number;
+  }) {
     this.#maxArchiveBytes = opts.maxArchiveBytes ?? 64 * 1024 * 1024;
     this.#timeoutMs = opts.requestTimeoutMs ?? 15_000;
     this.#token = opts.token;
     this.#fetch = opts.fetch ?? globalThis.fetch;
     this.#budget = opts.budget;
+    this.#now = opts.now ?? Date.now;
+    this.#sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    this.#waitUntil = opts.waitUntil;
+    this.#searchIntervalMs = opts.searchIntervalMs ?? SEARCH_INTERVAL_MS;
+    this.#resetAt = new Date(this.#now() + 3600_000).toISOString();
   }
 
   callsUsed(): number {
     return this.#used;
   }
 
+  limitWaits(until: number | undefined): void {
+    this.#limit = until;
+  }
+
   async #call(path: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
-    if (this.#used >= this.#budget) throw new RateLimited(this.#resetAt, "GitHub call budget spent");
-    this.#used++;
+    const quota: Quota = path.startsWith("/search/") ? "search" : "core";
+    for (;;) {
+      if (this.#used >= this.#budget) throw new RateLimited(this.#resetAt, "GitHub call budget spent");
+      if (quota === "search") {
+        const due = this.#lastSearch + this.#searchIntervalMs - this.#now();
+        if (due > 0) await this.#sleep(due);
+        this.#lastSearch = this.#now();
+      }
+      this.#used++;
+      const res = await this.#send(path, extra, signal);
+      const refused = await this.#refusal(res);
+      if (refused === undefined) {
+        this.#refusals[quota] = 0;
+        return res;
+      }
+      // Doubles on each refusal in a row, never shorter than GitHub asked.
+      const strikes = ++this.#refusals[quota];
+      const wait = Math.max(refused.waitMs, BASE_WAIT_MS * 2 ** (strikes - 1));
+      this.#resetAt = refused.resetAt ?? new Date(this.#now() + wait).toISOString();
+      const end = this.#now() + wait;
+      if (this.#waitUntil === undefined || strikes >= MAX_REFUSALS || end > this.#waitUntil || (this.#limit !== undefined && end > this.#limit)) {
+        this.#refusals[quota] = 0;
+        throw new RateLimited(this.#resetAt);
+      }
+      await this.#sleep(wait);
+      if (signal?.aborted) throw signal.reason;
+    }
+  }
+
+  async #send(path: string, extra: Record<string, string>, signal?: AbortSignal): Promise<Response> {
     const timeout = AbortSignal.timeout(this.#timeoutMs);
     const res = await this.#fetch(`${API}${path}`, {
       signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
@@ -100,22 +168,27 @@ export class GitHubClient implements GitHubApi {
     // A conditional request answered 304 does not count against GitHub's rate limit, so it
     // does not count against the run's budget either.
     if (res.status === 304) this.#used--;
-    if (res.status === 403 || res.status === 429) {
-      const retryAfter = res.headers.get("retry-after");
-      const reset = res.headers.get("x-ratelimit-reset");
-      const resetIso = reset && /^\d+$/.test(reset) ? new Date(Number(reset) * 1000).toISOString() : undefined;
-      const retrySecs = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
-      const when = () =>
-        retrySecs !== undefined ? new Date(Date.now() + retrySecs * 1000).toISOString() : (resetIso ?? new Date(Date.now() + 60_000).toISOString());
-      let limited = res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0" || retryAfter !== null;
-      if (!limited) limited = /secondary rate limit|abuse detection/i.test(await readCapped(res, MAX_ERROR_BODY));
-      else await res.body?.cancel().catch(() => {});
-      if (limited) {
-        this.#resetAt = when();
-        throw new RateLimited(this.#resetAt);
-      }
-    }
     return res;
+  }
+
+  /**
+   * For a rate-limit refusal, how long GitHub asks to wait (0 when it names no time) and the
+   * reset time it named, if any; otherwise undefined.
+   */
+  async #refusal(res: Response): Promise<{ waitMs: number; resetAt?: string } | undefined> {
+    if (res.status !== 403 && res.status !== 429) return undefined;
+    const retryAfter = res.headers.get("retry-after");
+    const reset = res.headers.get("x-ratelimit-reset");
+    let limited = res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0" || retryAfter !== null;
+    if (!limited) limited = /secondary rate limit|abuse detection/i.test(await readCapped(res, MAX_ERROR_BODY));
+    else await res.body?.cancel().catch(() => {});
+    if (!limited) return undefined;
+    if (retryAfter && /^\d+$/.test(retryAfter)) return { waitMs: Number(retryAfter) * 1000 };
+    if (reset && /^\d+$/.test(reset)) {
+      const at = Number(reset) * 1000;
+      return { waitMs: Math.max(0, at - this.#now()), resetAt: new Date(at).toISOString() };
+    }
+    return { waitMs: 0 };
   }
 
   #fail(what: string, res: Response): never {

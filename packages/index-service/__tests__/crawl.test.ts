@@ -55,11 +55,22 @@ class FakeGitHub implements GitHubApi {
   calls: string[] = [];
   /** Calls allowed before RateLimited is thrown. */
   limit = Infinity;
+  /** Non-search calls allowed before RateLimited is thrown. */
+  coreLimit = Infinity;
+  coreCalls = 0;
+  /** Called on each archive download, e.g. to move a test clock. */
+  onArchive?: () => void;
+  /** Every wait limit the crawler set, in order. */
+  waitLimits: Array<number | undefined> = [];
+  limitWaits(until: number | undefined): void {
+    this.waitLimits.push(until);
+  }
   search = new Map<string, string[][]>();
   constructor(public repos: Record<string, FakeRepo>) {}
 
   #call(what: string): void {
     if (this.calls.length >= this.limit) throw new RateLimited(new Date(0).toISOString());
+    if (!what.startsWith("search ") && this.coreCalls++ >= this.coreLimit) throw new RateLimited(new Date(0).toISOString());
     this.calls.push(what);
   }
 
@@ -84,6 +95,7 @@ class FakeGitHub implements GitHubApi {
 
   async archive(repo: string, commit: string, signal?: AbortSignal): Promise<Uint8Array> {
     this.#call(`archive ${repo}`);
+    this.onArchive?.();
     const r = this.#get(repo)!;
     if (r.tooLarge) throw new ArchiveTooLarge(16);
     if (r.hang) {
@@ -882,6 +894,53 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     gh.calls = [];
     await crawl(deps(gh, { seeds: [], searchQueries: ["filename:SKILL.md"] }));
     expect(gh.calls.filter((c) => c.startsWith("search"))[0]).toBe("search filename:SKILL.md 3");
+  });
+
+  it("stops re-checking known repos in time to search, and resumes them next run", async () => {
+    const gh = new FakeGitHub({
+      "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } },
+      "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } },
+      "o/c": { commit: "c1", files: { "SKILL.md": skill("c", "C") } },
+      "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } },
+    });
+    gh.search.set("q", [["s/t"]]);
+    const limitsAtArchive: Array<number | undefined> = [];
+    gh.onArchive = () => {
+      limitsAtArchive.push(gh.waitLimits.at(-1));
+      clock += 300;
+    };
+    const start = clock;
+    const opts = { seeds: ["o/a", "o/b", "o/c"], searchQueries: ["q"], deadlineMs: 1000, searchShareMs: 400, itemTimeoutMs: 100 };
+    const report = await crawl(deps(gh, opts));
+    // Waits end by the walk's share while walking, by half the item limit inside a repo, and by the run's end once searching.
+    expect(gh.waitLimits[0]).toBe(start + 600);
+    expect(limitsAtArchive.slice(0, 2)).toEqual([start + 50, start + 300 + 50]);
+    expect(gh.waitLimits).toContain(start + 1000);
+    expect(report.stoppedEarly).toBeUndefined();
+    expect(await repo.getItem("gh:s/t")).not.toBeNull();
+    expect(gh.calls.some((c) => c.includes("o/c"))).toBe(false);
+    expect((await repo.getCrawlState("crawl:position"))?.cursor).toBe("o/c");
+
+    gh.calls = [];
+    gh.onArchive = undefined;
+    await crawl(deps(gh, opts));
+    expect(gh.calls[0]).toBe("head o/c");
+  });
+
+  it("keeps searching when GitHub refuses core requests, and saves what it finds", async () => {
+    const gh = new FakeGitHub({
+      "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } },
+      "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } },
+      "u/v": { commit: "v1", files: { "SKILL.md": skill("v", "V") } },
+    });
+    gh.search.set("q", [["s/t"], ["u/v"]]);
+    gh.coreLimit = 3; // head, meta and archive for o/a
+    const report = await crawl(deps(gh, { seeds: ["o/a"], searchQueries: ["q"] }));
+    expect(report.stoppedEarly).toBe("rate-limit");
+    expect(gh.calls.filter((c) => c.startsWith("search"))).toEqual(["search q 1", "search q 2", "search q 3"]);
+    expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["s/t", "u/v"]);
+    expect(await repo.getItem("gh:s/t")).toBeNull();
+    expect((await repo.getCrawlState("search:q"))?.cursor).toBe("1");
   });
 
   it("uses the plan's code search queries by default", async () => {
