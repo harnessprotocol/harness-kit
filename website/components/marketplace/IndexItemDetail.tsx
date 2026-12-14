@@ -9,6 +9,7 @@ import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallPlan } from '@/lib/index-api/install';
 import { formatStars } from './IndexBrowser';
+import { ScanReport } from './ScanReport';
 
 // One item from the index. All of it is third-party text: rendered as text (the README
 // excerpt as markdown with HTML and images dropped), linked only to GitHub and the index API.
@@ -176,6 +177,8 @@ export function IndexItemDetail() {
             <h2 id="install-h" className="mb-3 text-xl font-bold text-fd-foreground">Install</h2>
             <InstallBody plan={plan} blocked={blocked} gh={gh} />
           </section>
+
+          {scan !== null && <ScanReport id={item.id} repo={item.repo} commit={current?.commit} scan={scan} />}
 
           {versions.length > 0 && (
             <section aria-labelledby="ver-h">
