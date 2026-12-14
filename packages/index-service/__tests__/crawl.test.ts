@@ -1452,7 +1452,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         "o/top": { commit: "t1", files: PDF, meta: { stars: 1000 }, hang: true },
         "o/low": { commit: "l1", files: { "SKILL.md": skill("low", "L") }, meta: { stars: 1 } },
       });
-      const opts = { seeds: ["o/top", "o/low"], itemTimeoutMs: 5 };
+      // Long enough that only the hanging repo times out, even on a slow CI machine.
+      const opts = { seeds: ["o/top", "o/low"], itemTimeoutMs: 300 };
       await crawl(deps(gh, opts));
       gh.calls = [];
       gh.repos["o/low"] = { ...gh.repos["o/low"], commit: "l2" };
