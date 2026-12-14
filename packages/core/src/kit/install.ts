@@ -220,8 +220,8 @@ export async function findKitConflicts(skills: KitSkill[], context: KitContext):
 
 /** The harness.yaml text with the skills added or replaced, keeping comments and order. */
 function editProfile(text: string | null, skills: KitSkill[], context: KitContext): string {
-  const project = basename(context.cwd).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
-  const name = context.scope === "personal" ? "personal" : project.replace(/-+$/, "") || "project";
+  const project = basename(context.cwd).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64);
+  const name = context.scope === "personal" ? "personal" : project.replace(/-$/, "") || "project";
   const document = parseDocument(
     text ?? `version: "1"\nmetadata:\n  name: ${JSON.stringify(name)}\n  description: Harness profile\n`,
   );
