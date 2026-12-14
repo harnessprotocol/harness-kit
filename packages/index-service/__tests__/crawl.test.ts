@@ -8,6 +8,9 @@ import { applyMigrations } from "../src/migrate.js";
 import type { IndexRepository } from "../src/repository.js";
 import type { PoolClient } from "pg";
 import { MemoryBlobStore } from "../src/blobs.js";
+import { MemoryImageStore } from "../src/covers.js";
+import { randomBytes } from "node:crypto";
+import sharp from "sharp";
 import { crawl, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
 import { packFiles } from "../src/crawl/pack.js";
@@ -19,6 +22,8 @@ const enc = new TextEncoder();
 type FakeRepo = {
   commit: string;
   files: Record<string, string>;
+  /** Files that are not text. */
+  binaries?: Record<string, Uint8Array>;
   meta?: Partial<RepoMeta>;
   gone?: boolean;
   tooLarge?: boolean;
@@ -85,7 +90,10 @@ class FakeGitHub implements GitHubApi {
       return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
     }
     if (r.links) return buildTar(r.files, r.links, `${repo.replace("/", "-")}-${commit}`);
-    const files = Object.entries(r.files).map(([path, text]) => ({ path, bytes: enc.encode(text) }));
+    const files = [
+      ...Object.entries(r.files).map(([path, text]) => ({ path, bytes: enc.encode(text) })),
+      ...Object.entries(r.binaries ?? {}).map(([path, bytes]) => ({ path, bytes })),
+    ];
     return packFiles(files, `${repo.replace("/", "-")}-${commit}`);
   }
 
@@ -145,7 +153,7 @@ if (databaseUrl) {
     async setup() {
       pg ??= PostgresIndexRepository.fromConnectionString(databaseUrl);
       await applyMigrations(pg.pool);
-      await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags RESTART IDENTITY CASCADE");
+      await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, covers RESTART IDENTITY CASCADE");
       await pg.pool.query("UPDATE event_counter SET n = 0");
       if (!crawlerClient) {
         crawlerClient = await pg.pool.connect();
@@ -185,6 +193,46 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     ({ repo, crawlRepo } = await harness.setup());
     blobs = new MemoryBlobStore();
     clock = Date.parse("2026-12-01T00:00:00.000Z");
+  });
+
+  it("copies a licensed repo's README picture, and removes it when the license changes", async () => {
+    const png = await sharp(randomBytes(400 * 200 * 3), { raw: { width: 400, height: 200, channels: 3 } }).png().toBuffer();
+    const files = { ...PDF, "skills/pdf/README.md": "![hero](hero.png)", LICENSE: "MIT License" };
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files, binaries: { "skills/pdf/hero.png": new Uint8Array(png) } } });
+    const images = new MemoryImageStore();
+    await crawl(deps(gh, { images }));
+    const cover = (await repo.getItem("gh:o/a/skills/pdf"))?.cover;
+    expect(cover).toMatchObject({ repo: "o/a", license: "MIT" });
+    expect([...images.objects.keys()].sort()).toEqual([cover!.key, cover!.licenseKey].sort());
+
+    gh.repos["o/a"] = { ...gh.repos["o/a"]!, commit: "c2", meta: { license: "GPL-3.0" } };
+    clock += 2 * 3_600_000;
+    await crawl(deps(gh, { images }));
+    expect((await repo.getItem("gh:o/a/skills/pdf"))?.cover).toBeUndefined();
+    expect(images.objects.size).toBe(0);
+  });
+
+  it("drops a picture hidden while a crawl was saving it", async () => {
+    const png = await sharp(randomBytes(400 * 200 * 3), { raw: { width: 400, height: 200, channels: 3 } }).png().toBuffer();
+    const files = { ...PDF, "skills/pdf/README.md": "![hero](hero.png)", LICENSE: "MIT License" };
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files, binaries: { "skills/pdf/hero.png": new Uint8Array(png) } } });
+    const images = new MemoryImageStore();
+    await crawl(deps(gh, { images }));
+    await repo.putCrawlState({ key: "nocover:gh:o/a/skills/pdf", cursor: "1", updatedAt: new Date(clock).toISOString() });
+    clock += 2 * 3_600_000;
+    await crawl(deps(gh, { images }));
+    expect((await repo.getItem("gh:o/a/skills/pdf"))?.cover).toBeUndefined();
+    expect(images.objects.size).toBe(0);
+  });
+
+  it("copies no picture an operator has hidden", async () => {
+    const png = await sharp(randomBytes(400 * 200 * 3), { raw: { width: 400, height: 200, channels: 3 } }).png().toBuffer();
+    const files = { ...PDF, "skills/pdf/README.md": "![hero](hero.png)", LICENSE: "MIT License" };
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files, binaries: { "skills/pdf/hero.png": new Uint8Array(png) } } });
+    const images = new MemoryImageStore();
+    await repo.putCrawlState({ key: "nocover:gh:o/a/skills/pdf", cursor: "1", updatedAt: new Date(clock).toISOString() });
+    await crawl(deps(gh, { images }));
+    expect(images.objects.size).toBe(0);
   });
 
   it("paused flag stops before any call", async () => {

@@ -37,6 +37,9 @@ export interface ItemSummary {
   scanStatus: ScanStatus;
   license?: string;
   excerpt?: string;
+  image?: string;
+  /** Who the picture is from and under what license; present with `image`. */
+  imageCredit?: { repo: string; license: string; licenseUrl: string };
   tags: string[];
   /** How many items share these installed files, on the listed one. */
   copies?: number;
@@ -94,6 +97,9 @@ export function summarize(item: Item, scan?: { label: string; status: string }):
     scanStatus,
     ...(item.license !== undefined ? { license: item.license } : {}),
     ...(licenseAllowsExcerpt(item.license) && item.excerpt ? { excerpt: item.excerpt } : {}),
+    ...(item.cover && item.status === "active" && licenseAllowsExcerpt(item.license)
+      ? { image: item.cover.url, imageCredit: { repo: item.cover.repo, license: item.cover.license, licenseUrl: item.cover.licenseUrl } }
+      : {}),
     tags: (item.tags ?? []).filter((t) => TOPIC_TAGS.has(t)),
     ...(item.copies !== undefined ? { copies: item.copies } : {}),
   };
@@ -113,11 +119,17 @@ function finding(raw: unknown): ScanFinding | null {
   };
 }
 
+/** Worst first, so the cut at MAX_FINDINGS drops notes before it drops warnings. */
+function severityRank(raw: unknown): number {
+  const severity = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).severity : undefined;
+  return severity === "critical" ? 0 : severity === "warning" ? 1 : 2;
+}
+
 export function scanView(record: ScanRecord | null): ScanView {
   const report = (typeof record?.report === "object" && record.report !== null ? record.report : {}) as unknown as Record<string, unknown>;
   const status = record ? statusOf(typeof report.scan_status === "string" ? report.scan_status : undefined) : "not-scanned";
   const all = Array.isArray(report.findings) ? report.findings : [];
-  const findings = all.slice(0, MAX_FINDINGS).map(finding).filter((f): f is ScanFinding => f !== null);
+  const findings = [...all].sort((a, b) => severityRank(a) - severityRank(b)).slice(0, MAX_FINDINGS).map(finding).filter((f): f is ScanFinding => f !== null);
   const note = status === "not-scanned" && typeof report.error === "string" ? report.error.slice(0, MAX_NOTE) : undefined;
   return {
     label: labelFor(record?.label, status),

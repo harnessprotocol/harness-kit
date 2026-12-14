@@ -20,6 +20,8 @@ export interface Item {
   status: ItemStatus;
   delistReason?: string;
   excerpt?: string;
+  /** Our copy of the listing's picture (src/covers.ts). */
+  cover?: ItemCover;
   /** The last crawl of this item hit a deterministic cap; no version was recorded for that commit. */
   lastSkip?: ItemSkip;
   /** Topic tags derived from name and description (src/topics.ts). Read-only: computed by the store, never written. */
@@ -30,6 +32,17 @@ export interface Item {
   copyOf?: string;
   /** How many items share these installed files, when this is the listed one and there are more. */
   copies?: number;
+}
+
+export interface ItemCover {
+  /** Keys in the image store. */
+  key: string;
+  licenseKey: string;
+  url: string;
+  licenseUrl: string;
+  /** SPDX id and `owner/name` of the repo the picture came from. */
+  license: string;
+  repo: string;
 }
 
 export interface ItemSkip {

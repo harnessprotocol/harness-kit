@@ -4,6 +4,7 @@ import { basename, type DiscoveredItem } from "../sources/common.js";
 import { cleanText } from "../text.js";
 import { isValidItemId } from "../ids.js";
 import type { ItemKind } from "../types.js";
+import type { CoverSource } from "./cover.js";
 
 export const NAME_MAX = 200;
 export const DESCRIPTION_MAX = 2000;
@@ -56,6 +57,8 @@ export function describe(description: string, licensed: boolean): string {
 }
 
 export interface PlannedItem {
+  /** A picture we may copy (src/crawl/cover.ts), set only when the crawl stores copies. */
+  cover?: CoverSource;
   /** This location's own id: `gh:<owner>/<repo>[/<path>]`. */
   loc: string;
   kind: ItemKind;
