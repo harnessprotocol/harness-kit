@@ -17,6 +17,7 @@ import { fixCommand } from "./commands/fix.js";
 import { captureCommand } from "./commands/capture.js";
 import { reconcileCommand } from "./commands/reconcile.js";
 import { applyCommand } from "./commands/apply.js";
+import { addCommand } from "./commands/add.js";
 import { rollbackCommand } from "./commands/rollback.js";
 import { surfaceSyncCommand } from "./commands/surface-sync.js";
 import {
@@ -100,6 +101,25 @@ Examples:
   )
   .action(async (flags) => {
     await startCommand(flags);
+  });
+
+program
+  .command("add")
+  .description("Add marketplace skills, pinned and verified, to a harness.yaml and your tools")
+  .argument("<items...>", "Item references, as <id>@<version>")
+  .option("--project", "Add to ./harness.yaml")
+  .option("--personal", "Add to ~/.harness/harness.yaml")
+  .option("--target <targets>", "Tools to write skills for, comma separated")
+  .option("--yes", "Write without the final question")
+  .addHelpText(
+    "after",
+    `
+Examples:
+  harness-kit add gh:owner/repo/skills/review@<version>
+  harness-kit add <item> --project --target claude-code,codex --yes`,
+  )
+  .action(async (items: string[], flags) => {
+    await addCommand(items, flags);
   });
 
 program

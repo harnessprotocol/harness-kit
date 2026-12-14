@@ -66,7 +66,7 @@ async function releaseLock(lockPath: string): Promise<void> {
 
 const ALL_TARGETS: readonly SurfaceId[] = COMPILE_SURFACE_IDS;
 
-function parseTargets(targetStr: string): SurfaceId[] {
+export function parseTargets(targetStr: string): SurfaceId[] {
   if (targetStr === "all") return [...ALL_TARGETS];
   const parsed = targetStr.split(",").map((t) => {
     const trimmed = resolveTargetAlias(t.trim()) as SurfaceId;
@@ -333,7 +333,7 @@ function diffFileSummary(
   return parts.join(", ");
 }
 
-async function interactiveTargetSelection(
+export async function interactiveTargetSelection(
   fs: NodeFsProvider,
 ): Promise<SurfaceId[]> {
   const detected = await detectPlatforms(fs);

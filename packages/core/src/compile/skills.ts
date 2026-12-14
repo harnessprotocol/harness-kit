@@ -76,21 +76,21 @@ function adaptFrontmatter(content: string): string {
   // Rename dependencies → compatibility
   frontmatter = frontmatter.replace(/^dependencies:/m, "compatibility:");
 
-  // Enforce name constraints
-  const nameMatch = frontmatter.match(/^name:\s*(.+)$/m);
-  if (nameMatch) {
-    const slugged = slugify(nameMatch[1].trim());
-    frontmatter = frontmatter.replace(/^name:\s*.+$/m, `name: ${slugged}`);
+  // Enforce name constraints. The value is trimmed in code: a pattern that skips the
+  // space before it backtracks badly on a hostile file.
+  const name = frontmatter.match(/^name:(.*)$/m)?.[1]?.trim();
+  if (name) {
+    const slugged = slugify(name);
+    frontmatter = frontmatter.replace(/^name:.*$/m, () => `name: ${slugged}`);
   }
 
   // Truncate description
-  const descMatch = frontmatter.match(/^description:\s*(.+)$/m);
-  if (descMatch && descMatch[1].length > 1024) {
-    const truncated = descMatch[1].slice(0, 1024).replace(/\s+\S*$/, "") + "…";
-    frontmatter = frontmatter.replace(
-      /^description:\s*.+$/m,
-      `description: ${truncated}`,
-    );
+  const description = frontmatter.match(/^description:(.*)$/m)?.[1]?.trim();
+  if (description && description.length > 1024) {
+    const head = description.slice(0, 1024);
+    const space = Math.max(head.lastIndexOf(" "), head.lastIndexOf("\t"));
+    const truncated = `${space < 0 ? head : head.slice(0, space).trimEnd()}…`;
+    frontmatter = frontmatter.replace(/^description:.*$/m, () => `description: ${truncated}`);
   }
 
   return `---\n${frontmatter}\n---\n${body}`;
@@ -146,31 +146,48 @@ export async function compileSkills(
       );
       continue;
     }
-    for (const target of targets) {
-      // Direct skills are native files for Claude Code too; only plugin-backed
-      // skills retain the legacy plugin-install-system behavior above.
-      const targetDir = target === "claude-code"
-        ? ".claude/skills"
-        : isCompileSurface(target) ? SKILL_TARGET_DIR[target] : null;
-      if (!targetDir) continue;
-      for (const sourceFile of skillFiles) {
-        files.push({
-          path: fs.joinPath(targetDir, skill.name, sourceFile.path),
-          content: sourceFile.path === "SKILL.md" ? adaptFrontmatter(sourceFile.content) : sourceFile.content,
-          action: "create",
-          platform: target,
-          slot: "skills",
-        });
-      }
-    }
+    files.push(...directSkillActions(skill.name, skillFiles, targets, fs, projectSkillDir));
   }
 
   return { files, skippedPlugins };
 }
 
-interface DirectSkillFile {
+export interface DirectSkillFile {
   path: string;
   content: string;
+}
+
+/** Where a tool reads a project's direct skills; null when it takes none. */
+export function projectSkillDir(target: SurfaceId): string | null {
+  // Direct skills are native files for Claude Code too; only plugin-backed
+  // skills retain the legacy plugin-install-system behavior above.
+  if (target === "claude-code") return ".claude/skills";
+  return isCompileSurface(target) ? SKILL_TARGET_DIR[target] : null;
+}
+
+/** The files one direct skill compiles to. `skillsDir` says where each target keeps them. */
+export function directSkillActions(
+  name: string,
+  skillFiles: DirectSkillFile[],
+  targets: SurfaceId[],
+  fs: Pick<FsProvider, "joinPath">,
+  skillsDir: (target: SurfaceId) => string | null,
+): FileAction[] {
+  const files: FileAction[] = [];
+  for (const target of targets) {
+    const targetDir = skillsDir(target);
+    if (!targetDir) continue;
+    for (const sourceFile of skillFiles) {
+      files.push({
+        path: fs.joinPath(targetDir, name, sourceFile.path),
+        content: sourceFile.path === "SKILL.md" ? adaptFrontmatter(sourceFile.content) : sourceFile.content,
+        action: "create",
+        platform: target,
+        slot: "skills",
+      });
+    }
+  }
+  return files;
 }
 
 async function collectDirectSkillDirectory(
