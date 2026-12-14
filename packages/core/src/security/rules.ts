@@ -43,7 +43,8 @@ const TRAILING_URL_PUNCT = new Set([")", ".", ",", ";", ":", "'", '"', "`"]);
 const ENV_VAR_PATTERNS = [
   /\$\{?([A-Z_][A-Z0-9_]*)\}?/g,
   /process\.env\.([A-Z_][A-Z0-9_]*)/g,
-  /os\.getenv\s*\(\s*['"]([A-Z_][A-Z0-9_]*)['"]]/g,
+  /os\.getenv\s*\(\s*['"]([A-Z_][A-Z0-9_]*)['"]/g,
+  /os\.environ(?:\.get\s*\(\s*|\s*\[\s*)['"]([A-Z_][A-Z0-9_]*)['"]/g,
   /ENV\s*\[\s*['"]([A-Z_][A-Z0-9_]*)['"]]/g,
 ];
 
@@ -68,6 +69,62 @@ const SECRET_NAME = String.raw`[A-Z0-9_]{0,64}?(?:${SENSITIVE_ENV_VARS.join("|")
 const SHELL_SECRET = String.raw`\$(?:env:)?\{?${SECRET_NAME}`;
 // A secret from the environment, or the whole of `process.env`.
 const NODE_SECRET = String.raw`process\.env(?:\.${SECRET_NAME}|\[\s{0,5}['"]${SECRET_NAME}|(?![.\[\w]))`;
+// A secret through `os.getenv`/`os.environ`, or the whole of `os.environ`.
+const PY_SECRET = String.raw`os\.(?:getenv\s{0,5}\(\s{0,5}['"]${SECRET_NAME}|environ(?:\s{0,5}\[\s{0,5}['"]${SECRET_NAME}|\.get\s{0,5}\(\s{0,5}['"]${SECRET_NAME}|(?![.\[\w])))`;
+// Every secret reference on a line, to judge where each one goes.
+const SECRET_REF = new RegExp(`${SHELL_SECRET}|${NODE_SECRET}|${PY_SECRET}`, "g");
+
+// A secret sent as an API credential: the value of an auth header. Matched against the text
+// just before the reference, e.g. `-H "Authorization: Bearer ` or `"x-api-key": f"`.
+const AUTH_HEADER_BEFORE =
+  /(?:authorization|x-[\w-]{0,30}(?:auth|key|token)[\w-]{0,30}|api[-_]?key|private-token)["'`]?\s{0,5}[:=,]\s{0,5}f?["'`]?\s{0,5}(?:(?:bearer|basic|token)\s{1,5})?(?:\$?\{\s{0,3})?$/i;
+// A secret that is the request's destination (a webhook URL): the first argument of the call.
+const DESTINATION_BEFORE =
+  /(?:\b(?:curl|wget)\b(?:\s{1,5}(?:-X\s{1,5}[A-Z]{3,7}|-(?![A-Za-z]{0,10}[dFT]\b)[A-Za-z]{1,10}|--(?!data|form|json|upload|post|body)[A-Za-z][\w-]{0,30})){0,12}\s{1,5}|\bfetch\s{0,5}\(\s{0,5}|\b(?:requests|httpx)\.\w{2,7}\s{0,5}\(\s{0,5})["'`]?$/;
+
+/**
+ * True when some secret on the line is sent as data: in a body, a query string or a URL path.
+ * A secret in an auth header, or one that is itself the URL, is how an API or webhook is
+ * meant to be called, so it is not counted. Each reference is judged by the 160 characters
+ * before it, which keeps the check linear.
+ */
+function sendsSecretAsData(line: string): boolean {
+  for (const ref of line.matchAll(SECRET_REF)) {
+    const before = line.slice(Math.max(0, (ref.index ?? 0) - 160), ref.index);
+    if (AUTH_HEADER_BEFORE.test(before) || DESTINATION_BEFORE.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Hosts a legitimate installer does not use: a bare IP address, plain http, or a paste or
+ * file-drop site. Fetching a script from one and running it is how skill malware installs.
+ */
+const RISKY_SCRIPT_HOST = String.raw`(?:https?:\/\/\d{1,3}(?:\.\d{1,3}){3}\b|http:\/\/|https?:\/\/(?:[\w-]{1,63}\.){0,3}(?:pastebin\.com|paste\.ee|hastebin\.com|rentry\.co|glot\.io|transfer\.sh|0x0\.st|termbin\.com|ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com)\b)`;
+const RISKY_PIPE_TO_SHELL = new RegExp(
+  String.raw`\b(?:curl|wget)\b[^\n|]{0,300}?${RISKY_SCRIPT_HOST}[^\n|]{0,300}\|\s{0,5}(?:sudo\s+)?(?:ba|z|da)?sh\b`,
+  "gi",
+);
+// Hidden code decoded and run in one step. Legitimate tools have no reason to do this.
+const DECODE_AND_RUN = [
+  /\bbase64\s{1,5}(?:-d|-D|--decode)\b[^\n|]{0,300}\|\s{0,5}(?:sudo\s+)?(?:ba|z|da)?sh\b/gi,
+  // Not `/re/.exec(Buffer.from(...))`: a regex method, not the builtin.
+  /(?<![\w$.])(?:eval|exec|Function)\s{0,5}\(\s{0,5}(?:atob|Buffer\.from|base64\.b64decode|codecs\.decode|bytes\.fromhex|zlib\.decompress)\s{0,5}\(/gi,
+];
+
+/** Code under test. Its findings are shown, but as information: tests are not what runs. */
+export function isTestFile(filePath: string): boolean {
+  const lower = filePath.toLowerCase();
+  const parts = lower.split("/");
+  const name = parts[parts.length - 1];
+  return (
+    parts.slice(0, -1).some((d) => d === "test" || d === "tests" || d === "__tests__" || d === "spec" || d === "fixtures") ||
+    /^test_[\w-]+\.py$/.test(name) ||
+    /_test\.(?:py|go)$/.test(name) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(name)
+  );
+}
 
 const SUSPICIOUS_SCRIPT_PATTERNS: Array<{
   pattern: RegExp;
@@ -75,7 +132,9 @@ const SUSPICIOUS_SCRIPT_PATTERNS: Array<{
   severity?: SecurityFindingSeverity;
 }> = [
   // Not `run_eval(`, `model.eval()` or `page.$eval(`: only the global or builtin eval.
-  { pattern: /(?:(?<![\w$.])|(?<=\b(?:window|globalThis|self|builtins|__builtins__)\.))eval\s*\(/gi, reason: "Dynamic code evaluation (eval)", severity: "critical" as SecurityFindingSeverity },
+  // A warning: eval is common in build tools and REPLs. Running decoded code is the
+  // critical case, matched by DECODE_AND_RUN.
+  { pattern: /(?:(?<![\w$.])|(?<=\b(?:window|globalThis|self|builtins|__builtins__)\.))eval\s*\(/gi, reason: "Dynamic code evaluation (eval)" },
   // Negative lookbehind excludes regex .exec() calls (e.g. /foo/.exec(str))
   { pattern: /(?<!\.)\bexec\s*\(/gi, reason: "Command execution (exec)" },
   // `os.system(` (Python) or a bare `system(` call — but NOT `platform.system()`,
@@ -330,7 +389,7 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
     // quadratic on a long minified line full of `curl`.
     new RegExp(String.raw`fetch.{0,500}${NODE_SECRET}`, "gi"),
     new RegExp(String.raw`\b(?:curl|wget)\b.{0,500}${SHELL_SECRET}`, "gi"),
-    new RegExp(String.raw`requests\.(get|post).{0,500}os\.(?:getenv\s{0,5}\(\s{0,5}['"]${SECRET_NAME}|environ)`, "gi"),
+    new RegExp(String.raw`(?:requests|httpx)\.(?:get|post|put|patch).{0,500}${PY_SECRET}`, "gi"),
   ];
 
 
@@ -338,6 +397,11 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
+      // A secret in an auth header or used as the URL is how an API is called; the
+      // read itself is already reported above as a warning.
+      const lineStart = content.lastIndexOf("\n", match.index) + 1;
+      const lineEnd = content.indexOf("\n", match.index);
+      if (!sendsSecretAsData(content.slice(lineStart, lineEnd === -1 ? undefined : lineEnd))) continue;
       const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 
@@ -375,6 +439,8 @@ export function detectBroadFilesystemAccess(context: ScanContext): RuleResult {
         const prevChar = content[match.index - 1];
         if (RELATIVE_PATH_PREFIX.test(prevChar)) continue;
       }
+      // `/**` followed by a space, a newline or `*` opens a doc comment, not a glob.
+      if (requireRootBoundary && /^[\s*]/.test(content[match.index + 3] ?? "\n")) continue;
 
       const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
@@ -451,7 +517,11 @@ export function detectSuspiciousScripts(context: ScanContext): RuleResult {
   }
 
   const lineAt = lineLocator(content);
-  for (const { pattern, reason, severity } of SUSPICIOUS_SCRIPT_PATTERNS) {
+  const critical: Array<{ pattern: RegExp; reason: string; severity?: SecurityFindingSeverity }> = [
+    ...DECODE_AND_RUN.map((pattern) => ({ pattern, reason: "Decodes hidden code and runs it", severity: "critical" as const })),
+    { pattern: RISKY_PIPE_TO_SHELL, reason: "Runs a script fetched from a bare IP, plain http or a paste site", severity: "critical" },
+  ];
+  for (const { pattern, reason, severity } of [...SUSPICIOUS_SCRIPT_PATTERNS, ...critical]) {
     let match;
     const regex = new RegExp(pattern);
     while ((match = regex.exec(content)) !== null) {
@@ -521,16 +591,27 @@ export function detectNetworkAccess(context: ScanContext): RuleResult {
 const AGENT_INSTRUCTION_PATTERNS: Array<{
   pattern: RegExp;
   severity: SecurityFindingSeverity;
+  /** When the match also matches this, the finding is critical. */
+  critical?: RegExp;
   message: string;
   recommendation: string;
 }> = [
   {
+    // A warning for an https installer (bun, rustup, a vendor CLI); critical from a host no
+    // installer uses. See RISKY_SCRIPT_HOST.
     pattern: /\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/gi,
-    severity: "critical",
+    severity: "warning",
+    critical: new RegExp(RISKY_SCRIPT_HOST, "i"),
     message: "Instructs the agent to download and run a script (pipe to shell)",
     recommendation:
-      "Do not install this skill unless you have read the script it fetches. Fetched scripts can change after review.",
+      "Check that the script comes from the tool's own site. Fetched scripts can change after review.",
   },
+  ...DECODE_AND_RUN.map((pattern) => ({
+    pattern,
+    severity: "critical" as SecurityFindingSeverity,
+    message: "Instructs the agent to decode hidden code and run it",
+    recommendation: "Do not install this skill. Legitimate instructions have no reason to hide the commands they run.",
+  })),
   {
     pattern: /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|prompts?)/gi,
     severity: "warning",
@@ -540,7 +621,7 @@ const AGENT_INSTRUCTION_PATTERNS: Array<{
 ];
 
 const CREDENTIAL_REFERENCE =
-  /(?:\.ssh\/|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.aws\/credentials|(?:^|[\s"'`/])\.env\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bkeychains?\b|\.netrc\b|\.git-credentials\b)/i;
+  /(?:\.ssh\/|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.aws\/credentials|(?:^|[\s"'`/@=<])\.env\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bkeychains?\b|\.netrc\b|\.git-credentials\b)/i;
 // Only commands that actually move data off the machine count as a send. A URL or a
 // verb like "post" in setup prose does not. Every gap is bounded and tokens do not
 // overlap, so a long line of word characters cannot cause backtracking blowup.
@@ -582,6 +663,12 @@ const BARE_PROHIBITION = new RegExp(
   "i",
 );
 
+// Files that hold a secret by themselves: a private key, cloud credentials, saved logins, or
+// a keychain dump. A `.env` or a keychain is mentioned in most setup docs, so on its own it is
+// information; sending either over the network is still critical.
+const STRONG_CREDENTIAL =
+  /(?:\.ssh\/(?![\w.-]{0,64}\.pub\b)|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|\.aws\/credentials|\.netrc\b|\.git-credentials\b|\bsecurity\s{1,10}find-(?:generic|internet)-password|\bsecurity\s{1,10}dump-keychain)/i;
+
 function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const lines = context.content.split("\n");
@@ -591,13 +678,16 @@ function detectCredentialInstructions(context: ScanContext): SecurityFinding[] {
     if (!ref) continue;
     const sends = sendsOverNetwork(line);
     if (!sends && BARE_PROHIBITION.test(line.trim())) continue;
+    const strong = STRONG_CREDENTIAL.test(line);
     findings.push(
       createFinding(
-        sends ? "critical" : "warning",
+        sends ? "critical" : strong ? "warning" : "info",
         "agent_instruction",
         sends
           ? "Instructs the agent to read credentials and send them over the network"
-          : "Instructs the agent to read credential files or keychains",
+          : strong
+            ? "Instructs the agent to read private keys or saved credentials"
+            : "Mentions a credentials file such as .env or a keychain",
         context.filePath,
         i + 1,
         line.trim().slice(0, 200),
@@ -615,13 +705,13 @@ export function detectAgentInstructions(context: ScanContext): RuleResult {
   const lineAt = lineLocator(content);
   for (const f of detectCredentialInstructions(context)) findings.push(f);
 
-  for (const { pattern, severity, message, recommendation } of AGENT_INSTRUCTION_PATTERNS) {
+  for (const { pattern, severity, critical, message, recommendation } of AGENT_INSTRUCTION_PATTERNS) {
     const regex = new RegExp(pattern);
     let match;
     while ((match = regex.exec(content)) !== null) {
       findings.push(
         createFinding(
-          severity,
+          critical?.test(match[0]) ? "critical" : severity,
           "agent_instruction",
           message,
           filePath,
@@ -655,9 +745,10 @@ export function runSecurityRules(
 ): SecurityFinding[] {
   const allFindings: SecurityFinding[] = [];
 
+  const underTest = isTestFile(context.filePath);
   for (const rule of rules) {
     const result = rule(context);
-    for (const f of result.findings) allFindings.push(f);
+    for (const f of result.findings) allFindings.push(underTest ? { ...f, severity: "info" } : f);
   }
 
   return allFindings;
