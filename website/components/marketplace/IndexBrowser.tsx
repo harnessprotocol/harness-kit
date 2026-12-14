@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
+import { SelectButton } from './tray';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
@@ -415,6 +416,7 @@ function IndexCard({ item }: { item: IndexItem }) {
         <>
           <span className="min-w-0 truncate">{owner ? `by ${owner}` : 'MCP Registry'}</span>
           <span className="flex shrink-0 gap-4">
+            <SelectButton item={item} className="hover:text-fd-foreground" />
             <Link href={detailHref(item.id)} prefetch={false} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
               <span className="font-mono">&gt;_</span> Install
             </Link>

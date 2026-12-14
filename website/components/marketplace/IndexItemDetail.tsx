@@ -9,6 +9,7 @@ import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallPlan } from '@/lib/index-api/install';
 import { formatStars } from './IndexBrowser';
+import { SelectButton } from './tray';
 
 // One item from the index. All of it is third-party text: rendered as text (the README
 // excerpt as markdown with HTML and images dropped), linked only to GitHub and the index API.
@@ -224,6 +225,8 @@ export function IndexItemDetail() {
               </a>
             )}
           </div>
+
+          <SelectButton item={item} className="h-11 rounded-xl bg-[var(--bg-surface)] font-medium text-fd-foreground hover:brightness-110" />
 
           {plan.status === 'ready' && plan.value && !blocked && <QuickInstall plan={plan.value} />}
 

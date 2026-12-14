@@ -39,6 +39,7 @@ describe("runScanJob", () => {
     expect(scan?.report.total_files).toBe(2);
     expect(scan?.label).toBe(scanLabel(scan!.report));
     expect(scan?.label).not.toMatch(/passed|safe/i);
+    expect((scan?.report as { facts?: { access?: unknown } }).facts?.access).toMatchObject({ shell: "found", network: "found" });
     expect(await repo.claimScan()).toBeNull();
   });
 

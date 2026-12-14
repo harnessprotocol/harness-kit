@@ -463,6 +463,23 @@ describe("item detail", () => {
   });
 });
 
+describe("item facts", () => {
+  it("serves the stored facts on the detail, and null without them", async () => {
+    const repo = await seeded();
+    const get = await start(repo);
+    expect((await get(PDF_URL)).body.facts).toBeNull();
+    const facts = {
+      context: { startTokens: 5, useTokens: 90, mcp: false },
+      access: { shell: "found", network: "none-found", files: "unknown", env: "found", envNames: ["API_TOKEN"] },
+    };
+    await repo.upsertItem(item("gh:x/y/skills/new", { lastActivity: AT }));
+    await addVersion(repo, "gh:x/y/skills/new", D2, { status: "passed", label: "No findings", extra: { facts } });
+    const res = (await get("/api/v1/items/gh%3Ax%2Fy%2Fskills%2Fnew")).body;
+    expect(res.facts).toEqual(facts);
+    expect(res.item.lastActivity).toBe(AT);
+  });
+});
+
 describe("scan view", () => {
   const finding = (i: number, extra: Record<string, unknown> = {}) => ({
     id: `f${i}`, severity: "warning", category: "external_url", message: "m".repeat(900), file_path: "p".repeat(900),
