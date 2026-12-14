@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
+import { Avatar } from './Avatar';
+import { ItemCover } from './ItemCover';
 import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, byFamily, detailHref, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
@@ -8,13 +11,7 @@ import { SelectButton } from './tray';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
-// Scan labels stay off the cards: stored scans predate the rule fixes in #506.
-
-export interface FeaturedPlugin {
-  slug: string;
-  name: string;
-  description: string;
-}
+// A card shows the scan only when it found something critical; the detail page has the report.
 
 const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: '', label: 'All' },
@@ -23,7 +20,7 @@ const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: 'mcp-server', label: 'MCP servers' },
 ];
 
-const KIND_COLOR: Record<string, string> = {
+export const KIND_COLOR: Record<string, string> = {
   plugin: 'var(--success-text)',
   skill: 'var(--chart-2)',
   workflow: 'var(--chart-3)',
@@ -64,7 +61,7 @@ function readUrl() {
  * `snapshot` is the unfiltered first page as the build fetched it: the static HTML paints it
  * at once, and the browser replaces it with a fresh copy when the API answers.
  */
-export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[]; snapshot: IndexSnapshot | null }) {
+export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -177,8 +174,6 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
     return () => controller.abort();
   }, [search, kind, tag, sort, offset, attempt, ready]);
 
-  const showFeatured = !search && !tag && sort === 'popular' && offset === 0 && (kind === '' || kind === 'plugin') && featured.length > 0;
-  const allCount = counts[''];
   // Rendered after mount only: the static HTML would carry the build's "ago".
   const ago = ready ? timeAgo(updatedAt) : null;
   const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
@@ -210,7 +205,7 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
             value={query}
             maxLength={200}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={allCount ? `Search ${allCount.toLocaleString()} plugins, skills, MCP servers…` : 'Search plugins, skills, MCP servers…'}
+            placeholder="Search plugins, skills, MCP servers…"
             aria-label="Search the marketplace"
             className="min-w-0 flex-1 bg-transparent py-2 text-base text-fd-foreground outline-none placeholder:text-fd-muted-foreground"
           />
@@ -224,12 +219,14 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
         <div role="tablist" aria-label="Kind" className="flex flex-wrap gap-x-8 gap-y-3">
           {KINDS.map((k) => {
             const active = kind === k.value;
+            const n = counts[k.value];
             return (
               <button
                 key={k.value}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                title={!active && typeof n === 'number' ? `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}` : undefined}
                 className={`cursor-pointer pb-2 text-lg transition-colors ${focusRing} ${
                   active ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'
                 }`}
@@ -239,8 +236,9 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
                 }}
               >
                 {k.label}
-                {typeof counts[k.value] === 'number' && (
-                  <span className="ml-2 text-sm font-normal text-fd-muted-foreground">{counts[k.value]!.toLocaleString()}</span>
+                {/* Like the topic chips: the count shows only on the selected tab. */}
+                {active && typeof n === 'number' && (
+                  <span className="ml-2 text-[13px] font-normal text-fd-muted-foreground opacity-75">{n.toLocaleString()}</span>
                 )}
               </button>
             );
@@ -303,9 +301,12 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
 
       <div className="min-h-[24rem]" aria-live="polite" aria-busy={pending || state.status === 'loading'}>
         {state.status === 'loading' && (
-          <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
+          <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
             {Array.from({ length: 6 }, (_, i) => (
-              <li key={i} className="h-[232px] animate-pulse rounded-2xl" style={{ background: 'var(--bg-surface)' }} />
+              <li key={i} className="overflow-hidden rounded-2xl" style={{ background: 'var(--bg-surface)' }}>
+                <div className="aspect-[40/21] animate-pulse" style={{ background: 'var(--bg-elevated)' }} />
+                <div className="h-[232px]" />
+              </li>
             ))}
           </ul>
         )}
@@ -321,7 +322,7 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
 
         {state.status === 'ready' && (
           <div className={`transition-opacity ${pending ? 'opacity-50' : ''}`}>
-            {state.items.length === 0 && !showFeatured ? (
+            {state.items.length === 0 ? (
               <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
                 <p className="mb-4 text-fd-muted-foreground">
                   {search ? `Nothing matches “${search}”${tag ? ` in ${topicLabel(tag)}` : ''}.` : 'Nothing matches.'}
@@ -343,13 +344,7 @@ export function IndexBrowser({ featured, snapshot }: { featured: FeaturedPlugin[
                 )}
               </div>
             ) : (
-              <ul className="grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
-                {showFeatured &&
-                  featured.map((p) => (
-                    <li key={`hk-${p.slug}`}>
-                      <FeaturedCard plugin={p} />
-                    </li>
-                  ))}
+              <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
                 {state.items.map((item) => (
                   <li key={item.id}>
                     <IndexCard item={item} />
@@ -397,6 +392,9 @@ function Star() {
   );
 }
 
+/** The colour an item's cover and labels are tinted with: its first topic's, else its kind's. */
+export const itemHue = (item: IndexItem) => (item.tags?.[0] ? topicColor(item.tags[0]) : (KIND_COLOR[item.kind] ?? 'var(--accent-text)'));
+
 function CardShell({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl transition-colors" style={{ background: 'var(--bg-surface)' }}>
@@ -434,7 +432,11 @@ function IndexCard({ item }: { item: IndexItem }) {
         </>
       }
     >
-      <Link href={detailHref(item.id)} prefetch={false} className={`group flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
+      <Link href={detailHref(item.id)} prefetch={false} className={`group flex flex-1 flex-col no-underline hover:bg-white/[0.02] ${focusRing}`}>
+        <ItemCover seed={item.id} hue={itemHue(item)} image={item.imageCredit ? coverImageUrl(item.image) : null}>
+          <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-20 text-2xl shadow-[var(--shadow-md)]" />
+        </ItemCover>
+        <div className="flex flex-1 flex-col gap-3 p-6">
         <div className="flex items-start justify-between gap-3">
           <span className="pt-1 text-[15px]">
             <span className="font-medium" style={{ color: KIND_COLOR[item.kind] }}>{KIND_LABEL[item.kind] ?? item.kind}</span>
@@ -460,33 +462,17 @@ function IndexCard({ item }: { item: IndexItem }) {
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fd-muted-foreground">
           {item.license && <span>{item.license}</span>}
           {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
+          {item.scanStatus === 'critical' && (
+            <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--danger-text)' }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
+                <path d="M12 8v5M12 16.5v.01" />
+              </svg>
+              Flagged by security scan
+            </span>
+          )}
         </div>
-      </Link>
-    </CardShell>
-  );
-}
-
-function FeaturedCard({ plugin }: { plugin: FeaturedPlugin }) {
-  return (
-    <CardShell
-      footer={
-        <>
-          <span>by harness-kit</span>
-          <Link href={`/marketplace/${plugin.slug}`} className={`no-underline text-fd-muted-foreground hover:text-fd-foreground ${focusRing}`}>
-            <span className="font-mono">&gt;_</span> Install
-          </Link>
-        </>
-      }
-    >
-      <Link href={`/marketplace/${plugin.slug}`} className={`flex flex-1 flex-col gap-3 p-6 no-underline hover:bg-white/[0.02] ${focusRing}`}>
-        <div className="flex items-start justify-between gap-3">
-          <span className="pt-1 text-[15px] font-medium" style={{ color: 'var(--accent-text)' }}>harness-kit</span>
-          <span className="rounded-[10px] px-2.5 py-1.5 text-sm font-medium" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
-            Featured
-          </span>
         </div>
-        <h2 className="text-xl font-semibold text-fd-foreground">{plugin.name}</h2>
-        <p className="line-clamp-3 flex-1 text-[15px] leading-relaxed text-fd-muted-foreground">{plugin.description}</p>
       </Link>
     </CardShell>
   );

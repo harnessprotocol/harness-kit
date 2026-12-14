@@ -3,6 +3,7 @@ import { buildAgentPrompt } from "../src/write/agent-prompt.js";
 import { planCellAction } from "../src/write/plan-cell-action.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
 import { registryWithoutMcp } from "./helpers/registry-variants.js";
+import { fakeSecret } from "./helpers/fake-secret.js";
 
 const OPTS = { projectRoot: null, homeRoot: "/home/user", platform: "darwin" as const };
 
@@ -38,7 +39,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
 
   it("sanitizes secrets by default", async () => {
     const plan = await planFor(
-      machine({ type: "stdio", command: "pg-mcp", env: { API_TOKEN: "sk-live-abc123" } }),
+      machine({ type: "stdio", command: "pg-mcp", env: { API_TOKEN: fakeSecret("sk-", "live-abc123") } }),
     );
     const request = {
       kind: "mcp-server" as const,
@@ -48,7 +49,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       scope: "user" as const,
     };
     const prompt = buildAgentPrompt(plan, request);
-    expect(prompt).not.toContain("sk-live-abc123");
+    expect(prompt).not.toContain(fakeSecret("sk-", "live-abc123"));
     expect(prompt).toContain("API_TOKEN");
     // The env var name survives so the agent knows what to source.
     expect(prompt).toMatch(/environment|env var/i);
@@ -56,7 +57,7 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
 
   it("includes literal values only when explicitly asked", async () => {
     const plan = await planFor(
-      machine({ type: "stdio", command: "pg-mcp", env: { API_TOKEN: "sk-live-abc123" } }),
+      machine({ type: "stdio", command: "pg-mcp", env: { API_TOKEN: fakeSecret("sk-", "live-abc123") } }),
     );
     const request = {
       kind: "mcp-server" as const,
@@ -65,12 +66,12 @@ describe("agent prompt generation (AC-11, AC-35, AC-22)", () => {
       to: "grok-build" as const,
       scope: "user" as const,
     };
-    expect(buildAgentPrompt(plan, request, { revealSecrets: true })).toContain("sk-live-abc123");
+    expect(buildAgentPrompt(plan, request, { revealSecrets: true })).toContain(fakeSecret("sk-", "live-abc123"));
   });
 
   it("warns in the prompt itself when secrets were revealed", async () => {
     const plan = await planFor(
-      machine({ type: "stdio", command: "pg-mcp", env: { API_TOKEN: "sk-live-abc123" } }),
+      machine({ type: "stdio", command: "pg-mcp", env: { API_TOKEN: fakeSecret("sk-", "live-abc123") } }),
     );
     const prompt = buildAgentPrompt(
       plan,

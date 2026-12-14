@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildAgentPrompt } from "../src/write/agent-prompt.js";
 import type { CellActionPlan, CellActionRequest } from "../src/write/plan-cell-action.js";
+import { fakeSecret } from "./helpers/fake-secret.js";
 
 const REQUEST: CellActionRequest = {
   kind: "mcp-server",
@@ -26,7 +27,7 @@ function plan(value: unknown): CellActionPlan {
 // Deliberately NOT shaped like a known credential (no sk-/ghp_/AKIA/JWT
 // prefix): only its position identifies it, which is what the key-name and
 // flag-position rules exist to catch.
-const SECRET = "Zx7Z9qN2mR4tW8vB1kY6hJ3fL5dS0aQe";
+const SECRET = fakeSecret("Zx7Z9qN2mR4tW8vB", "1kY6hJ3fL5dS0aQe");
 
 describe("agent prompt secret leaks (adversarial)", () => {
   const shapes: Array<[string, unknown]> = [
