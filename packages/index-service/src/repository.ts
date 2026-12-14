@@ -1,4 +1,4 @@
-import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignableVersion, SignatureKind, StoredSignature, Version, ItemKind, ContentCounts } from "./types.js";
+import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignableVersion, SignatureKind, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateSource, RepoHead } from "./types.js";
 
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
@@ -61,6 +61,21 @@ export interface IndexRepository {
   blocklist(): Promise<BlockEntry[]>;
   /** Item counts by status, with every status present. */
   countItemsByStatus(): Promise<Record<ItemStatus, number>>;
+  /** Adds repos not yet known. A repo added as a seed becomes one even when known already. */
+  addCandidates(names: string[], source: CandidateSource, at: string): Promise<void>;
+  /** Repos not checked since `before`, never-checked first, at most `limit`. */
+  candidatesToRefresh(before: string, limit: number): Promise<string[]>;
+  /** Stores each check (keyed by name, any case); a null result means the repo is gone. */
+  recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void>;
+  /**
+   * Repos to walk: head unknown, head not yet processed under `rules`, or etag cleared.
+   * Most stars first, then least recently walked. At most `limit`.
+   */
+  pendingCandidates(rules: number, limit: number): Promise<Candidate[]>;
+  /** Notes a walk; with `done`, the commit now processed under `rules`. */
+  markWalked(name: string, done: string | undefined, rules: number, at: string): Promise<void>;
+  /** Forgets a repo, unless it is a seed. */
+  removeCandidate(name: string): Promise<void>;
   getCrawlState(key: string): Promise<CrawlState | null>;
   putCrawlState(state: CrawlState): Promise<void>;
   /** Notes a file written to the image store for an item. */

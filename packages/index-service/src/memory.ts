@@ -1,7 +1,7 @@
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
-import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, CONTENT_FILTERS } from "./types.js";
+import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateSource, type RepoHead, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -43,6 +43,19 @@ const holds = (contents: Record<string, unknown> | undefined, type: ContentFilte
   const count = contents?.[type];
   return typeof count === "number" && count > 0;
 };
+
+interface MemoryCandidate {
+  name: string;
+  source: CandidateSource;
+  seq: number;
+  discoveredAt: string;
+  stars?: number;
+  head?: string;
+  done?: string;
+  rules?: number;
+  checkedAt?: string;
+  walkedAt?: string;
+}
 
 export class MemoryIndexRepository implements IndexRepository {
   private readonly staleClaimMs: number;
@@ -108,6 +121,8 @@ export class MemoryIndexRepository implements IndexRepository {
   private blocks = new Map<string, BlockEntry>();
   private signatures = new Map<string, StoredSignature>();
   private crawl = new Map<string, CrawlState>();
+  private candidates = new Map<string, MemoryCandidate>();
+  private candidateSeq = 0;
   private flags: Flags = { crawlPaused: false, firstPartyOnly: false };
 
   async upsertItem(item: Item): Promise<void> {
@@ -357,6 +372,63 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async blocklist(): Promise<BlockEntry[]> {
     return [...this.blocks.values()].map((b) => ({ ...b }));
+  }
+
+  async addCandidates(names: string[], source: CandidateSource, at: string): Promise<void> {
+    for (const name of names) {
+      const key = name.toLowerCase();
+      const known = this.candidates.get(key);
+      if (known) {
+        if (source === "seed") known.source = "seed";
+        continue;
+      }
+      this.candidates.set(key, { name, source, seq: ++this.candidateSeq, discoveredAt: at });
+    }
+  }
+
+  async candidatesToRefresh(before: string, limit: number): Promise<string[]> {
+    return [...this.candidates.values()]
+      .filter((c) => c.checkedAt === undefined || c.checkedAt < before)
+      .sort((a, b) => (a.checkedAt ?? "").localeCompare(b.checkedAt ?? "") || a.seq - b.seq)
+      .slice(0, limit)
+      .map((c) => c.name);
+  }
+
+  async recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void> {
+    for (const [name, r] of results) {
+      const c = this.candidates.get(name.toLowerCase());
+      if (!c) continue;
+      c.checkedAt = at;
+      c.head = r?.head ?? undefined;
+      if (r) c.stars = r.stars;
+    }
+  }
+
+  async pendingCandidates(rules: number, limit: number): Promise<Candidate[]> {
+    return [...this.candidates.entries()]
+      .filter(([key, c]) => c.head === undefined || c.done !== c.head || c.rules !== rules || !this.crawl.get(`repo:${key}`)?.etag)
+      .map(([, c]) => c)
+      .sort(
+        (a, b) =>
+          (b.stars ?? -1) - (a.stars ?? -1) || (a.walkedAt ?? "").localeCompare(b.walkedAt ?? "") || a.seq - b.seq,
+      )
+      .slice(0, limit)
+      .map((c) => ({ name: c.name, ...(c.stars !== undefined ? { stars: c.stars } : {}), ...(c.head !== undefined ? { head: c.head } : {}) }));
+  }
+
+  async markWalked(name: string, done: string | undefined, rules: number, at: string): Promise<void> {
+    const c = this.candidates.get(name.toLowerCase());
+    if (!c) return;
+    c.walkedAt = at;
+    if (done !== undefined) {
+      c.done = done;
+      c.rules = rules;
+    }
+  }
+
+  async removeCandidate(name: string): Promise<void> {
+    const c = this.candidates.get(name.toLowerCase());
+    if (c && c.source !== "seed") this.candidates.delete(name.toLowerCase());
   }
 
   async getCrawlState(key: string): Promise<CrawlState | null> {

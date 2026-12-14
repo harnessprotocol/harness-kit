@@ -3,8 +3,7 @@ import type { IndexRepository } from "../repository.js";
 /**
  * Crawl bookkeeping lives in `crawl_state` rows. Keys:
  * - `repo:<owner/repo lowercased>`: etag of the last processed head, cursor = JSON RepoState
- * - `repos:discovered`: cursor = JSON array of repos found by references and code search
- * - `crawl:position`: cursor = lowercased repo the last run stopped at
+ * - `repos:discovered`, `crawl:position`: no longer written; the `candidates` table replaced them
  * - `search:<query>`: cursor = next code-search page (1-10)
  * - `digest:<digest>`: cursor = id of an item that held this tree when it was indexed (dedupe);
  *   a copy joins it only while that item is active and its current version is still this tree

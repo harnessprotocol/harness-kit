@@ -1,12 +1,12 @@
 import { extractRepoArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, type Caps, type ExtractedFile, type RepoBounds } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
-import { ArchiveTooLarge, RateLimited, type GitHubApi, type RepoMeta } from "./github.js";
+import { ArchiveTooLarge, RateLimited, REFRESH_BATCH, type GitHubApi, type RepoMeta } from "./github.js";
 import { licenseAllowsExcerpt } from "./licenses.js";
 import type { IndexRepository } from "./repository.js";
 import { REPO_RE } from "./sources/common.js";
 import { cleanText } from "./text.js";
 import { findItemsInRepo, loadSeeds } from "./sources/index.js";
-import type { Item } from "./types.js";
+import type { Item, RepoHead } from "./types.js";
 import { itemId, planItem, type PlannedItem } from "./crawl/items.js";
 import { pluginInstall } from "./install.js";
 import { pickCover } from "./crawl/cover.js";
@@ -34,17 +34,15 @@ export const SEARCH_SHARE_MS = 15 * 60_000;
 export const ITEM_TIMEOUT_MS = 120_000;
 /** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
 export const MAX_REPO_ITEMS = 500;
-/** Most repos kept in `repos:discovered`; past it new names are counted as `cap:discovered`. */
-export const MAX_DISCOVERED = 10_000;
 /**
- * Most repos of one GitHub account kept in `repos:discovered` (1% of MAX_DISCOVERED); past it
- * that account's new names are counted as `cap:discoveredOwner`. Without it one account with
- * thousands of repos, listed by its own marketplaces or found by code search, fills the list
- * and every later discovery is dropped. Keyed by the discovered repo's owner, not by who
- * referred it: code search has no referrer, and an aggregator marketplace may list hundreds
- * of accounts. Seeds are not in the list and have no quota.
+ * Most repos of one GitHub account walked in one run; the rest wait for later runs
+ * (`cap:ownerRun`). Keeps one account with thousands of repos from filling a run.
  */
-export const MAX_DISCOVERED_PER_OWNER = 100;
+export const MAX_PER_OWNER_RUN = 20;
+/** Most pending repos read for one run's walk, most stars first. */
+export const PENDING_LIMIT = 5000;
+/** Most of a run spent on the batched repo check before walking. */
+export const REFRESH_SHARE_MS = 10 * 60_000;
 const NOINDEX_FILE = ".harness-noindex";
 
 export interface CrawlDeps {
@@ -73,10 +71,10 @@ export interface CrawlDeps {
   itemTimeoutMs?: number;
   /** Run-level abort; treated like the deadline. */
   signal?: AbortSignal;
-  /** Defaults to MAX_DISCOVERED. */
-  maxDiscovered?: number;
-  /** Defaults to MAX_DISCOVERED_PER_OWNER. */
-  maxDiscoveredPerOwner?: number;
+  /** Defaults to REFRESH_SHARE_MS. */
+  refreshShareMs?: number;
+  /** Defaults to MAX_PER_OWNER_RUN. */
+  maxPerOwnerRun?: number;
 }
 
 export type StopReason = "rate-limit" | "deadline" | "paused";
@@ -160,11 +158,12 @@ type Fetched =
 class Crawler {
   readonly queue: string[] = [];
   readonly queued = new Set<string>();
-  discovered: string[] = [];
-  readonly discoveredKeys = new Set<string>();
-  /** Discovered repos per owner (lowercased), for MAX_DISCOVERED_PER_OWNER. */
-  readonly discoveredPerOwner = new Map<string, number>();
-  discoveredDirty = false;
+  /** Repos found this run and not yet stored as candidates, by how they were found. */
+  readonly found = new Map<"reference" | "search", string[]>();
+  /** Repos queued this run per owner (lowercased), for MAX_PER_OWNER_RUN. */
+  readonly perOwner = new Map<string, number>();
+  /** Head commit each pending repo had at the last check, by lowercased name. */
+  readonly heads = new Map<string, string>();
   /** Repos (lowercased) whose etags releaseCopies cleared while the current repo was processed. */
   released = new Set<string>();
   next = 0;
@@ -210,79 +209,78 @@ class Crawler {
     return this.deps.now().getTime() - this.started >= this.deps.deadlineMs || this.deps.signal?.aborted === true;
   }
 
-  /** Queues a repo once per run (case-insensitive). Returns true when newly queued. */
+  /**
+   * Queues a repo once per run (case-insensitive). Past MAX_PER_OWNER_RUN for its account it
+   * waits for a later run. Returns true when newly queued.
+   */
   enqueue(name: string): boolean {
     if (!REPO_RE.test(name)) return false;
     const key = name.toLowerCase();
     if (this.queued.has(key)) return false;
+    const owner = ownerOf(key);
+    const held = this.perOwner.get(owner) ?? 0;
+    if (held >= (this.deps.maxPerOwnerRun ?? MAX_PER_OWNER_RUN)) {
+      this.count("cap:ownerRun");
+      return false;
+    }
+    this.perOwner.set(owner, held + 1);
     this.queued.add(key);
     this.queue.push(name);
     return true;
   }
 
-  /**
-   * Remembers a repo found by reference or search, so later runs re-check it, and queues it.
-   * The list is written by flushDiscovered. Past maxDiscovered, or past maxDiscoveredPerOwner
-   * for the repo's account, a new name is neither kept nor queued.
-   */
-  discover(name: string): boolean {
-    if (!REPO_RE.test(name) || this.queued.has(name.toLowerCase())) return false;
-    const key = name.toLowerCase();
-    if (!this.discoveredKeys.has(key)) {
-      if (this.discovered.length >= (this.deps.maxDiscovered ?? MAX_DISCOVERED)) {
-        this.count("cap:discovered");
-        return false;
-      }
-      const owner = ownerOf(key);
-      const held = this.discoveredPerOwner.get(owner) ?? 0;
-      if (held >= (this.deps.maxDiscoveredPerOwner ?? MAX_DISCOVERED_PER_OWNER)) {
-        this.count("cap:discoveredOwner");
-        return false;
-      }
-      this.discoveredPerOwner.set(owner, held + 1);
-      this.discoveredKeys.add(key);
-      this.discovered.push(name);
-      this.discoveredDirty = true;
-    }
+  /** Remembers a repo found by reference or search, so later runs re-check it, and queues it. Stored by flushDiscovered. */
+  discover(name: string, how: "reference" | "search" = "reference"): boolean {
+    if (!REPO_RE.test(name)) return false;
+    const list = this.found.get(how) ?? [];
+    list.push(name);
+    this.found.set(how, list);
     return this.enqueue(name);
   }
 
   async flushDiscovered(): Promise<void> {
-    if (!this.discoveredDirty) return;
-    await writeState(this.repo, "repos:discovered", this.at(), { cursor: JSON.stringify(this.discovered) });
-    this.discoveredDirty = false;
+    for (const [how, names] of this.found) if (names.length > 0) await this.repo.addCandidates(names, how, this.at());
+    this.found.clear();
   }
 
-  /** Drops a repo from the discovered list. Seeds are never in it. */
+  /** Forgets a repo found by reference or search. Seeds stay. */
   async forget(name: string): Promise<void> {
-    const key = name.toLowerCase();
-    if (!this.discoveredKeys.delete(key)) return;
-    const owner = ownerOf(key);
-    this.discoveredPerOwner.set(owner, (this.discoveredPerOwner.get(owner) ?? 1) - 1);
-    this.discovered = this.discovered.filter((d) => d.toLowerCase() !== key);
-    this.discoveredDirty = true;
-    await this.flushDiscovered();
+    await this.repo.removeCandidate(name);
   }
 
-  async savePosition(name: string | undefined): Promise<void> {
-    await writeState(this.repo, "crawl:position", this.at(), name ? { cursor: name.toLowerCase() } : {});
+  /** Checks known repos in batches of REFRESH_BATCH, oldest check first, until `end`. */
+  async refresh(end: number): Promise<void> {
+    const ask = this.deps.github.refreshRepos?.bind(this.deps.github);
+    if (!ask) return;
+    const before = new Date(this.started).toISOString();
+    while (this.deps.now().getTime() < end && !this.deadlineHit()) {
+      const names = await this.repo.candidatesToRefresh(before, REFRESH_BATCH);
+      if (names.length === 0) return;
+      let results: Map<string, RepoHead | null>;
+      try {
+        results = await ask(names);
+      } catch (e) {
+        if (!(e instanceof RateLimited)) throw e;
+        this.count("rate-limit:graphql");
+        return;
+      }
+      // A name the answer left out is noted as checked with nothing known, so it is walked.
+      for (const n of names) if (!results.has(n)) results.set(n, null);
+      await this.repo.recordRefresh(results, this.at());
+    }
   }
 
-  /**
-   * Processes the queue to its end. On a stop, records where to resume the repo walk unless
-   * `walking` is false: repos found by search are in the discovered list and walked later.
-   */
-  async drain(walking = true): Promise<void> {
+  /** Processes the queue to its end. A repo stopped partway stays pending for the next run. */
+  async drain(): Promise<void> {
     while (this.next < this.queue.length) {
       const name = this.queue[this.next];
       try {
         if (this.deadlineHit()) throw new Stop("deadline");
-        await this.processRepo(name);
+        const result = await this.processRepo(name);
+        const done = result === "unchanged" ? this.heads.get(name.toLowerCase()) : result;
+        await this.repo.markWalked(name, done, CRAWL_RULES, this.at());
       } catch (e) {
-        if (e instanceof Stop) {
-          if (walking) await this.savePosition(name);
-          throw e;
-        }
+        if (e instanceof Stop) throw e;
         // One repo's failure (a rejected write, a bug on hostile input) must not stall the crawl:
         // its etag was not advanced, so the next run retries it. Only a Stop ends the run.
         this.count("error:db");
@@ -291,29 +289,15 @@ class Crawler {
     }
   }
 
-  async walkRepos(): Promise<void> {
-    this.discovered = (await readJson<string[]>(this.repo, "repos:discovered")).value?.filter((r) => typeof r === "string") ?? [];
-    // A list saved before the per-owner quota may hold more than it allows: those entries
-    // stay (they leave as repos go), and the account gets no new ones until it is under.
-    for (const d of this.discovered) {
-      const key = d.toLowerCase();
-      if (this.discoveredKeys.has(key)) continue;
-      this.discoveredKeys.add(key);
-      this.discoveredPerOwner.set(ownerOf(key), (this.discoveredPerOwner.get(ownerOf(key)) ?? 0) + 1);
+  /** Checks known repos cheaply, then walks those that changed, most stars first. */
+  async walkRepos(refreshEnd: number): Promise<void> {
+    await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
+    await this.refresh(refreshEnd);
+    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, PENDING_LIMIT)) {
+      if (c.head !== undefined) this.heads.set(c.name.toLowerCase(), c.head);
+      this.enqueue(c.name);
     }
-    const initial: string[] = [];
-    const keys = new Set<string>();
-    for (const r of [...(this.deps.seeds ?? loadSeeds()), ...this.discovered]) {
-      if (!REPO_RE.test(r) || keys.has(r.toLowerCase())) continue;
-      keys.add(r.toLowerCase());
-      initial.push(r);
-    }
-    const position = (await this.repo.getCrawlState("crawl:position"))?.cursor;
-    const start = position ? initial.findIndex((r) => r.toLowerCase() === position) : -1;
-    const ordered = start > 0 ? [...initial.slice(start), ...initial.slice(0, start)] : initial;
-    for (const r of ordered) this.enqueue(r);
     await this.drain();
-    await this.savePosition(undefined);
   }
 
   async walkSearch(): Promise<void> {
@@ -332,11 +316,11 @@ class Crawler {
             this.count("error:search");
             break;
           }
-          for (const r of repos) this.discover(r);
+          for (const r of repos) this.discover(r, "search");
           await this.flushDiscovered();
           if (!this.coreLimited) {
             try {
-              await this.drain(false);
+              await this.drain();
             } catch (e) {
               // Core refused: keep searching; what is found is saved and fetched by a later run.
               if (!(e instanceof Stop) || e.reason !== "rate-limit") throw e;
@@ -402,7 +386,11 @@ class Crawler {
     return { ok: true, meta, files: extracted.files, plans, overflow, referencedRepos: found.referencedRepos, noindex, errors: found.errors };
   }
 
-  async processRepo(requested: string): Promise<void> {
+  /**
+   * Re-checks one repo and records what changed. Returns the commit now processed, "unchanged"
+   * when the head matched the stored etag, or undefined when nothing was settled.
+   */
+  async processRepo(requested: string): Promise<string | "unchanged" | undefined> {
     const key = `repo:${requested.toLowerCase()}`;
     const prev = await this.repo.getCrawlState(key);
     const { value } = await readJson<RepoState>(this.repo, key);
@@ -432,10 +420,10 @@ class Crawler {
       } catch (e) {
         if (e instanceof RateLimited) throw e;
         this.count("error:github");
-        return;
+        return undefined;
       }
       this.report.reposChecked++;
-      if (head.status === "unchanged") return;
+      if (head.status === "unchanged") return "unchanged";
       if (head.status === "gone") {
         for (const [loc, l] of Object.entries(state.locations)) {
           if (l.item === loc) await this.primaryMissing(loc, this.at());
@@ -446,7 +434,7 @@ class Crawler {
         // Keep the locations so a repo that comes back revives its items (when it is the same GitHub repo);
         // drop the etag so it is re-checked in full.
         await save(undefined, state.locations, state.goneSince ?? this.at());
-        return;
+        return undefined;
       }
       this.report.reposChanged++;
       const commit = head.commit;
@@ -477,11 +465,11 @@ class Crawler {
       if (fetched.retry) {
         // Transient (timeout, GitHub error): nothing durable; the old etag makes the next run retry this commit.
         await save(prev?.etag, state.locations, undefined, state.rules);
-        return;
+        return undefined;
       }
       if (fetched.noindex) {
         await save(head.etag, await this.applyNoindex(state.locations, at));
-        return;
+        return head.commit;
       }
       // A deterministic repo-level failure: no version for this commit. The reason is kept on the
       // repo (durable even for a repo with no items yet) and on each of its items.
@@ -494,7 +482,7 @@ class Crawler {
         if (item) await this.repo.upsertItem({ ...item, lastSkip: { reason: cleanText(fetched.reason), commit: head.commit, at } });
       }
       await save(head.etag, state.locations);
-      return;
+      return head.commit;
     }
 
     if ((await this.repo.getCrawlState(`repo-skip:${name.toLowerCase()}`))?.cursor) {
@@ -520,7 +508,7 @@ class Crawler {
 
     if (fetched.noindex) {
       await save(head.etag, await this.applyNoindex(state.locations, at));
-      return;
+      return head.commit;
     }
 
     const listedBy = ((await readJson<string[]>(this.repo, `referrers:${name.toLowerCase()}`)).value ?? []).map((m) => `listed-by:gh:${m}`);
@@ -546,6 +534,7 @@ class Crawler {
     }
     // A location of this repo was released while the repo was processed: leave the etag so the next run re-judges it.
     await save(this.released.has(name.toLowerCase()) ? undefined : head.etag, locations);
+    return head.commit;
   }
 
   /** The `.harness-noindex` opt-out: delists this repo's items, drops its copies. Returns the locations to keep. */
@@ -732,9 +721,10 @@ class Crawler {
 }
 
 /**
- * One crawl run. Order: seeds, repos found in earlier runs (marketplace references
- * and code search), then new code-search candidates, then the MCP Registry, which
- * uses no GitHub budget and runs even after a rate-limit stop.
+ * One crawl run. Order: a batched check of known repos (seeds, marketplace references,
+ * code search finds), a walk of those that changed, most stars first, then code search
+ * in the share of the run kept for it, then the MCP Registry, which uses no GitHub
+ * budget and runs even after a rate-limit stop.
  */
 export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   const started = deps.now().getTime();
@@ -764,8 +754,9 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     crawler.phaseEnd = started + deps.deadlineMs - share;
   }
   crawler.capWaits();
+  const walkEnd = crawler.phaseEnd ?? started + deps.deadlineMs;
   try {
-    await crawler.walkRepos();
+    await crawler.walkRepos(Math.min(walkEnd, started + (deps.refreshShareMs ?? REFRESH_SHARE_MS)));
   } catch (e) {
     if (!(e instanceof Stop)) throw e;
     if (e.reason === "rate-limit") crawler.coreLimited = true;

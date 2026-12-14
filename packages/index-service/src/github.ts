@@ -1,3 +1,5 @@
+import type { RepoHead } from "./types.js";
+
 const API = "https://api.github.com";
 
 export class RateLimited extends Error {
@@ -24,7 +26,9 @@ export const BASE_WAIT_MS = 60_000;
 /** Refusals in a row on one quota before giving up on it. */
 export const MAX_REFUSALS = 5;
 
-type Quota = "core" | "search";
+type Quota = "core" | "search" | "graphql";
+/** Repos asked about in one GraphQL query; 100 cost 1 point of 5,000 an hour (measured 2026-12-14). */
+export const REFRESH_BATCH = 100;
 
 async function readCapped(res: Response, max: number): Promise<string> {
   if (!res.body) return "";
@@ -67,6 +71,11 @@ export interface GitHubApi {
   /** Whether `path` (a file, link or folder) exists in the repo at `commit`. */
   hasFile(repo: string, commit: string, path: string): Promise<boolean>;
   searchCode(query: string, page: number): Promise<string[]>;
+  /**
+   * Stars and default-branch commit of up to REFRESH_BATCH repos in one request, keyed by the
+   * name as given; null for a repo that is gone. Optional: without it every repo is walked.
+   */
+  refreshRepos?(names: string[]): Promise<Map<string, RepoHead | null>>;
   callsUsed(): number;
   /** Rate-limit waits must end by `until` (epoch ms) as well; undefined lifts it. */
   limitWaits?(until: number | undefined): void;
@@ -84,7 +93,7 @@ export class GitHubClient implements GitHubApi {
   readonly #searchIntervalMs: number;
   #used = 0;
   #resetAt: string;
-  readonly #refusals: Record<Quota, number> = { core: 0, search: 0 };
+  readonly #refusals: Record<Quota, number> = { core: 0, search: 0, graphql: 0 };
   #lastSearch = -Infinity;
   #limit: number | undefined;
 
@@ -123,8 +132,8 @@ export class GitHubClient implements GitHubApi {
     this.#limit = until;
   }
 
-  async #call(path: string, extra: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
-    const quota: Quota = path.startsWith("/search/") ? "search" : "core";
+  async #call(path: string, extra: Record<string, string> = {}, signal?: AbortSignal, body?: string): Promise<Response> {
+    const quota: Quota = path.startsWith("/search/") ? "search" : path === "/graphql" ? "graphql" : "core";
     for (;;) {
       if (this.#used >= this.#budget) throw new RateLimited(this.#resetAt, "GitHub call budget spent");
       if (quota === "search") {
@@ -133,7 +142,7 @@ export class GitHubClient implements GitHubApi {
         this.#lastSearch = this.#now();
       }
       this.#used++;
-      const res = await this.#send(path, extra, signal);
+      const res = await this.#send(path, extra, signal, body);
       const refused = await this.#refusal(res);
       if (refused === undefined) {
         this.#refusals[quota] = 0;
@@ -153,9 +162,10 @@ export class GitHubClient implements GitHubApi {
     }
   }
 
-  async #send(path: string, extra: Record<string, string>, signal?: AbortSignal): Promise<Response> {
+  async #send(path: string, extra: Record<string, string>, signal?: AbortSignal, body?: string): Promise<Response> {
     const timeout = AbortSignal.timeout(this.#timeoutMs);
     const res = await this.#fetch(`${API}${path}`, {
+      ...(body !== undefined ? { method: "POST", body } : {}),
       signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
       headers: {
         Accept: "application/vnd.github+json",
@@ -280,6 +290,44 @@ export class GitHubClient implements GitHubApi {
     if (res.status === 404) return false;
     if (!res.ok) this.#fail("hasFile", res);
     return true;
+  }
+
+  async refreshRepos(names: string[]): Promise<Map<string, RepoHead | null>> {
+    if (names.length > REFRESH_BATCH) throw new Error(`refreshRepos takes at most ${REFRESH_BATCH} repos`);
+    const out = new Map<string, RepoHead | null>();
+    if (names.length === 0) return out;
+    const vars: Record<string, string> = {};
+    const decls: string[] = [];
+    const fields: string[] = [];
+    names.forEach((n, i) => {
+      const [owner, name] = n.split("/");
+      vars[`o${i}`] = owner ?? "";
+      vars[`n${i}`] = name ?? "";
+      decls.push(`$o${i}: String!, $n${i}: String!`);
+      fields.push(`r${i}: repository(owner: $o${i}, name: $n${i}) { stargazerCount defaultBranchRef { target { oid } } }`);
+    });
+    const query = `query(${decls.join(", ")}) { ${fields.join(" ")} }`;
+    const res = await this.#call("/graphql", { "Content-Type": "application/json" }, undefined, JSON.stringify({ query, variables: vars }));
+    if (!res.ok) this.#fail("refreshRepos", res);
+    const b = (await res.json()) as {
+      data?: Record<string, { stargazerCount?: unknown; defaultBranchRef?: { target?: { oid?: unknown } } | null } | null> | null;
+      errors?: Array<{ type?: string }>;
+    };
+    // A rate limit inside a 200 answer stops the batch like a refusal would.
+    if (b.errors?.some((e) => e.type === "RATE_LIMITED")) throw new RateLimited(new Date(this.#now() + BASE_WAIT_MS).toISOString());
+    if (!b.data) throw new Error("GitHub refreshRepos returned no data");
+    names.forEach((n, i) => {
+      const r = b.data![`r${i}`];
+      if (r === null || r === undefined) {
+        // Missing without an error for it: unknown, not gone. Left out, so it is walked as before.
+        if (r === null) out.set(n, null);
+        return;
+      }
+      const oid = r.defaultBranchRef?.target?.oid;
+      const stars = typeof r.stargazerCount === "number" && Number.isSafeInteger(r.stargazerCount) ? r.stargazerCount : 0;
+      out.set(n, { head: typeof oid === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(oid) ? oid : null, stars });
+    });
+    return out;
   }
 
   async searchCode(query: string, page: number): Promise<string[]> {
