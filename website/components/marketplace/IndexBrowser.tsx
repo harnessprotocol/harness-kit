@@ -174,7 +174,6 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     return () => controller.abort();
   }, [search, kind, tag, sort, offset, attempt, ready]);
 
-  const allCount = counts[''];
   // Rendered after mount only: the static HTML would carry the build's "ago".
   const ago = ready ? timeAgo(updatedAt) : null;
   const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
