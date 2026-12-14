@@ -295,6 +295,12 @@ for (const harness of harnesses) {
       expect((await repo.getScan("gh:acme/pdf", DIGEST_A))?.report).toMatchObject({ snippet: "cut \ufffd", ok: "\ud83d\ude00" });
     });
 
+    it("ranks a repo's own item above a child sharing more stars", async () => {
+      await repo.upsertItem(item("child", 100, { path: "skills/child" }));
+      await repo.upsertItem(item("root", 20));
+      expect((await repo.searchItems({ limit: 10, offset: 0 })).items.map((i) => i.name)).toEqual(["root", "child"]);
+    });
+
     it("search ranks exact name first, then stars", async () => {
       await repo.upsertItem(item("forms-pdf-tool", 50));
       await repo.upsertItem(item("pdf-forms", 500));
