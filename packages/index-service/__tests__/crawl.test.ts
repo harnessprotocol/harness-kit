@@ -1430,6 +1430,23 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(gh.calls).toContain("archive o/a");
     });
 
+    it("a batched check that fails whole is tried once more in halves", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "a1", files: PDF }, "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } } });
+      await crawl(deps(gh));
+      const real = gh.refreshRepos.bind(gh);
+      gh.refreshRepos = async (names) => {
+        if (names.length > 1) throw new Error("GitHub refreshRepos failed: HTTP 502");
+        return real(names);
+      };
+      gh.calls = [];
+      clock += 3600_000;
+      const report = await crawl(deps(gh));
+      expect(report.skipped["retry:graphql"]).toBe(1);
+      expect(report.skipped["error:graphql"]).toBeUndefined();
+      // Both answered unchanged, so neither is asked about one by one.
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual([]);
+    });
+
     it("a repo that fails every run waits longer each time instead of leading every walk", async () => {
       const gh = new RefreshingGitHub({
         "o/top": { commit: "t1", files: PDF, meta: { stars: 1000 }, hang: true },
