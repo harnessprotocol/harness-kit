@@ -218,3 +218,10 @@ export interface SignableVersion {
   scannedFiles: number;
   totalFiles: number;
 }
+
+/** One page of the unsigned-version listing. */
+export interface UnsignedVersionPage {
+  versions: SignableVersion[];
+  /** The highest `n` the page examined, signed or not: the next page's `after`. Null when no version lies past `after`. */
+  last: number | null;
+}

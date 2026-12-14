@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
-import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateSource, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -645,50 +645,65 @@ export class PostgresIndexRepository implements IndexRepository {
       : null;
   }
 
-  async listUnsignedVersions(keyId: string, limit?: number): Promise<SignableVersion[]> {
+  async listUnsignedVersions(keyId: string, after = 0, window?: number): Promise<UnsignedVersionPage> {
     const itemColumns = ITEM_COLUMNS.split(", ").map((c) => `i.${c}`).join(", ");
+    // The window is read first by versions_pkey and materialized, so the joins below run on at
+    // most `window` rows by primary key. Filtering in one statement over every row past `after`
+    // instead hashes all of scans and sorts every candidate, at a cost that grows with the table.
+    // LIMIT NULL is no limit.
     const result = await this.db.query(
-      `SELECT ${itemColumns}, v.digest, v.commit, v.installed_digest, v.files, v.indexed_at,
-              s.label AS scan_label, s.report->>'scan_status' AS scan_status, s.report->>'critical_count' AS critical_count,
-              s.report->>'warning_count' AS warning_count, s.report->>'scanned_files' AS scanned_files,
-              s.report->>'total_files' AS total_files
-       FROM versions v
-       JOIN items i ON i.id = v.item_id
-       JOIN scans s ON s.item_id = v.item_id AND s.digest = v.digest
-       WHERE i.status <> 'delisted'
-         AND NOT EXISTS (
-           SELECT 1 FROM signatures g
-           WHERE g.kind = 'version' AND g.subject = v.item_id || '|' || v.digest AND g.key_id = $1
-             -- A signature stating other results than the stored scan is stale: sign again.
-             AND g.payload->>'scanLabel' = s.label
-             AND g.payload->>'scanStatus' = CASE s.report->>'scan_status'
-                   WHEN 'passed' THEN 'no-findings' WHEN 'warnings' THEN 'warnings'
-                   WHEN 'failed' THEN 'critical' WHEN 'not_scanned' THEN 'not-scanned' END
-             AND g.payload->'criticalCount' = s.report->'critical_count'
-             AND g.payload->'warningCount' = s.report->'warning_count'
-             AND g.payload->'scannedFiles' = s.report->'scanned_files'
-             AND g.payload->'totalFiles' = s.report->'total_files')
-       ORDER BY v.n${limit !== undefined ? " LIMIT $2" : ""}`,
-      limit !== undefined ? [keyId, limit] : [keyId],
+      `WITH win AS MATERIALIZED (
+         SELECT n, item_id, digest, commit, installed_digest, files, indexed_at FROM versions
+         WHERE n > $2 ORDER BY n LIMIT $3)
+       SELECT w.last, x.* FROM (SELECT max(n) AS last FROM win) w
+       LEFT JOIN LATERAL (
+         SELECT v.n, ${itemColumns}, v.digest, v.commit, v.installed_digest, v.files, v.indexed_at,
+                s.label AS scan_label, s.report->>'scan_status' AS scan_status, s.report->>'critical_count' AS critical_count,
+                s.report->>'warning_count' AS warning_count, s.report->>'scanned_files' AS scanned_files,
+                s.report->>'total_files' AS total_files
+         FROM win v
+         JOIN items i ON i.id = v.item_id
+         JOIN scans s ON s.item_id = v.item_id AND s.digest = v.digest
+         WHERE i.status <> 'delisted'
+           AND NOT EXISTS (
+             SELECT 1 FROM signatures g
+             WHERE g.kind = 'version' AND g.subject = v.item_id || '|' || v.digest AND g.key_id = $1
+               -- A signature stating other results than the stored scan is stale: sign again.
+               AND g.payload->>'scanLabel' = s.label
+               AND g.payload->>'scanStatus' = CASE s.report->>'scan_status'
+                     WHEN 'passed' THEN 'no-findings' WHEN 'warnings' THEN 'warnings'
+                     WHEN 'failed' THEN 'critical' WHEN 'not_scanned' THEN 'not-scanned' END
+               AND g.payload->'criticalCount' = s.report->'critical_count'
+               AND g.payload->'warningCount' = s.report->'warning_count'
+               AND g.payload->'scannedFiles' = s.report->'scanned_files'
+               AND g.payload->'totalFiles' = s.report->'total_files')) x ON true
+       ORDER BY x.n`,
+      [keyId, after, window ?? null],
     );
-    return result.rows.map((r) => ({
-      item: itemFromRow(r),
-      version: {
-        itemId: r.id,
-        digest: r.digest,
-        ...(r.commit !== null ? { commit: r.commit } : {}),
-        installedDigest: r.installed_digest,
-        files: r.files,
-        indexedAt: iso(r.indexed_at),
-      },
-      scanLabel: r.scan_label,
-      // NaN when the report has no count: the signer counts the version as failed.
-      scanStatus: r.scan_status ?? "",
-      criticalCount: count(r.critical_count),
-      warningCount: count(r.warning_count),
-      scannedFiles: count(r.scanned_files),
-      totalFiles: count(r.total_files),
-    }));
+    const first = result.rows[0];
+    const last = first?.last === null || first?.last === undefined ? null : Number(first.last);
+    const versions = result.rows
+      // With a window and no unsigned version in it, the one row carries only `last`.
+      .filter((r) => r.n !== null)
+      .map((r) => ({
+        item: itemFromRow(r),
+        version: {
+          itemId: r.id,
+          digest: r.digest,
+          ...(r.commit !== null ? { commit: r.commit } : {}),
+          installedDigest: r.installed_digest,
+          files: r.files,
+          indexedAt: iso(r.indexed_at),
+        },
+        scanLabel: r.scan_label,
+        // NaN when the report has no count: the signer counts the version as failed.
+        scanStatus: r.scan_status ?? "",
+        criticalCount: count(r.critical_count),
+        warningCount: count(r.warning_count),
+        scannedFiles: count(r.scanned_files),
+        totalFiles: count(r.total_files),
+      }));
+    return { versions, last };
   }
 
   async getFlags(): Promise<Flags> {

@@ -72,6 +72,7 @@ Built as: "no items yet" is read as never walked to the end (`done` unset). `adm
 ### 6. Downstream
 
 - Sign: use the long statement timeout, and page through unsigned versions by `n` instead of asking for a growing batch.
+  Each page reads the next 200 versions past the cursor by primary key, then filters them, so it costs the same anywhere in the table. Measured on local Postgres 16 with 200,000 versions, 50,000 unsigned: a full pass took 2.5 s (1,000 pages, slowest 58 ms). The old query took 1.3 to 1.6 s for each batch on the same data.
 - Scan takes up to 10,000 jobs a run in production; the daily report shows the queue's age.
 - Scan and sign schedules follow the crawl (infrastructure repo).
 - The daily report (WC-14) is a query over `candidates` and `sweep_slices`, printed by `admin crawl-status`.

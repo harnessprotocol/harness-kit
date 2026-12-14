@@ -1,4 +1,4 @@
-import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignableVersion, SignatureKind, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateSource, RepoHead, SweepSlice, CostReport } from "./types.js";
+import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignatureKind, UnsignedVersionPage, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateSource, RepoHead, SweepSlice, CostReport } from "./types.js";
 
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
@@ -115,9 +115,11 @@ export interface IndexRepository {
   getSignature(kind: SignatureKind, subject: string, keyId: string): Promise<StoredSignature | null>;
   /**
    * Versions that have a scan record, belong to an item that is not delisted, and have no current
-   * version signature for `keyId`, oldest first. At most `limit` rows when given.
+   * version signature for `keyId`, in `n` (insertion) order. Examines only the first `window`
+   * versions with `n` above `after` (all of them when no window is given), so a page costs its
+   * window, not every row before it. Pass the page's `last` as the next `after`.
    */
-  listUnsignedVersions(keyId: string, limit?: number): Promise<SignableVersion[]>;
+  listUnsignedVersions(keyId: string, after?: number, window?: number): Promise<UnsignedVersionPage>;
   getFlags(): Promise<Flags>;
   setFlag(name: FlagName, value: boolean): Promise<void>;
 }

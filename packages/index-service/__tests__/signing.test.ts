@@ -498,21 +498,77 @@ describe("runSignJob batching and order", () => {
     }
   }
 
-  it("lists unsigned versions in bounded batches and signs them all", async () => {
+  it("pages through unsigned versions by n, each page after the last, and signs them all", async () => {
     const repo = new MemoryIndexRepository();
     await many(repo, 7);
-    const limits: Array<number | undefined> = [];
+    const calls: Array<{ window?: number; after?: number; last: number | null }> = [];
     const real = repo.listUnsignedVersions.bind(repo);
-    repo.listUnsignedVersions = async (keyId: string, limit?: number) => {
-      limits.push(limit);
-      const rows = await real(keyId, limit);
-      expect(rows.length).toBeLessThanOrEqual(limit!);
-      return rows;
+    repo.listUnsignedVersions = async (keyId: string, after?: number, window?: number) => {
+      const page = await real(keyId, after, window);
+      calls.push({ window, after, last: page.last });
+      return page;
     };
     const result = await runSignJob({ repo, signer: new LocalSigner(keyPair().privatePem, "key-1"), now: () => T0, batchSize: 3 });
     expect(result.versionsSigned).toBe(7);
-    expect(limits.length).toBeGreaterThan(1);
-    expect(limits.every((l) => typeof l === "number" && l >= 3)).toBe(true);
+    // 3 + 3 + 1, then an empty page ends the run.
+    expect(calls.map((c) => c.window)).toEqual([3, 3, 3, 3]);
+    expect(calls[0]!.after).toBe(0);
+    for (let i = 1; i < calls.length; i++) expect(calls[i]!.after).toBe(calls[i - 1]!.last);
+    expect(calls.at(-1)!.last).toBeNull();
+  });
+
+  it("each page examines batchSize versions, however many were skipped before it", async () => {
+    const repo = new MemoryIndexRepository();
+    await many(repo, 6, "mystery", "bad");
+    await many(repo, 2, "passed", "good");
+    const limits: Array<number | undefined> = [];
+    const real = repo.listUnsignedVersions.bind(repo);
+    repo.listUnsignedVersions = async (keyId: string, after?: number, window?: number) => {
+      limits.push(window);
+      return real(keyId, after, window);
+    };
+    const result = await runSignJob({ repo, signer: new LocalSigner(keyPair().privatePem, "key-1"), now: () => T0, batchSize: 2 });
+    expect(result).toMatchObject({ versionsFailed: 6, versionsSigned: 2 });
+    expect(limits.every((l) => l === 2)).toBe(true);
+    expect(limits.length).toBe(5);
+  });
+
+  it("failed versions stay unsigned and the next run tries them again; one delisted mid-run is not counted", async () => {
+    const repo = new MemoryIndexRepository();
+    await many(repo, 2, "mystery", "bad");
+    await many(repo, 3, "passed", "good");
+    // The item is delisted between listing and storing: putSignature stores nothing.
+    const realPut = repo.putSignature.bind(repo);
+    repo.putSignature = async (sig) => {
+      if (sig.subject.startsWith("gh:acme/good1|")) await repo.upsertItem({ ...(await repo.getItem("gh:acme/good1"))!, status: "delisted" });
+      return realPut(sig);
+    };
+    const signer = new LocalSigner(keyPair().privatePem, "key-1");
+    const first = await runSignJob({ repo, signer, now: () => T0, batchSize: 2 });
+    expect(first).toMatchObject({ versionsFailed: 2, versionsSigned: 2 });
+    expect(await repo.getSignature("version", `gh:acme/good1|${createHash("sha256").update("gh:acme/good1").digest("hex")}`, "key-1")).toBeNull();
+    expect((await repo.listUnsignedVersions("key-1")).versions.map((u) => u.item.id)).toEqual(["gh:acme/bad0", "gh:acme/bad1"]);
+
+    repo.putSignature = realPut;
+    const second = await runSignJob({ repo, signer, now: () => T0, batchSize: 2 });
+    expect(second).toMatchObject({ versionsFailed: 2, versionsSigned: 0 });
+  });
+
+  it("signs versions added while the run is under way", async () => {
+    const repo = new MemoryIndexRepository();
+    await many(repo, 2, "passed", "early");
+    const real = repo.listUnsignedVersions.bind(repo);
+    let added = false;
+    repo.listUnsignedVersions = async (keyId: string, after?: number, window?: number) => {
+      const rows = await real(keyId, after, window);
+      if (!added) {
+        added = true;
+        await many(repo, 2, "passed", "late");
+      }
+      return rows;
+    };
+    const result = await runSignJob({ repo, signer: new LocalSigner(keyPair().privatePem, "key-1"), now: () => T0, batchSize: 2 });
+    expect(result.versionsSigned).toBe(4);
   });
 
   it("failing versions ahead of good ones neither loop forever nor starve the rest", async () => {
@@ -535,11 +591,13 @@ describe("runSignJob batching and order", () => {
     expect((sig?.payload as BlocklistPayload).entries.map((e) => e.itemId)).toEqual(["gh:bad/z"]);
   });
 
-  it("memory listUnsignedVersions honours the limit", async () => {
+  it("memory listUnsignedVersions examines at most the window past the cursor", async () => {
     const repo = new MemoryIndexRepository();
     await many(repo, 5);
-    expect((await repo.listUnsignedVersions("key-1", 2)).length).toBe(2);
-    expect((await repo.listUnsignedVersions("key-1", 100)).length).toBe(5);
+    const first = await repo.listUnsignedVersions("key-1", 0, 2);
+    expect(first.versions.length).toBe(2);
+    expect((await repo.listUnsignedVersions("key-1", first.last!, 100)).versions.length).toBe(3);
+    expect((await repo.listUnsignedVersions("key-1")).versions.length).toBe(5);
   });
 });
 

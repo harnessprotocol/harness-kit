@@ -225,8 +225,9 @@ function byEntry(a: BlockEntry, b: BlockEntry): number {
  * older than a day (the app treats a blocklist past expiresAt as stale). A blocklist whose
  * signature fails self-verification throws, so the run fails and the scheduler alerts.
  * Then signs every scanned version of a listed item that has no signature for the signer's
- * key, or whose signature no longer states the stored scan's results (after a rescan), reading them `batchSize` at a time. A version whose record is inconsistent (id not
- * matching repo and path, malformed digest or commit, unknown kind) or cannot be signed is
+ * key, or whose signature no longer states the stored scan's results (after a rescan),
+ * examining `batchSize` versions a page in one pass by `n`. A version whose record is
+ * inconsistent (id not matching repo and path, malformed digest or commit, unknown kind) or cannot be signed is
  * skipped, logged and counted; one bad version never stops the rest. A failure reading or
  * storing versions throws after the blocklist is already stored.
  */
@@ -266,19 +267,18 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
     result.blocklistSigned = true;
   }
 
-  // Every subject handled this run. Skipped ones stay unsigned and keep coming back at the
-  // front of the listing, so each query asks for that many more rows; a row seen before
-  // is never handled twice, and a batch with nothing new ends the run.
-  const handled = new Set<string>();
-  let skipped = 0;
+  // Pages through versions by `n`, `batchSize` versions a page, each page starting after the
+  // last version the one before examined. A version that fails or is skipped stays unsigned and
+  // is not seen again this run; the next run lists it from the start. Versions added while the
+  // job runs come later in `n` order, so the run reaches them too.
+  let after = 0;
   for (;;) {
-    const batch = await repo.listUnsignedVersions(signer.keyId, batchSize + skipped);
-    const fresh = batch.filter((u) => !handled.has(`${u.item.id}|${u.version.digest}`));
-    if (fresh.length === 0) break;
-    for (const unsigned of fresh) {
+    const page = await repo.listUnsignedVersions(signer.keyId, after, batchSize);
+    if (page.last === null) break;
+    after = page.last;
+    for (const unsigned of page.versions) {
       const { item, version, scanLabel } = unsigned;
       const subject = `${item.id}|${version.digest}`;
-      handled.add(subject);
       try {
         const problem = recordProblem(item, version);
         if (problem) throw new RecordRejected(problem);
@@ -318,9 +318,7 @@ export async function runSignJob(deps: SignJobDeps): Promise<SignJobResult> {
         });
         // false: the item was delisted while the job ran, so nothing was stored.
         if (stored) result.versionsSigned++;
-        else skipped++;
       } catch (error) {
-        skipped++;
         result.versionsFailed++;
         // The id is JSON-quoted so a stored control character cannot forge a log line. Only
         // this job's own reasons are logged; other errors (KMS, database) log their name.
