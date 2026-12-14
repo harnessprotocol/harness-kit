@@ -102,6 +102,22 @@ export interface CrawlState {
   updatedAt: string;
 }
 
+export type CandidateSource = "seed" | "reference" | "search" | "known";
+
+/** A repo to walk, as pendingCandidates lists it. */
+export interface Candidate {
+  name: string;
+  stars?: number;
+  /** Head commit at the last check, when known. */
+  head?: string;
+}
+
+/** What one batched check found: null head for an empty repo; the whole entry null when gone. */
+export interface RepoHead {
+  head: string | null;
+  stars: number;
+}
+
 export interface Flags {
   crawlPaused: boolean;
   firstPartyOnly: boolean;

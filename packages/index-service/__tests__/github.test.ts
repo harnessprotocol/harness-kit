@@ -180,6 +180,36 @@ describe("GitHubClient", () => {
     expect(err.message).toContain("403");
   });
 
+  describe("refreshRepos", () => {
+    const sha = "b".repeat(40);
+    it("asks about many repos in one POST with variables, and reads heads and stars", async () => {
+      const s = stub([json({ data: { r0: { stargazerCount: 12, defaultBranchRef: { target: { oid: sha } } }, r1: null, r2: { stargazerCount: 0, defaultBranchRef: null } } })]);
+      const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+      const out = await c.refreshRepos(["o/a", "o/gone", "o/empty"]);
+      expect(out.get("o/a")).toEqual({ head: sha, stars: 12 });
+      expect(out.get("o/gone")).toBeNull();
+      expect(out.get("o/empty")).toEqual({ head: null, stars: 0 });
+      expect(s.calls).toHaveLength(1);
+      expect(s.calls[0].url).toBe("https://api.github.com/graphql");
+      expect(s.calls[0].init.method).toBe("POST");
+      const body = JSON.parse(String(s.calls[0].init.body));
+      expect(body.variables).toMatchObject({ o0: "o", n0: "a", o1: "o", n1: "gone" });
+      // Names travel only as variables, never inside the query text.
+      expect(body.query).not.toContain("gone");
+    });
+
+    it("a rate limit inside a 200 answer throws RateLimited", async () => {
+      const s = stub([json({ data: null, errors: [{ type: "RATE_LIMITED" }] })]);
+      const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+      await expect(c.refreshRepos(["o/a"])).rejects.toBeInstanceOf(RateLimited);
+    });
+
+    it("refuses more than one batch", async () => {
+      const c = new GitHubClient({ token: "t", fetch: stub([json({})]).fetch, budget: 5 });
+      await expect(c.refreshRepos(Array.from({ length: 101 }, (_, i) => `o/r${i}`))).rejects.toThrow("at most 100");
+    });
+  });
+
   describe("pacing and waiting", () => {
     const SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const ok = () => new Response(SHA, { headers: { etag: "e" } });

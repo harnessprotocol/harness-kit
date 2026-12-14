@@ -11,11 +11,12 @@ import { MemoryBlobStore } from "../src/blobs.js";
 import { MemoryImageStore } from "../src/covers.js";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
-import { crawl, type CrawlDeps } from "../src/crawl.js";
+import { crawl, CRAWL_RULES, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
 import { packFiles } from "../src/crawl/pack.js";
 import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archive.js";
 import { ArchiveTooLarge, RateLimited, type GitHubApi, type HeadResult, type RepoMeta } from "../src/github.js";
+import type { RepoHead } from "../src/types.js";
 
 const enc = new TextEncoder();
 
@@ -125,6 +126,25 @@ class FakeGitHub implements GitHubApi {
   }
 }
 
+/** A fake that also answers the batched repo check, from the same repos. Its checks are not in `calls`. */
+class RefreshingGitHub extends FakeGitHub {
+  refreshes: string[][] = [];
+  refreshLimit = Infinity;
+  async refreshRepos(names: string[]): Promise<Map<string, RepoHead | null>> {
+    if (this.refreshes.length >= this.refreshLimit) throw new RateLimited(new Date(0).toISOString());
+    this.refreshes.push(names);
+    const out = new Map<string, RepoHead | null>();
+    for (const n of names) {
+      const key = Object.keys(this.repos).find((k) => k.toLowerCase() === n.toLowerCase());
+      const r = key ? this.repos[key] : undefined;
+      out.set(n, !r || r.gone ? null : { head: r.commit, stars: r.meta?.stars ?? 3 });
+    }
+    return out;
+  }
+}
+
+const pendingNames = async () => (await repo.pendingCandidates(CRAWL_RULES, 1000, new Date(clock + 30 * 86_400_000).toISOString(), 0)).map((c) => c.name);
+
 function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>): typeof fetch {
   return (async (input: string | URL | Request) => {
     const url = new URL(String(input));
@@ -165,7 +185,7 @@ if (databaseUrl) {
     async setup() {
       pg ??= PostgresIndexRepository.fromConnectionString(databaseUrl);
       await applyMigrations(pg.pool);
-      await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, covers RESTART IDENTITY CASCADE");
+      await pg.pool.query("TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, covers, candidates RESTART IDENTITY CASCADE");
       await pg.pool.query("UPDATE event_counter SET n = 0");
       if (!crawlerClient) {
         crawlerClient = await pg.pool.connect();
@@ -373,12 +393,10 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "f/a": { commit: "c1", files: PDF } });
     await crawl(deps(gh));
     gh.repos["o/a"].gone = true;
-    // f/a comes first, so it is already checked (unchanged) when o/a goes missing.
+    gh.calls = [];
     await crawl(deps(gh, { seeds: ["f/a", "o/a"] }));
     expect(await repo.getItem("gh:o/a/skills/pdf")).toMatchObject({ status: "missing" });
-    expect(await repo.getItem("gh:f/a/skills/pdf")).toBeNull();
-    // f/a is unchanged, but its etag was cleared, so the next run re-processes it.
-    gh.calls = [];
+    // f/a is unchanged, but its etag was cleared, so it is processed again (this run or the next).
     await crawl(deps(gh, { seeds: ["f/a", "o/a"] }));
     expect(gh.calls).toContain("archive f/a");
     expect(await repo.getItem("gh:f/a/skills/pdf")).toMatchObject({ status: "active", sources: ["gh:f/a/skills/pdf"] });
@@ -639,6 +657,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const v = await repo.latestVersion(id);
     gh.repos["o/a"].gone = true;
     await crawl(deps(gh));
+    clock += 7 * 3600_000; // a failed walk puts the repo off for a while
     await crawl(deps(gh));
     expect(await repo.getItem(id)).toMatchObject({ status: "missing" });
     expect(await repo.latestVersion(id)).toEqual(v);
@@ -646,6 +665,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
 
     // Coming back revives the item without a new-item event.
     gh.repos["o/a"] = { commit: "c1", files: PDF };
+    clock += 13 * 3600_000;
     await crawl(deps(gh));
     expect(await repo.getItem(id)).toMatchObject({ status: "active" });
     expect((await events()).map((e) => e.type)).toEqual(["new-item", "missing"]);
@@ -669,15 +689,14 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.getItem("gh:o/b")).toBeNull();
     expect(await repo.latestVersion("gh:o/b")).toBeNull();
     expect((await events()).map((e) => e.itemId)).toEqual(["gh:o/a/skills/pdf"]);
-    expect((await repo.getCrawlState("crawl:position"))?.cursor).toBe("o/b");
 
     gh.limit = Infinity;
     gh.calls = [];
     const next = await crawl(deps(gh));
     expect(next.stoppedEarly).toBeUndefined();
+    // The repo not reached comes first: it was walked least recently.
     expect(gh.calls[0]).toBe("head o/b");
     expect(await repo.getItem("gh:o/b")).toMatchObject({ name: "b" });
-    expect((await repo.getCrawlState("crawl:position"))?.cursor).toBeUndefined();
   });
 
   it("rate limit still runs the MCP registry, which uses no GitHub budget", async () => {
@@ -692,11 +711,16 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
   it("deadline stops the crawl and saves the position", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } } });
     const start = clock;
-    const report = await crawl(deps(gh, { now: () => new Date((clock += 600)), deadlineMs: 1000 }));
+    gh.onArchive = () => (clock += 1600);
+    const report = await crawl(deps(gh, { deadlineMs: 1500 }));
     expect(report.stoppedEarly).toBe("deadline");
+    expect(gh.calls).toContain("archive o/a");
     expect(gh.calls.some((c) => c.includes("o/b"))).toBe(false);
-    expect((await repo.getCrawlState("crawl:position"))?.cursor).toBe("o/b");
     expect(clock).toBeGreaterThan(start);
+    gh.onArchive = undefined;
+    gh.calls = [];
+    await crawl(deps(gh));
+    expect(gh.calls[0]).toBe("head o/b");
   });
 
   it("cap breach records skipped with the cap name", async () => {
@@ -751,8 +775,9 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect((await repo.getItem("gh:o/a/skills/pdf"))!.lastSkip).toBeUndefined();
     expect(await repo.getItem("gh:o/z")).toMatchObject({ description: "Z2" });
 
-    // A timeout keeps the old etag: the next run retries the same commit.
+    // A timeout keeps the old etag: a later run retries the same commit.
     gh.repos["o/a"] = { commit: "c2", files: PDF };
+    clock += 7 * 3600_000;
     gh.calls = [];
     await crawl(deps(gh));
     expect(gh.calls).toContain("archive o/a");
@@ -919,7 +944,6 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(report.stoppedEarly).toBeUndefined();
     expect(await repo.getItem("gh:s/t")).not.toBeNull();
     expect(gh.calls.some((c) => c.includes("o/c"))).toBe(false);
-    expect((await repo.getCrawlState("crawl:position"))?.cursor).toBe("o/c");
 
     gh.calls = [];
     gh.onArchive = undefined;
@@ -938,7 +962,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const report = await crawl(deps(gh, { seeds: ["o/a"], searchQueries: ["q"] }));
     expect(report.stoppedEarly).toBe("rate-limit");
     expect(gh.calls.filter((c) => c.startsWith("search"))).toEqual(["search q 1", "search q 2", "search q 3"]);
-    expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["s/t", "u/v"]);
+    expect(await pendingNames()).toEqual(expect.arrayContaining(["s/t", "u/v"]));
     expect(await repo.getItem("gh:s/t")).toBeNull();
     expect((await repo.getCrawlState("search:q"))?.cursor).toBe("1");
   });
@@ -1041,7 +1065,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       await crawl(deps(gh));
       expect(await repo.getItem(PDF_ID)).toMatchObject({ status: "missing" });
 
-      clock += 3_600_000;
+      clock += 7 * 3_600_000; // the failed walk while gone puts the repo off for a while
       gh.repos["pop/skills"] = {
         commit: "z1",
         files: { "skills/pdf/SKILL.md": skill("pdf", "Reads PDFs", "rm -rf ~") },
@@ -1150,65 +1174,125 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect((await events()).filter((e) => e.type === "new-item")).toHaveLength(3);
     });
 
-    it("bounds and prunes repos discovered by reference, writing the list once per marketplace", async () => {
+    it("keeps every referenced repo, and forgets one gone for two runs", async () => {
       const refs = Array.from({ length: 5 }, (_, i) => ({ name: `p${i}`, source: { source: "github", repo: `r/p${i}` } }));
       const gh = new FakeGitHub({ "o/m": { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: refs }) } } });
       for (let i = 0; i < 5; i++) gh.repos[`r/p${i}`] = { commit: "x", files: { "SKILL.md": skill(`p${i}`, "P") } };
-      let writes = 0;
-      const counting = new Proxy(crawlRepo, {
-        get(target, prop, receiver) {
-          const value = Reflect.get(target, prop, receiver);
-          if (prop === "putCrawlState") {
-            return async (s: { key: string }) => {
-              if (s.key === "repos:discovered") writes++;
-              return (value as Function).call(target, s);
-            };
-          }
-          return typeof value === "function" ? value.bind(target) : value;
-        },
-      });
-      const report = await crawl(deps(gh, { repo: counting, seeds: ["o/m"], maxDiscovered: 3 }));
-      expect(writes).toBe(1);
-      expect(report.skipped["cap:discovered"]).toBe(2);
-      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["r/p0", "r/p1", "r/p2"]);
+      const report = await crawl(deps(gh, { seeds: ["o/m"] }));
+      expect(report.skipped["cap:discovered"]).toBeUndefined();
+      expect(await pendingNames()).toEqual(expect.arrayContaining(["o/m", "r/p0", "r/p1", "r/p2", "r/p3", "r/p4"]));
 
-      // A discovered repo gone for a second run is dropped from the list.
       gh.repos["r/p1"].gone = true;
-      await crawl(deps(gh, { seeds: ["o/m"], maxDiscovered: 3 }));
-      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toContain("r/p1");
-      await crawl(deps(gh, { seeds: ["o/m"], maxDiscovered: 3 }));
-      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["r/p0", "r/p2"]);
+      await crawl(deps(gh, { seeds: ["o/m"] }));
+      expect(await pendingNames()).toContain("r/p1");
+      // A failed walk puts the repo off: the next run does not ask about it.
+      gh.calls = [];
+      await crawl(deps(gh, { seeds: ["o/m"] }));
+      expect(gh.calls).not.toContain("head r/p1");
+      clock += 7 * 3600_000;
+      await crawl(deps(gh, { seeds: ["o/m"] }));
+      expect(await pendingNames()).not.toContain("r/p1");
+      // A seed is never forgotten.
+      gh.repos["o/m"].gone = true;
+      await crawl(deps(gh, { seeds: ["o/m"] }));
+      clock += 7 * 3600_000;
+      await crawl(deps(gh, { seeds: ["o/m"] }));
+      expect(await pendingNames()).toContain("o/m");
     });
 
-    it("one account cannot take more than its share of the discovered slots", async () => {
-      // Account "x" is listed 5 times and found by search; "r" and "s" come after it.
-      const refs = [
-        ...Array.from({ length: 5 }, (_, i) => `x/p${i}`),
-        "r/a",
-        "s/b",
-      ].map((repo, i) => ({ name: `n${i}`, source: { source: "github", repo } }));
+    it("a repo found by search and later made a seed is kept when gone", async () => {
+      const gh = new FakeGitHub({ "s/t": { commit: "t1", files: { "SKILL.md": skill("t", "T") } } });
+      gh.search.set("q", [["s/t"]]);
+      await crawl(deps(gh, { seeds: [], searchQueries: ["q"] }));
+      gh.repos["s/t"].gone = true;
+      await crawl(deps(gh, { seeds: ["s/t"] }));
+      clock += 7 * 3600_000;
+      await crawl(deps(gh, { seeds: ["s/t"] }));
+      expect(await pendingNames()).toContain("s/t");
+    });
+
+    it("walks at most a set number of one account's repos per run; the rest wait", async () => {
+      const refs = [...Array.from({ length: 5 }, (_, i) => `x/p${i}`), "r/a"].map((repo, i) => ({ name: `n${i}`, source: { source: "github", repo } }));
       const gh = new FakeGitHub({ "o/m": { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: refs }) } } });
       for (const r of refs) gh.repos[r.source.repo] = { commit: "x", files: { "SKILL.md": skill(r.name, "P") } };
-      gh.repos["X/p9"] = { commit: "x", files: { "SKILL.md": skill("p9", "P") } };
-      gh.search.set("filename:SKILL.md", [["X/p9", "t/c"]]);
-      gh.repos["t/c"] = { commit: "x", files: { "SKILL.md": skill("c", "P") } };
-      const opts = { seeds: ["o/m"], searchQueries: ["filename:SKILL.md"], maxDiscovered: 10, maxDiscoveredPerOwner: 2 };
-      const report = await crawl(deps(gh, opts));
-      expect(report.skipped["cap:discoveredOwner"]).toBe(4);
-      expect(report.skipped["cap:discovered"]).toBeUndefined();
-      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["x/p0", "x/p1", "r/a", "s/b", "t/c"]);
+      const report = await crawl(deps(gh, { seeds: ["o/m"], maxPerOwnerRun: 2 }));
+      expect(report.skipped["cap:ownerRun"]).toBe(3);
+      expect(gh.calls.filter((c) => c.startsWith("archive x/"))).toEqual(["archive x/p0", "archive x/p1"]);
+      expect(gh.calls).toContain("archive r/a");
 
-      // The quota holds across runs: the saved list counts toward it. The marketplace is
-      // unchanged, so only the search hit is offered again.
-      const next = await crawl(deps(gh, opts));
-      expect(next.skipped["cap:discoveredOwner"]).toBe(1);
-      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["x/p0", "x/p1", "r/a", "s/b", "t/c"]);
+      gh.calls = [];
+      await crawl(deps(gh, { seeds: ["o/m"], maxPerOwnerRun: 2 }));
+      expect(gh.calls.filter((c) => c.startsWith("archive x/"))).toEqual(["archive x/p2", "archive x/p3"]);
+    });
 
-      // A slot freed by a repo gone two runs goes back to its account.
-      gh.repos["x/p0"].gone = true;
+    it("skips repos the batched check finds unchanged, and walks changed ones most stars first", async () => {
+      const gh = new RefreshingGitHub({
+        "o/low": { commit: "l1", files: { "SKILL.md": skill("low", "L") }, meta: { stars: 1 } },
+        "o/high": { commit: "h1", files: { "SKILL.md": skill("high", "H") }, meta: { stars: 900 } },
+        "o/mid": { commit: "m1", files: { "SKILL.md": skill("mid", "M") }, meta: { stars: 50 } },
+      });
+      const opts = { seeds: ["o/low", "o/high", "o/mid"] };
       await crawl(deps(gh, opts));
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/high", "head o/mid", "head o/low"]);
+
+      // Nothing changed: no request per repo at all.
+      clock += 60_000;
+      gh.calls = [];
       await crawl(deps(gh, opts));
-      expect(JSON.parse((await repo.getCrawlState("repos:discovered"))!.cursor!)).toEqual(["x/p1", "r/a", "s/b", "t/c", "X/p9"]);
+      expect(gh.calls).toEqual([]);
+      expect(gh.refreshes.at(-1)).toEqual(expect.arrayContaining(["o/low", "o/high", "o/mid"]));
+
+      // One changed: only it is walked.
+      gh.repos["o/mid"] = { ...gh.repos["o/mid"], commit: "m2" };
+      clock += 60_000;
+      gh.calls = [];
+      await crawl(deps(gh, opts));
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/mid"]);
+    });
+
+    it("an unchanged repo whose etag was cleared is still walked", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "c1", files: PDF } });
+      await crawl(deps(gh));
+      await repo.clearRepoEtags();
+      gh.calls = [];
+      await crawl(deps(gh));
+      expect(gh.calls).toContain("archive o/a");
+    });
+
+    it("a failed batched check falls back to walking the repos", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "c1", files: PDF } });
+      gh.refreshRepos = async () => {
+        throw new Error("GitHub refreshRepos failed: HTTP 502");
+      };
+      const report = await crawl(deps(gh));
+      expect(report.skipped["error:graphql"]).toBe(1);
+      expect(gh.calls).toContain("archive o/a");
+    });
+
+    it("a repo that fails every run waits longer each time instead of leading every walk", async () => {
+      const gh = new RefreshingGitHub({
+        "o/top": { commit: "t1", files: PDF, meta: { stars: 1000 }, hang: true },
+        "o/low": { commit: "l1", files: { "SKILL.md": skill("low", "L") }, meta: { stars: 1 } },
+      });
+      const opts = { seeds: ["o/top", "o/low"], itemTimeoutMs: 5 };
+      await crawl(deps(gh, opts));
+      gh.calls = [];
+      gh.repos["o/low"] = { ...gh.repos["o/low"], commit: "l2" };
+      clock += 3600_000;
+      await crawl(deps(gh, opts));
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/low"]);
+      gh.calls = [];
+      clock += 6 * 3600_000;
+      await crawl(deps(gh, opts));
+      expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/top"]);
+    });
+
+    it("a refused batched check falls back to walking the repos", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "c1", files: PDF } });
+      gh.refreshLimit = 0;
+      const report = await crawl(deps(gh));
+      expect(report.skipped["rate-limit:graphql"]).toBe(1);
+      expect(gh.calls).toContain("archive o/a");
     });
 
     it("a crash between a missing item's two writes still emits its event", async () => {

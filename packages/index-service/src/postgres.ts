@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
-import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, CONTENT_FILTERS } from "./types.js";
+import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateSource, type RepoHead, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -442,6 +442,62 @@ export class PostgresIndexRepository implements IndexRepository {
       reason: r.reason,
       at: iso(r.at),
     }));
+  }
+
+  async addCandidates(names: string[], source: CandidateSource, at: string): Promise<void> {
+    if (names.length === 0) return;
+    await this.db.query(
+      `INSERT INTO candidates (key, name, source, discovered_at)
+       SELECT lower(n), n, $2, $3 FROM unnest($1::text[]) WITH ORDINALITY AS t(n, o) ORDER BY o
+       ON CONFLICT (key) DO UPDATE SET source = 'seed' WHERE $2 = 'seed' AND candidates.source <> 'seed'`,
+      [[...new Map(names.map((n) => [n.toLowerCase(), n])).values()], source, at],
+    );
+  }
+
+  async candidatesToRefresh(before: string, limit: number): Promise<string[]> {
+    const result = await this.db.query<{ name: string }>(
+      "SELECT name FROM candidates WHERE checked_at IS NULL OR checked_at < $1 ORDER BY checked_at NULLS FIRST, seq LIMIT $2",
+      [before, limit],
+    );
+    return result.rows.map((r) => r.name);
+  }
+
+  async recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void> {
+    if (results.size === 0) return;
+    const keys = [...results.keys()].map((k) => k.toLowerCase());
+    const found = [...results.values()].map((r) => r !== null);
+    const heads = [...results.values()].map((r) => r?.head ?? null);
+    const stars = [...results.values()].map((r) => r?.stars ?? null);
+    await this.db.query(
+      `UPDATE candidates c SET checked_at = $5, head = t.head, stars = CASE WHEN t.found THEN t.stars ELSE c.stars END
+       FROM unnest($1::text[], $2::bool[], $3::text[], $4::int[]) AS t(key, found, head, stars) WHERE c.key = t.key`,
+      [keys, found, heads, stars, at],
+    );
+  }
+
+  async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number): Promise<Candidate[]> {
+    const result = await this.db.query<{ name: string; stars: number | null; head: string | null }>(
+      `SELECT c.name, c.stars, c.head FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
+       WHERE (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
+         AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
+       ORDER BY c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
+      [rules, limit, now, backoffMs],
+    );
+    return result.rows.map((r) => ({ name: r.name, ...(r.stars !== null ? { stars: r.stars } : {}), ...(r.head !== null ? { head: r.head } : {}) }));
+  }
+
+  async markWalked(name: string, done: string | undefined, rules: number, at: string, failed = false): Promise<void> {
+    const fails = failed ? "fails + 1" : "0";
+    await this.db.query(
+      done === undefined
+        ? `UPDATE candidates SET walked_at = $2, fails = ${fails} WHERE key = $1`
+        : `UPDATE candidates SET walked_at = $2, done = $3, rules = $4, fails = ${fails} WHERE key = $1`,
+      done === undefined ? [name.toLowerCase(), at] : [name.toLowerCase(), at, done, rules],
+    );
+  }
+
+  async removeCandidate(name: string): Promise<void> {
+    await this.db.query("DELETE FROM candidates WHERE key = $1 AND source <> 'seed'", [name.toLowerCase()]);
   }
 
   async getCrawlState(key: string): Promise<CrawlState | null> {
