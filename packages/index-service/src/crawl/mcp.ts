@@ -5,7 +5,6 @@ import { isValidItemId } from "../ids.js";
 import { mcpInstall } from "../install.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
-import { NO_REPO } from "./bar.js";
 import { readJson, writeState } from "./state.js";
 
 export const MCP_SOURCE = "mcp-registry";
@@ -18,11 +17,12 @@ export interface McpRunResult {
 
 /**
  * How an entry stands with the listing bar: null listed; a reason unlisted; undefined when its
- * repo has not been checked yet. An entry with no GitHub repo is never listed (IQ-9); one with a
- * repo is listed while the repo meets the bar, judged by the crawl's batched check.
+ * repo has not been checked yet. An entry with no GitHub repo is listed: the bar has nothing to
+ * measure, and vendors' hosted servers rarely name one (IQ-9). One with a repo is listed while
+ * the repo meets the bar, judged by the crawl's batched check.
  */
 async function barReason(repo: IndexRepository, s: McpServerRecord): Promise<string | null | undefined> {
-  if (!s.repo) return NO_REPO;
+  if (!s.repo) return null;
   const c = await repo.getCandidate(s.repo);
   if (!c?.checked) return undefined;
   return c.watch ?? null;

@@ -24,7 +24,7 @@ Taken 2026-12-14:
 1. **Listing bar:** a repo's items are listed when the repo has 3 or more stars, or when it was first seen in the last 60 days and pushed in that time.
 2. **App skills:** a repo's skills are listed only when the repo is a collection.
 3. **Expiry:** a listed item whose repo has had no push for 180 days and is below the bar goes back to watch-only.
-4. **MCP registry:** an entry with a GitHub repo follows the bar; an entry without one is watched, not listed.
+4. **MCP registry:** an entry with a GitHub repo follows the bar; an entry without one is listed. Vendors' hosted servers rarely name a repo. (Changed 2026-12-14: the first rule hid them.)
 
 Derived from those:
 
@@ -48,7 +48,7 @@ Noise
 - [ ] IQ-6: WHEN a repo is not a collection THE SYSTEM SHALL not list its skills, and SHALL count each as `skip:app-skill`. Plugins in it are judged as today.
 - [ ] IQ-7: WHEN a `SKILL.md` lies under `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `__fixtures__` or `testdata` THE SYSTEM SHALL not list it, as for plugins today.
 - [ ] IQ-8: WHEN a repo is archived THE SYSTEM SHALL unlist its items with reason `archived`.
-- [ ] IQ-9: WHEN an MCP registry entry has no GitHub repo THE SYSTEM SHALL keep it unlisted.
+- [ ] IQ-9: WHEN an MCP registry entry has no GitHub repo THE SYSTEM SHALL list it.
 
 Lifecycle
 - [ ] IQ-10: WHEN a listed repo has had no push for 180 days AND is below the bar THE SYSTEM SHALL unlist its items with reason `quiet` and keep it as a watched candidate.

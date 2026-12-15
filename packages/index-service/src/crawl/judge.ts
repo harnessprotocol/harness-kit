@@ -5,7 +5,7 @@
 import type { IndexRepository } from "../repository.js";
 import type { Item, ItemKind } from "../types.js";
 import { NOT_OFFERED } from "../sources/plugins.js";
-import { APP_SKILL, JUDGED_KEY, judgeReason, NO_REPO, TEST_FOLDER, type BarReason, type RepoFacts } from "./bar.js";
+import { APP_SKILL, JUDGED_KEY, judgeReason, TEST_FOLDER, type BarReason, type RepoFacts } from "./bar.js";
 import { clearEtag, delist, releaseCopies } from "./ops.js";
 import { writeState } from "./state.js";
 
@@ -93,10 +93,8 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     }
   }
   for (const i of mcp) {
-    if (i.repo === undefined) {
-      verdicts.push({ id: i.id, kind: i.kind, reason: NO_REPO });
-      continue;
-    }
+    // No repo, nothing to judge it by: it stays listed (IQ-9).
+    if (i.repo === undefined) continue;
     const c = await repo.getCandidate(i.repo);
     if (!c?.checked) {
       report.mcpUnchecked++;
