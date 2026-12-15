@@ -38,7 +38,8 @@ Taken after the first draft:
 
 10. **Card chip.** Until a person reviews it, a first-pass critical item's card says "Flagged by automated checks", not "Critical findings". The detail page keeps the full report.
 11. **Coverage grows in stages.** Now: flagged items plus a weekly sample. Later: nearly every item on a regular cadence. Model spend scales with the number of flagged items, never with the number of items. The cheap levers are: rules engines cost only CPU, results are cached per (digest, engine version), exact copies share a digest and are scanned once, and the model sees flagged files only.
-12. **Upstream removals block.** An item the MCP registry marks `deleted`, or that an advisory database lists as malware, is blocked without a person's decision, with the source as the reason. `admin unblock` reverses it.
+12. **Upstream removals block.** An item that an advisory database lists as malware is blocked without a person's decision, with the source as the reason. `admin unblock` reverses it. An item the MCP registry marks `deleted` is unlisted, not blocked.
+    - Changed 2026-12-15: the decision first blocked `deleted` entries too. The registry then held 2,683 deleted entries; 2,513 gave a reason, and nearly all were renames, retirements or packages that no longer exist. Blocking them would have put about 2,700 renamed servers on the public security notice page. Advisory-listed malware still blocks, and a package npm or PyPI removed for malware reaches OSV.
 13. **Daily model-spend cap.** Set from the benchmark's measured cost per item, before the model pass is turned on.
 14. **Engine choice.** The benchmark picks SkillSpector, Cisco skill-scanner or both. Cisco reads skills only, so plugins need a wrapper.
 
@@ -72,7 +73,7 @@ Display
 - [ ] SR-19: WHEN an item's first-pass scan is `critical` AND it has no review decision THE SYSTEM SHALL show the chip "Flagged by automated checks" on its card. A decision of `ok` or a label replaces the chip.
 
 Upstream
-- [ ] SR-20: WHEN the MCP registry marks a listed entry `deleted`, or an advisory database lists the item's package as malware, THE SYSTEM SHALL run `admin block` for it with the source and date as the reason.
+- [ ] SR-20: WHEN an advisory database (OSV) lists the item's npm or PyPI package as malware THE SYSTEM SHALL block the item with the advisory id as the reason. WHEN the MCP registry marks a stored entry `deleted` THE SYSTEM SHALL unlist it as missing and SHALL not block it.
 
 Coverage (later stage)
 - [ ] SR-21: WHEN the rules tier is widened THE SYSTEM SHALL run a rules engine once per (digest, engine version) over every listed version, scanning identical digests once, and re-run it on a new digest or a new engine version.
@@ -130,8 +131,8 @@ Feature branch, conventional commits, PR with CI green. Never push to `main`.
 ## Open questions
 
 - Whether `MaliciousSkillBench`, which Cisco cites, is public is unchecked.
-- The registry's `status` carries no reason, so a `deleted` entry may be an author's removal and not malware. SR-20 follows John's call to block anyway; `admin unblock` is the remedy. The crawler ignores `status` today.
-- Which advisory database and which package ecosystems SR-20 checks is a design choice (OSV is the candidate).
+- Resolved 2026-12-15: the registry gives an optional `statusMessage`, and most `deleted` entries are renames (see decision 12). The crawler reads `status` and unlists deleted entries.
+- Resolved 2026-12-15: SR-20 checks OSV `MAL-` advisories for npm and PyPI packages, at the version the registry entry names. An entry is checked when the crawl reads it: changed entries each run, every entry on the weekly full walk.
 
 ## Dependencies
 

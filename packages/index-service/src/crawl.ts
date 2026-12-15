@@ -11,7 +11,7 @@ import { itemId, planItem, type PlannedItem } from "./crawl/items.js";
 import { pluginInstall } from "./install.js";
 import { pickCover } from "./crawl/cover.js";
 import { publishCover, sweepCovers, type ImageStore } from "./covers.js";
-import { crawlMcp } from "./crawl/mcp.js";
+import { crawlMcp, type McpReport } from "./crawl/mcp.js";
 import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus, unlistRepo } from "./crawl/ops.js";
 import { JUDGED_KEY, verdict, type BarReason } from "./crawl/bar.js";
 import { packFiles } from "./crawl/pack.js";
@@ -109,6 +109,8 @@ export interface CrawlReport {
   markCopiesMs?: number;
   skipped: Record<string, number>;
   quality?: QualityReport;
+  /** The MCP Registry step, when it ran. */
+  mcp?: McpReport;
   githubCalls: number;
   stoppedEarly?: StopReason;
   durationMs: number;
@@ -954,6 +956,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
       judged: crawler.judged,
       unlisted: (reason) => crawler.unlisted(reason),
     });
+    report.mcp = mcp.mcp;
     if (mcp.stoppedByDeadline) stopped = "deadline";
   } else if (stopped === undefined) stopped = "deadline";
   const copiesStarted = deps.now().getTime();

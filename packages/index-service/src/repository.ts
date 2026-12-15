@@ -56,6 +56,11 @@ export interface IndexRepository {
   /** Removes a finished job from the queue. A job that is not queued is ignored. */
   completeScan(itemId: string, digest: string): Promise<void>;
   block(entry: BlockEntry): Promise<void>;
+  /**
+   * Adds the entry unless one exists for (itemId, digest-or-none); never changes one. Returns true
+   * when added. The crawler's only blocklist write (upstream removals, SR-20).
+   */
+  addBlock(entry: BlockEntry): Promise<boolean>;
   /** Removes the entry for (itemId, digest-or-none). Returns false when there was none. */
   unblock(itemId: string, digest?: string): Promise<boolean>;
   blocklist(): Promise<BlockEntry[]>;
