@@ -171,9 +171,20 @@ class RefreshingGitHub extends FakeGitHub {
 
 const pendingNames = async () => (await repo.pendingCandidates(CRAWL_RULES, 1000, new Date(clock + 30 * 86_400_000).toISOString(), 0)).map((c) => c.name);
 
-function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>): typeof fetch {
-  return (async (input: string | URL | Request) => {
+/**
+ * A fake MCP Registry (and OSV, for the advisory check). `malware` maps "npm/<name>" or
+ * "pypi/<name>" to the MAL ids OSV reports; `urls` records every registry URL asked for.
+ */
+function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>, opts: { malware?: Record<string, string[]>; osvDown?: boolean; urls?: string[] } = {}): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
+    if (url.hostname === "api.osv.dev") {
+      if (opts.osvDown) return new Response("down", { status: 503 });
+      const { queries } = JSON.parse(String(init?.body)) as { queries: Array<{ package: { name: string; ecosystem: string } }> };
+      const results = queries.map((q) => ({ vulns: (opts.malware?.[`${q.package.ecosystem.toLowerCase()}/${q.package.name}`] ?? []).map((id) => ({ id })) }));
+      return new Response(JSON.stringify({ results }), { headers: { "content-type": "application/json" } });
+    }
+    opts.urls?.push(url.toString());
     const cursor = url.searchParams.get("cursor");
     const index = cursor ? Number(cursor) : 0;
     const page = pages[index] ?? { servers: [] };
@@ -2087,6 +2098,10 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ description: "io.github.a/one server", kind: "mcp-server", sources: ["mcp-registry"] });
       expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.github.a/one"], ["new-item", "mcp:io.github.a/two"]]);
 
+      // Only a full walk marks entries missing, and the next is due a week later.
+      await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }]) }));
+      expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "active" });
+      clock += 7 * 86_400_000;
       await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }]) }));
       expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "missing" });
       expect((await events()).map((e) => e.type)).toEqual(["new-item", "new-item", "missing"]);
@@ -2097,9 +2112,122 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(await events()).toHaveLength(3);
     });
 
+    const deleted = (name: string, message?: string) => ({
+      ...server(name),
+      _meta: { "io.modelcontextprotocol.registry/official": { status: "deleted", statusChangedAt: "2026-12-10T00:00:00Z", ...(message ? { statusMessage: message } : {}) } },
+    });
+    const withPackage = (name: string, pkg: string, version = "1.0.0") => mcpServer(name, `${name} server`, { packages: [{ registryType: "npm", identifier: pkg, version, environmentVariables: [] }] });
+
+    it("WALK: a full walk resumes from its cursor in the next run and reads to the end", async () => {
+      const pages = [0, 1, 2].map((i) => ({ servers: [server(`io.github.a/p${i}`)], ...(i < 2 ? { next: String(i + 1) } : {}) }));
+      for (let i = 0; i < 3; i++) await checkedRepo(`a/p${i}`, 10);
+      // Each stored entry moves the clock 600 s of a 1,000 s run: the run ends after page two.
+      const ticking = new Proxy(crawlRepo, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop === "upsertItem") return async (item: unknown) => { const out = await (value as Function).call(target, item); clock += 600_000; return out; };
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const urls: string[] = [];
+      const first = await crawl(deps(new FakeGitHub({}), { repo: ticking, fetch: mcpFetch(pages, { urls }), deadlineMs: 1_000_000 }));
+      expect(first.mcp).toEqual({ entries: 2, fullDone: false });
+      expect(await repo.getItem("mcp:io.github.a/p2")).toBeNull();
+      urls.length = 0;
+      const second = await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch(pages, { urls }) }));
+      expect(await repo.getItem("mcp:io.github.a/p2")).toMatchObject({ status: "active" });
+      expect(second.mcp?.fullDone).toBe(true);
+      // The first run finished page two and stopped: the second reads what changed, then resumes the full walk at page three.
+      expect(urls.some((u) => u.includes("updated_since="))).toBe(true);
+      expect(urls.filter((u) => u.includes("include_deleted=true")).map((u) => new URL(u).searchParams.get("cursor"))).toEqual(["2"]);
+    });
+
+    it("WALK: between full walks, a run reads only entries changed since the last one", async () => {
+      const urls: string[] = [];
+      await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }], { urls }) }));
+      expect(urls).toHaveLength(1);
+      expect(new URL(urls[0]!).searchParams.get("include_deleted")).toBe("true");
+      const firstRun = clock;
+      clock += 6 * 3_600_000;
+      urls.length = 0;
+      await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }], { urls }) }));
+      expect(urls).toHaveLength(1);
+      // Ten minutes before the last run began, for clock skew.
+      expect(new URL(urls[0]!).searchParams.get("updated_since")).toBe(new Date(firstRun - 10 * 60_000).toISOString());
+    });
+
+    it("SR-20: an entry the registry deleted is unlisted as missing and not blocked", async () => {
+      await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one"), server("io.github.a/two")] }]) }));
+      await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one"), deleted("io.github.a/two", "Renamed to io.github.a/three"), deleted("io.github.a/never")] }]) }));
+      expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "missing" });
+      expect(await repo.getItem("mcp:io.github.a/never")).toBeNull();
+      expect(await repo.blocklist()).toEqual([]);
+    });
+
+    it("SR-20: an entry whose package OSV lists as malware is blocked once, with the advisory as the reason", async () => {
+      await checkedRepo("a/bad", 10);
+      const fetch = mcpFetch([{ servers: [withPackage("io.github.a/bad", "evil-pkg"), withPackage("io.github.a/one", "fine-pkg")] }], { malware: { "npm/evil-pkg": ["MAL-2026-1234"] } });
+      const report = await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(report.skipped["upstream:blocked"]).toBe(1);
+      expect(await repo.blocklist()).toEqual([{ itemId: "mcp:io.github.a/bad", reason: "Package evil-pkg 1.0.0 (npm) is listed as malware by OSV: MAL-2026-1234", at: new Date(clock).toISOString() }]);
+      expect((await events()).filter((e) => e.type === "blocked").map((e) => e.itemId)).toEqual(["mcp:io.github.a/bad"]);
+      // Unlisted for good and never announced; the clean one is listed.
+      expect(await repo.getItem("mcp:io.github.a/bad")).toMatchObject({ status: "delisted", delistReason: "malware" });
+      expect((await events()).filter((e) => e.type === "new-item").map((e) => e.itemId)).toEqual(["mcp:io.github.a/one"]);
+      // The next run finds it blocked already: no second entry or event.
+      clock += 3_600_000;
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect((await events()).filter((e) => e.type === "blocked")).toHaveLength(1);
+      expect((await repo.blocklist())[0]!.at).toBe(new Date(clock - 3_600_000).toISOString());
+      expect(await repo.getItem("mcp:io.github.a/bad")).toMatchObject({ status: "delisted", delistReason: "malware" });
+    });
+
+    it("SR-20: an OSV failure stops at that page, which the next run reads and checks again", async () => {
+      const pages = [{ servers: [withPackage("io.github.a/one", "evil-pkg")] }];
+      const report = await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch(pages, { malware: { "npm/evil-pkg": ["MAL-2026-1"] }, osvDown: true }) }));
+      expect(report.skipped["osv:error"]).toBeGreaterThanOrEqual(1);
+      expect(await repo.getItem("mcp:io.github.a/one")).toBeNull();
+      clock += 3_600_000;
+      await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch(pages, { malware: { "npm/evil-pkg": ["MAL-2026-1"] } }) }));
+      expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ status: "delisted", delistReason: "malware" });
+      expect(await repo.blocklist()).toHaveLength(1);
+    });
+
+    it("SR-20: a package with no version is not checked", async () => {
+      const fetch = mcpFetch([{ servers: [mcpServer("io.github.a/one", "x", { packages: [{ registryType: "npm", identifier: "evil-pkg", environmentVariables: [] }] })] }], { malware: { "npm/evil-pkg": ["MAL-2026-1"] } });
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await repo.blocklist()).toEqual([]);
+      expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ status: "active" });
+    });
+
+    it("WALK: an entry seen only in an earlier run of a full walk is not marked missing when it finishes", async () => {
+      for (const r of ["a/p0", "a/p1"]) await checkedRepo(r, 10);
+      const pages = [{ servers: [server("io.github.a/p0")], next: "1" }, { servers: [server("io.github.a/p1")] }];
+      // First run: one stored entry uses the whole run, so only page one is read.
+      const ticking = new Proxy(crawlRepo, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop === "upsertItem") return async (item: unknown) => { const out = await (value as Function).call(target, item); clock += 1_200_000; return out; };
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const first = await crawl(deps(new FakeGitHub({}), { repo: ticking, fetch: mcpFetch(pages), deadlineMs: 1_000_000 }));
+      expect(first.mcp?.fullDone).toBe(false);
+      // Second run: nothing changed, and the full walk resumes at page two and finishes.
+      const changedNone = mcpFetch([{ servers: [] }]);
+      const full = mcpFetch(pages);
+      const split = ((input: string | URL | Request, init?: RequestInit) =>
+        new URL(String(input)).searchParams.has("updated_since") ? changedNone(input, init) : full(input, init)) as typeof fetch;
+      const second = await crawl(deps(new FakeGitHub({}), { fetch: split }));
+      expect(second.mcp?.fullDone).toBe(true);
+      expect(await repo.getItem("mcp:io.github.a/p0")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("mcp:io.github.a/p1")).toMatchObject({ status: "active" });
+    });
+
     it("does not mark missing when a page skipped entries or the walk failed", async () => {
       const gh = new FakeGitHub({});
       await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one"), server("io.github.a/two")] }]) }));
+      clock += 7 * 86_400_000;
       await crawl(deps(gh, { fetch: mcpFetch([{ servers: [server("io.github.a/one"), { server: { name: 5 } }] }]) }));
       expect(await repo.getItem("mcp:io.github.a/two")).toMatchObject({ status: "active" });
 
