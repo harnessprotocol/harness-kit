@@ -9,6 +9,7 @@
     "build": "tsup",
     "migrate": "tsx src/bin/migrate.ts",
     "crawl": "tsx src/bin/crawl.ts",
+    "benchmark": "tsx src/bin/benchmark.ts",
     "scan": "tsx src/bin/scan.ts",
     "sign": "tsx src/bin/sign.ts",
     "serve": "tsx src/bin/server.ts",
