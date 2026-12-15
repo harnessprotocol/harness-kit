@@ -7,7 +7,7 @@ import { detectOpencodeShape, opencodeDialectFor, parseOpencodeDocument } from "
 import { stableSerialize } from "../portability/resource-model.js";
 import { compileOpenCodeConfigFile } from "../adapters/opencode/config-file.js";
 import { resolveProjectMcpStore } from "./mcp-servers.js";
-import { claudePermissionFields } from "./permissions.js";
+import { claudePermissionFields, CLAUDE_PERMISSION_FIELDS } from "./permissions.js";
 
 // Use the writer as a read-only planner so native dialects, comments and
 // unmodeled fields never have to be reconstructed by a second translator.
@@ -68,8 +68,8 @@ export async function checkNative(
         const text = await fs.readFile(full);
         try {
           const actual = JSON.parse(text)?.permissions;
-          status = Object.entries(fields).every(([key, value]) =>
-            stableSerialize(actual?.[key]) === stableSerialize(value)) ? "ok" : "drift";
+          status = CLAUDE_PERMISSION_FIELDS.every(key =>
+            stableSerialize(actual?.[key] ?? []) === stableSerialize(fields[key] ?? [])) ? "ok" : "drift";
         } catch { status = "drift"; }
       }
       entries.push({ kind: "permissions", name: "permissions", path, target, status });

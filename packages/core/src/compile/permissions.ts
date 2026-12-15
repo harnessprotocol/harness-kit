@@ -23,6 +23,10 @@ export async function compilePermissions(
 
   for (const target of targets) {
     if (target === "claude-code") {
+      if (!Object.keys(claudePermissionFields(perms)).length) {
+        warnings.push("claude-code: no supported permission fields to write. Configure these rules manually.");
+        continue;
+      }
       const result = await compileClaudeCodePermissions(perms, fs, cwd);
       files.push(result);
     } else {
@@ -63,7 +67,11 @@ async function compileClaudeCodePermissions(
   }
 
   const permissionsObj = claudePermissionFields(perms);
-  const output = { ...existing, permissions: { ...(isRecord(existing.permissions) ? existing.permissions : {}), ...permissionsObj } };
+  // The three modeled fields form one policy. A removed grant must not
+  // survive a narrower policy. Keep other native settings such as defaultMode.
+  const other = isRecord(existing.permissions) ? { ...existing.permissions } : {};
+  for (const field of CLAUDE_PERMISSION_FIELDS) delete other[field];
+  const output = { ...existing, permissions: { ...other, ...permissionsObj } };
   const content = JSON.stringify(output, null, 2) + "\n";
 
   const allowCount = perms.tools?.allow?.length ?? 0;
@@ -106,6 +114,8 @@ export function buildPermissionsText(perms: HarnessPermissions): string | null {
   return lines.join("\n");
 }
 
+export const CLAUDE_PERMISSION_FIELDS = ["allow", "deny", "additionalDirectories"] as const;
+
 export function claudePermissionFields(perms: HarnessPermissions): Record<string, unknown> {
   const permissionsObj: Record<string, unknown> = {};
 
@@ -118,8 +128,8 @@ export function claudePermissionFields(perms: HarnessPermissions): Record<string
   if (perms.paths) {
     // Claude Code's additionalDirectories grants full read+write access.
     // Only map writable paths; readonly paths would gain unintended write access.
-    const dirs = perms.paths.writable ?? [];
-    if (dirs.length > 0) {
+    const dirs = perms.paths.writable;
+    if (dirs) {
       permissionsObj.additionalDirectories = dirs;
     }
   }

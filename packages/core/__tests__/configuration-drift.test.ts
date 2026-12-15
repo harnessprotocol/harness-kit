@@ -41,3 +41,20 @@ it("distinguishes deliberate skips and unsupported settings from checked entries
   expect(report.hasDrift).toBe(false);
   expect(report.entries.map(e => e.status)).toEqual(["skipped", "unsupported", "unsupported"]);
 });
+
+it("detects and removes stale grants without dropping unrelated settings", async () => {
+  const path = "/project/.claude/settings.json";
+  const fs = new MockFsProvider({ [path]: JSON.stringify({ permissions: { defaultMode: "default" } }) });
+  const broad = yaml.replace("deny: [Example]", "allow: [Read], deny: [Example]") + "  paths: {writable: [sql/]}\n";
+  await compile(broad, ["claude-code"], fs, { force: true });
+  expect((await checkCompiled(config, ["claude-code"], fs)).hasDrift).toBe(true);
+  await compile(yaml, ["claude-code"], fs, { force: true });
+  expect(JSON.parse(await fs.readFile(path)).permissions).toEqual({ defaultMode: "default", deny: ["Example"] });
+  expect((await checkCompiled(config, ["claude-code"], fs)).hasDrift).toBe(false);
+});
+
+it("does not create empty settings for unsupported rules", async () => {
+  const fs = new MockFsProvider();
+  await compile(yaml.replace("deny:", "ask:"), ["claude-code"], fs, { force: true });
+  expect(await fs.exists("/project/.claude/settings.json")).toBe(false);
+});

@@ -163,6 +163,7 @@ export interface OwnershipFingerprint {
   slot: string;
   digest: ReleaseDigest;
   managed: boolean;
+  markerName?: string;
 }
 
 export interface PortabilityState {

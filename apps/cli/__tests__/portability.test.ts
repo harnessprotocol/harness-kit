@@ -95,6 +95,32 @@ describe.sequential("portability CLI workflows", () => {
     }
   }, 20000);
 
+  it("renames only the previously owned profile markers", async () => {
+    const dir = join(root, "rename");
+    await mkdir(dir);
+    process.chdir(dir);
+    for (const name of ["one", "two"]) {
+      await writeFile("harness.yaml", `version: "1"\nmetadata: {name: ${name}, description: Test}\ninstructions: {operational: Hello}\n`);
+      await applyCommand("harness.yaml", { target: "codex", yes: true });
+    }
+    const result = await readFile("AGENTS.md", "utf8");
+    expect(result).toContain("harness:two:");
+    expect(result).not.toContain("harness:one:");
+  });
+
+  it("blocks incomplete MCP removal from a shared file", async () => {
+    const dir = join(root, "remove");
+    await mkdir(dir);
+    process.chdir(dir);
+    const profile = 'version: "1"\nmetadata: {name: one, description: Test}\nmcp-servers:\n  docs: {transport: stdio, command: demo}\n';
+    await writeFile("harness.yaml", profile + "  other: {transport: stdio, command: other}\n");
+    await applyCommand("harness.yaml", { target: "claude-code", yes: true });
+    const before = await readFile(".mcp.json", "utf8");
+    await writeFile("harness.yaml", profile);
+    await expect(applyCommand("harness.yaml", { target: "claude-code", yes: true })).rejects.toThrow("shared settings");
+    expect(await readFile(".mcp.json", "utf8")).toBe(before);
+  });
+
   it("recognizes and upgrades an owned legacy marker without duplicating it", async () => {
     const dir = join(root, "upgrade");
     await mkdir(dir);
@@ -104,6 +130,7 @@ describe.sequential("portability CLI workflows", () => {
     const legacy = (await readFile("AGENTS.md", "utf8")).replaceAll("harness:audit:", "harness:resolved:");
     await writeFile("AGENTS.md", legacy);
     const state = JSON.parse(await readFile(".harness/state.json", "utf8"));
+    delete state.ownership[0].markerName;
     state.ownership[0].digest = "sha256:" + computeFileHash(legacy);
     await writeFile(".harness/state.json", JSON.stringify(state));
     const { projectProfile } = await buildReconciliationContext("harness.yaml", { target: "codex" });

@@ -9,7 +9,7 @@ import { findMarkerBlock } from "./markers.js";
 export async function normalizeAppliedMarkers(
   fs: FsProvider, path: string, text: string, name: string,
 ): Promise<string> {
-  if (name === "resolved" || !text.includes("<!-- BEGIN harness:resolved:")) return text;
+  if (!text.includes("<!-- BEGIN harness:")) return text;
   const statePath = fs.joinPath(fs.cwd(), ".harness/state.json");
   if (!(await fs.exists(statePath))) return text;
   const state = readPortabilityState(await fs.readFile(statePath));
@@ -18,10 +18,12 @@ export async function normalizeAppliedMarkers(
     fs.joinPath(fs.cwd(), entry.path) === path &&
     entry.digest === "sha256:" + computeFileHash(text));
   if (!owner) return text;
+  const previous = owner.markerName ?? "resolved";
+  if (previous === name || typeof previous !== "string") return text;
   const slots = owner.slot === "operational" ? ["operational", "constraints"] : [owner.slot];
   const lines = text.split("\n");
   for (const slot of slots) {
-    const legacy = findMarkerBlock(text, "resolved", slot);
+    const legacy = findMarkerBlock(text, previous, slot);
     if (!legacy || findMarkerBlock(text, name, slot)) continue;
     lines[legacy.startLine] = `<!-- BEGIN harness:${name}:${slot} -->`;
     lines[legacy.endLine] = `<!-- END harness:${name}:${slot} -->`;

@@ -278,6 +278,8 @@ async function planNativeFiles(
         slot: file.slot,
         digest: `sha256:${computeFileHash(file.content)}`,
         managed: true,
+        ...(["operational", "behavioral", "identity", "constraints"].includes(file.slot)
+          ? { markerName: profileName } : {}),
       });
     }
   }
@@ -335,6 +337,10 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
   const ownedInScope = context.state.ownership.filter((owned) =>
     selectedTargets.has(owned.target) &&
     (options.resourceKind !== "skill" || owned.slot === "skills"));
+  if (ownedInScope.some(owned => owned.slot === "mcp-servers" || owned.slot === "mcp-permissions")) {
+    const removed = plan.operations.find(op => op.direction === "delete-native" && op.base?.identity.kind === "mcp-server");
+    if (removed) throw new Error(`Review shared settings and remove MCP server '${removed.base!.alias}' there before applying. The file was preserved.`);
+  }
   for (const owned of ownedInScope) {
     if (plannedPaths.has(owned.path)) continue;
     const before = await readOptional(resolve(context.root, owned.path));
