@@ -1,0 +1,195 @@
+[
+  {
+    "id": "quickstart",
+    "error": null,
+    "document": {
+      "$schema": "https://harnessprotocol.io/schema/v1/harness.schema.json",
+      "version": "1",
+      "metadata": {
+        "name": "my-project",
+        "description": "Shared agent setup for this repository."
+      },
+      "mcp-servers": {
+        "filesystem": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-filesystem",
+            "."
+          ]
+        }
+      },
+      "permissions": {
+        "tools": {
+          "deny": [
+            "mcp__*__delete_*"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "envRef",
+    "error": "undeclared-env",
+    "document": {
+      "version": "1",
+      "metadata": {
+        "name": "my-project",
+        "description": "Shared agent setup for this repository."
+      },
+      "$schema": "https://harnessprotocol.io/schema/v1/harness.schema.json",
+      "mcp-servers": {
+        "filesystem": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-filesystem",
+            "${EXAMPLE_DIRECTORY}"
+          ]
+        }
+      },
+      "permissions": {
+        "tools": {
+          "deny": [
+            "mcp__*__delete_*"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "env",
+    "error": "duplicate-name",
+    "document": {
+      "version": "1",
+      "metadata": {
+        "name": "audit",
+        "description": "example"
+      },
+      "env": [
+        {
+          "name": "EXAMPLE",
+          "description": "example"
+        },
+        {
+          "name": "EXAMPLE",
+          "description": "example"
+        }
+      ]
+    }
+  },
+  {
+    "id": "plugins",
+    "error": "duplicate-name",
+    "document": {
+      "version": "1",
+      "metadata": {
+        "name": "audit",
+        "description": "example"
+      },
+      "plugins": [
+        {
+          "name": "sample",
+          "source": "example/sample"
+        },
+        {
+          "name": "sample",
+          "source": "example/second"
+        }
+      ]
+    }
+  },
+  {
+    "id": "skills",
+    "error": "duplicate-name",
+    "document": {
+      "version": "1",
+      "metadata": {
+        "name": "audit",
+        "description": "example"
+      },
+      "skills": [
+        {
+          "name": "sample",
+          "source": "example/sample"
+        },
+        {
+          "name": "sample",
+          "source": "example/second"
+        }
+      ]
+    }
+  },
+  {
+    "id": "fragment",
+    "error": null,
+    "document": {
+      "version": "1",
+      "kind": "fragment"
+    }
+  },
+  {
+    "id": "unknown-field",
+    "error": "schema",
+    "document": {
+      "version": "1",
+      "kind": "fragment",
+      "unknown": true
+    }
+  },
+  {
+    "id": "missing-header",
+    "error": "undeclared-env",
+    "document": {
+      "version": "1",
+      "kind": "fragment",
+      "mcp-servers": {
+        "demo": {
+          "transport": "http",
+          "url": "https://example.org",
+          "headers": {
+            "Authorization": "${EXAMPLE_AUTH}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "declared",
+    "error": null,
+    "document": {
+      "version": "1",
+      "metadata": {
+        "name": "my-project",
+        "description": "Shared agent setup for this repository."
+      },
+      "$schema": "https://harnessprotocol.io/schema/v1/harness.schema.json",
+      "mcp-servers": {
+        "filesystem": {
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-filesystem",
+            "${EXAMPLE_DIRECTORY}"
+          ]
+        }
+      },
+      "permissions": {
+        "tools": {
+          "deny": [
+            "mcp__*__delete_*"
+          ]
+        }
+      },
+      "env": [
+        {
+          "name": "EXAMPLE_DIRECTORY",
+          "description": "Project directory."
+        }
+      ]
+    }
+  }
+]

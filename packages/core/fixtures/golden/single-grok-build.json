@@ -5,7 +5,7 @@
   ],
   "harnessName": "my-harness",
   "warnings": [
-    "permissions.tools.deny is not machine-enforceable for target 'grok-build'.\n  Denied tools: mcp__postgres__drop_table\n  Instructions have been updated to describe the intended permissions,\n  but manual tool configuration is required."
+    "permissions.tools.deny is not machine-enforceable for target 'grok-build'.\n  Denied tools: mcp__postgres__drop_table\n  Manual tool configuration is required."
   ],
   "skippedPlugins": [
     "explain: skipped (no SKILL.md found — checked inline declaration, source dir, and legacy paths)",

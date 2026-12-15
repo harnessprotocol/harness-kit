@@ -155,6 +155,8 @@ function statusPhrase(surface: SurfaceId, status: CellStatus): string {
       return `absent on ${surface}`;
     case "not-applicable":
       return `not applicable on ${surface}`;
+    case "unmanaged":
+      return `unmanaged on ${surface}`;
     case "unknown":
       return `unknown on ${surface} (needs confirmation)`;
   }

@@ -1,3 +1,4 @@
+import { normalizeAppliedMarkers } from "./legacy-markers.js";
 import type { FsProvider } from "../fs-provider.js";
 import type {
   CompileSurfaceId,
@@ -250,6 +251,7 @@ export async function compileInstructions(
         } catch {
           existingContent = ""; // File doesn't exist yet — start empty
         }
+        existingContent = await normalizeAppliedMarkers(fs, fullPath, existingContent, harnessName);
       }
 
       const existing = findMarkerBlock(existingContent, harnessName, block.slot);

@@ -1,5 +1,6 @@
+import { inferredProfileName } from "./profile-name.js";
 import { access, readFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import {
   COMPILE_SURFACE_IDS,
   EMPTY_PORTABILITY_STATE,
@@ -12,6 +13,7 @@ import {
   capabilityForResource,
   computeFileHash,
   parseHarness,
+  parseNativeExtensionBlock,
   profileToResources,
   readPortabilityState,
   reconcileResources,
@@ -253,13 +255,32 @@ export async function retainManagedSourceOnlyResources(
 ): Promise<HarnessResource[]> {
   const result = [...current];
   const keyFor = (resource: HarnessResource) => `${resource.identity.kind}\0${resource.alias}`;
-  const indexByKey = new Map(result.map((resource, index) => [keyFor(resource), index]));
   const ownershipIntact = async (owned: PortabilityState["ownership"]): Promise<boolean> =>
     owned.length > 0 && (await Promise.all(owned.map(async (entry) => {
       const content = await readOptional(resolve(root, entry.path));
       return content !== null && `sha256:${computeFileHash(content)}` === entry.digest;
     }))).every(Boolean);
 
+  // Importers for some targets only see the native settings file, not the
+  // individual MCP entries. Do not re-import our own unchanged output as
+  // vendor configuration or mistake an absent observation for a deletion.
+  const managedConfig = state.ownership.filter(entry =>
+    entry.managed && ["mcp-servers", "mcp-permissions", "permissions"].includes(entry.slot));
+  const intactPaths = new Set<string>();
+  for (const entry of managedConfig) {
+    if (await ownershipIntact([entry])) intactPaths.add(entry.path);
+  }
+  for (let index = result.length - 1; index >= 0; index--) {
+    const resource = result[index];
+    if (resource.identity.kind !== "native-extension" ||
+        state.lastApplied.some(base => keyFor(base) === keyFor(resource))) continue;
+    const block = parseNativeExtensionBlock(resource.value);
+    if (!block.files?.length && !block.omitted?.length && block.settings?.length &&
+        block.settings.every(setting => intactPaths.has(setting.path))) {
+      result.splice(index, 1);
+    }
+  }
+  const indexByKey = new Map(result.map((resource, index) => [keyFor(resource), index]));
   for (const base of state.lastApplied) {
     const key = keyFor(base);
     const managedSkill = base.identity.kind === "skill"
@@ -301,7 +322,11 @@ export async function retainManagedSourceOnlyResources(
       continue;
     }
     const sourceOnly = targets.every((target) => capabilityForResource(target, base, "capture") !== "native");
-    if (sourceOnly || managedBytesIntact) {
+    // A codec can decline a particular server even on a target with an MCP
+    // store. An unapplied server has no file whose absence could be a deletion.
+    const managedMcp = base.identity.kind === "mcp-server" &&
+      !managedConfig.some(entry => entry.slot !== "permissions" && !intactPaths.has(entry.path));
+    if (sourceOnly || managedBytesIntact || managedMcp) {
       result.push(base);
       indexByKey.set(key, result.length - 1);
     }
@@ -373,12 +398,25 @@ export async function buildReconciliationContext(
   const { importProjectValidated } = await import("@harness-kit/core");
   const capture = await importProjectValidated({
     fs,
-    name: basename(root),
+    name: inferredProfileName(root),
     description: "Current native harness peer state captured for reconciliation.",
   });
+  // Native MCP references tell us the name, never the declaration's original
+  // description or sensitivity. Only import placeholders for newly seen names.
+  const declaredNames = new Set([...state.lastApplied, ...layerResult.resources]
+    .filter(resource => resource.identity.kind === "env")
+    .map(resource => resource.alias));
   const capturedCurrent = normalizeCapturedIdentity(
-    profileToResources({ scope: "project", config: capture.harnessConfig, source: "native-peer" }),
-    state.lastApplied,
+    profileToResources({ scope: "project", config: capture.harnessConfig, source: "native-peer" })
+      .filter(resource => resource.identity.kind !== "env" || !declaredNames.has(resource.alias)),
+    // On initial capture the same project value has a native-peer source.
+    // Reuse its profile identity only for identical, locally sourced values.
+    // A prior base always takes precedence so divergent edits still conflict.
+    [
+      ...layerResult.resources.filter(resource =>
+        resource.scope === "project" && resource.identity.source === `profile:${absoluteProjectPath}`),
+      ...state.lastApplied,
+    ],
   );
   const retainedCurrent = await retainManagedSourceOnlyResources(root, capturedCurrent, state, targets);
   const current = await captureModifiedManagedInstructions(root, retainedCurrent, state, targets);

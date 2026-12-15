@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import chalk from "chalk";
 import {
   parseHarness,
@@ -10,7 +10,7 @@ import {
 } from "@harness-kit/core";
 import { NodeFsProvider } from "@harness-kit/core/node";
 import type { CheckEntry, CheckResult, SurfaceId } from "@harness-kit/core";
-import { ALIAS_NAMES, legacyTargetHint } from "./portability-common.js";
+import { currentPlatform, ALIAS_NAMES, legacyTargetHint } from "./portability-common.js";
 
 interface CheckFlags {
   target?: string;
@@ -38,6 +38,10 @@ function statusColor(status: CheckEntry["status"]): string {
       return chalk.green("ok");
     case "drift":
       return chalk.yellow("drift") + chalk.dim("  (recompile needed)");
+    case "skipped":
+      return chalk.dim("skipped");
+    case "unsupported":
+      return chalk.dim("unsupported");
     case "missing":
       return chalk.red("missing");
   }
@@ -46,31 +50,15 @@ function statusColor(status: CheckEntry["status"]): string {
 function formatCheckResult(result: CheckResult): string {
   const lines: string[] = [];
 
-  const instructions = result.entries.filter((e) => e.kind === "instruction");
-  const skills = result.entries.filter((e) => e.kind === "skill");
-
-  if (instructions.length > 0) {
-    lines.push(chalk.bold("instructions:"));
-    for (const e of instructions) {
-      const name = e.name.padEnd(14);
-      const target = e.target.padEnd(14);
-      lines.push(`  ${name}${target}${statusColor(e.status)}`);
-    }
+  for (const [kind, label] of Object.entries({
+    instruction: "instructions", skill: "skills", "mcp-server": "MCP servers", permissions: "permissions",
+  })) {
+    const group = result.entries.filter(e => e.kind === kind);
+    if (!group.length) continue;
+    lines.push(chalk.bold(label + ":"));
+    for (const entry of group) lines.push("  " + entry.name.padEnd(18) + " " + entry.target.padEnd(18) + statusColor(entry.status));
   }
-
-  if (skills.length > 0) {
-    if (lines.length > 0) lines.push("");
-    lines.push(chalk.bold("skills:"));
-    for (const e of skills) {
-      const name = e.name.padEnd(14);
-      const target = e.target.padEnd(14);
-      lines.push(`  ${name}${target}${statusColor(e.status)}`);
-    }
-  }
-
-  if (result.entries.length === 0) {
-    lines.push(chalk.dim("Nothing to check — no skills or instructions configured."));
-  }
+  if (!lines.length) lines.push(chalk.dim("Nothing to check for these targets."));
 
   return lines.join("\n");
 }
@@ -80,7 +68,7 @@ export async function checkCommand(
   flags: CheckFlags,
 ): Promise<void> {
   const resolved = resolve(filePath ?? "harness.yaml");
-  const fs = new NodeFsProvider();
+  const fs = new NodeFsProvider(dirname(resolved));
 
   let yamlString: string;
   try {
@@ -119,7 +107,7 @@ export async function checkCommand(
   }
 
   const targets = flags.target ? parseTargets(flags.target) : ALL_TARGETS;
-  const result = await checkCompiled(config, targets, fs);
+  const result = await checkCompiled(config, targets, fs, currentPlatform());
 
   if (flags.json) {
     console.log(JSON.stringify({

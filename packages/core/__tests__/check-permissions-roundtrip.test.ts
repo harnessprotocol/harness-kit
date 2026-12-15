@@ -48,7 +48,10 @@ describe("compile then check with a permissions block", () => {
       await compile(YAML, [target as SurfaceId], fs, { force: true });
       const { config } = parseHarness(YAML);
       const result = await checkCompiled(config, [target as SurfaceId], fs);
-      expect(result.entries.filter((e) => e.status !== "ok")).toEqual([]);
+      expect(result.entries.filter((e) => e.status !== "unsupported").every(e => e.status === "ok")).toBe(true);
+      expect(result.entries.find(e => e.name === "operational")?.status).toBe("ok");
+      expect(result.entries.some(e => e.name === "paths.writable" && e.status === "unsupported"))
+        .toBe(target !== "claude-code");
       expect(result.hasDrift).toBe(false);
     });
   }

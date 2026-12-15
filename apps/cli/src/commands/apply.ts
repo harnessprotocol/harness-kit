@@ -10,6 +10,7 @@ import {
   parseNativeExtensionBlock,
   profileToResources,
   resourcesToProfile,
+  stableSerialize,
   writeLockFile,
   writePortabilityState,
 } from "@harness-kit/core";
@@ -71,6 +72,10 @@ function localEnvironmentWarnings(resources: HarnessResource[]): string[] {
     throw new Error(`required local environment variable(s) are not set: ${missing.join(", ")}; secret values remain outside Harness Kit`);
   }
   return warnings;
+}
+
+function stableOwnership(entries: OwnershipFingerprint[]): string {
+  return stableSerialize(entries.map(entry => stableSerialize(entry)).sort());
 }
 
 function key(resource: Pick<HarnessResource, "identity" | "alias">): string {
@@ -175,6 +180,7 @@ async function planNativeFiles(
   resources: HarnessResource[],
   adopt: boolean,
   priorOwnership: OwnershipFingerprint[],
+  profileName: string,
 ): Promise<{ changes: TransactionFileChange[]; ownership: OwnershipFingerprint[]; warnings: string[] }> {
   const fs = new NodeFsProvider(root);
   const byPath = new Map<string, { content: string; targets: Set<SurfaceId>; slot: string }>();
@@ -182,11 +188,16 @@ async function planNativeFiles(
 
   for (const target of targets) {
     const deployable = resources.filter((resource) => {
+      // The compiler validates declarations even when it emits no env file.
+      if (resource.identity.kind === "env") return true;
       const level = capabilityForResource(target, resource, "apply");
+      if (resource.identity.kind === "mcp-server" && level === "source-only") {
+        warnings.push(`${target}: skipped MCP server '${resource.alias}' (no managed project MCP file).`);
+      }
       return level === "native" || level === "translated";
     });
     const profile = resourcesToProfile(deployable, {
-      metadata: { name: "resolved", description: "Resolved layered harness profile." },
+      metadata: { name: profileName, description: "Resolved layered harness profile." },
       scope: "project",
     });
     const compileConfig = configWithResolvedLocalSources(profile, deployable);
@@ -316,6 +327,7 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     resources,
     Boolean(flags.adopt),
     context.state.ownership,
+    context.projectProfile.config.metadata?.name ?? "default",
   );
   native.warnings.push(...environmentWarnings);
   const plannedPaths = new Set(native.ownership.map((entry) => entry.path));
@@ -327,12 +339,26 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     if (plannedPaths.has(owned.path)) continue;
     const before = await readOptional(resolve(context.root, owned.path));
     if (before === null) continue;
+    // Some store writers return no changes for an identical entry. These
+    // files also hold user settings. Never unlink the entire shared file.
+    if (["mcp-servers", "mcp-permissions", "permissions"].includes(owned.slot)) {
+      const wanted = resources.some(resource =>
+        (owned.slot !== "permissions" && resource.identity.kind === "mcp-server") ||
+        (owned.slot !== "mcp-servers" && resource.identity.kind === "permissions"));
+      if (wanted && owned.digest === "sha256:" + computeFileHash(before)) {
+        native.ownership.push(owned);
+      } else {
+        throw new Error("Review shared settings in " + owned.path + " before removing managed entries. The file was preserved.");
+      }
+      continue;
+    }
     if (`sha256:${computeFileHash(before)}` !== owned.digest) {
       throw new Error(`refusing to remove user-modified managed file ${owned.path}`);
     }
     native.changes.push({ path: owned.path, before, after: null });
   }
 
+  const nativePaths = native.changes.map(change => change.path);
   const applyTimestamp = timestamp();
   const manifestPath = `.harness/backups/${applyTimestamp}/transaction.json`;
   const scopedPersistentResources = resources.filter((resource) => resource.scope !== "session");
@@ -411,23 +437,40 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     native.changes.push(change);
   }
 
+  // Unsupported resources must not turn a metadata-only transaction into a
+  // successful install or displace the previous rollback point.
+  const unchanged = !nativePaths.length && !capturedProjectResources && !options.additionalChanges?.length &&
+    context.state.lastKnownGood !== undefined &&
+    stableOwnership(context.state.ownership) === stableOwnership(ownership) &&
+    stableSerialize(context.state.lastApplied) === stableSerialize(persistentResources) &&
+    native.changes.every(change => change.path === ".harness/state.json" || change.before === change.after);
+  if (unchanged) native.changes.length = 0;
+  const noOutput = nativePaths.length === 0 && native.ownership.length === 0 &&
+    resources.length > 0 && resources.every(r => ["mcp-server", "permissions", "env"].includes(r.identity.kind)) &&
+    !capturedProjectResources && !options.additionalChanges?.length;
+  if (noOutput) {
+    native.changes.length = 0;
+    native.warnings.push("No native configuration can be written for the selected targets. Nothing changed.");
+  }
   const preview = {
+    nativePaths,
     ...summarizePlan(plan),
     files: native.changes.map((change) => ({
       path: change.path,
       action: change.after === null ? "remove" : change.before === null ? "create" : "update",
     })),
     warnings: native.warnings,
-    approvalRequired: !flags.yes,
+    approvalRequired: !unchanged && !noOutput && !flags.yes,
   };
   if (!options.quiet && flags.json) console.log(JSON.stringify(preview, null, 2));
   else if (!options.quiet) {
     console.log(`Apply preview: ${native.changes.length} file change(s) across ${context.targets.length} target(s).`);
     for (const change of preview.files) console.log(`  ${change.action.padEnd(7)} ${change.path}`);
     for (const warning of native.warnings) console.log(`  WARNING ${warning}`);
-    if (!flags.yes) console.log("Preview only. Re-run with --yes to apply transactionally.");
+    if (unchanged && !noOutput) console.log("Already in sync. Nothing changed.");
+    if (!flags.yes && !noOutput && !unchanged) console.log("Preview only. Re-run with --yes to apply transactionally.");
   }
-  if (!flags.yes) return { applied: false, files: native.changes.map((change) => change.path) };
+  if (!flags.yes || noOutput || unchanged) return { applied: false, files: native.changes.map((change) => change.path) };
 
   const fs = new NodeFsProvider(context.root);
   const result = await applyFileTransaction(native.changes, { fs, timestamp: applyTimestamp });

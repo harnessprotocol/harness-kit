@@ -52,15 +52,20 @@ function checkSummary(data) {
     return out;
   }
   const changes = data.changes ?? [];
-  const bad = changes.filter((c) => c.status !== "ok");
+  const skipped = changes.filter((c) => c.status === "skipped").length;
+  const unsupported = changes.filter((c) => c.status === "unsupported").length;
+  const checked = changes.filter((c) => c.status !== "unsupported" && c.status !== "skipped");
+  const bad = checked.filter((c) => c.status !== "ok");
   if (data.drifted) {
-    out.push(`Drift found: ${bad.length} of ${changes.length} compiled files are out of date or missing.`);
-    out.push("", "Run `harness compile` locally and commit the result.");
-  } else if (changes.length === 0) {
-    out.push("Nothing to check. No skills or instructions are configured.");
+    out.push(`Drift found: ${bad.length} of ${checked.length} checked entries are out of date or missing.`);
+    out.push("", "Preview the changes with `harness compile --dry-run --force` and review the affected files.");
+  } else if (checked.length === 0) {
+    out.push("Nothing to check for these targets.");
   } else {
-    out.push(`In sync: ${changes.length} of ${changes.length} compiled files match harness.yaml.`);
+    out.push(`In sync: ${checked.length} of ${checked.length} checked entries match harness.yaml.`);
   }
+  if (unsupported) out.push(`Unsupported on selected targets: ${unsupported}.`);
+  if (skipped) out.push(`Skipped by configuration: ${skipped}.`);
   if (changes.length > 0) {
     out.push("", table(["Kind", "Name", "Target", "Status"], changes.map((c) => [c.kind, c.name, c.target, c.status])));
   }

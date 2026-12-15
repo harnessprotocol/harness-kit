@@ -5,7 +5,7 @@ import type {
   HarnessPermissions,
   SurfaceId,
 } from "../types.js";
-import { readJsonOrDefault } from "../utils/read-json.js";
+import { isRecord } from "../utils/is-record.js";
 
 export async function compilePermissions(
   config: HarnessConfig,
@@ -34,7 +34,7 @@ export async function compilePermissions(
         const denyList = perms.tools?.deny;
         if (denyList && denyList.length > 0) {
           warnings.push(
-            `permissions.tools.deny is not machine-enforceable for target '${target}'.\n  Denied tools: ${denyList.join(", ")}\n  Instructions have been updated to describe the intended permissions,\n  but manual tool configuration is required.`,
+            `permissions.tools.deny is not machine-enforceable for target '${target}'.\n  Denied tools: ${denyList.join(", ")}\n  Manual tool configuration is required.`,
           );
         }
       }
@@ -51,28 +51,19 @@ async function compileClaudeCodePermissions(
 ): Promise<FileAction> {
   const settingsPath = fs.joinPath(cwd, ".claude/settings.json");
 
-  const { data: existing, existed } = await readJsonOrDefault<Record<string, unknown>>(
-    fs, settingsPath, {},
-  );
-
-  const permissionsObj: Record<string, unknown> = {};
-
-  if (perms.tools?.allow) {
-    permissionsObj.allow = perms.tools.allow;
+  const existed = await fs.exists(settingsPath);
+  let existing: unknown = {};
+  if (existed) {
+    const text = await fs.readFile(settingsPath);
+    try { existing = JSON.parse(text); }
+    catch { throw new Error("Cannot merge permissions into invalid .claude/settings.json"); }
   }
-  if (perms.tools?.deny) {
-    permissionsObj.deny = perms.tools.deny;
-  }
-  if (perms.paths) {
-    // Claude Code's additionalDirectories grants full read+write access.
-    // Only map writable paths; readonly paths would gain unintended write access.
-    const dirs = perms.paths.writable ?? [];
-    if (dirs.length > 0) {
-      permissionsObj.additionalDirectories = dirs;
-    }
+  if (!isRecord(existing) || (existing.permissions !== undefined && !isRecord(existing.permissions))) {
+    throw new Error("Expected an object for Claude Code settings and permissions.");
   }
 
-  const output = { ...existing, permissions: permissionsObj };
+  const permissionsObj = claudePermissionFields(perms);
+  const output = { ...existing, permissions: { ...(isRecord(existing.permissions) ? existing.permissions : {}), ...permissionsObj } };
   const content = JSON.stringify(output, null, 2) + "\n";
 
   const allowCount = perms.tools?.allow?.length ?? 0;
@@ -113,4 +104,25 @@ export function buildPermissionsText(perms: HarnessPermissions): string | null {
   lines.push("Please configure your tool's permission settings to match these constraints.");
 
   return lines.join("\n");
+}
+
+export function claudePermissionFields(perms: HarnessPermissions): Record<string, unknown> {
+  const permissionsObj: Record<string, unknown> = {};
+
+  if (perms.tools?.allow) {
+    permissionsObj.allow = perms.tools.allow;
+  }
+  if (perms.tools?.deny) {
+    permissionsObj.deny = perms.tools.deny;
+  }
+  if (perms.paths) {
+    // Claude Code's additionalDirectories grants full read+write access.
+    // Only map writable paths; readonly paths would gain unintended write access.
+    const dirs = perms.paths.writable ?? [];
+    if (dirs.length > 0) {
+      permissionsObj.additionalDirectories = dirs;
+    }
+  }
+
+  return permissionsObj;
 }

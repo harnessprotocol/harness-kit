@@ -1,3 +1,4 @@
+import { declareImportedVariables } from "../schema/semantics.js";
 import type { HarnessConfig, HarnessInstructions, HarnessPermissions, HarnessSkillRef, McpServer } from "../types.js";
 import type { HarnessScope } from "../portability/types.js";
 import { CURRENT_PROTOCOL_VERSION } from "../utils/protocol-version.js";
@@ -435,6 +436,7 @@ export function synthesize(
     ...(permissions ? { permissions } : {}),
   };
 
+  declareImportedVariables(config);
   const allConflicts = [...mcpConflicts, ...permConflicts, ...skillConflicts];
   if (allConflicts.length > 0) {
     (config as unknown as Record<string, unknown>)["x-harness-import"] = {

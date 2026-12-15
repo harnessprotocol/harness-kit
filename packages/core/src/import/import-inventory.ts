@@ -1,3 +1,4 @@
+import { declareImportedVariables } from "../schema/semantics.js";
 import { stringify as stringifyYaml } from "yaml";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessConfig, HarnessPermissions, McpServer } from "../types.js";
@@ -153,6 +154,7 @@ export async function importFromInventory(
     ...(permissions ? { permissions } : {}),
   };
 
+  declareImportedVariables(harnessConfig);
   return { inventory, harnessConfig, harnessYaml: stringifyYaml(harnessConfig, { lineWidth: 0 }) };
 }
 
@@ -171,8 +173,10 @@ export function withInventorySections(
   const { "mcp-servers": _scanServers, permissions: _scanPermissions, ...rest } = scan.harnessConfig;
   const harnessConfig: HarnessConfig = {
     ...rest,
+    ...(rest.env ? { env: [...rest.env] } : {}),
     ...(inventoryConfig["mcp-servers"] ? { "mcp-servers": inventoryConfig["mcp-servers"] } : {}),
     ...(inventoryConfig.permissions ? { permissions: inventoryConfig.permissions } : {}),
   };
+  declareImportedVariables(harnessConfig);
   return { ...scan, harnessConfig, harnessYaml: stringifyYaml(harnessConfig, { lineWidth: 0 }) };
 }
