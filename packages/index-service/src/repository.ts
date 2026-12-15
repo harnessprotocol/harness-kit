@@ -61,6 +61,8 @@ export interface IndexRepository {
    * when added. The crawler's only blocklist write (upstream removals, SR-20).
    */
   addBlock(entry: BlockEntry): Promise<boolean>;
+  /** Whether an entry blocks every version of the item (one with no digest). */
+  hasBlock(itemId: string): Promise<boolean>;
   /** Removes the entry for (itemId, digest-or-none). Returns false when there was none. */
   unblock(itemId: string, digest?: string): Promise<boolean>;
   blocklist(): Promise<BlockEntry[]>;

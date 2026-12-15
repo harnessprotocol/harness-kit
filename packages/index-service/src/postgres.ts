@@ -421,6 +421,11 @@ export class PostgresIndexRepository implements IndexRepository {
     );
   }
 
+  async hasBlock(itemId: string): Promise<boolean> {
+    const result = await this.db.query("SELECT item_id FROM blocklist WHERE item_id = $1 AND digest IS NULL", [itemId]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async addBlock(entry: BlockEntry): Promise<boolean> {
     const result = await this.db.query(
       `INSERT INTO blocklist (item_id, digest, reason, at) VALUES ($1, $2, $3, $4)

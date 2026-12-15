@@ -16,6 +16,8 @@ export const MCP_FULL_WALK_MS = 7 * 86_400_000;
 /** How far before the last incremental walk's start the next one reaches, for clock skew. */
 export const MCP_SINCE_OVERLAP_MS = 10 * 60_000;
 const IDS_KEY = "mcp:ids";
+/** The reason an entry whose package OSV lists as malware is unlisted with. Never revives. */
+export const MALWARE = "malware";
 const WALK_KEY = "mcp:walk";
 const FULL_SEEN_KEY = "mcp:full-seen";
 
@@ -61,6 +63,8 @@ function statusFor(existing: Item | null, reason: string | null | undefined, jud
 interface WalkState {
   /** updated_since for the next incremental walk: the start of the last one that finished. */
   nextSince?: string;
+  /** An incremental walk cut short, resumed next run with the same updated_since. */
+  inc?: { since: string; startedAt: string; cursor?: string };
   /** When the last full walk finished. */
   lastFullAt?: string;
   /** The full walk in progress, resumed by the next run. */
@@ -125,6 +129,8 @@ export async function crawlMcp(opts: {
       }
       const fresh = page.servers.filter((s) => !seen.has(s.id));
       const malware = await advisories(opts, fresh);
+      // An advisory check that failed stops here, so the page is read and checked again next run.
+      if (malware === null) return { done: false, ...(cursor ? { cursor } : {}), clean };
       for (const s of fresh) {
         // Stopping mid-page keeps the page's cursor: the next run reads it again, and storing an entry twice changes nothing.
         if (opts.deadlineHit()) {
@@ -151,10 +157,16 @@ export async function crawlMcp(opts: {
   const next: WalkState = { ...state };
   // 1. What changed since the last incremental walk. The first run has none to go from: the full walk it starts covers it.
   if (state.nextSince) {
-    const since = new Date(Date.parse(state.nextSince) - MCP_SINCE_OVERLAP_MS).toISOString();
-    const r = await walk({ updatedSince: since }, undefined);
-    // A walk cut short, or one the registry looped, leaves nextSince where it was, so nothing is skipped.
-    if (r.done && !r.looped) next.nextSince = at;
+    // A walk cut short resumes at its cursor with the same updated_since, so a large backlog still gets through.
+    const inc = state.inc ?? { since: new Date(Date.parse(state.nextSince) - MCP_SINCE_OVERLAP_MS).toISOString(), startedAt: at };
+    const r = await walk({ updatedSince: inc.since }, inc.cursor);
+    if (r.done) {
+      delete next.inc;
+      // One the registry looped leaves nextSince where it was, so nothing is skipped.
+      if (!r.looped) next.nextSince = inc.startedAt;
+    } else {
+      next.inc = { since: inc.since, startedAt: inc.startedAt, ...(r.cursor ? { cursor: r.cursor } : {}) };
+    }
   } else {
     next.nextSince = at;
   }
@@ -163,10 +175,14 @@ export async function crawlMcp(opts: {
   const due = !state.lastFullAt || Date.parse(at) - Date.parse(state.lastFullAt) >= MCP_FULL_WALK_MS;
   let ids: string[];
   let fullDone: boolean | undefined;
+  // A full walk older than two cycles (a cursor the registry keeps refusing) starts over.
+  const stale = state.full !== undefined && Date.parse(at) - Date.parse(state.full.startedAt) >= 2 * MCP_FULL_WALK_MS;
+  if (stale) opts.count("mcp:restart");
   if (state.full || due) {
-    const full = state.full ?? { startedAt: at, clean: true };
+    const resumed = state.full && !stale ? state.full : undefined;
+    const full = resumed ?? { startedAt: at, clean: true };
     // Every entry seen since the full walk started counts as present, whichever part saw it.
-    const present = new Set(state.full ? ((await readJson<string[]>(repo, FULL_SEEN_KEY)).value ?? []) : []);
+    const present = new Set(resumed ? ((await readJson<string[]>(repo, FULL_SEEN_KEY)).value ?? []) : []);
     const r = await walk({ includeDeleted: true }, full.cursor);
     for (const id of seen) present.add(id);
     const clean = full.clean && r.clean;
@@ -180,7 +196,7 @@ export async function crawlMcp(opts: {
       }
       delete next.full;
       next.lastFullAt = at;
-      await writeState(repo, FULL_SEEN_KEY, at, {});
+      // mcp:full-seen is left as it is: a new walk never reads it, and clearing it before mcp:walk is written could lose it.
     } else {
       next.full = { startedAt: full.startedAt, ...(r.cursor ? { cursor: r.cursor } : {}), clean };
       await writeState(repo, FULL_SEEN_KEY, at, { cursor: JSON.stringify([...present]) });
@@ -195,13 +211,16 @@ export async function crawlMcp(opts: {
   return { stoppedByDeadline, mcp: { entries: seen.size, ...(fullDone !== undefined ? { fullDone } : {}) } };
 }
 
-/** Malware advisories for a page's npm and PyPI packages, by item id. A failed check blocks nothing and is counted. */
-async function advisories(opts: Opts, servers: McpServerRecord[]): Promise<Map<string, string>> {
+/**
+ * Malware advisories for a page's npm and PyPI packages, by item id; null when OSV failed. Only a
+ * package at a named version is checked: an advisory on one hijacked release must not block the server for good.
+ */
+async function advisories(opts: Opts, servers: McpServerRecord[]): Promise<Map<string, string> | null> {
   const refs: Array<{ id: string; pkg: PackageRef }> = [];
   for (const s of servers) {
     if (s.status === "deleted" || !isValidItemId(s.id)) continue;
     const install = mcpInstall(s.remotes, s.packages);
-    for (const p of install?.packages ?? []) refs.push({ id: s.id, pkg: { registryType: p.registryType, identifier: p.identifier, ...(p.version ? { version: p.version } : {}) } });
+    for (const p of install?.packages ?? []) if (p.version) refs.push({ id: s.id, pkg: { registryType: p.registryType, identifier: p.identifier, ...(p.version ? { version: p.version } : {}) } });
   }
   const out = new Map<string, string>();
   if (refs.length === 0) return out;
@@ -210,7 +229,7 @@ async function advisories(opts: Opts, servers: McpServerRecord[]): Promise<Map<s
     hits = await malwareAdvisories(opts.fetch, refs.map((r) => r.pkg), opts.signal);
   } catch {
     opts.count("osv:error");
-    return out;
+    return null;
   }
   refs.forEach((r, i) => {
     const ids = hits[i] ?? [];
@@ -242,7 +261,8 @@ async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | unde
     const isNew = !existing || (await repo.getCrawlState(pendingKey))?.cursor === "1";
     if (!existing) await writeState(repo, pendingKey, at, { cursor: "1" });
     const install = mcpInstall(s.remotes, s.packages);
-    const status = statusFor(existing, await barReason(repo, s), opts.judged === true);
+    // Malware keeps the entry unlisted for good: MALWARE is not a reason that revives.
+    const status = malware !== undefined ? { status: "delisted" as const, delistReason: MALWARE } : statusFor(existing, await barReason(repo, s), opts.judged === true);
     const item: Item = {
       id: s.id,
       kind: "mcp-server",
@@ -265,10 +285,10 @@ async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | unde
       await repo.appendEvent({ at, type: "new-item", itemId: s.id });
       await writeState(repo, pendingKey, at, {});
     }
-    if (malware !== undefined && (await repo.addBlock({ itemId: s.id, reason: malware, at }))) {
-      // After the entry, not before: addBlock adds once, so an event written first would repeat every run.
+    if (malware !== undefined && !(await repo.hasBlock(s.id))) {
+      // Event first, as in delist(): a crash between the two repeats the event instead of losing it.
       await repo.appendEvent({ at, type: "blocked", itemId: s.id, reason: malware });
-      opts.count("upstream:blocked");
+      if (await repo.addBlock({ itemId: s.id, reason: malware, at })) opts.count("upstream:blocked");
     }
   } catch {
     opts.count("error:db");

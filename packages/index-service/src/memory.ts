@@ -374,6 +374,10 @@ export class MemoryIndexRepository implements IndexRepository {
     this.blocks.set(`${entry.itemId}\n${digest ?? ""}`, { ...rest, ...(digest !== undefined ? { digest } : {}) });
   }
 
+  async hasBlock(itemId: string): Promise<boolean> {
+    return this.blocks.has(`${itemId}\n`);
+  }
+
   async addBlock(entry: BlockEntry): Promise<boolean> {
     if (this.blocks.has(`${entry.itemId}\n${entry.digest ?? ""}`)) return false;
     await this.block(entry);
