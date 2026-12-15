@@ -6,6 +6,7 @@ import type { IndexRepository } from "../repository.js";
 import type { Item, ItemKind } from "../types.js";
 import { NOT_OFFERED } from "../sources/plugins.js";
 import { APP_SKILL, JUDGED_KEY, judgeReason, TEST_FOLDER, type BarReason, type RepoFacts } from "./bar.js";
+import { curatedRepo, mcpRule } from "./curation.js";
 import { clearEtag, delist, releaseCopies } from "./ops.js";
 import { writeState } from "./state.js";
 
@@ -26,7 +27,7 @@ export interface JudgeReport {
   mcpUnchecked: number;
 }
 
-type Slim = Pick<Item, "id" | "kind" | "path" | "repo" | "stars" | "firstSeen" | "lastActivity" | "install">;
+type Slim = Pick<Item, "id" | "kind" | "name" | "path" | "repo" | "stars" | "firstSeen" | "lastActivity" | "install">;
 
 const minIso = (a: string | undefined, b: string | undefined): string | undefined => (a === undefined ? b : b === undefined || a <= b ? a : b);
 const maxIso = (a: string | undefined, b: string | undefined): string | undefined => (a === undefined ? b : b === undefined || a >= b ? a : b);
@@ -55,7 +56,7 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     if (page.length === 0) break;
     after = page.at(-1)!.id;
     for (const i of page) {
-      const slim: Slim = { id: i.id, kind: i.kind, firstSeen: i.firstSeen, ...(i.path !== undefined ? { path: i.path } : {}), ...(i.repo !== undefined ? { repo: i.repo } : {}), ...(i.stars !== undefined ? { stars: i.stars } : {}), ...(i.lastActivity !== undefined ? { lastActivity: i.lastActivity } : {}), ...(i.install !== undefined ? { install: i.install } : {}) };
+      const slim: Slim = { id: i.id, kind: i.kind, name: i.name, firstSeen: i.firstSeen, ...(i.path !== undefined ? { path: i.path } : {}), ...(i.repo !== undefined ? { repo: i.repo } : {}), ...(i.stars !== undefined ? { stars: i.stars } : {}), ...(i.lastActivity !== undefined ? { lastActivity: i.lastActivity } : {}), ...(i.install !== undefined ? { install: i.install } : {}) };
       report.items++;
       if (i.id.startsWith("gh:") && i.repo !== undefined) {
         const key = i.repo.toLowerCase();
@@ -71,7 +72,8 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     const name = items[0]!.repo!;
     const c = await repo.getCandidate(name);
     // What the check last saw; for a repo it has not seen, what the last walk stored on the items.
-    let facts: RepoFacts = { archived: c?.archived === true, firstSeen: c?.firstSeen };
+    const curated = curatedRepo(name);
+    let facts: RepoFacts = { archived: c?.archived === true, firstSeen: c?.firstSeen, ...(curated ? { curated } : {}) };
     for (const i of items) facts = { ...facts, firstSeen: minIso(facts.firstSeen, i.firstSeen) };
     // A check from before migration 018 stored stars but no push time: the items' last push stands in.
     let itemPush: string | undefined;
@@ -93,6 +95,14 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     }
   }
   for (const i of mcp) {
+    // A person's rule first (src/crawl/curation.ts): a vendor's own server stays, an entry a rule hides goes.
+    // The registry name is the id after "mcp:"; the stored name may be clamped.
+    const rule = mcpRule({ name: i.id.slice("mcp:".length), ...(i.repo !== undefined ? { repo: i.repo } : {}), installable: i.install !== undefined });
+    if (rule === "show") continue;
+    if (rule !== undefined) {
+      verdicts.push({ id: i.id, kind: i.kind, reason: rule });
+      continue;
+    }
     // No repo, nothing to judge it by: it stays listed (IQ-9).
     if (i.repo === undefined) continue;
     const c = await repo.getCandidate(i.repo);

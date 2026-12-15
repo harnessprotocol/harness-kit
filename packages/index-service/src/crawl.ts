@@ -14,6 +14,7 @@ import { publishCover, sweepCovers, type ImageStore } from "./covers.js";
 import { crawlMcp } from "./crawl/mcp.js";
 import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus, unlistRepo } from "./crawl/ops.js";
 import { JUDGED_KEY, verdict, type BarReason } from "./crawl/bar.js";
+import { curatedRepo } from "./crawl/curation.js";
 import { packFiles } from "./crawl/pack.js";
 import { overCap, rootRange, sliceQuery, splitSlice, SWEEP_CYCLE_MS, SWEEP_QUERIES, SWEEP_TOPICS, sweepKey, type SweepQuery } from "./crawl/sweep.js";
 import { MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
@@ -482,7 +483,8 @@ class Crawler {
     const meta = await this.deps.github.repoMeta(name);
     const topical = isTopical(meta.topics ?? []);
     // The bar is judged on the repo's own stars, a fork's included (IQ-5), before any content is fetched (IQ-3).
-    const watch = verdict({ stars: meta.stars, pushedAt: meta.pushedAt, archived: meta.archived === true, firstSeen }, listed, this.judged, this.deps.now());
+    const curated = curatedRepo(name);
+    const watch = verdict({ stars: meta.stars, pushedAt: meta.pushedAt, archived: meta.archived === true, firstSeen, ...(curated ? { curated } : {}) }, listed, this.judged, this.deps.now());
     if (watch !== null) return { ok: "watch", reason: watch, meta, topical };
     let tgz: Uint8Array;
     try {

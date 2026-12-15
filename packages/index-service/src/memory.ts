@@ -2,6 +2,7 @@ import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
 import { verdict } from "./crawl/bar.js";
+import { curatedRepo } from "./crawl/curation.js";
 import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
@@ -428,7 +429,8 @@ export class MemoryIndexRepository implements IndexRepository {
     let watched = 0;
     for (const c of this.candidates.values()) {
       if (c.stars !== undefined) {
-        const facts = { stars: c.stars, firstSeen: c.discoveredAt, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}), archived: c.archived === true };
+        const curated = curatedRepo(c.name);
+        const facts = { stars: c.stars, firstSeen: c.discoveredAt, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}), archived: c.archived === true, ...(curated ? { curated } : {}) };
         const to = verdict(facts, isListed(c), judged, new Date(now), c.watch);
         const from = c.watch ?? null;
         if (to !== from) {

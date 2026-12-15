@@ -41,3 +41,13 @@ The judgement reads what the check stored; for a repo it has not seen, the stars
 1. Merge. The deploy swaps job images only; an operator runs `index-migrate` for migration 018 before the next crawl, which would otherwise fail on the new columns. Nothing is unlisted.
 2. After a crawl or two (MCP repos checked): `admin judge-index`, and John reads the counts.
 3. With John's approval: `admin judge-index --apply`. The next crawl's `markCopies` shows copies of unlisted items.
+
+## Curation (decided 2026-12-15)
+
+Person-chosen rules sit on top of the bar, in `src/crawl/curation.ts` and `curation-lists.ts`:
+
+- `OFFICIAL_REPOS` (6) are listed whatever their stars or pushes, unless archived.
+- `HIDDEN_REPOS` (86, each with the rule that hid it) are watched as `curated`, also before the one-time judgement. Taking a repo off the list lets the bar judge it again.
+- MCP entries: nothing to install, hidden (`no-install`); a test or demo name, hidden (`test-name`); a free-host or aggregator namespace with no repo, hidden (`free-host`); a known vendor's own namespace, listed whatever its repo's bar says.
+
+The lists came from a review of the 107 repos with the most items (24,380 items: 21 shown, 86 hidden) and of the MCP Registry by publisher. Still open: publishers with 20 or more entries (judge one by one), the other 1,485 repos (a rule once the big repos settle), and the vendor, third-party-host and not-from-the-brand labels.

@@ -136,7 +136,7 @@ export interface CandidateInfo {
   listed: boolean;
 }
 
-export type BarReasonName = "below-bar" | "quiet" | "archived";
+export type BarReasonName = "below-bar" | "quiet" | "archived" | "curated";
 
 /** A repo whose watch reason the judge changed. */
 export interface WatchChange {

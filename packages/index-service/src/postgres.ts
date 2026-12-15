@@ -3,6 +3,7 @@ import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
 import { BAR } from "./crawl/bar.js";
+import { HIDDEN_KEYS, OFFICIAL_KEYS } from "./crawl/curation.js";
 import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
@@ -489,7 +490,7 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async judgeCandidates(now: string, judged: boolean): Promise<{ changes: WatchChange[]; watched: number }> {
-    // The same rules as verdict() in src/crawl/bar.ts; repository tests hold the two together.
+    // The same rules as verdict() in src/crawl/bar.ts, curation lists included; repository tests hold the two together.
     const result = await this.db.query<{ name: string; old: BarReasonName | null; new: BarReasonName | null; listed: boolean }>(
       `WITH v AS (
          SELECT key, name, watch AS old, archived,
@@ -500,17 +501,19 @@ export class PostgresIndexRepository implements IndexRepository {
          FROM candidates WHERE stars IS NOT NULL),
        j AS (
          SELECT key, name, old, listed,
-           CASE WHEN listed AND NOT $5 THEN NULL
+           CASE WHEN key = ANY($6::text[]) THEN 'curated'
+                WHEN key = ANY($7::text[]) THEN CASE WHEN archived THEN 'archived' END
+                WHEN listed AND NOT $5 THEN NULL
                 WHEN archived THEN 'archived'
                 WHEN meets THEN NULL
                 WHEN listed THEN CASE WHEN quiet THEN 'quiet' END
-                WHEN old IS NULL OR old = 'archived' THEN 'below-bar'
+                WHEN old IS NULL OR old IN ('archived', 'curated') THEN 'below-bar'
                 ELSE old END AS new
          FROM v)
        UPDATE candidates c SET watch = j.new FROM j
        WHERE c.key = j.key AND j.old IS DISTINCT FROM j.new
        RETURNING j.name, j.old, j.new, j.listed`,
-      [now, BAR.stars, BAR.youngDays, BAR.quietDays, judged],
+      [now, BAR.stars, BAR.youngDays, BAR.quietDays, judged, HIDDEN_KEYS, OFFICIAL_KEYS],
     );
     const watched = await this.db.query<{ n: string }>("SELECT count(*)::text AS n FROM candidates WHERE watch IS NOT NULL");
     return {

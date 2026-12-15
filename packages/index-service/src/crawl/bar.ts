@@ -1,4 +1,5 @@
 import type { BarReasonName } from "../types.js";
+import { MCP_REASONS } from "./curation.js";
 
 // The listing bar (specs/index-quality): which repos the crawl walks and lists, and which it only
 // watches. Every number of the bar lives here (IQ-14); the Postgres judge takes them as parameters.
@@ -21,11 +22,11 @@ export const BAR = {
  * and operator reasons are not here.
  */
 export type BarReason = BarReasonName;
-export const BAR_REASONS: readonly BarReason[] = ["below-bar", "quiet", "archived"];
+export const BAR_REASONS: readonly BarReason[] = ["below-bar", "quiet", "archived", "curated"];
 export const APP_SKILL = "app-skill";
 export const TEST_FOLDER = "test-folder";
 export const NO_REPO = "no-repo";
-export const QUALITY_REASONS: readonly string[] = [...BAR_REASONS, APP_SKILL, TEST_FOLDER, NO_REPO];
+export const QUALITY_REASONS: readonly string[] = [...BAR_REASONS, APP_SKILL, TEST_FOLDER, NO_REPO, ...MCP_REASONS];
 
 /**
  * Set by `admin judge-index --apply` once every existing item has been judged (IQ-12). Until then
@@ -40,6 +41,8 @@ export interface RepoFacts {
   archived?: boolean;
   /** When the index first saw the repo. */
   firstSeen?: string;
+  /** A person's decision (src/crawl/curation.ts): "show" lists it unless archived, "hide" never. */
+  curated?: "show" | "hide";
 }
 
 const within = (iso: string | undefined, days: number, now: Date): boolean =>
@@ -63,16 +66,21 @@ export function isQuiet(f: RepoFacts, now: Date): boolean {
  * false) nothing listed is unlisted at all. `previous` is the reason it is watched for now.
  */
 export function verdict(f: RepoFacts, listed: boolean, judged: boolean, now: Date, previous?: BarReason): BarReason | null {
+  // A person's decision holds before the one-time judgement too.
+  if (f.curated === "hide") return "curated";
+  if (f.curated === "show") return f.archived ? "archived" : null;
   if (listed && !judged) return null;
   if (f.archived) return "archived";
   if (meetsBar(f, now)) return null;
   if (listed) return isQuiet(f, now) ? "quiet" : null;
-  return previous === undefined || previous === "archived" ? "below-bar" : previous;
+  return previous === undefined || previous === "archived" || previous === "curated" ? "below-bar" : previous;
 }
 
 /** The one-time judgement (IQ-12) applies the listing bar itself: why an item listed under the old rules goes. */
 export function judgeReason(f: RepoFacts, now: Date): BarReason | null {
+  if (f.curated === "hide") return "curated";
   if (f.archived) return "archived";
+  if (f.curated === "show") return null;
   if (meetsBar(f, now)) return null;
   return isQuiet(f, now) ? "quiet" : "below-bar";
 }

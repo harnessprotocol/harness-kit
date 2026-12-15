@@ -3,6 +3,7 @@ import type { IndexRepository } from "../repository.js";
 import type { Item } from "../types.js";
 import { isValidItemId } from "../ids.js";
 import { mcpInstall } from "../install.js";
+import { mcpRule } from "./curation.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
 import { readJson, writeState } from "./state.js";
@@ -21,7 +22,11 @@ export interface McpRunResult {
  * measure, and vendors' hosted servers rarely name one (IQ-9). One with a repo is listed while
  * the repo meets the bar, judged by the crawl's batched check.
  */
-async function barReason(repo: IndexRepository, s: McpServerRecord): Promise<string | null | undefined> {
+async function barReason(repo: IndexRepository, s: McpServerRecord, installable: boolean): Promise<string | null | undefined> {
+  // A person's rule first (src/crawl/curation.ts): a vendor's own server is listed, an entry a rule hides is not.
+  const rule = mcpRule({ name: s.name, ...(s.repo ? { repo: s.repo } : {}), installable });
+  if (rule === "show") return null;
+  if (rule !== undefined) return rule;
   if (!s.repo) return null;
   const c = await repo.getCandidate(s.repo);
   if (!c?.checked) return undefined;
@@ -113,7 +118,7 @@ export async function crawlMcp(opts: {
       const isNew = !existing || (await repo.getCrawlState(pendingKey))?.cursor === "1";
       if (!existing) await writeState(repo, pendingKey, at, { cursor: "1" });
       const install = mcpInstall(s.remotes, s.packages);
-      const status = statusFor(existing, await barReason(repo, s), opts.judged === true);
+      const status = statusFor(existing, await barReason(repo, s, install !== undefined), opts.judged === true);
       const item: Item = {
         id: s.id,
         kind: "mcp-server",
