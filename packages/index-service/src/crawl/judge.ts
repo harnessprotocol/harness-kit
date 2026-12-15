@@ -97,7 +97,9 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
   for (const i of mcp) {
     // A person's rule first (src/crawl/curation.ts): a vendor's own server stays, an entry a rule hides goes.
     // The registry name is the id after "mcp:"; the stored name may be clamped.
-    const rule = mcpRule({ name: i.id.slice("mcp:".length), ...(i.repo !== undefined ? { repo: i.repo } : {}), installable: i.install !== undefined });
+    // Installable is assumed: a stored row has only what harness-kit can install, and rows stored before
+    // install data existed have none, so NO_INSTALL is left to the crawl, which reads the registry entry.
+    const rule = mcpRule({ name: i.id.slice("mcp:".length), ...(i.repo !== undefined ? { repo: i.repo } : {}), installable: true });
     if (rule === "show") continue;
     if (rule !== undefined) {
       verdicts.push({ id: i.id, kind: i.kind, reason: rule });

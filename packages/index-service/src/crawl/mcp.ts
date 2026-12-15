@@ -40,6 +40,14 @@ export interface McpReport {
  * measure, and vendors' hosted servers rarely name one (IQ-9). One with a repo is listed while
  * the repo meets the bar, judged by the crawl's batched check.
  */
+/**
+ * Whether the registry entry offers anything to install: a remote or a package of any kind. Not
+ * whether harness-kit can install it for you (templated URLs, cargo, OCI and mcpb packages are
+ * usable by hand), so the NO_INSTALL rule hides only entries that offer nothing.
+ */
+const offersInstall = (s: McpServerRecord): boolean =>
+  (Array.isArray(s.remotes) && s.remotes.length > 0) || (Array.isArray(s.packages) && s.packages.length > 0);
+
 async function barReason(repo: IndexRepository, s: McpServerRecord, installable: boolean): Promise<string | null | undefined> {
   // A person's rule first (src/crawl/curation.ts): a vendor's own server is listed, an entry a rule hides is not.
   const rule = mcpRule({ name: s.name, ...(s.repo ? { repo: s.repo } : {}), installable });
@@ -267,7 +275,7 @@ async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | unde
     if (!existing) await writeState(repo, pendingKey, at, { cursor: "1" });
     const install = mcpInstall(s.remotes, s.packages);
     // Malware keeps the entry unlisted for good: MALWARE is not a reason that revives.
-    const status = malware !== undefined ? { status: "delisted" as const, delistReason: MALWARE } : statusFor(existing, await barReason(repo, s, install !== undefined), opts.judged === true);
+    const status = malware !== undefined ? { status: "delisted" as const, delistReason: MALWARE } : statusFor(existing, await barReason(repo, s, offersInstall(s)), opts.judged === true);
     const item: Item = {
       id: s.id,
       kind: "mcp-server",

@@ -1651,6 +1651,9 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         {
           servers: [
             { server: { name: "io.x/empty", description: "e", remotes: [], packages: [] } },
+            // Usable by hand though harness-kit cannot install it: a templated URL and a cargo package.
+            { server: { name: "io.x/templated", description: "t", remotes: [{ type: "streamable-http", url: "https://{host}/mcp" }] } },
+            { server: { name: "io.x/cargo", description: "c", packages: [{ registryType: "cargo", identifier: "x", version: "1.0.0" }] } },
             { server: { name: "io.x/demo-server", description: "d" } },
             { server: { name: "dev.workers.someone/tool", description: "w" } },
             { server: { name: "com.stripe/mcp", description: "s", repository: { url: "https://github.com/weak/srv" } } },
@@ -1660,6 +1663,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       ]);
       await crawl(deps(new FakeGitHub({}), { fetch }));
       expect(await repo.getItem("mcp:io.x/empty")).toMatchObject({ status: "delisted", delistReason: "no-install" });
+      expect(await repo.getItem("mcp:io.x/templated")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("mcp:io.x/cargo")).toMatchObject({ status: "active" });
       expect(await repo.getItem("mcp:io.x/demo-server")).toMatchObject({ status: "delisted", delistReason: "test-name" });
       expect(await repo.getItem("mcp:dev.workers.someone/tool")).toMatchObject({ status: "delisted", delistReason: "free-host" });
       expect(await repo.getItem("mcp:com.stripe/mcp")).toMatchObject({ status: "active" });
@@ -1678,7 +1683,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       await checkedRepo("weak/srv", 0);
       await repo.upsertItem({ ...base, id: "mcp:com.stripe/mcp", name: "com.stripe/mcp", kind: "mcp-server", repo: "weak/srv", sources: ["mcp-registry"], install: remote });
       const report = await judgeIndex(repo, new Date(clock), false);
-      expect(report.unlisted).toEqual({ curated: { skill: 1 }, "test-name": { "mcp-server": 1 }, "no-install": { "mcp-server": 1 } });
+      // A stored row without install data is not judged uninstallable: only the crawl, reading the registry, decides that.
+      expect(report.unlisted).toEqual({ curated: { skill: 1 }, "test-name": { "mcp-server": 1 } });
     });
   });
 

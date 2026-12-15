@@ -5,7 +5,7 @@ import { HIDDEN_REPOS, OFFICIAL_REPOS } from "./curation-lists.js";
 
 /** A repo hidden by a person's decision. Revives like the bar's reasons when the decision is withdrawn. */
 export const CURATED = "curated";
-/** An MCP entry with no package or remote a visitor could install. */
+/** An MCP entry whose registry record lists no remote and no package of any kind. */
 export const NO_INSTALL = "no-install";
 /** An MCP entry published under a free hosting or aggregator domain, with no repo. */
 export const FREE_HOST = "free-host";
