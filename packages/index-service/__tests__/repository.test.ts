@@ -632,13 +632,18 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
       await repo.appendEvent({ at: "2026-12-01T00:00:00.000Z", type: "new-item", itemId: "gh:acme/crawled" });
       await repo.putCrawlState({ key: "k", updatedAt: "2026-12-01T00:00:00.000Z" });
       await repo.getFlags();
+      // Upstream malware blocks (migration 019): add once, read whether one exists; never change or remove.
+      expect(await repo.addBlock({ itemId: "mcp:io.x/bad", reason: "r", at: "2026-12-01T00:00:00.000Z" })).toBe(true);
+      expect(await repo.addBlock({ itemId: "mcp:io.x/bad", reason: "other", at: "2026-12-01T00:00:00.000Z" })).toBe(false);
+      expect(await repo.hasBlock("mcp:io.x/bad")).toBe(true);
     });
     for (const sql of [
       "SELECT * FROM scans",
       "SELECT archive_key FROM scan_queue",
       "SELECT * FROM signatures",
       "SELECT * FROM blocklist",
-      "INSERT INTO blocklist (item_id, reason, at) VALUES ('x', 'r', now())",
+      "UPDATE blocklist SET reason = 'x'",
+      "DELETE FROM blocklist",
       "INSERT INTO scans (item_id, digest, report, label) VALUES ('x', 'd', '{}', 'l')",
       "DELETE FROM items",
       "UPDATE versions SET files = 0",
