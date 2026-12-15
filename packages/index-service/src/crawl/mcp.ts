@@ -95,6 +95,11 @@ export async function crawlMcp(opts: {
   }
 
   for (const s of seen.values()) {
+    if (opts.deadlineHit()) {
+      // A stopped run leaves the rest for the next one and marks nothing missing.
+      stoppedByDeadline = true;
+      break;
+    }
     if (!isValidItemId(s.id)) {
       // An id the API and admin CLI cannot address is never stored.
       opts.count("unsupported-id");
@@ -140,7 +145,7 @@ export async function crawlMcp(opts: {
   const repos = [...seen.values()].flatMap((s) => (s.repo ? [s.repo] : []));
   if (repos.length > 0) await repo.addCandidates(repos, "mcp", at);
 
-  const finished = complete && clean;
+  const finished = complete && clean && !stoppedByDeadline;
   if (finished) {
     for (const id of prev) if (!seen.has(id)) await markMissing(repo, id, at);
   }
