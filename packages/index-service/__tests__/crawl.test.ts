@@ -1750,7 +1750,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(await repo.getItem("gh:o/arch/skills/pdf")).toMatchObject({ status: "delisted", delistReason: "archived" });
     });
 
-    it("IQ-9: keeps an MCP entry with no GitHub repo unlisted; one with a repo follows the bar", async () => {
+    it("IQ-9: lists an MCP entry with no GitHub repo; one with a repo follows the bar", async () => {
       await checkedRepo("good/srv", 10);
       await checkedRepo("weak/srv", 1, { pushedAt: OLD_PUSH });
       const fetch = mcpFetch([
@@ -1764,14 +1764,14 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         },
       ]);
       await crawl(deps(new FakeGitHub({}), { fetch }));
-      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "delisted", delistReason: "no-repo" });
+      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "active" });
       expect(await repo.getItem("mcp:io.github.good/srv")).toMatchObject({ status: "active" });
       expect(await repo.getItem("mcp:io.github.weak/srv")).toMatchObject({ status: "delisted", delistReason: "below-bar" });
       // A repo seen for the first time waits for its check, unlisted; it is now a watched candidate, never walked.
       expect(await repo.getItem("mcp:io.github.new/srv")).toMatchObject({ status: "delisted" });
       expect(await repo.getCandidate("new/srv")).toMatchObject({ source: "mcp" });
       expect((await repo.pendingCandidates(CRAWL_RULES, 100, iso(clock), 0)).map((c) => c.name)).not.toContain("new/srv");
-      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.github.good/srv"]]);
+      expect((await events()).map((e) => [e.type, e.itemId])).toEqual([["new-item", "mcp:io.x/norepo"], ["new-item", "mcp:io.github.good/srv"]]);
 
       // Its check finds it meets the bar: listed, with its new-item event.
       await checkedRepo("new/srv", 7);
@@ -1780,15 +1780,13 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect((await events()).map((e) => e.itemId)).toContain("mcp:io.github.new/srv");
     });
 
-    it("IQ-9: an MCP entry listed before the rules is unlisted only after the judgement", async () => {
+    it("IQ-9: an MCP entry stored unlisted for having no repo is listed again, and the judged index keeps it", async () => {
       const fetch = mcpFetch([{ servers: [{ server: { name: "io.x/norepo", description: "n" } }] }]);
-      await repo.upsertItem({ id: "mcp:io.x/norepo", kind: "mcp-server", name: "io.x/norepo", description: "n", sources: ["mcp-registry"], firstSeen: iso(clock), status: "active" });
-      await crawl(deps(new FakeGitHub({}), { fetch }));
-      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "active" });
+      await repo.upsertItem({ id: "mcp:io.x/norepo", kind: "mcp-server", name: "io.x/norepo", description: "n", sources: ["mcp-registry"], firstSeen: iso(clock), status: "delisted", delistReason: "no-repo" });
       await markJudged();
       const report = await crawl(deps(new FakeGitHub({}), { fetch }));
-      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "delisted", delistReason: "no-repo" });
-      expect(report.quality?.unlisted).toEqual({ "no-repo": 1 });
+      expect(await repo.getItem("mcp:io.x/norepo")).toMatchObject({ status: "active" });
+      expect(report.quality?.unlisted).toEqual({});
     });
 
     it("IQ-10, IQ-11: a listed repo below the bar stays listed until 180 days without a push, then is unlisted as quiet and listed again when it recovers", async () => {
@@ -1909,12 +1907,11 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
           archived: { skill: 1 },
           "app-skill": { skill: 2 },
           "test-folder": { skill: 1 },
-          "no-repo": { "mcp-server": 1 },
         },
         mcpUnchecked: 1,
       };
       const report = await judgeIndex(repo, new Date(now), false);
-      expect(report).toMatchObject({ ...expected, kept: 7, applied: false, repos: 10, reposWatched: 5 });
+      expect(report).toMatchObject({ ...expected, kept: 8, applied: false, repos: 10, reposWatched: 5 });
       expect(report.unlisted).toEqual(expected.unlisted);
       expect(dry).toContain("dry run, nothing changed");
       await expect(runAdmin(["judge-index", "--force"], repo)).rejects.toThrow("judge-index takes only --apply");
@@ -1948,15 +1945,15 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
         "mcp:io.github.ok/srv": "active",
         "mcp:io.github.weak/srv": "below-bar",
         "mcp:io.github.unseen/srv": "active",
-        "mcp:io.x/none": "no-repo",
+        "mcp:io.x/none": "active",
       });
-      expect((await events()).filter((e) => e.type === "delisted")).toHaveLength(10);
+      expect((await events()).filter((e) => e.type === "delisted")).toHaveLength(9);
       expect(await repo.getCandidate("quiet/repo")).toMatchObject({ watch: "quiet" });
       expect(await repo.getCandidate("arch/repo")).toMatchObject({ watch: "archived" });
       expect((await repo.getCrawlState("repo:quiet/repo"))?.etag).toBeUndefined();
       expect(await repo.getCrawlState(JUDGED_KEY)).not.toBeNull();
       // Nothing is deleted.
-      expect((await repo.countItemsByStatus()).delisted).toBe(10);
+      expect((await repo.countItemsByStatus()).delisted).toBe(9);
 
       // The crawl now keeps the watched repos unwalked.
       const pending = (await repo.pendingCandidates(CRAWL_RULES, 100, iso(now), 0)).map((c) => c.name);

@@ -23,10 +23,10 @@ A repo only an MCP registry entry names is a candidate with source `mcp`: checke
 3. `pendingCandidates` leaves watched and `mcp` repos out (IQ-3).
 4. A repo the check has not seen is judged by the walk from its metadata, before its archive is fetched.
 5. `findItemsInRepo` returns app skills and test-folder skills as `excluded` (IQ-6, IQ-7), counted as `skip:app-skill` and `skip:test-folder`. One listed before keeps its location, so it is not marked missing.
-6. The MCP registry: no repo is `no-repo`; a repo follows its candidate's `watch`; a repo not yet checked waits unlisted, and its `new-item` event comes when it is first listed (IQ-9).
+6. The MCP registry: an entry with no repo is listed; a repo follows its candidate's `watch`; a repo not yet checked waits unlisted, and its `new-item` event comes when it is first listed (IQ-9).
 7. `report.quality` gives repos listed, watched and promoted, and items unlisted by reason (IQ-13).
 
-Unlisting is a delisting with a reason and a `delisted` event. Bar reasons, `app-skill`, `test-folder` and `no-repo` revive when the item is found listable again; opt-out revives only when the marker is gone, as before; operator reasons and `repo-replaced` stand.
+Unlisting is a delisting with a reason and a `delisted` event. Bar reasons, `app-skill`, `test-folder` revive when the item is found listable again (as does `no-repo`, no longer given); opt-out revives only when the marker is gone, as before; operator reasons and `repo-replaced` stand.
 
 ## The one-time judgement
 

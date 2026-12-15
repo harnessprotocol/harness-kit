@@ -16,8 +16,9 @@ export const BAR = {
 
 /**
  * Why a repo's items are not listed. The bar's own reasons revive when the repo meets the bar
- * again (IQ-11); app-skill and test-folder when the walk finds the item listable again; no-repo
- * when an MCP entry gains a repo that meets the bar. Opt-out and operator reasons are not here.
+ * again (IQ-11); app-skill and test-folder when the walk finds the item listable again. no-repo is
+ * no longer given; it stays in QUALITY_REASONS so entries stored with it are listed again. Opt-out
+ * and operator reasons are not here.
  */
 export type BarReason = BarReasonName;
 export const BAR_REASONS: readonly BarReason[] = ["below-bar", "quiet", "archived"];
