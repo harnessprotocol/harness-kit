@@ -22,8 +22,8 @@ export default function SecurityNoticesPage() {
           <p>Items on this list are blocked. harness-kit will not install them. Each entry gives the date and the reason.</p>
           <p>
             Automated checks scan every item for known risky patterns. A card marked &ldquo;Flagged by automated checks&rdquo; has not been
-            reviewed yet, and a flag alone is not a finding of harm. A person reviews flagged items and blocks the harmful ones. An item the
-            MCP Registry removes, or that an advisory database lists as malware, is blocked without waiting for a review.
+            reviewed yet, and a flag alone is not a finding of harm. A person reviews flagged items and blocks the harmful ones. An MCP
+            server whose package an advisory database lists as malware is blocked without waiting for a review.
           </p>
           <p>Automated checks find known patterns. They do not certify an item.</p>
           <p>

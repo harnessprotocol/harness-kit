@@ -83,6 +83,7 @@ critical and no person has reviewed the item yet. A flag alone is not a finding 
 Each item's page lists every critical finding and warning, with a link to the file and
 line on GitHub. Automated checks find known patterns. They do not certify an item.
 
-Items a person blocks, and items the MCP Registry removes or an advisory database lists as
+Items a person blocks, and MCP servers whose package an advisory database lists as
 malware, appear on the [security notices](/marketplace/security) page with the date and
-reason. harness-kit will not install a blocked item.
+reason. harness-kit will not install a blocked item. A server the MCP Registry removes is
+taken off the marketplace, not blocked: most removals are renames.
