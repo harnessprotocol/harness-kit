@@ -7,7 +7,7 @@ Requirements-first: the behaviour is settled, the architecture follows the exist
 1. **Benchmark (SR-1, SR-3).** A command and a labelled set. No change to the index or the site. Its result decides which engine ships and what the caps are.
 2. **Engine runs and the review queue (SR-4 to SR-11, SR-14, SR-17, SR-18).** Runs and decisions are stored; nothing is public.
 3. **Public surface (SR-12, SR-13, SR-15, SR-16, SR-19).** The label, the security notice page and the detail-page wording. Each is a separate PR.
-4. **Upstream blocks (SR-20).** The crawler starts reading the registry's `status`; an advisory lookup runs per package.
+4. **Upstream blocks (SR-20).** The crawler reads the registry's `status` (deleted entries are unlisted) and asks OSV about each page's npm and PyPI packages in one batch; a `MAL-` advisory blocks the item. The crawler may add blocklist entries (migration 019), never change or remove one.
 5. **Wider coverage (SR-21, SR-22).** The rules tier runs on every listed version, oldest first, in parallel tasks. At the trial's median of 10 seconds, about 31,000 skills and plugins is about 86 CPU-hours once, then only new digests. Exact copies share a digest and cost one run. The model pass is unchanged.
 
 ## How it runs

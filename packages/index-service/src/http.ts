@@ -174,7 +174,9 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const version = digest === null ? null : await repo.getVersion(id, digest);
     const record = version ? await repo.getScan(id, version.digest) : null;
     const stored = version ? await repo.getSignature("version", `${id}|${version.digest}`, keyId) : null;
-    const blocked = version ? blockedIn(await repo.blocklist(), id, version.digest) : false;
+    const blocks = await repo.blocklist();
+    // An item with no versions (an MCP server) is blocked only by an entry for every version.
+    const blocked = version ? blockedIn(blocks, id, version.digest) : blocks.some((b) => b.itemId === id && b.digest === undefined);
     const { firstPartyOnly } = await repo.getFlags();
     const copies = await repo.copiesOf(id, firstPartyOnly ? FIRST_PARTY_PREFIX : undefined);
     const others = copies.filter((c) => c.id !== id);
@@ -189,7 +191,8 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
         aliases: others.slice(0, MAX_ALIASES).map((c) => ({ id: c.id, ...(c.repo !== undefined ? { repo: c.repo } : {}), ...(c.stars !== undefined ? { stars: c.stars } : {}) })),
         ...(others.length > MAX_ALIASES ? { aliasesTotal: others.length } : {}),
         blocked,
-        install: readInstall(item.install) ?? null,
+        // A blocked item gets no install command.
+        install: blocked ? null : (readInstall(item.install) ?? null),
         signed: stored !== null,
         latest: stored ? { record: stored.payload, signature: stored.signature, keyId: stored.keyId } : null,
         scan: version ? scanView(record) : null,

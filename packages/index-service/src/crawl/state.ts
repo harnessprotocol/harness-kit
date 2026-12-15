@@ -11,6 +11,8 @@ import type { IndexRepository } from "../repository.js";
  * - `digest:<digest>`: cursor = id of an item that held this tree when it was indexed (dedupe);
  *   a copy joins it only while that item is active and its current version is still this tree
  * - `mcp:ids`: cursor = JSON array of MCP item ids seen
+ * - `mcp:walk`: cursor = JSON WalkState (src/crawl/mcp.ts): next updated_since, last full walk, a full walk in progress
+ * - `mcp:full-seen`: cursor = JSON array of MCP item ids seen since the full walk in progress began
  * - `referrers:<owner/repo lowercased>`: cursor = JSON array of marketplace repos listing it
  * - `pending-new:<item id>`: cursor "1" between writing a new item and its new-item event
  */

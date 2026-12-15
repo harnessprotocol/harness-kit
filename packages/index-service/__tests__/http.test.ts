@@ -681,6 +681,17 @@ describe("events, blocklist, verify", () => {
     expect(await blockedOf({ digest: "c".repeat(64) })).toMatchObject({ detail: false, versions: { [D1]: false, [D2]: false } });
   });
 
+  it("an MCP server with no versions is blocked by an every-version entry, and loses its install command", async () => {
+    const repo = await seeded();
+    const id = "mcp:io.x/srv";
+    const install = { kind: "mcp" as const, remotes: [{ type: "streamable-http" as const, url: "https://mcp.x.io/mcp", headers: false }], packages: [] };
+    await repo.upsertItem(item(id, { kind: "mcp-server", name: "io.x/srv", install }));
+    const url = `/api/v1/items/${encodeURIComponent(id)}`;
+    expect((await (await start(repo))(url)).body).toMatchObject({ blocked: false, install: { kind: "mcp" } });
+    await repo.block({ itemId: id, reason: "malware", at: AT });
+    expect((await (await start(repo))(url)).body).toMatchObject({ blocked: true, install: null });
+  });
+
   it("verify matches an indexed digest for a listed item only", async () => {
     const repo = await seeded();
     await repo.upsertItem(item("gh:x/y/skills/gone", { name: "gone", status: "delisted" }));
