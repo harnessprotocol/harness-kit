@@ -7,7 +7,8 @@ import { applyCommand } from "../src/commands/apply.js";
 import { rollbackCommand } from "../src/commands/rollback.js";
 import { skillsPromoteCommand } from "../src/commands/skills.js";
 import { buildReconciliationContext, parseTargets } from "../src/commands/portability-common.js";
-import { digestValue, TARGETS } from "@harness-kit/core";
+import { NodeFsProvider } from "@harness-kit/core/node";
+import { checkCompiled, computeFileHash, digestValue, TARGETS } from "@harness-kit/core";
 import type { HarnessConfig } from "@harness-kit/core";
 import { syncOrganizationRollout } from "../src/commands/org-rollout.js";
 
@@ -41,8 +42,118 @@ describe.sequential("portability CLI workflows", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ["CLAUDE.md", "codex", "AGENTS.md"],
+    ["AGENTS.md", "claude-code", "CLAUDE.md"],
+  ])("transfers unchanged %s on first apply while preserving the source", async (source, target, destination) => {
+    const clean = join(root, "Transfer Example.2026");
+    await mkdir(clean);
+    process.chdir(clean);
+    await writeFile(source, "Keep commits small.\n");
+    await captureCommand({ yes: true });
+    await applyCommand("harness.yaml", { target, yes: true });
+    expect(await readFile(destination, "utf8")).toContain("Keep commits small.");
+    expect(await readFile(source, "utf8")).toBe("Keep commits small.\n");
+    await rollbackCommand({ yes: true });
+    await expect(readFile(destination, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("still blocks competing changes after the first capture", async () => {
+    await writeFile("CLAUDE.md", "First.");
+    await captureCommand({ yes: true });
+    await writeFile("CLAUDE.md", "Changed.");
+    await expect(applyCommand("harness.yaml", { target: "codex" })).rejects.toThrow("divergent-change");
+  });
+
   it("suggests copilot-vscode when the legacy copilot target is requested", () => {
     expect(() => parseTargets("copilot")).toThrow("did you mean copilot-vscode?");
+  });
+
+  it("keeps managed MCP and permission files on repeat apply for every target", async () => {
+    for (const { id } of TARGETS) {
+      const dir = join(root, "managed-" + id);
+      await mkdir(dir);
+      process.chdir(dir);
+      const profile = [
+        'version: "1"',
+        "metadata: {name: audit, description: Repeat apply}",
+        "instructions: {operational: Keep commits small.}",
+        "env: [{name: PROJECT_DIR, description: Local project root}]",
+        'mcp-servers: {docs: {transport: stdio, command: demo, args: ["${PROJECT_DIR}"]}}',
+        "permissions: {tools: {deny: [Example]}}",
+      ].join("\n");
+      await writeFile("harness.yaml", profile);
+      await applyCommand("harness.yaml", { target: id, yes: true });
+      const second = await applyCommand("harness.yaml", { target: id, yes: true });
+      expect(second.files, id).toEqual([]);
+      expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+      const context = await buildReconciliationContext("harness.yaml", { target: id });
+      const report = await checkCompiled(context.projectProfile.config, [id], new NodeFsProvider(dir));
+      expect(report.hasDrift, id).toBe(false);
+      expect(report.entries.some(e => e.kind === "mcp-server"), id).toBe(true);
+      await rollbackCommand({ yes: true });
+    }
+  }, 20000);
+
+  it("renames only the previously owned profile markers", async () => {
+    const dir = join(root, "rename");
+    await mkdir(dir);
+    process.chdir(dir);
+    for (const name of ["one", "two"]) {
+      await writeFile("harness.yaml", `version: "1"\nmetadata: {name: ${name}, description: Test}\ninstructions: {operational: Hello}\n`);
+      await applyCommand("harness.yaml", { target: "codex", yes: true });
+    }
+    const result = await readFile("AGENTS.md", "utf8");
+    expect(result).toContain("harness:two:");
+    expect(result).not.toContain("harness:one:");
+  });
+
+  it("blocks incomplete MCP removal from a shared file", async () => {
+    const dir = join(root, "remove");
+    await mkdir(dir);
+    process.chdir(dir);
+    const profile = 'version: "1"\nmetadata: {name: one, description: Test}\nmcp-servers:\n  docs: {transport: stdio, command: demo}\n';
+    await writeFile("harness.yaml", profile + "  other: {transport: stdio, command: other}\n");
+    await applyCommand("harness.yaml", { target: "claude-code", yes: true });
+    const before = await readFile(".mcp.json", "utf8");
+    await writeFile("harness.yaml", profile);
+    await expect(applyCommand("harness.yaml", { target: "claude-code", yes: true })).rejects.toThrow("shared settings");
+    expect(await readFile(".mcp.json", "utf8")).toBe(before);
+  });
+
+  it("recognizes and upgrades an owned legacy marker without duplicating it", async () => {
+    const dir = join(root, "upgrade");
+    await mkdir(dir);
+    process.chdir(dir);
+    await writeFile("harness.yaml", 'version: "1"\nmetadata: {name: audit, description: Upgrade}\ninstructions: {operational: Hello}\n');
+    await applyCommand("harness.yaml", { target: "codex", yes: true });
+    const legacy = (await readFile("AGENTS.md", "utf8")).replaceAll("harness:audit:", "harness:resolved:");
+    await writeFile("AGENTS.md", legacy);
+    const state = JSON.parse(await readFile(".harness/state.json", "utf8"));
+    delete state.ownership[0].markerName;
+    state.ownership[0].digest = "sha256:" + computeFileHash(legacy);
+    await writeFile(".harness/state.json", JSON.stringify(state));
+    const { projectProfile } = await buildReconciliationContext("harness.yaml", { target: "codex" });
+    expect((await checkCompiled(projectProfile.config, ["codex"], new NodeFsProvider(dir))).hasDrift).toBe(false);
+    expect(await readFile("AGENTS.md", "utf8")).toEqual(legacy);
+    await applyCommand("harness.yaml", { target: "codex", yes: true });
+    expect(await readFile("AGENTS.md", "utf8")).toEqual(legacy.replaceAll("harness:resolved:", "harness:audit:"));
+  });
+
+  it("exports v1 separately and previews native omissions", async () => {
+    await captureCommand({ yes: true });
+    const original = await readFile("harness.yaml", "utf8");
+    await captureCommand({ portable: true, json: true });
+    const preview = JSON.parse(vi.mocked(console.log).mock.calls.at(-1)![0]);
+    expect(preview.omitted).toContain("vendor.codex");
+    await expect(readFile("harness.portable.yaml")).rejects.toMatchObject({ code: "ENOENT" });
+    await captureCommand({ portable: true, yes: true });
+    const portable = await readFile("harness.portable.yaml", "utf8");
+    expect(portable).toContain('version: "1"');
+    expect(portable).toContain("schema/v1/harness.schema.json");
+    expect(portable).not.toMatch(/^(scope|vendor):/m);
+    expect(await readFile("harness.yaml", "utf8")).toBe(original);
+    await expect(captureCommand({ portable: true, output: "harness.yaml", yes: true, force: true })).rejects.toThrow("separate");
   });
 
   it("captures, applies, and restores a whole transaction", async () => {
@@ -77,6 +188,12 @@ describe.sequential("portability CLI workflows", () => {
     ].join("\n");
     await writeFile(join(project, "harness.yaml"), original);
 
+    await captureCommand({ portable: true, yes: true });
+    const exported = await readFile("harness.portable.yaml", "utf8");
+    expect(exported).toContain("source: acme/review");
+    expect(exported).toContain("require-integrity: true");
+    expect(exported).toContain("name: existing");
+    expect(exported).not.toContain(".claude/skills");
     await captureCommand({ scope: "project" });
     expect(await readFile(join(project, "harness.yaml"), "utf8")).toBe(original);
     await captureCommand({ scope: "project", yes: true, force: true });
@@ -155,7 +272,7 @@ describe.sequential("portability CLI workflows", () => {
     expect(context.plan.operations.find((operation) => operation.identity.kind === "instructions")?.direction).toBe("noop");
   });
 
-  it("round-trips normalized skills and instructions across all eight targets", async () => {
+  it("round-trips normalized skills and instructions across every compile target", async () => {
     for (const target of TARGETS) {
       const targetProject = join(root, `round-trip-${target.id}`);
       await mkdir(join(targetProject, "skill-source"), { recursive: true });
@@ -184,6 +301,9 @@ describe.sequential("portability CLI workflows", () => {
       expect(await readFile(join(targetProject, skillDir, "portable-review/SKILL.md"), "utf8")).toContain("# Portable review");
       const context = await buildReconciliationContext("harness.yaml", { target: target.id });
       expect(context.plan.conflicts, target.id).toEqual([]);
+      const checked = await checkCompiled(context.projectProfile.config, [target.id], new NodeFsProvider(targetProject));
+      expect(checked.entries.filter(entry => entry.status !== "ok"), target.id).toEqual([]);
+      expect(checked.entries.some(entry => entry.kind === "instruction")).toBe(true);
       const portableOperations = context.plan.operations
         .filter((operation) => ["skill", "instructions"].includes(operation.identity.kind));
       expect(

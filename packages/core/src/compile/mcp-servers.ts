@@ -216,7 +216,7 @@ export async function compileMcpServers(
         warnings.push(`${integration.label}: skipped MCP server '${name}': ${plan.reason}`);
         continue;
       }
-      if (existingNames.includes(name)) {
+      if (existingNames.includes(name) && plan.changes.some(change => change.after !== change.before)) {
         warnings.push(
           `${store.path} already defines server '${name}'. The reconciled harness definition will replace it.`,
         );

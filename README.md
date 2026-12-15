@@ -100,11 +100,11 @@ Qwen Code reads `QWEN.md` by default; set `context.fileName` to include `AGENTS.
 
 ### 🩺 Drift and CI
 
-**Find every deployed file that no longer matches `harness.yaml`, then fix it or fail the pull request.**
+**Check managed instructions, skill files, project MCP servers and supported native permission settings for drift.**
 
 - The Drift view shows a diff and a fix for each file.
 - **Fix all** previews every change before it writes.
-- `harness check` exits 1 on drift. The GitHub Action runs it on each pull request and writes the drifted files to the job summary.
+- `harness check` exits 1 on drift. The GitHub Action lists checked, skipped and unsupported entries separately. A clean check only covers the entries checked.
 
 <p align="center"><img src="docs/media/readme/drift.png" alt="The Drift view: AGENTS.md and CLAUDE.md each with a diff against harness.yaml and a Fix button (sample data)" width="100%"></p>
 
@@ -113,14 +113,17 @@ Qwen Code reads `QWEN.md` by default; set `context.fileName` to include `AGENTS.
 **Capture the config you already have and apply it to another tool or machine.**
 
 - `capture` reads your current native config into `harness.yaml`.
-- `apply` previews by default. Conflicts and unsupported pieces block the write until you choose.
+- `apply` previews by default. Resolve conflicting edits before writing. Review warnings for settings that need manual setup.
 - `rollback` restores the state before the last apply.
 
 <!-- TODO(media): add a short terminal clip of capture, apply and rollback. Not recorded yet. -->
 
 ```bash
 harness-kit capture --scope project
+harness-kit capture --scope project --yes
+harness-kit apply harness.yaml --target codex
 harness-kit apply harness.yaml --target codex --yes
+harness-kit check harness.yaml --target codex
 harness-kit rollback --yes
 ```
 
@@ -274,7 +277,9 @@ curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/in
 ## CLI
 
 ```bash
-harness-kit capture --scope project                 # read current config into harness.yaml
+harness-kit capture --scope project --yes           # write the Kit profile after preview
+harness-kit capture --portable                      # preview a v1 export and omitted vendor blocks
+harness-kit capture --portable --yes                # write harness.portable.yaml
 harness-kit reconcile harness.yaml --target all --json
 harness-kit apply harness.yaml --target codex --yes
 harness-kit rollback --yes
@@ -295,7 +300,7 @@ Organization rollout (`harness-kit auth login`, `harness-kit org rollout-sync`) 
 curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
 ```
 
-See [`harness.yaml.example`](harness.yaml.example) for the format. New captures use Harness Protocol v2; v1 profiles still parse, compile and reconcile.
+See [`harness.yaml.example`](harness.yaml.example) for the format. New captures use the extended Harness Kit 2.1 format. For other Protocol implementations, use `capture --portable`. It exports the existing project `harness.yaml` or captures native files when there is no profile. Review the omitted vendor blocks before writing. Both formats work in Kit.
 </details>
 
 ## Use in CI
@@ -347,7 +352,7 @@ See the [secrets management guide](website/content/docs/guides/secrets-managemen
 
 ## Roadmap
 
-- A hosted plugin index, so anyone can publish and find harness-kit plugins.
+- Extend the [marketplace](https://harnesskit.ai/marketplace) command to install plugins alongside signed skills.
 - More tools, plus hooks and subagents in the compiler.
 
 ## Contributing

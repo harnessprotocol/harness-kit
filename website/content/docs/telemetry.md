@@ -93,7 +93,7 @@ This is separate from the daily event above, and the opt-outs above do not chang
 
 - **harnesskit.ai** uses Cloudflare Web Analytics, which sets no cookies and does not track you across sites. It counts page views, referrers and countries.
 - **The marketplace index** (the API behind harnesskit.ai/marketplace and `harness-kit add`) keeps its request logs: the time, URL (including search text), user agent, referrer, status and your IP address. They are kept for 60 days. Each day they are rolled up into counts per day, action, item and search text, with no IP addresses, and the counts are kept.
-- `harness-kit add` tells the index it is the CLI by sending the user agent `harness-kit-cli`, so installs can be counted. It sends nothing else about you or your machine.
+- `harness-kit add` tells the index it is the CLI by sending the user agent `harness-kit-cli`, so the report can count version requests. These requests happen before confirmation. A visitor may cancel, a verification may fail, or one command may request several items. The report cannot confirm a completed installation.
 
 ## Where the code lives
 

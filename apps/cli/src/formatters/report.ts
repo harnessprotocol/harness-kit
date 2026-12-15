@@ -73,6 +73,8 @@ function formatTarget(target: SurfaceId): string {
       return chalk.magenta("grok-build");
     case "copilot-vscode":
       return chalk.green("copilot-vscode");
+    default:
+      return target;
   }
 }
 

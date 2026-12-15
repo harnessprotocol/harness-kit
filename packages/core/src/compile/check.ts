@@ -1,3 +1,6 @@
+import { normalizeAppliedMarkers } from "./legacy-markers.js";
+import { checkNative } from "./check-native.js";
+import { resolveExtends } from "./extends.js";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
 import type { FsProvider } from "../fs-provider.js";
@@ -46,7 +49,8 @@ export async function instructionDrift(
     return "missing";
   }
 
-  const deployed = extractMarkerContent(fileContent, harnessName, slot);
+  const normalized = await normalizeAppliedMarkers(fs, deployedPath, fileContent, harnessName);
+  const deployed = extractMarkerContent(normalized, harnessName, slot);
   if (deployed === null) return "missing";
   return deployed.trim() === expectedSlotContent.trim() ? "ok" : "drift";
 }
@@ -117,11 +121,11 @@ export async function directoriesEqual(
 // ── Check result types ───────────────────────────────────────
 
 export interface CheckEntry {
-  kind: "skill" | "instruction";
+  kind: "skill" | "instruction" | "mcp-server" | "permissions";
   name: string;          // plugin name for skills; slot name for instructions
   target: SurfaceId;
   path: string;
-  status: "ok" | "drift" | "missing";
+  status: "ok" | "drift" | "missing" | "unsupported" | "skipped";
 }
 
 export interface CheckResult {
@@ -139,8 +143,10 @@ export async function checkCompiled(
   config: HarnessConfig,
   targets: SurfaceId[],
   fs: FsProvider,
+  platform?: "darwin" | "linux" | "win32",
 ): Promise<CheckResult> {
-  const entries: CheckEntry[] = [];
+  config = await resolveExtends(config, fs, fs.cwd());
+  const entries = await checkNative(config, targets, fs, platform);
   const cwd = fs.cwd();
   const harnessName = config.metadata?.name ?? "default";
 
@@ -185,7 +191,7 @@ export async function checkCompiled(
   const constraintsContent = renderArchitecturalConstraints(
     config["architectural-constraints"],
   );
-  if (constraintsContent) {
+  if (constraintsContent && config.instructions?.["import-mode"] !== "skip") {
     const operationalFiles = getSlotMappings().find((m) => m.slot === "operational")!.file;
     const seenPaths = new Set<string>();
 
@@ -215,7 +221,11 @@ export async function checkCompiled(
 
   // ── Instruction checks ───────────────────────────────────
   const instructions = config.instructions;
-  if (instructions) {
+  if (instructions?.["import-mode"] === "skip") {
+    for (const target of targets) {
+      entries.push({ kind: "instruction", name: "import-mode: skip", path: "", target, status: "skipped" });
+    }
+  } else if (instructions) {
     const permText = config.permissions ? buildPermissionsText(config.permissions) : null;
     // Derive file mapping from getSlotMappings() (single source of truth in instructions.ts)
     // rather than duplicating the slot→file map here.
@@ -262,9 +272,9 @@ export async function checkCompiled(
     (e) => e.status === "drift" || e.status === "missing",
   );
 
-  // Sort: instructions first, then skills; within each kind, by target then name
+  const order = ["instruction", "skill", "mcp-server", "permissions"];
   entries.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "instruction" ? -1 : 1;
+    if (a.kind !== b.kind) return order.indexOf(a.kind) - order.indexOf(b.kind);
     if (a.target !== b.target) return a.target.localeCompare(b.target);
     return a.name.localeCompare(b.name);
   });

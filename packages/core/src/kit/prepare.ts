@@ -18,7 +18,7 @@ export const DEFAULT_INDEX_URL = "https://index-api-4w223y4jzq-uc.a.run.app";
 const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 120_000;
-/** Sent to the index only, so its request logs can tell CLI installs from other clients. */
+/** Sent to the index only, so its request logs can distinguish CLI requests from other clients. */
 export const INDEX_USER_AGENT = "harness-kit-cli";
 
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;

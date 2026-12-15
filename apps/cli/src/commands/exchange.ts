@@ -127,7 +127,7 @@ export async function offerCommand(
   // Parse expires (ISO or +Nd shorthand)
   const expires = flags.expires ? parseExpiry(flags.expires) : defaultExpires();
 
-  const envelope = buildOffer(parsed.config as Record<string, unknown>, {
+  const envelope = buildOffer({ ...parsed.config }, {
     sender: keypair,
     expires,
     message: flags.message,
@@ -329,11 +329,7 @@ async function applyFragment(
 
   // Build the new entry object
   const fragmentConfig = parseHarness(yamlStringify(fragment));
-  const fragVersion = (fragmentConfig.config as Record<string, unknown> | null)
-    ? (fragmentConfig.config as Record<string, unknown>).metadata
-      ? ((fragmentConfig.config as Record<string, unknown>).metadata as Record<string, unknown>).version as string | undefined
-      : undefined
-    : undefined;
+  const fragVersion = fragmentConfig.config.metadata?.version;
 
   const newEntry: Record<string, string> = { source: relSource };
   if (fragVersion) {
@@ -386,7 +382,7 @@ async function editFragment(
     process.exit(1);
   }
 
-  return parsedEdit.config as Record<string, unknown>;
+  return { ...parsedEdit.config };
 }
 
 /**

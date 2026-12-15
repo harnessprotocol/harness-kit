@@ -1,5 +1,6 @@
+import { inferredProfileName } from "./profile-name.js";
 import { access, writeFile } from "node:fs/promises";
-import { resolve, basename } from "node:path";
+import { resolve } from "node:path";
 import chalk from "chalk";
 import { confirm } from "@inquirer/prompts";
 import { importProjectValidated, redactForDisplay, sanitizeCapturedSecrets } from "@harness-kit/core";
@@ -168,7 +169,7 @@ function mergeGlobalIntoProject(project: HarnessConfig, global: HarnessConfig): 
 export async function importCommand(flags: ImportFlags): Promise<void> {
   const cwd = resolve(".");
   const projectFs = new NodeFsProvider(cwd);
-  const projectName = basename(cwd);
+  const projectName = inferredProfileName(cwd);
 
   const outPath = resolve("harness.yaml");
   let existing = false;

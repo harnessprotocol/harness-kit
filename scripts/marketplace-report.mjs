@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prints marketplace usage: who browses harnesskit.ai/marketplace, what they search and open,
-// and what the CLI installs, with the maintainer's own traffic (you and your agents) split out.
+// and which versions the CLI requests, with the maintainer's own traffic (you and your agents) split out.
 // Read only (SELECT). Uses your own gcloud login and the `bq` CLI; the repo stores no token.
 //   node scripts/marketplace-report.mjs [--days N] [--no-mark]   (or: pnpm marketplace:report)
 //
@@ -60,28 +60,28 @@ export function buildReportQueries({ project, dataset, days }) {
   return [
     {
       name: "daily",
-      columns: ["day", "people", "searches", "item_views", "cli_users", "installs", "scripts_bots", "you"],
-      title: "By day (people = browsers on other networks; you = your networks, all clients)",
+      columns: ["day", "browsers", "searches", "item_views", "cli_visitors", "install_requests", "scripts_bots", "you"],
+      title: "Daily requests and visitors by client, excluding your networks from external counts",
       sql:
         `SELECT CAST(day AS STRING) AS day, ` +
-        `SUM(${others("browser", "all")}, visitors, 0)) AS people, ` +
+        `SUM(${others("browser", "all")}, visitors, 0)) AS browsers, ` +
         `SUM(${others("browser", "search")}, requests, 0)) AS searches, ` +
         `SUM(${others("browser", "item")}, requests, 0)) AS item_views, ` +
-        `SUM(${others("cli", "all")}, visitors, 0)) AS cli_users, ` +
-        `SUM(${others("cli", "install")}, requests, 0)) AS installs, ` +
+        `SUM(${others("cli", "all")}, visitors, 0)) AS cli_visitors, ` +
+        `SUM(${others("cli", "install")}, requests, 0)) AS install_requests, ` +
         `SUM(IF(NOT own AND client IN ('script', 'bot') AND action = 'all', requests, 0)) AS scripts_bots, ` +
         `SUM(IF(own AND action = 'all', requests, 0)) AS you ` +
         `FROM ${t("daily")} WHERE ${since} GROUP BY day ORDER BY day DESC`,
     },
     {
       name: "items",
-      columns: ["item", "views", "installs"],
+      columns: ["item", "views", "install_requests"],
       title: "Most opened items (others)",
       sql:
         `SELECT item, SUM(IF(action = 'item', requests, 0)) AS views, ` +
-        `SUM(IF(action = 'install', requests, 0)) AS installs ` +
+        `SUM(IF(action = 'install', requests, 0)) AS install_requests ` +
         `FROM ${t("daily_items")} WHERE ${since} AND NOT own GROUP BY item ` +
-        `ORDER BY views + installs DESC, item LIMIT 20`,
+        `ORDER BY views + install_requests DESC, item LIMIT 20`,
     },
     {
       name: "searches",
@@ -120,7 +120,7 @@ export function formatTable(rows, cols = rows.length ? Object.keys(rows[0]) : []
 
 export function totals(daily) {
   const sum = (key) => daily.reduce((n, r) => n + Number(r[key] ?? 0), 0);
-  return { searches: sum("searches"), item_views: sum("item_views"), installs: sum("installs"), you: sum("you") };
+  return { searches: sum("searches"), item_views: sum("item_views"), install_requests: sum("install_requests"), you: sum("you") };
 }
 
 function bqQuery(sql, project) {
@@ -166,8 +166,8 @@ export async function main(argv = process.argv.slice(2)) {
     }
     const sum = totals(results.daily);
     console.log(
-      `\nLast ${opts.days} days, through yesterday (UTC): ${sum.searches} searches, ${sum.item_views} item views, ` +
-        `${sum.installs} CLI installs by others; ${sum.you} requests from you and your agents.`,
+      `\n${results.daily.length} populated days in the last ${opts.days} days through yesterday (UTC): ${sum.searches} searches, ${sum.item_views} item views, ` +
+        `${sum.install_requests} CLI version requests by others, before approval or writing. ${sum.you} requests from you and your agents.`,
     );
     console.log("Page views: Cloudflare dashboard, harnesskit.ai, Web Analytics (cannot separate your own visits).");
   } catch (err) {

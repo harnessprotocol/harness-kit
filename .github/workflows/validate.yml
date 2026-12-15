@@ -196,6 +196,14 @@ jobs:
       - name: Build and test core stack
         run: pnpm turbo run build test --filter=@harness-kit/cli...
 
+      - name: Check v1 validation against the packed CLI
+        run: |
+          pnpm --filter @harness-kit/cli build:npm
+          destination=$(mktemp -d)
+          (cd apps/cli/npm-dist && npm pack --silent --pack-destination "$destination")
+          npm install --prefix "$destination" --no-audit --no-fund --ignore-scripts "$destination"/*.tgz
+          node scripts/check-protocol.mjs "$destination/node_modules/.bin/harness-kit"
+
   desktop-build-test:
     runs-on: ubuntu-latest
     steps:

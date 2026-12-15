@@ -37,9 +37,9 @@ describe("buildReportQueries", () => {
     expect(queries().find((q) => q.name === "own")!.sql).toMatch(/AND own AND/);
   });
 
-  it("counts people from the all-actions row, not by summing actions", () => {
+  it("counts browsers from the all-actions row, not by summing actions", () => {
     const daily = queries().find((q) => q.name === "daily")!.sql;
-    expect(daily).toMatch(/client = 'browser' AND action = 'all', visitors, 0\)\) AS people/);
+    expect(daily).toMatch(/client = 'browser' AND action = 'all', visitors, 0\)\) AS browsers/);
   });
 
   it("uses the window it is given", () => {
@@ -80,10 +80,10 @@ describe("display", () => {
   });
 
   it("totals the daily rows", () => {
-    expect(totals([{ searches: "2", item_views: "1", installs: "0", you: "5" }, { searches: "1", item_views: "0", installs: "1", you: "0" }])).toEqual({
+    expect(totals([{ searches: "2", item_views: "1", install_requests: "0", you: "5" }, { searches: "1", item_views: "0", install_requests: "1", you: "0" }])).toEqual({
       searches: 3,
       item_views: 1,
-      installs: 1,
+      install_requests: 1,
       you: 5,
     });
   });

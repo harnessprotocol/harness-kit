@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
-import type { ValidationError, ValidationResult } from "../types.js";
+import { semanticErrors } from "./semantics.js";
+import type { HarnessConfig, ValidationError, ValidationResult } from "../types.js";
 import { isLegacyFormat, isProtocolV2 } from "../utils/legacy.js";
 // Precompiled standalone validator (no `eval`/`new Function`), so the desktop
 // prod CSP can forbid `unsafe-eval`. Regenerate with `pnpm generate:validator`
@@ -89,7 +90,7 @@ export function validateSkillName(name: string): boolean {
 
 export function validateHarness(config: unknown): ValidationResult {
   const doc = config as Record<string, unknown>;
-  const legacy = isLegacyFormat(doc);
+  const legacy = !!doc && typeof doc === "object" && isLegacyFormat(doc);
 
   const protocolV2 = isProtocolV2(doc?.version);
   let schemaErrors = [] as NonNullable<typeof validate.errors>;
@@ -122,10 +123,12 @@ export function validateHarness(config: unknown): ValidationResult {
         ),
       }));
 
+  if (!legacy && !errors.length) errors.push(...semanticErrors(config as HarnessConfig));
+
   // Validate skill names on plugins (runs even when schema is valid)
-  const plugins = (doc?.plugins ?? []) as Array<Record<string, unknown>>;
+  const plugins = Array.isArray(doc?.plugins) ? doc.plugins : [];
   for (const plugin of plugins) {
-    const name = String(plugin.name ?? "");
+    const name = String(plugin?.name ?? "");
     if (!validateSkillName(name)) {
       errors.push({
         path: `plugins → ${name}`,

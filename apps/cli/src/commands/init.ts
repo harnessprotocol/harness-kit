@@ -1,5 +1,6 @@
+import { inferredProfileName } from "./profile-name.js";
 import { writeFile, access, mkdir } from "node:fs/promises";
-import { resolve, basename, join } from "node:path";
+import { resolve, join } from "node:path";
 import chalk from "chalk";
 import { confirm, input, checkbox, select, Separator } from "@inquirer/prompts";
 import { validateSkillName, detectPlatforms } from "@harness-kit/core";
@@ -347,7 +348,7 @@ export async function initCommand(outputPath: string): Promise<void> {
   }
 
   // Prompt: project name
-  const defaultName = basename(resolve("."));
+  const defaultName = inferredProfileName(resolve("."));
   const projectName = await input({
     message: "Project name:",
     default: defaultName,

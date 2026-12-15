@@ -1,6 +1,7 @@
 // The add command built from a selection (specs/marketplace-kit/spec.md). Each test names its
 // criterion. Run: node --test scripts/kit.test.mjs
 import { test } from 'node:test';
+import { byRepository, measure } from './kit-discovery.mjs';
 import assert from 'node:assert/strict';
 import { CLI_COMMAND, buildKit, kitHref, kitSummary } from '../lib/index-api/kit.ts';
 
@@ -68,4 +69,18 @@ test('K-4: access and cost are combined, with unknowns counted', () => {
 test('the panel address carries the ids', () => {
   const ids = ['gh:a/b/c d', 'gh:a/b'];
   assert.deepEqual(new URLSearchParams(kitHref(ids).split('?')[1]).getAll('id'), ids);
+});
+
+test('discovery uses the command rules and shows each repository before repeats', () => {
+  const other = input('review', { id: 'gh:example/tools/review', record: { repo: 'example/tools' } });
+  const rows = [input('one'), input('blocked', { blocked: true }), input('two'), other, input('unsigned', { latest: null })];
+  const eligible = buildKit(rows).items;
+  assert.deepEqual(byRepository(eligible).map(i => i.name), ['one', 'review', 'two']);
+  assert.deepEqual(eligible.map(i => i.name), ['one', 'two', 'review']);
+  assert.deepEqual(measure(rows), {
+    results: 5, eligible: 3, eligibleRepos: 2, mostFromOneRepo: 2,
+    excluded: { 'On the blocklist.': 1, 'No signed version yet.': 1 },
+  });
+  assert.deepEqual(byRepository([]), []);
+  assert.equal(measure([]).mostFromOneRepo, 0);
 });

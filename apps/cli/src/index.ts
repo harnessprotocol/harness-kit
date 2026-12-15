@@ -330,7 +330,8 @@ Examples:
 
 program
   .command("capture")
-  .description("Capture native harness state into a secret-safe Harness Protocol v2 profile")
+  .description("Capture native configuration into a Harness Kit profile")
+  .option("--portable", "Export a Protocol v1 project profile without native vendor blocks")
   .option("--scope <scope>", "Capture scope: personal, project, or session", "project")
   .option("--output <path>", "Output profile path")
   .option("--dry-run", "Preview without writing")
