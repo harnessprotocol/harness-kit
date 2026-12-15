@@ -300,7 +300,7 @@ Organization rollout (`harness-kit auth login`, `harness-kit org rollout-sync`) 
 curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh | bash -s -- harness.yaml
 ```
 
-See [`harness.yaml.example`](harness.yaml.example) for the format. New captures use the extended Harness Kit 2.1 format. For other Protocol implementations use the portable v1 export. Both formats work in Kit.
+See [`harness.yaml.example`](harness.yaml.example) for the format. New captures use the extended Harness Kit 2.1 format. For other Protocol implementations, use `capture --portable`. It exports the existing project `harness.yaml` or captures native files when there is no profile. Review the omitted vendor blocks before writing. Both formats work in Kit.
 </details>
 
 ## Use in CI

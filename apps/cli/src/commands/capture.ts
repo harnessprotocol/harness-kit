@@ -48,7 +48,10 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
   }
   // Capturing the personal profile at its default output merges into the
   // legacy file when only that exists; the write still goes to the new path.
-  let priorText = before;
+  // A portable export starts with the project file when present. Reading
+  // native files in its place would lose plugins, policy and other intent.
+  const projectText = flags.portable ? await readOptional(resolve(root, "harness.yaml")) : null;
+  let priorText = flags.portable ? null : before;
   if (scope === "personal" && !flags.output && before === null) {
     const source = await resolvePersonalProfile(root);
     announcePersonalProfile(source);
@@ -56,7 +59,17 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
       priorText = await readOptional(source.readPath);
     }
   }
-  const captured = await importProjectValidated({
+  const project = projectText === null ? null : parseHarness(projectText).config;
+  if (project) {
+    const validation = validateHarness(project);
+    if (!validation.valid) throw new Error("Cannot export invalid harness.yaml: " + validation.errors.map(e => e.message).join("\n"));
+    if (project.scope && project.scope !== "project") throw new Error("--portable requires a project profile");
+  }
+  const captured = project ? {
+    harnessConfig: project,
+    findings: { adapters: [] },
+    provenance: { conflicts: [] },
+  } : await importProjectValidated({
     fs,
     name: inferredProfileName(root),
     description: `Captured ${scope} harness configuration.`,
@@ -70,7 +83,7 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
       // Invalid prior files are never merged into a capture.
     }
   }
-  const merged = prior
+  const merged = project ?? (prior
     ? {
         ...prior,
         ...captured.harnessConfig,
@@ -86,7 +99,7 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
         ...(prior.policy ? { policy: prior.policy } : {}),
         ...(prior.extends ? { extends: prior.extends } : {}),
       }
-    : { ...captured.harnessConfig, version: CURRENT_PROTOCOL_VERSION, scope };
+    : { ...captured.harnessConfig, version: CURRENT_PROTOCOL_VERSION, scope });
   const sanitized = sanitizeCapturedSecrets(merged);
   const config = sanitized.config;
   const omitted = flags.portable ? Object.keys(config.vendor ?? {}).map(id => "vendor." + id) : [];
@@ -103,6 +116,7 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
   const preview = {
     scope,
     version: config.version,
+    source: project ? "harness.yaml" : "native",
     omitted,
     output,
     adapters: redactForDisplay(captured.findings.adapters).filter((adapter) => adapter.detected || adapter.found.length > 0),
@@ -113,7 +127,8 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
   if (flags.json) console.log(JSON.stringify(preview, null, 2));
   else {
     if (omitted.length) console.log("Omitted from portable v1 output: " + omitted.join(", "));
-    console.log(`Capture ${scope}: ${preview.adapters.length} harness adapter(s), ${sanitized.findings.length} credential value(s) externalized.`);
+    if (project) console.log("Exporting harness.yaml as Protocol v1.");
+    else console.log(`Capture ${scope}: ${preview.adapters.length} harness adapter(s), ${sanitized.findings.length} credential value(s) externalized.`);
     console.log(`${flags.yes && !flags.dryRun ? "Output" : "Would write"}: ${output}`);
   }
   if (flags.dryRun || !flags.yes || before === yaml) return;

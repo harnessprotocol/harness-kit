@@ -161,6 +161,12 @@ describe.sequential("portability CLI workflows", () => {
     ].join("\n");
     await writeFile(join(project, "harness.yaml"), original);
 
+    await captureCommand({ portable: true, yes: true });
+    const exported = await readFile("harness.portable.yaml", "utf8");
+    expect(exported).toContain("source: acme/review");
+    expect(exported).toContain("require-integrity: true");
+    expect(exported).toContain("name: existing");
+    expect(exported).not.toContain(".claude/skills");
     await captureCommand({ scope: "project" });
     expect(await readFile(join(project, "harness.yaml"), "utf8")).toBe(original);
     await captureCommand({ scope: "project", yes: true, force: true });
