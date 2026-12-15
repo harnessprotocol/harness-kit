@@ -36,6 +36,11 @@ export const PENDING_LIMIT = 5000;
 export const FAIL_BACKOFF_MS = 6 * 3600_000;
 /** Most of a run spent on the batched repo check before walking. */
 export const REFRESH_SHARE_MS = 10 * 60_000;
+/**
+ * The end of a run kept for the MCP Registry. The repo walk always has more to do, so without
+ * this it used the whole run and the registry step never started. At most a quarter of the run.
+ */
+export const MCP_SHARE_MS = 10 * 60_000;
 
 const NOINDEX_FILE = ".harness-noindex";
 
@@ -889,7 +894,8 @@ class Crawler {
  * One crawl run. Order: the sweep, in the share of the run kept for it; a batched check of
  * known repos (seeds, marketplace references, search finds); a walk of those that changed,
  * most stars first, holding back search finds while the wide-crawl gate is closed; then the
- * MCP Registry, which uses no GitHub budget and runs even after a rate-limit stop.
+ * MCP Registry, which uses no GitHub budget, runs even after a rate-limit stop, and has the
+ * last MCP_SHARE_MS of the run to itself.
  */
 export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   const started = deps.now().getTime();
@@ -923,6 +929,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   }
   if (crawler.runOver()) stopped = "deadline";
   else {
+    crawler.phaseEnd = started + deps.deadlineMs - Math.min(MCP_SHARE_MS, deps.deadlineMs / 4);
     crawler.capWaits();
     try {
       await crawler.walkRepos(deps.now().getTime() + (deps.refreshShareMs ?? REFRESH_SHARE_MS));
@@ -930,11 +937,13 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
       if (!(e instanceof Stop)) throw e;
       stopped = e.reason === "rate-limit" ? "rate-limit" : "deadline";
     }
+    crawler.phaseEnd = undefined;
   }
   report.itemsAdded = crawler.itemsAdded;
   report.quality = crawler.quality;
 
-  if (stopped !== "deadline") {
+  // The walk may have used its share of the run; the registry has what is left of it.
+  if (!crawler.runOver()) {
     const mcp = await crawlMcp({
       repo: deps.repo,
       fetch: deps.fetch,
@@ -946,7 +955,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
       unlisted: (reason) => crawler.unlisted(reason),
     });
     if (mcp.stoppedByDeadline) stopped = "deadline";
-  }
+  } else if (stopped === undefined) stopped = "deadline";
   const copiesStarted = deps.now().getTime();
   await deps.repo.markCopies();
   report.markCopiesMs = deps.now().getTime() - copiesStarted;

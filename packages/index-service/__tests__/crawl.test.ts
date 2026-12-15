@@ -747,6 +747,53 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.getItem("mcp:io.x/y")).toMatchObject({ kind: "mcp-server" });
   });
 
+  it("MCP-SHARE: a walk that uses its share of the run still leaves time for the MCP registry", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } } });
+    // One archive takes 800 s of a 1,000 s run: the walk's share is over, the run is not.
+    gh.onArchive = () => (clock += 800_000);
+    const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
+    const report = await crawl(deps(gh, { deadlineMs: 1_000_000, fetch }));
+    expect(report.stoppedEarly).toBe("deadline");
+    expect(gh.calls.some((c) => c.includes("o/b"))).toBe(false);
+    expect(await repo.getItem("mcp:io.a/one")).not.toBeNull();
+  });
+
+  it("MCP-SHARE: a run that is over does not start the MCP registry", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
+    gh.onArchive = () => (clock += 1_600_000);
+    const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
+    const report = await crawl(deps(gh, { deadlineMs: 1_000_000, fetch }));
+    expect(report.stoppedEarly).toBe("deadline");
+    expect(await repo.getItem("mcp:io.a/one")).toBeNull();
+  });
+
+  it("MCP-SHARE: the MCP registry stops at the deadline between entries and marks nothing missing", async () => {
+    const entries = (names: string[], tag = "") => names.map((n) => ({ server: { name: `io.a/${n}`, description: `${n}${tag}` } }));
+    await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: entries(["one", "two", "three", "gone"]) }]) }));
+    expect(await repo.getItem("mcp:io.a/gone")).toMatchObject({ status: "active" });
+    // Second run: every stored entry moves the clock 700 s of a 1,000 s run, and "gone" left the registry.
+    const ticking = new Proxy(crawlRepo, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (prop === "upsertItem") {
+          return async (item: unknown) => {
+            const out = await (value as Function).call(target, item);
+            clock += 700_000;
+            return out;
+          };
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const fetch = mcpFetch([{ servers: entries(["one", "two", "three"], " changed") }]);
+    const report = await crawl(deps(new FakeGitHub({}), { repo: ticking, fetch, deadlineMs: 1_000_000 }));
+    expect(report.stoppedEarly).toBe("deadline");
+    expect((await repo.getItem("mcp:io.a/two"))!.description).toBe("two changed");
+    // The run stopped before "three", and a stopped run marks no entry missing, "gone" included.
+    expect((await repo.getItem("mcp:io.a/three"))!.description).toBe("three");
+    expect(await repo.getItem("mcp:io.a/gone")).toMatchObject({ status: "active" });
+  });
+
   it("deadline stops the crawl and saves the position", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } } });
     const start = clock;
@@ -1021,7 +1068,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q], deadlineMs: 1000, searchShareMs: 400 }));
       // Waits end by the sweep's share while sweeping, then by the run's end.
       expect(gh.waitLimits[0]).toBe(start + 400);
-      expect(gh.waitLimits).toContain(start + 1000);
+      // The walk's waits end where the MCP registry's share of the run begins: a quarter of 1,000 ms before the end.
+      expect(gh.waitLimits).toContain(start + 750);
       expect(gh.calls[0]).toMatch(/^search /);
       expect(report.stoppedEarly).toBeUndefined();
       expect(await repo.getItem("gh:s/t")).not.toBeNull();

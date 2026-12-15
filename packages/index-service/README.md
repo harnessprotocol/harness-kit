@@ -23,6 +23,7 @@ Run with `pnpm --filter @harness-kit/index-service <crawl|scan|sign|serve|migrat
 
 - `migrate`: `DATABASE_URL`.
 - `crawl`: `DATABASE_URL`, `GITHUB_TOKEN`, `ARCHIVE_BUCKET`; optional `GITHUB_CALL_BUDGET`, `CRAWL_DEADLINE_MS`, and the five `IMAGE_*` under "Listing pictures".
+  The repo walk always has more to do, so it ends `MCP_SHARE_MS` (10 minutes, at most a quarter of the run) before `CRAWL_DEADLINE_MS`, and the MCP Registry step has that time to itself. Until 2026-12-15 the walk used the whole run and the registry step never started once the wide crawl was on; the MCP count sat at 50,511. A run that ends with `stoppedEarly: "deadline"` and an unchanged MCP count means the registry step ran out of time.
 - `scan`: `DATABASE_URL`, `ARCHIVE_BUCKET`; optional `MAX_JOBS`.
 - `sign`: `DATABASE_URL`, `KMS_KEY_VERSION` (full `cryptoKeyVersions` resource name).
 - `server`: `DATABASE_URL` (reader role), `SIGNING_KEY_ID` (no default); optional `PORT` (default 8080).
