@@ -188,7 +188,13 @@ function mcpFetch(pages: Array<{ servers: unknown[]; next?: string }>, opts: { m
     const cursor = url.searchParams.get("cursor");
     const index = cursor ? Number(cursor) : 0;
     const page = pages[index] ?? { servers: [] };
-    return new Response(JSON.stringify({ servers: page.servers, metadata: page.next ? { nextCursor: page.next } : {} }), {
+    // Registry entries carry something to install unless a test says otherwise; one with neither is hidden (curation NO_INSTALL).
+    const withInstall = page.servers.map((e) => {
+      const srv = (e as { server?: Record<string, unknown> }).server;
+      if (!srv || typeof srv !== "object" || "packages" in srv || "remotes" in srv) return e;
+      return { ...(e as object), server: { ...srv, remotes: [{ type: "streamable-http", url: "https://mcp.example.com/mcp" }] } };
+    });
+    return new Response(JSON.stringify({ servers: withInstall, metadata: page.next ? { nextCursor: page.next } : {} }), {
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
@@ -1617,6 +1623,65 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     });
   });
 
+  describe("curation (decided 2026-12-15)", () => {
+    const HIDDEN = "DavidCho1999/archaiflow-skills";
+    const OFFICIAL = "cursor/plugins";
+
+    it("CUR-1: a hidden repo is watched as curated even with stars and before the judgement; withdrawing it revives the bar", async () => {
+      await checkedRepo(HIDDEN, 5000, {}, "seed");
+      await repo.markWalked(HIDDEN, "h", CRAWL_RULES, new Date(clock).toISOString());
+      const { changes } = await repo.judgeCandidates(new Date(clock).toISOString(), false);
+      expect(changes).toContainEqual({ name: HIDDEN, from: null, to: "curated", wasListed: true });
+      expect(verdict({ stars: 5000 }, true, false, new Date(clock), undefined)).toBeNull();
+      expect(verdict({ stars: 0, curated: "hide" }, false, true, new Date(clock))).toBe("curated");
+      // Off the list and below the bar: below-bar, not stuck on curated.
+      expect(verdict({ stars: 0 }, false, true, new Date(clock), "curated")).toBe("below-bar");
+    });
+
+    it("CUR-2: an official repo is listed below the bar and when quiet, but not when archived", async () => {
+      await checkedRepo(OFFICIAL, 0, { pushedAt: new Date(clock - 400 * 86_400_000).toISOString() }, "seed");
+      await repo.judgeCandidates(new Date(clock).toISOString(), true);
+      expect((await repo.getCandidate(OFFICIAL))?.watch).toBeUndefined();
+      expect(verdict({ stars: 0, curated: "show", archived: true }, true, true, new Date(clock))).toBe("archived");
+    });
+
+    it("CUR-3: MCP rules hide entries with nothing to install, test names and free-host names without a repo; a vendor's own server is listed", async () => {
+      await checkedRepo("weak/srv", 0);
+      const fetch = mcpFetch([
+        {
+          servers: [
+            { server: { name: "io.x/empty", description: "e", remotes: [], packages: [] } },
+            { server: { name: "io.x/demo-server", description: "d" } },
+            { server: { name: "dev.workers.someone/tool", description: "w" } },
+            { server: { name: "com.stripe/mcp", description: "s", repository: { url: "https://github.com/weak/srv" } } },
+            { server: { name: "com.acme/tool", description: "a" } },
+          ],
+        },
+      ]);
+      await crawl(deps(new FakeGitHub({}), { fetch }));
+      expect(await repo.getItem("mcp:io.x/empty")).toMatchObject({ status: "delisted", delistReason: "no-install" });
+      expect(await repo.getItem("mcp:io.x/demo-server")).toMatchObject({ status: "delisted", delistReason: "test-name" });
+      expect(await repo.getItem("mcp:dev.workers.someone/tool")).toMatchObject({ status: "delisted", delistReason: "free-host" });
+      expect(await repo.getItem("mcp:com.stripe/mcp")).toMatchObject({ status: "active" });
+      expect(await repo.getItem("mcp:com.acme/tool")).toMatchObject({ status: "active" });
+    });
+
+    it("CUR-4: the one-time judgement unlists by the curation lists and MCP rules", async () => {
+      const longAgo = new Date(clock - 400 * 86_400_000).toISOString();
+      const remote = { kind: "mcp" as const, remotes: [{ type: "streamable-http" as const, url: "https://mcp.example.com/mcp", headers: false }], packages: [] };
+      const base = { description: "", firstSeen: longAgo, status: "active" as const };
+      await repo.upsertItem({ ...base, id: `gh:${HIDDEN}/skills/a`, name: "a", kind: "skill", repo: HIDDEN, path: "skills/a", sources: ["x"], stars: 5000 });
+      await repo.upsertItem({ ...base, id: `gh:${OFFICIAL}/p`, name: "p", kind: "plugin", repo: OFFICIAL, sources: ["x"], stars: 0 });
+      await repo.upsertItem({ ...base, id: "mcp:io.x/sample", name: "io.x/sample", kind: "mcp-server", sources: ["mcp-registry"], install: remote });
+      await repo.upsertItem({ ...base, id: "mcp:io.x/bare", name: "io.x/bare", kind: "mcp-server", sources: ["mcp-registry"] });
+      // A vendor's own server stays, though its repo is below the bar.
+      await checkedRepo("weak/srv", 0);
+      await repo.upsertItem({ ...base, id: "mcp:com.stripe/mcp", name: "com.stripe/mcp", kind: "mcp-server", repo: "weak/srv", sources: ["mcp-registry"], install: remote });
+      const report = await judgeIndex(repo, new Date(clock), false);
+      expect(report.unlisted).toEqual({ curated: { skill: 1 }, "test-name": { "mcp-server": 1 }, "no-install": { "mcp-server": 1 } });
+    });
+  });
+
   describe("index quality", () => {
     const DAY = 86_400_000;
     const OLD_PUSH = "2025-01-01T00:00:00.000Z";
@@ -1932,7 +1997,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       ];
       for (const f of fixture) {
         const { firstSeen, ...rest } = f;
-        await repo.upsertItem({ name: f.id, description: "", sources: [f.id], firstSeen: firstSeen ?? longAgo, status: "active", ...rest });
+        const install = rest.kind === "mcp-server" ? { install: { kind: "mcp" as const, remotes: [{ type: "streamable-http" as const, url: "https://mcp.example.com/mcp", headers: false }], packages: [] } } : {};
+        await repo.upsertItem({ name: f.id, description: "", sources: [f.id], firstSeen: firstSeen ?? longAgo, status: "active", ...install, ...rest });
         if (f.repo && f.id.startsWith("gh:")) {
           await repo.addCandidates([f.repo], "known", firstSeen ?? longAgo);
           const key = `repo:${f.repo.toLowerCase()}`;
