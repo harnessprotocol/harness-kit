@@ -446,6 +446,24 @@ for (const harness of harnesses) {
         signedAt: "2026-12-07T00:00:00.000Z",
       });
 
+      it("batches current kit records across reverts, key changes and blocks", async () => {
+        const id = "gh:acme/pdf";
+        const at = "2026-12-01T00:00:00.000Z";
+        await repo.upsertItem(item("pdf", 1));
+        await repo.addVersion(version(id, DIGEST_A));
+        await repo.addVersion(version(id, DIGEST_B));
+        const stored = sig(id + "|" + DIGEST_A, "current");
+        await repo.putSignature(stored);
+        const lookup = async (key = "current") => (await repo.kitVersions([id], key)).get(id);
+        expect(await lookup()).toEqual({ blocked: false, record: null });
+        await repo.appendEvent({ at, type: "new-version", itemId: id, digest: DIGEST_A });
+        expect(await lookup()).toEqual({ blocked: false, record: stored.payload });
+        expect(await lookup("old")).toEqual({ blocked: false, record: null });
+        await repo.block({ itemId: id, digest: DIGEST_A, at, reason: "test" });
+        expect(await lookup()).toEqual({ blocked: true, record: null });
+        expect(await repo.kitVersions([], "current")).toEqual(new Map());
+      });
+
       it("putSignature upserts per (kind, subject, key id) and getSignature reads it back", async () => {
         expect(await repo.getSignature("version", "gh:acme/pdf|x", "k1")).toBeNull();
         await repo.upsertItem(item("pdf", 1));

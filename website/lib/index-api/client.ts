@@ -33,6 +33,7 @@ export interface IndexItem {
   /** Topic tags. Absent from API versions before the tags migration. */
   tags?: string[];
   scanStatus?: ScanStatus;
+  kit?: { blocked: boolean; record: NonNullable<IndexDetail['latest']>['record'] | null };
 }
 
 export type ScanStatus = 'no-findings' | 'warnings' | 'critical' | 'not-scanned';
@@ -108,16 +109,17 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function searchItems(
-  params: { q?: string; kind?: string; tag?: string; contains?: string; sort?: SortKey; offset: number; limit?: number },
+  params: { kit?: boolean; q?: string; kind?: string; tag?: string; contains?: string; sort?: SortKey; offset: number; limit?: number },
   signal?: AbortSignal,
 ) {
   const qs = new URLSearchParams({ limit: String(params.limit ?? PAGE_SIZE), offset: String(params.offset) });
+  if (params.kit) qs.set('kit', '1');
   if (params.q) qs.set('q', params.q);
   if (params.kind) qs.set('kind', params.kind);
   if (params.tag) qs.set('tag', params.tag);
   if (params.contains) qs.set('contains', params.contains);
   if (params.sort && params.sort !== 'popular') qs.set('sort', params.sort);
-  return getJson<{ items: IndexItem[]; total: number }>(`${API_URL}/api/v1/items?${qs}`, signal);
+  return getJson<{ items: IndexItem[]; total: number; kitMetadata?: boolean }>(`${API_URL}/api/v1/items?${qs}`, signal);
 }
 
 export type TopicCount = { tag: string; count: number };

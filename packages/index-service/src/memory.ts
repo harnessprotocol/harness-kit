@@ -304,6 +304,18 @@ export class MemoryIndexRepository implements IndexRepository {
     return list?.[list.length - 1]?.digest ?? null;
   }
 
+  async kitVersions(ids: string[], keyId: string) {
+    const result = new Map<string, { blocked: boolean; record: unknown }>();
+    const blocks = await this.blocklist();
+    for (const id of ids) {
+      const digest = await this.currentDigest(id);
+      const blocked = blocks.some(b => b.itemId === id && (!b.digest || b.digest === digest));
+      const signed = !blocked && digest ? await this.getSignature("version", id + "|" + digest, keyId) : null;
+      result.set(id, { blocked, record: signed?.payload ?? null });
+    }
+    return result;
+  }
+
   async currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]> {
     const out: ScanSummary[] = [];
     for (const itemId of new Set(itemIds)) {

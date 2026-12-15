@@ -128,7 +128,19 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
       offset,
     });
     const scans = new Map((await repo.currentScanSummaries(items.map((i) => i.id))).map((s) => [s.itemId, s]));
-    return ok({ items: items.map((i) => summarize(i, scans.get(i.id))), total }, 300);
+    // Kit eligibility needs the current signed record, without a detail
+    // request per card. Older clients retain the original response shape.
+    const versions = params.get("kit") === "1"
+      ? await repo.kitVersions(items.filter(i => i.kind === "skill").map(i => i.id), keyId)
+      : null;
+    return ok({
+      items: items.map(i => ({
+        ...summarize(i, scans.get(i.id)),
+        ...(versions?.has(i.id) ? { kit: versions.get(i.id) } : {}),
+      })),
+      total,
+      ...(versions ? { kitMetadata: true } : {}),
+    }, 300);
   }
 
   async function tags(params: URLSearchParams): Promise<Result> {

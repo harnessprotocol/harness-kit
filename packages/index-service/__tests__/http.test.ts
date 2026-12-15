@@ -72,6 +72,25 @@ async function seeded() {
   return repo;
 }
 
+it("batches kit metadata only on request, respecting current versions, key rotation and blocks", async () => {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const signer = new LocalSigner(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), KEY);
+  const repo = await seeded();
+  await runSignJob({ repo, signer });
+  const get = await start(repo);
+  const url = "/api/v1/items?kit=1";
+  expect((await get("/api/v1/items")).body.items[0]).not.toHaveProperty("kit");
+  expect((await get(url)).body).toMatchObject({ kitMetadata: true, items: [{ kit: { blocked: false, record: { digest: D1 } } }] });
+  const rotated = await start(repo, { keyId: "new-key" });
+  expect((await rotated(url)).body.items[0].kit.record).toBeNull();
+  await repo.block({ itemId: PDF, digest: D1, reason: "test", at: AT });
+  expect((await get(url)).body.items[0].kit).toEqual({ blocked: true, record: null });
+  await addVersion(repo, PDF, D2);
+  expect((await get(url)).body.items[0].kit).toEqual({ blocked: false, record: null });
+  await repo.block({ itemId: PDF, reason: "test", at: AT });
+  expect((await get(url)).body.items[0].kit.blocked).toBe(true);
+});
+
 describe("plugin contents", () => {
   const PLUGIN = "gh:x/y/plugins/p";
   async function withPlugin() {
