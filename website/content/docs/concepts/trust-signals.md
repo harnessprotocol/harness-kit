@@ -78,6 +78,11 @@ Common patterns that legitimate tools also use are **warnings**: reading a secre
 it as an API credential, `eval`, and piping an https installer into a shell. Findings in
 test files are informational.
 
-A marketplace card shows a flag only when the scan found something critical. Each item's
-page lists every critical finding and warning, with a link to the file and line on GitHub.
-A scan finds known patterns; it cannot prove an item is safe.
+A marketplace card says "Flagged by automated checks" only when the scan found something
+critical and no person has reviewed the item yet. A flag alone is not a finding of harm.
+Each item's page lists every critical finding and warning, with a link to the file and
+line on GitHub. Automated checks find known patterns. They do not certify an item.
+
+Items a person blocks, and items the MCP Registry removes or an advisory database lists as
+malware, appear on the [security notices](/marketplace/security) page with the date and
+reason. harness-kit will not install a blocked item.

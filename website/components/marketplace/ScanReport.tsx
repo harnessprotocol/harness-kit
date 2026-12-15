@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { isCommit, pathFromId } from '@/lib/index-api/install';
 import { groupFindings, type FindingGroup } from '@/lib/index-api/scan';
 import type { ScanFinding, ScanView } from '@/lib/index-api/client';
@@ -114,7 +115,11 @@ export function ScanReport({ id, repo, commit, scan }: { id: string; repo?: stri
         )}
       </p>
       <p className="mb-4 text-[15px] text-fd-muted-foreground">
-        Warnings are often normal, such as running a script or reading a token. A scan cannot prove an item is safe.
+        Warnings are often normal, such as running a script or reading a token. Automated checks find known patterns. They do not
+        certify an item.{' '}
+        <Link href="/marketplace/security" className="text-fd-foreground underline-offset-4 hover:underline">
+          How flags and blocks work
+        </Link>
       </p>
 
       {/* Critical findings mean harm on their own, so their list is never folded away. */}

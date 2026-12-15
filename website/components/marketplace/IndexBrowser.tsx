@@ -13,7 +13,8 @@ import { SelectButton } from './tray';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
-// A card shows the scan only when it found something critical; the detail page has the report.
+// A card shows the scan only when the first-pass scan found something critical, as a flag a person
+// has not reviewed yet ("Flagged by automated checks"); the detail page has the report.
 
 const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: '', label: 'All' },
@@ -562,12 +563,12 @@ function IndexCard({ item }: { item: IndexItem }) {
           {item.license && <span>{item.license}</span>}
           {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
           {item.scanStatus === 'critical' && (
-            <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--danger-text)' }}>
+            <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--warning-text)' }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
                 <path d="M12 8v5M12 16.5v.01" />
               </svg>
-              Flagged by security scan
+              Flagged by automated checks
             </span>
           )}
         </div>
@@ -670,7 +671,7 @@ function IndexRow({ item }: { item: IndexItem }) {
             <span className="flex items-center gap-2">
               <span className="truncate font-semibold text-fd-foreground">{item.name}</span>
               {item.scanStatus === 'critical' && (
-                <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--danger-text)' }} title="Flagged by security scan">
+                <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--warning-text)' }} title="Flagged by automated checks">
                   Flagged
                 </span>
               )}
