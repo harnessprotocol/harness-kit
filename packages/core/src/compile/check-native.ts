@@ -1,3 +1,4 @@
+import { readPortabilityState } from "../portability/state.js";
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessConfig, SurfaceId } from "../types.js";
 import type { CheckEntry } from "./check.js";
@@ -9,13 +10,58 @@ import { compileOpenCodeConfigFile } from "../adapters/opencode/config-file.js";
 import { resolveProjectMcpStore } from "./mcp-servers.js";
 import { claudePermissionFields, CLAUDE_PERMISSION_FIELDS } from "./permissions.js";
 
+// Compare retired entries only where a transaction owned the target store.
+// "ok" here means the user has already removed the entry from the shared file.
+export async function checkRetiredSettings(
+  config: HarnessConfig, targets: SurfaceId[], fs: FsProvider,
+  platform?: "darwin" | "linux" | "win32",
+): Promise<CheckEntry[]> {
+  const path = fs.joinPath(fs.cwd(), ".harness/state.json");
+  if (!(await fs.exists(path))) return [];
+  const state = readPortabilityState(await fs.readFile(path));
+  const retired = state.lastApplied.filter(resource => resource.identity.kind === "mcp-server" &&
+    !Object.hasOwn(config["mcp-servers"] ?? {}, resource.alias));
+  const entries: CheckEntry[] = [];
+  for (const target of targets) {
+    const owned = state.ownership.filter(owner => owner.managed && owner.target === target);
+    if (target === "claude-code" && !Object.keys(claudePermissionFields(config.permissions ?? {})).length &&
+        owned.some(owner => owner.slot === "permissions" && owner.path === ".claude/settings.json")) {
+      const path = ".claude/settings.json";
+      const full = fs.joinPath(fs.cwd(), path);
+      let clean = !(await fs.exists(full));
+      if (!clean) {
+        try {
+          const settings = JSON.parse(await fs.readFile(full));
+          clean = CLAUDE_PERMISSION_FIELDS.every(key => stableSerialize(settings.permissions?.[key] ?? []) === "[]");
+        } catch { /* unreadable settings need manual review */ }
+      }
+      entries.push({ kind: "permissions", name: "previous permissions", target, path, status: clean ? "ok" : "drift" });
+    }
+    if (!retired.length || !owned.some(owner => ["mcp-servers", "mcp-permissions"].includes(owner.slot))) continue;
+    const store = await resolveProjectMcpStore(target, fs, await fs.homedir(), platform);
+    if (!store || store.formatId === "toml-codex" || !owned.some(owner => owner.path === store.path)) continue;
+    const full = fs.joinPath(fs.cwd(), store.path);
+    const before = await fs.exists(full) ? await fs.readFile(full) : "{}";
+    const opencode = store.formatId === "json-opencode";
+    const root = opencode
+      ? opencodeDialectFor(detectOpencodeShape(parseOpencodeDocument(before).doc)).root
+      : store.mcp?.root ?? [store.shape?.rootKey ?? "mcpServers"];
+    const actual = readMcpMap(before, opencode ? "jsonc" : store.syntax ?? "json", root);
+    for (const { alias } of retired) {
+      entries.push({ kind: "mcp-server", name: alias, target, path: store.path,
+        status: actual.error || Object.hasOwn(actual.entries, alias) ? "drift" : "ok" });
+    }
+  }
+  return entries;
+}
+
 // Use the writer as a read-only planner so native dialects, comments and
 // unmodeled fields never have to be reconstructed by a second translator.
 export async function checkNative(
   config: HarnessConfig, targets: SurfaceId[], fs: FsProvider,
   platform?: "darwin" | "linux" | "win32",
 ): Promise<CheckEntry[]> {
-  const entries: CheckEntry[] = [];
+  const entries = await checkRetiredSettings(config, targets, fs, platform);
   const servers = Object.entries(config["mcp-servers"] ?? {});
   for (const target of targets) {
     if (servers.length) {

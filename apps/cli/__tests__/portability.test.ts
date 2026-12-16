@@ -95,6 +95,68 @@ describe.sequential("portability CLI workflows", () => {
     }
   }, 20000);
 
+  it.each([
+    ["codex", "AGENTS.md"], ["claude-code", "CLAUDE.md"],
+  ] as const)("keeps outside notes and other profiles in %s through reapply, removal and rollback", async (target, file) => {
+    const dir = join(root, target);
+    await mkdir(dir);
+    process.chdir(dir);
+    const base = 'version: "1"\nmetadata: {name: audit, description: Test}\n';
+    const profile = base + "instructions: {operational: Mine}\n";
+    await writeFile("harness.yaml", profile);
+    await applyCommand("harness.yaml", { target, yes: true });
+    const outside = "Personal note\n<!-- BEGIN harness:other:operational -->\nTheirs\n<!-- END harness:other:operational -->\n";
+    const original = outside + await readFile(file, "utf8");
+    await writeFile(file, original);
+    await applyCommand("harness.yaml", { target, yes: true });
+    expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+    expect(await readFile(file, "utf8")).toBe(original);
+    await writeFile("harness.yaml", base);
+    await applyCommand("harness.yaml", { target, yes: true });
+    expect(await readFile(file, "utf8")).toBe(outside);
+    await rollbackCommand({ yes: true });
+    expect(await readFile(file, "utf8")).toBe(original);
+  });
+
+  it("does not import generated tool guidance when a note changes", async () => {
+    const dir = join(root, "policy");
+    await mkdir(dir);
+    process.chdir(dir);
+    const profile = 'version: "1"\nmetadata: {name: audit, description: Test}\ninstructions: {operational: Mine}\npermissions: {tools: {deny: [Read]}}\n';
+    await writeFile("harness.yaml", profile);
+    const flags = { target: "codex", yes: true };
+    await applyCommand("harness.yaml", flags);
+    const withNote = "My note\n" + await readFile("AGENTS.md", "utf8");
+    await writeFile("AGENTS.md", withNote);
+    await applyCommand("harness.yaml", flags);
+    expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+    expect(await readFile("AGENTS.md", "utf8")).toBe(withNote);
+  });
+
+  it.each([
+    ["mcp-servers: {docs: {transport: stdio, command: demo}}", "", ".mcp.json", '{"mcpServers":{}}'],
+    ["permissions: {tools: {allow: [Read]}, paths: {writable: [notes/]}}", "permissions: {tools: {ask: [Read]}}", ".claude/settings.json", '{"permissions":{}}'],
+  ])("flags retired settings until manually cleared for %s", async (initial, next, file, clean) => {
+    const dir = join(root, "retire");
+    await mkdir(dir);
+    process.chdir(dir);
+    const base = 'version: "1"\nmetadata: {name: audit, description: Test}\ninstructions: {operational: Mine}\n';
+    const flags = { target: "claude-code", yes: true };
+    const check = async () => checkCompiled((await buildReconciliationContext("harness.yaml", flags)).projectProfile.config,
+      ["claude-code"], new NodeFsProvider(dir));
+    await writeFile("harness.yaml", base + initial);
+    await applyCommand("harness.yaml", flags);
+    await writeFile("harness.yaml", base + next);
+    expect((await check()).hasDrift).toBe(true);
+    await expect(applyCommand("harness.yaml", flags)).rejects.toThrow("shared settings");
+    await writeFile(file, clean);
+    expect((await check()).hasDrift).toBe(false);
+    await applyCommand("harness.yaml", flags);
+    await applyCommand("harness.yaml", flags);
+    expect(await readFile(file, "utf8")).toBe(clean);
+    expect(await readFile("harness.yaml", "utf8")).toBe(base + next);
+  });
+
   it("renames only the previously owned profile markers", async () => {
     const dir = join(root, "rename");
     await mkdir(dir);
