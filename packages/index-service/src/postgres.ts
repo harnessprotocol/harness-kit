@@ -137,12 +137,23 @@ installed AS (
   FROM latest
   LEFT JOIN evented e ON e.item_id = latest.item_id
   LEFT JOIN versions v ON v.item_id = e.item_id AND v.digest = e.digest),
+remote AS (
+  -- An MCP server with no package and one fixed remote URL is the same server as any other with that URL.
+  SELECT id, 'url:' || (install #>> '{remotes,0,url}') AS key,
+    split_part(split_part(install #>> '{remotes,0,url}', '://', 2), '/', 1) AS host,
+    array_to_string(ARRAY(SELECT p FROM unnest(string_to_array(split_part(substr(id, 5), '/', 1), '.'))
+      WITH ORDINALITY AS t(p, o) ORDER BY o DESC), '.') AS domain
+  FROM items
+  WHERE kind = 'mcp-server' AND status = 'active' AND jsonb_array_length(install -> 'remotes') = 1
+    AND jsonb_array_length(install -> 'packages') = 0 AND position('{' IN install #>> '{remotes,0,url}') = 0),
 grouped AS (
   SELECT items.id, first_value(items.id) OVER listing AS shown, count(*) OVER copies AS n
-  FROM items LEFT JOIN installed ON installed.item_id = items.id
+  FROM items LEFT JOIN installed ON installed.item_id = items.id LEFT JOIN remote ON remote.id = items.id
   WHERE items.status = 'active'
-  WINDOW copies AS (PARTITION BY items.kind, coalesce(installed.digest, items.id)),
-    listing AS (copies ORDER BY coalesce(items.stars, -1) DESC, items.first_seen, items.id COLLATE "C")),
+  WINDOW copies AS (PARTITION BY items.kind, coalesce(installed.digest, remote.key, items.id)),
+    listing AS (copies ORDER BY coalesce(items.stars, -1) DESC,
+      -- The publisher whose domain serves the URL first, so another cannot take its place by naming it.
+      coalesce(lower(remote.host) = lower(remote.domain) OR right(lower(remote.host), length(remote.domain) + 1) = '.' || lower(remote.domain), false) DESC, items.first_seen, items.id COLLATE "C")),
 marked AS (
   SELECT id, nullif(shown, id) AS copy_of, CASE WHEN shown = id THEN n::integer ELSE 1 END AS copies FROM grouped)
 UPDATE items SET copy_of = marked.copy_of, copies = marked.copies FROM marked
@@ -503,19 +514,21 @@ export class PostgresIndexRepository implements IndexRepository {
     const rows = [...results.values()];
     await this.db.query(
       `UPDATE candidates c SET checked_at = $5, head = t.head, stars = CASE WHEN t.found THEN t.stars ELSE c.stars END,
+         gone = CASE WHEN t.found THEN false WHEN t.gone THEN true ELSE c.gone END,
          pushed_at = coalesce(t.pushed, c.pushed_at), archived = coalesce(t.archived, c.archived), topical = coalesce(t.topical, c.topical)
-       FROM unnest($1::text[], $2::bool[], $3::text[], $4::int[], $6::timestamptz[], $7::bool[], $8::bool[])
-         AS t(key, found, head, stars, pushed, archived, topical)
+       FROM unnest($1::text[], $2::bool[], $3::text[], $4::int[], $6::timestamptz[], $7::bool[], $8::bool[], $9::bool[])
+         AS t(key, found, head, stars, pushed, archived, topical, gone)
        WHERE c.key = t.key`,
       [
         keys,
-        rows.map((r) => r !== null),
+        rows.map((r) => r !== null && !r.gone),
         rows.map((r) => r?.head ?? null),
         rows.map((r) => r?.stars ?? null),
         at,
         rows.map((r) => r?.pushedAt ?? null),
         rows.map((r) => r?.archived ?? null),
         rows.map((r) => r?.topical ?? null),
+        rows.map((r) => r?.gone === true),
       ],
     );
   }
@@ -563,6 +576,7 @@ export class PostgresIndexRepository implements IndexRepository {
       source: CandidateSource;
       discovered_at: Date;
       checked: boolean;
+      gone: boolean;
       stars: number | null;
       pushed_at: Date | null;
       archived: boolean;
@@ -570,7 +584,7 @@ export class PostgresIndexRepository implements IndexRepository {
       watch: BarReasonName | null;
       listed: boolean;
     }>(
-      `SELECT name, source, discovered_at, stars IS NOT NULL AS checked, stars, pushed_at, archived, topical, watch,
+      `SELECT name, source, discovered_at, stars IS NOT NULL AS checked, gone, stars, pushed_at, archived, topical, watch,
          (done IS NOT NULL AND watch IS NULL AND source <> 'mcp') AS listed
        FROM candidates WHERE key = $1`,
       [name.toLowerCase()],
@@ -582,6 +596,7 @@ export class PostgresIndexRepository implements IndexRepository {
       source: r.source,
       firstSeen: iso(r.discovered_at),
       checked: r.checked,
+      ...(r.gone ? { gone: true } : {}),
       ...(r.stars !== null ? { stars: r.stars } : {}),
       ...(r.pushed_at !== null ? { pushedAt: iso(r.pushed_at) } : {}),
       archived: r.archived,

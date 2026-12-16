@@ -1,3 +1,4 @@
+import { readInstall } from "./install.js";
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
@@ -16,6 +17,26 @@ export interface MemoryIndexOptions {
   staleClaimMs?: number;
   /** Clock in epoch milliseconds, for tests. */
   now?: () => number;
+}
+
+/** The one fixed URL of an MCP server with no package, as MARK_COPIES_SQL reads it. */
+function remoteUrl(item: Item): string | undefined {
+  const install = item.kind === "mcp-server" ? readInstall(item.install) : undefined;
+  if (install?.kind !== "mcp" || install.remotes.length !== 1 || install.packages.length > 0) return undefined;
+  const url = install.remotes[0]!.url;
+  return url.includes("{") ? undefined : url;
+}
+const remoteKey = (item: Item): string | undefined => {
+  const url = remoteUrl(item);
+  return url === undefined ? undefined : `url:${url}`;
+};
+/** Whether the item's publisher domain serves its URL. */
+function ownsRemote(item: Item): boolean {
+  const url = remoteUrl(item);
+  if (url === undefined) return false;
+  const domain = item.id.slice("mcp:".length).split("/")[0]!.split(".").reverse().join(".").toLowerCase();
+  const host = (url.split("://")[1] ?? "").split("/")[0]!.toLowerCase();
+  return host === domain || host.endsWith(`.${domain}`);
 }
 
 /** Which of a set of copies is listed: most stars, then first indexed, then id. */
@@ -53,6 +74,7 @@ interface MemoryCandidate {
   discoveredAt: string;
   stars?: number;
   head?: string;
+  gone?: boolean;
   done?: string;
   rules?: number;
   checkedAt?: string;
@@ -216,12 +238,12 @@ export class MemoryIndexRepository implements IndexRepository {
     const groups = new Map<string, Item[]>();
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
-      const key = `${item.kind} ${(await this.currentInstalled(item.id)) ?? item.id}`;
+      const key = `${item.kind} ${(await this.currentInstalled(item.id)) ?? remoteKey(item) ?? item.id}`;
       groups.set(key, [...(groups.get(key) ?? []), item]);
     }
     let changed = 0;
     for (const group of groups.values()) {
-      const shown = [...group].sort(canonical)[0]!;
+      const shown = [...group].sort((a, b) => (b.stars ?? -1) - (a.stars ?? -1) || Number(ownsRemote(b)) - Number(ownsRemote(a)) || canonical(a, b))[0]!;
       for (const item of group) {
         const mark = item === shown ? { copies: group.length } : { copyOf: shown.id, copies: 1 };
         const old = this.marks.get(item.id) ?? { copies: 1 };
@@ -437,7 +459,9 @@ export class MemoryIndexRepository implements IndexRepository {
       if (!c) continue;
       c.checkedAt = at;
       c.head = r?.head ?? undefined;
-      if (r) {
+      if (r?.gone) c.gone = true;
+      else if (r) {
+        c.gone = false;
         c.stars = r.stars;
         if (r.pushedAt !== undefined) c.pushedAt = r.pushedAt;
         if (r.archived !== undefined) c.archived = r.archived;
@@ -479,6 +503,7 @@ export class MemoryIndexRepository implements IndexRepository {
       source: c.source,
       firstSeen: c.discoveredAt,
       checked: c.stars !== undefined,
+      ...(c.gone ? { gone: true } : {}),
       ...(c.stars !== undefined ? { stars: c.stars } : {}),
       ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}),
       archived: c.archived === true,

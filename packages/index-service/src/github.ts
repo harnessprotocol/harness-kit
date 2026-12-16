@@ -343,7 +343,7 @@ export class GitHubClient implements GitHubApi {
           defaultBranchRef?: { target?: { oid?: unknown } } | null;
         } | null
       > | null;
-      errors?: Array<{ type?: string }>;
+      errors?: Array<{ type?: string; path?: unknown[] }>;
     };
     // A rate limit inside a 200 answer stops the batch like a refusal would.
     if (b.errors?.some((e) => e.type === "RATE_LIMITED")) throw new RateLimited(new Date(this.#now() + BASE_WAIT_MS).toISOString());
@@ -352,7 +352,9 @@ export class GitHubClient implements GitHubApi {
       const r = b.data![`r${i}`];
       if (r === null || r === undefined) {
         // Null for gone, renamed, blocked or failed alike: the walk asks GitHub per repo and decides.
-        out.set(n, null);
+        // Only NOT_FOUND says the repo does not exist.
+        const gone = b.errors?.some((e) => e.type === "NOT_FOUND" && e.path?.[0] === `r${i}`);
+        out.set(n, gone ? { head: null, stars: 0, gone: true } : null);
         return;
       }
       const oid = r.defaultBranchRef?.target?.oid;

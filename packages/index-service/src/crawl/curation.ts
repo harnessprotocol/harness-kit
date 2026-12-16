@@ -1,4 +1,4 @@
-import { HIDDEN_REPOS, OFFICIAL_REPOS } from "./curation-lists.js";
+import { BULK_PUBLISHERS, HIDDEN_REPOS, OFFICIAL_REPOS } from "./curation-lists.js";
 
 // Listing rules a person chose, applied with the bar (decided 2026-12-15, specs/index-quality):
 // repos listed or hidden by name, and rules for MCP Registry entries by publisher and content.
@@ -11,7 +11,15 @@ export const NO_INSTALL = "no-install";
 export const FREE_HOST = "free-host";
 /** An MCP entry whose name says it is a test, demo, example or template. */
 export const TEST_NAME = "test-name";
-export const MCP_REASONS: readonly string[] = [NO_INSTALL, FREE_HOST, TEST_NAME];
+/** An MCP entry from a publisher that floods the registry (BULK_PUBLISHERS). */
+export const BULK_PUBLISHER = "bulk-publisher";
+/** An MCP entry reachable only through a tunnel or a bare IP address. */
+export const TEMPORARY_URL = "temporary-url";
+/** An MCP entry whose description is a scaffold's default or says it is unfinished. */
+export const PLACEHOLDER = "placeholder";
+/** An MCP entry whose repo GitHub says does not exist. */
+export const REPO_GONE = "repo-gone";
+export const MCP_REASONS: readonly string[] = [NO_INSTALL, FREE_HOST, TEST_NAME, BULK_PUBLISHER, TEMPORARY_URL, PLACEHOLDER, REPO_GONE];
 
 const official = new Set(OFFICIAL_REPOS.map((r) => r.toLowerCase()));
 const hidden = new Set(Object.keys(HIDDEN_REPOS).map((r) => r.toLowerCase()));
@@ -56,6 +64,20 @@ const VENDOR_NS = VENDOR_DOMAINS.map(reversed);
 const FREE_HOST_NS = FREE_HOST_DOMAINS.map(reversed);
 const under = (ns: string, bases: readonly string[]) => bases.some((b) => ns === b || ns.startsWith(`${b}.`));
 
+const bulk = new Set(BULK_PUBLISHERS.map((n) => n.toLowerCase()));
+
+const TUNNEL_HOST_RE = /(^|\.)(ngrok\.io|ngrok\.app|ngrok\.dev|ngrok-free\.app|ngrok-free\.dev|trycloudflare\.com|loca\.lt)$/;
+const IP_HOST_RE = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/;
+function temporary(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const host = new URL(url).hostname;
+  return TUNNEL_HOST_RE.test(host) || IP_HOST_RE.test(host);
+}
+
+/** A whole description left at a scaffold's default, or one saying the server is unfinished. */
+const PLACEHOLDER_RE =
+  /^(description of my mcp server|an mcp server for weather information|my (first )?mcp server|(a )?mcp server|(still )?(wip|work in progress))[\s.!]*$|\bstill wip\b/i;
+
 /** Words in the part of a name after the slash that mark a test or demo server. */
 const TEST_NAME_RE = /(^|[-_./])(test|demo|example|sample|template|hello-?world|my-?server|starter|boilerplate)([-_./]|$)/i;
 
@@ -63,11 +85,23 @@ const TEST_NAME_RE = /(^|[-_./])(test|demo|example|sample|template|hello-?world|
  * The person-chosen rule for an MCP Registry entry: "show" lists it whatever the bar says, a
  * reason unlists it, undefined leaves it to the bar (listed with no repo, judged by its repo).
  */
-export function mcpRule(entry: { name: string; repo?: string; installable: boolean }): "show" | string | undefined {
+export function mcpRule(entry: {
+  name: string;
+  repo?: string;
+  installable: boolean;
+  description?: string;
+  /** Remote URLs. */
+  remotes?: readonly string[];
+  /** Whether it offers a package as well. */
+  packaged?: boolean;
+}): "show" | string | undefined {
   const [ns = "", rest = ""] = entry.name.toLowerCase().split("/", 2);
   if (!entry.installable) return NO_INSTALL;
   if (under(ns, VENDOR_NS)) return "show";
+  if (bulk.has(ns)) return BULK_PUBLISHER;
   if (TEST_NAME_RE.test(rest)) return TEST_NAME;
+  if (PLACEHOLDER_RE.test((entry.description ?? "").trim())) return PLACEHOLDER;
+  if (!entry.packaged && entry.remotes?.length && entry.remotes.every(temporary)) return TEMPORARY_URL;
   if (entry.repo === undefined && under(ns, FREE_HOST_NS)) return FREE_HOST;
   return undefined;
 }

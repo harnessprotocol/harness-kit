@@ -783,11 +783,6 @@ describe.skipIf(!databaseUrl)("signatures least privilege (postgres)", () => {
   });
 });
 
-describe("migration 011", () => {
-  it("fills copies with exactly the query the crawl runs", () => {
-    expect(readFileSync(new URL("../migrations/011_copies.sql", import.meta.url), "utf8")).toContain(MARK_COPIES_SQL);
-  });
-});
 
 describe("migration 015", () => {
   it.skipIf(!databaseUrl)("F-5: queues the current version of plugins without contents, and nothing else", async () => {

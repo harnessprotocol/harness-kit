@@ -106,3 +106,24 @@ export const HIDDEN_REPOS: Readonly<Record<string, string>> = {
   "x402agent/SolanaOS": "Trading runtime product; its few skills are internal to the app.",
   "yandy-r/ystack": "under 3 stars",
 };
+
+/**
+ * MCP Registry namespaces with 200 or more entries from a publisher that is not a listed vendor,
+ * as of 2026-12-15. Their entries are not listed. A snapshot a person reviews, not a live count.
+ */
+export const BULK_PUBLISHERS: readonly string[] = [
+  "app.apick",
+  "com.a2awire",
+  "com.mambabuilt",
+  "dev.cotlet",
+  "io.github.CSOAI-ORG",
+  "io.github.CloudCorpRecords",
+  "io.github.Evozim",
+  "io.github.J0401",
+  "io.github.mcp-dir",
+  "io.github.mrfentmen",
+  "io.github.pipeworx-io",
+  "io.github.sadri-dridi",
+  "io.github.theluckystrike",
+  "io.usefulapi",
+];
