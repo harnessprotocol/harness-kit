@@ -23,7 +23,11 @@ function run(t, metadata, mode = "status", env = {}) {
   const stub = (file, body) => writeFileSync(join(dir, file), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
   stub("curl", 'test "$OFFLINE" != 1 || exit 22; echo "$METADATA"');
   stub("sleep", "exit 0");
-  stub("npm", 'echo "$@" >> calls; exit 99');
+  stub("npm", `if [ "$1" = pack ] && [ "$REPACKED" = 1 ]; then
+    printf changed > "harnessprotocol-cli-$VERSION.tgz"
+    exit 0
+  fi
+  exit 99`);
   const child = spawnSync("bash", [resolve("scripts/release-npm.sh"), mode], {
     encoding: "utf8", cwd: dir, env: {
       PATH: dir + ":" + process.env.PATH, VERSION: version, INTEGRITY: "sha512-tested",
@@ -55,6 +59,7 @@ test("timeout, changed bytes and a failed registry download block distribution",
   assert.equal(run(t, manifest("0.19.0"), "wait"), 1);
   assert.equal(run(t, manifest(), "wait", { INTEGRITY: "wrong" }), 1);
   assert.equal(run(t, manifest(), "wait"), 99);
+  assert.equal(run(t, manifest(), "wait", { REPACKED: "1" }), 1);
 });
 
 test("the manual run assembles everything without staging or distributing", () => {
@@ -72,6 +77,14 @@ test("the manual run assembles everything without staging or distributing", () =
       if (/gh release create|git push|gh workflow run/.test(step.run)) assert.equal(id, "release");
       if (step.run) assert.equal(spawnSync("bash", ["-n"], { input: step.run }).status, 0, step.name);
     }
+  }
+  const stage = jobs["stage-npm"].steps.find(s => s.run?.includes("npm stage publish")).run;
+  assert.match(stage, /--tag next/);
+  assert.doesNotMatch(stage, /--tag latest/);
+  assert.ok(jobs.release.steps.some(s => s.run?.includes("--prerelease")));
+  for (const name of ["Update Homebrew tap", "Deploy the docs site to production"]) {
+    assert.equal(jobs.release.steps.find(s => s.name === name).if,
+      "github.event_name == 'push' && !contains(needs.prepare.outputs.version, '-')");
   }
   assert.ok(jobs.assemble.needs.includes("build-cli-npm"));
   assert.ok(jobs["stage-npm"].needs.includes("assemble"));

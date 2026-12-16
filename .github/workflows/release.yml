@@ -274,9 +274,12 @@ jobs:
           archive="./harnessprotocol-cli-$VERSION.tgz"
           [[ "sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" == "$INTEGRITY" ]]
           npm install -g npm@11.20.0 --ignore-scripts
-          tag=latest
-          if [[ $VERSION == *-* ]]; then tag=next; fi
-          npm stage publish "$archive" --provenance --access public --tag "$tag"
+          # Leave the default tag implicit so npm refuses a stable downgrade.
+          if [[ $VERSION == *-* ]]; then
+            npm stage publish "$archive" --provenance --access public --tag next
+          else
+            npm stage publish "$archive" --provenance --access public
+          fi
           echo "::notice::Approve @harnessprotocol/cli@$VERSION with 2FA on npmjs.com"
 
   verify-npm:
@@ -320,7 +323,9 @@ jobs:
         if: github.event_name == 'push'
         working-directory: assets
         run: |
-          gh release create "v${VERSION}" \
+          flags=()
+          if [[ $VERSION == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "v${VERSION}" "${flags[@]}" \
             --verify-tag --notes-file "../docs/releases/v${VERSION}.md" \
             --title "v${VERSION}" \
             ./*
@@ -328,7 +333,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Update Homebrew tap
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !contains(needs.prepare.outputs.version, '-')
         env:
           # Kept out of the run: script so the token is not embedded in the
           # command line.
@@ -351,7 +356,7 @@ jobs:
       # for other workflows, so the production docs deploy is dispatched here
       # (workflow_dispatch is the one event GITHUB_TOKEN can trigger).
       - name: Deploy the docs site to production
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !contains(needs.prepare.outputs.version, '-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy-docs.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
