@@ -211,6 +211,14 @@ describe("GitHubClient", () => {
       expect(body.query).not.toContain("gone");
     });
 
+    it("marks a repo gone only on NOT_FOUND", async () => {
+      const s = stub([json({ data: { r0: null, r1: null }, errors: [{ type: "NOT_FOUND", path: ["r0"] }] })]);
+      const c = new GitHubClient({ token: "t", fetch: s.fetch, budget: 5 });
+      const out = await c.refreshRepos(["o/gone", "o/failed"]);
+      expect(out.get("o/gone")).toEqual({ head: null, stars: 0, gone: true });
+      expect(out.get("o/failed")).toBeNull();
+    });
+
     it("reads the last push, the archived flag and the topics the listing bar needs", async () => {
       const repoNode = {
         stargazerCount: 2,

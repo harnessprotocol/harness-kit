@@ -4,9 +4,10 @@
 // Nothing is deleted: unlisted items keep their versions, archives and scans.
 import type { IndexRepository } from "../repository.js";
 import type { Item, ItemKind } from "../types.js";
+import { readInstall } from "../install.js";
 import { NOT_OFFERED } from "../sources/plugins.js";
 import { APP_SKILL, JUDGED_KEY, judgeReason, TEST_FOLDER, type BarReason, type RepoFacts } from "./bar.js";
-import { curatedRepo, mcpRule } from "./curation.js";
+import { curatedRepo, mcpRule, REPO_GONE } from "./curation.js";
 import { clearEtag, delist, releaseCopies } from "./ops.js";
 import { writeState } from "./state.js";
 
@@ -23,11 +24,13 @@ export interface JudgeReport {
   /** GitHub repos judged, and those found below the bar. */
   repos: number;
   reposWatched: number;
-  /** MCP entries whose repo the batched check has not seen yet: kept as they are. */
+  /** MCP entries kept unjudged: their repo is a candidate the batched check has not answered for. */
   mcpUnchecked: number;
+  /** MCP entries kept unjudged because their repo was never stored as a candidate. */
+  mcpNoRecord: number;
 }
 
-type Slim = Pick<Item, "id" | "kind" | "name" | "path" | "repo" | "stars" | "firstSeen" | "lastActivity" | "install">;
+type Slim = Pick<Item, "id" | "kind" | "name" | "path" | "repo" | "stars" | "firstSeen" | "lastActivity" | "install" | "description">;
 
 const minIso = (a: string | undefined, b: string | undefined): string | undefined => (a === undefined ? b : b === undefined || a <= b ? a : b);
 const maxIso = (a: string | undefined, b: string | undefined): string | undefined => (a === undefined ? b : b === undefined || a >= b ? a : b);
@@ -48,7 +51,7 @@ function looksLikeCollection(items: Slim[], topical: boolean | undefined): boole
 
 export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolean): Promise<JudgeReport> {
   const at = now.toISOString();
-  const report: JudgeReport = { applied: apply, items: 0, kept: 0, unlisted: {}, repos: 0, reposWatched: 0, mcpUnchecked: 0 };
+  const report: JudgeReport = { applied: apply, items: 0, kept: 0, unlisted: {}, repos: 0, reposWatched: 0, mcpUnchecked: 0, mcpNoRecord: 0 };
   const byRepo = new Map<string, Slim[]>();
   const mcp: Slim[] = [];
   for (let after = ""; ; ) {
@@ -56,7 +59,7 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     if (page.length === 0) break;
     after = page.at(-1)!.id;
     for (const i of page) {
-      const slim: Slim = { id: i.id, kind: i.kind, name: i.name, firstSeen: i.firstSeen, ...(i.path !== undefined ? { path: i.path } : {}), ...(i.repo !== undefined ? { repo: i.repo } : {}), ...(i.stars !== undefined ? { stars: i.stars } : {}), ...(i.lastActivity !== undefined ? { lastActivity: i.lastActivity } : {}), ...(i.install !== undefined ? { install: i.install } : {}) };
+      const slim: Slim = { id: i.id, kind: i.kind, name: i.name, description: i.description, firstSeen: i.firstSeen, ...(i.path !== undefined ? { path: i.path } : {}), ...(i.repo !== undefined ? { repo: i.repo } : {}), ...(i.stars !== undefined ? { stars: i.stars } : {}), ...(i.lastActivity !== undefined ? { lastActivity: i.lastActivity } : {}), ...(i.install !== undefined ? { install: i.install } : {}) };
       report.items++;
       if (i.id.startsWith("gh:") && i.repo !== undefined) {
         const key = i.repo.toLowerCase();
@@ -99,7 +102,14 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     // The registry name is the id after "mcp:"; the stored name may be clamped.
     // Installable is assumed: a stored row has only what harness-kit can install, and rows stored before
     // install data existed have none, so NO_INSTALL is left to the crawl, which reads the registry entry.
-    const rule = mcpRule({ name: i.id.slice("mcp:".length), ...(i.repo !== undefined ? { repo: i.repo } : {}), installable: true });
+    const install = readInstall(i.install);
+    const rule = mcpRule({
+      name: i.id.slice("mcp:".length),
+      ...(i.repo !== undefined ? { repo: i.repo } : {}),
+      installable: true,
+      description: i.description,
+      ...(install?.kind === "mcp" ? { remotes: install.remotes.map((r) => r.url), packaged: install.packages.length > 0 } : {}),
+    });
     if (rule === "show") continue;
     if (rule !== undefined) {
       verdicts.push({ id: i.id, kind: i.kind, reason: rule });
@@ -108,8 +118,13 @@ export async function judgeIndex(repo: IndexRepository, now: Date, apply: boolea
     // No repo, nothing to judge it by: it stays listed (IQ-9).
     if (i.repo === undefined) continue;
     const c = await repo.getCandidate(i.repo);
+    if (c?.gone) {
+      verdicts.push({ id: i.id, kind: i.kind, reason: REPO_GONE });
+      continue;
+    }
     if (!c?.checked) {
-      report.mcpUnchecked++;
+      if (c) report.mcpUnchecked++;
+      else report.mcpNoRecord++;
       continue;
     }
     const reason = judgeReason({ stars: c.stars, archived: c.archived, firstSeen: c.firstSeen, ...(c.pushedAt !== undefined ? { pushedAt: c.pushedAt } : {}) }, now);
@@ -150,6 +165,7 @@ export function formatJudgeReport(r: JudgeReport): string {
   }
   lines.push(`  GitHub repos judged: ${r.repos}, below the bar: ${r.reposWatched}`);
   lines.push(`  MCP entries whose repo is not checked yet, kept: ${r.mcpUnchecked}`);
+  lines.push(`  MCP entries whose repo has no record, kept: ${r.mcpNoRecord}`);
   if (!r.applied) lines.push("Run with --apply to unlist them. Nothing is deleted.");
   return lines.join("\n");
 }

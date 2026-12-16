@@ -4,7 +4,7 @@ import type { IndexRepository } from "../repository.js";
 import type { Item } from "../types.js";
 import { isValidItemId } from "../ids.js";
 import { mcpInstall } from "../install.js";
-import { mcpRule } from "./curation.js";
+import { mcpRule, REPO_GONE } from "./curation.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
 import { readJson, writeState } from "./state.js";
@@ -50,11 +50,19 @@ const offersInstall = (s: McpServerRecord): boolean =>
 
 async function barReason(repo: IndexRepository, s: McpServerRecord, installable: boolean): Promise<string | null | undefined> {
   // A person's rule first (src/crawl/curation.ts): a vendor's own server is listed, an entry a rule hides is not.
-  const rule = mcpRule({ name: s.name, ...(s.repo ? { repo: s.repo } : {}), installable });
+  const rule = mcpRule({
+    name: s.name,
+    ...(s.repo ? { repo: s.repo } : {}),
+    installable,
+    description: s.description,
+    remotes: (Array.isArray(s.remotes) ? s.remotes : []).map((r) => String((r as { url?: unknown } | null)?.url ?? "")),
+    packaged: Array.isArray(s.packages) && s.packages.length > 0,
+  });
   if (rule === "show") return null;
   if (rule !== undefined) return rule;
   if (!s.repo) return null;
   const c = await repo.getCandidate(s.repo);
+  if (c?.gone) return REPO_GONE;
   if (!c?.checked) return undefined;
   return c.watch ?? null;
 }

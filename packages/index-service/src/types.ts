@@ -126,6 +126,8 @@ export interface CandidateInfo {
   firstSeen: string;
   /** Set once the batched check (or a walk) has seen the repo. */
   checked: boolean;
+  /** GitHub said the repo does not exist at the last answer. */
+  gone?: boolean;
   stars?: number;
   pushedAt?: string;
   archived: boolean;
@@ -181,6 +183,8 @@ export interface RepoHead {
   topics?: string[];
   /** Carries one of the topics the sweep searches (the crawl sets it from `topics`). */
   topical?: boolean;
+  /** GitHub answered NOT_FOUND; the other fields say nothing. */
+  gone?: boolean;
 }
 
 export interface Flags {

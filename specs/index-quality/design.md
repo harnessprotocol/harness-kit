@@ -49,5 +49,7 @@ Person-chosen rules sit on top of the bar, in `src/crawl/curation.ts` and `curat
 - `OFFICIAL_REPOS` (6) are listed whatever their stars or pushes, unless archived.
 - `HIDDEN_REPOS` (86, each with the rule that hid it) are watched as `curated`, also before the one-time judgement. Taking a repo off the list lets the bar judge it again.
 - MCP entries: nothing to install, hidden (`no-install`); a test or demo name, hidden (`test-name`); a free-host or aggregator namespace with no repo, hidden (`free-host`); a known vendor's own namespace, listed whatever its repo's bar says.
+- Added 2026-12-15, MCP entries also hidden: a publisher with 200 or more entries (`bulk-publisher`, a named list); only tunnel or bare-IP remotes and no package (`temporary-url`); a scaffold-default or "work in progress" description (`placeholder`); a repo GitHub answers NOT_FOUND for (`repo-gone`). A listed vendor's own namespace is exempt from all of these.
+- MCP servers with no package and the same single fixed remote URL are listed once, as copies are; the publisher whose domain serves the URL is preferred. None is unlisted.
 
 The lists came from a review of the 107 repos with the most items (24,380 items: 21 shown, 86 hidden) and of the MCP Registry by publisher. Still open: publishers with 20 or more entries (judge one by one), the other 1,485 repos (a rule once the big repos settle), and the vendor, third-party-host and not-from-the-brand labels.
