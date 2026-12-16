@@ -31,6 +31,9 @@ jobs:
         # Test fixtures use fakeSecret(prefix, body) so no whole token sits in the repo.
         run: node scripts/check-token-literals.mjs
 
+      - name: Test skill safeguards with synthetic inputs
+        run: python3 scripts/test-skill-safety.py
+
   plugin-validate:
     # Free gate: no model calls, no API key. `claude plugin validate` checks each
     # manifest plus its skills, agents and commands.

@@ -19,6 +19,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 from collections import defaultdict
 from datetime import datetime, date, timedelta
@@ -77,13 +78,13 @@ def shorten_project(full_path: str) -> str:
     """
     home = os.path.expanduser("~")
     rel = full_path
-    if rel.startswith(home):
+    if rel == home or rel.startswith(home + "/"):
         rel = rel[len(home):]
     # Take last non-empty segment
     parts = [p for p in rel.split("/") if p]
     if parts:
         return parts[-1]
-    return full_path
+    return "home"
 
 
 # ---------------------------------------------------------------------------
@@ -456,7 +457,6 @@ def build_report(
     for full_path, pdata in sorted(scanned["projects"].items(), key=lambda x: x[1]["outputTokens"], reverse=True):
         project_split.append({
             "project": shorten_project(full_path),
-            "fullPath": full_path,
             "sessions": len(pdata["sessions"]),
             "outputTokens": pdata["outputTokens"],
             "messages": pdata["messages"],
@@ -467,9 +467,8 @@ def build_report(
 
     # Sessions list
     sessions_list = []
-    for sid, sdata in scanned["sessions"].items():
+    for sdata in scanned["sessions"].values():
         sessions_list.append({
-            "id": sid,
             "project": sdata["project"],
             "date": sdata["date"],
             "messages": sdata["messages"],
@@ -527,7 +526,13 @@ def inject_into_template(report: dict, script_dir: Path) -> str:
         print("Error: placeholder string not found in template", file=sys.stderr)
         sys.exit(1)
 
-    data_json = json.dumps(report)
+    chart = (template_path.parent / "vendor/chart.umd.js").read_text(encoding="utf-8")
+    if template.count("/*__CHART_JS__*/") != 1 or not chart.strip():
+        sys.exit("Missing local chart renderer")
+    # Omit the source map link from the standalone file.
+    template = template.replace("/*__CHART_JS__*/", chart.split("//# sourceMappingURL=")[0])
+    # Report fields are data, including project names containing HTML.
+    data_json = json.dumps(report).replace("<", "\\u003c")
     replacement = f"/*__DASHBOARD_DATA__*/ {data_json} /*__END__*/"
     return template.replace(PLACEHOLDER, replacement)
 
@@ -569,7 +574,7 @@ def parse_args() -> argparse.Namespace:
         "--output",
         type=str,
         default=None,
-        help="Output HTML path (default: /tmp/claude-usage-YYYY-MM-DD.html)",
+        help="Output HTML path (defaults to a private temporary file)",
     )
     parser.add_argument(
         "--no-open",
@@ -665,14 +670,18 @@ def main() -> None:
     script_dir = Path(__file__).resolve().parent
     html = inject_into_template(report, script_dir)
 
-    # Write output
-    if args.output:
-        output_path = Path(args.output)
-    else:
-        output_path = Path(f"/tmp/claude-usage-{date.today().isoformat()}.html")
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(html)
+    # Use a private file even when replacing an existing explicit destination.
+    destination = Path(args.output) if args.output else None
+    if destination:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", prefix="claude-usage-", suffix=".html",
+        dir=destination.parent if destination else None, delete=False,
+    ) as stream:
+        output_path = Path(stream.name)
+        stream.write(html)
+    if destination:
+        output_path = output_path.replace(destination)
 
     elapsed = time.monotonic() - t0
     print(f"Dashboard written to {output_path}", file=sys.stderr)

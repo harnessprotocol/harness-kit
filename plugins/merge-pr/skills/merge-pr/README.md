@@ -23,19 +23,10 @@ Or tell Claude:
 
 1. Identifies the open PR on the current branch (or accepts a PR number)
 2. Verifies CI is passing and no CHANGES_REQUESTED reviews are outstanding
-3. Syncs with the base branch — rebases if it's fallen behind
-4. Confirms with you before merging
-5. Squash merges, deletes the remote branch, and syncs your local checkout
+3. Checks the clean checkout, both origin URLs and the PR branch and commit before any sync
+4. Asks separately for permission to rebase and push with an explicit lease if needed
+5. Verifies the reviewed commit again and squash merges on approval. Cleanup is opt-in.
 
-## Pipeline
+## Requirements
 
-```
-Development ─→ /open-pr ─→ /merge-pr ─→ your deploy pipeline
-                              ▲ you are here
-```
-
-## Notes
-
-- Requires the `gh` CLI (`brew install gh`, then `gh auth login`)
-- Works on any open PR — does not require `/open-pr` to have created it
-- Does NOT deploy to any environment — merging is the last step this plugin takes; hand off to your own CI/CD or deploy tooling after
+Use Git 2.38+, Python 3 and an authenticated GitHub CLI. The helper supports same-repository PRs on github.com with a matching origin. A merge can trigger the repository's deployment workflows.
