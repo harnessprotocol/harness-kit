@@ -33,6 +33,8 @@ Convert relative dates to absolute `YYYY-MM-DD` format. If the user gives a vagu
 
 ### Step 2: Run the Dashboard Generator
 
+Before scanning, explain that the HTML includes project names, dates, model names and usage totals. It stays on disk until removed. Use `--no-open` for a file-only request. Report the output path so the user can remove it later.
+
 Execute via Bash:
 
 ```bash
@@ -44,7 +46,7 @@ The script:
 - Scans `~/.claude/projects/**/*.jsonl` for recent session data
 - Merges both sources into a complete dataset
 - Injects the data into an HTML template
-- Writes to `/tmp/claude-usage-YYYY-MM-DD.html`
+- Writes a private temporary HTML file and prints the exact output path
 - Opens it in the default browser
 
 If the script exits with an error, show the stderr output and stop. Do not attempt manual data parsing.
@@ -53,7 +55,7 @@ If the user specifies `--range all`, warn them it may take 10-30 seconds for lar
 
 ### Step 3: Summarize in Conversation
 
-After the dashboard opens, provide a brief text summary (3-5 bullets) so the user gets immediate context without switching to the browser:
+Once the file is ready, provide a brief text summary (3-5 bullets) so the user gets immediate context without switching to the browser:
 
 - Total messages, sessions, and output tokens for the period
 - Busiest and quietest days
@@ -64,7 +66,7 @@ Read the script's **stdout** to get these numbers — it prints a single JSON li
 
 ### Step 4: Offer Follow-Up
 
-End with: "The dashboard is open in your browser. Want a different date range, or should I dig into a specific pattern?"
+Report the saved path. Only describe the dashboard as open if verified. With --no-open, say the file is ready.
 
 The user can:
 - Ask for a different range → rerun the script
@@ -78,8 +80,8 @@ The user can:
 | `~/.claude/stats-cache.json` | Read |
 | `~/.claude/projects/**/*.jsonl` | Read (via script) |
 | `~/.claude/history.jsonl` | Read (via script) |
-| `/tmp/claude-usage-*.html` | Write (one file) |
-| Network | None (browser loads Chart.js from CDN) |
+| `claude-usage-*.html` | Write (one file) |
+| Network | None. The chart library is embedded in the report. |
 
 ## Common Mistakes
 
@@ -87,6 +89,6 @@ The user can:
 |---------|-----|
 | Reading JSONL files directly in conversation | Always use the Python script. Some session files are 40+ MB. |
 | Reporting token counts as dollar costs | Token counts are not costs. Claude Code pricing varies by plan. Never estimate dollars. |
-| Running `--range all` without warning | Warn the user first — scanning all history can take 10-30 seconds. |
+| Starting a full-history scan before telling the user | Warn the user first — scanning all history can take 10-30 seconds. |
 | Re-parsing data the user already has | The dashboard has interactive filters. Point the user to the browser instead of re-running. |
 | Forgetting to quote `${CLAUDE_PLUGIN_ROOT}` | Always quote the variable in the Bash command. |

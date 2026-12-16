@@ -33,7 +33,7 @@ The plugin reads from `~/.claude/`:
 - `projects/**/*.jsonl` — full session transcripts (scanned for recent data)
 - `history.jsonl` — command history for project path mapping
 
-All data stays local. Nothing is sent to any server.
+The generator embeds Chart.js and usage data in a private HTML file. The dashboard makes no network requests. It includes project names, model names, dates and counts. It omits raw messages, full project paths and session IDs. The generator prints the output path and opens it unless you use `--no-open`. Delete the report when you no longer need it.
 
 ## Limitations
 
@@ -44,4 +44,4 @@ All data stays local. Nothing is sent to any server.
 ## Requirements
 
 - Python 3.10+
-- Browser with internet access (charts use Chart.js from cdn.jsdelivr.net — they'll be blank if you're offline or behind a proxy that blocks CDN traffic)
+- A browser with JavaScript enabled. The dashboard works offline.

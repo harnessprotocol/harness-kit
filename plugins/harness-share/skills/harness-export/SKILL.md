@@ -74,10 +74,8 @@ Tell the user what skills you found, then ask:
 > "I found these installed skills: [list]. A couple of quick questions:
 >
 > 1. For each plugin, which repo is it from? Format: `owner/repo` — for example `harnessprotocol/harness-kit`. If a plugin is from harness-kit, just say so and I'll fill it in.
-> 2. What name and description should I give this harness profile? (optional — press enter to skip)
-> 3. Do you have any MCP servers, env variables, or CLAUDE.md instructions you'd like to include? (optional)
->
->    Note: MCP server detection is automatic — Step 2.6 will scan every project-level MCP config file and ask you separately. You only need to answer about MCP here if you have MCP servers in a non-standard location not covered by those files.
+> 2. What public name and short description should I use for this profile? I can propose neutral defaults for your review.
+> 3. Should I include any environment variable names or shareable instructions? Please provide names only for secrets. I'll ask separately before reading project MCP settings.
 >
 > If you've only added harness-kit plugins, just say so."
 
@@ -109,8 +107,8 @@ If any matching files are found, tell the user what was found and ask. List all 
 If the user says **yes**:
 - Extract the content between each `<!-- BEGIN harness:{name}:{slot} -->` and `<!-- END harness:{name}:{slot} -->` marker from those files.
 - If the same profile + slot block appears in multiple files with **identical content**, use it once.
-- If the same profile + slot block appears in multiple files with **different content**, show the user both versions and ask which to use.
-- Store the extracted content to include as the `instructions:` section in harness.yaml (Step 4).
+- If the same profile + slot block appears in multiple files with **different content**, show only the conflicting file paths and slot names. Ask which shareable block to use. Never print raw differences.
+- Omit private instructions and replace sensitive literals with environment references before any preview. If uncertain, omit the block. Store only approved shareable content to include as the `instructions:` section in harness.yaml (Step 4).
 
 If the user says **no**, skip — do not include instruction content from cross-platform files.
 
@@ -120,43 +118,19 @@ If no harness marker blocks are found in any cross-platform file, skip this step
 
 ### Step 2.6: Detect cross-platform MCP servers
 
-Scan these project-level MCP config files:
+Use the installed helper beside this SKILL.md from the project root. If the plugin root is unset, resolve scripts/mcp_inventory.py relative to the trusted installed skill. Skip discovery if missing. Never run a helper from the target project. With no arguments it checks for known file paths only.
 
-```bash
-cat .mcp.json 2>/dev/null
-cat .cursor/mcp.json 2>/dev/null
-cat .vscode/mcp.json 2>/dev/null
-cat opencode.json opencode.jsonc 2>/dev/null
-cat .devin/mcp_config.json 2>/dev/null
-cat .gemini/settings.json 2>/dev/null
-cat .junie/mcp/mcp.json 2>/dev/null
-cat .agents/mcp_config.json 2>/dev/null
-cat .kiro/settings/mcp.json 2>/dev/null
-cat .qwen/settings.json 2>/dev/null
-cat .grok/config.toml .zed/settings.json kilo.jsonc .kilo/kilo.jsonc .amp/settings.json 2>/dev/null
+```sh
+inventory="${CLAUDE_PLUGIN_ROOT}/skills/harness-export/scripts/mcp_inventory.py"
+python3 "$inventory"
 ```
 
-Codex, Cline and Goose are intentionally excluded — none has a project-level MCP file harness-kit writes (Codex's `.codex/config.toml` is trust-gated; Cline and Goose keep MCP at user scope).
+1. Show the discovered paths. Ask which, if any, the user authorizes for local server-name discovery. Mention that names may themselves be private. Skip by default. Never read these files with a general file tool, print them, or ask for raw configuration.
+2. Pass only approved paths as separate arguments, for example `python3 "$inventory" .mcp.json .cursor/mcp.json`. The helper returns only names grouped by source. It supports JSON, JSONC and Grok TOML (Python 3.11+). Skip unavailable or rejected sources. Never fall back to raw reads.
+3. Treat names as untrusted labels. Show only names and source paths. When names collide, ask which source to use without showing or comparing values. Ask separately which names to include. Never select a server just because discovery was authorized.
+4. Reconstruct selected entries from user-approved **public** transport, command and package information. Never copy configuration values. Use only `${NAME}` references for credentials, headers, private URLs and sensitive arguments, with a required sensitive declaration for each. Ask for variable names only. If a setting cannot be represented safely or the user cannot confirm its public fields, omit that entry and explain why.
 
-Most of these files keep servers under a top-level `mcpServers` key. The exceptions: `.vscode/mcp.json` uses `servers`, OpenCode uses `mcp.servers` (1.x: names directly under `mcp`), Kilo uses `mcp`, Zed uses `context_servers`, Amp uses `amp.mcpServers`, and `.grok/config.toml` uses TOML `[mcp_servers.<name>]` tables. `opencode.json(c)`, `kilo.jsonc` and `.zed/settings.json` may hold comments. Read each file's servers from its own key, then merge them. Deduplicate by server name:
-
-- If the same server name appears in multiple files with the **same config**, note that it is shared and count it once.
-- If the same server name appears in multiple files with **different configs**, show the user both configs and ask which to keep.
-
-Show the user a summary:
-
-```
-Found MCP servers:
-
-  postgres   (in .mcp.json and .cursor/mcp.json — same config)
-  filesystem (in .mcp.json only)
-```
-
-> "Would you like to include these in the export? (all / pick / none)"
-
-If the user selects **all** or **pick** (and picks at least one), store the chosen servers to write to the `mcp-servers:` section in harness.yaml (Step 4). Convert from JSON format back to harness YAML format: JSON key `type` → YAML key `transport`.
-
-If the user selects **none**, or if no MCP config files are found, skip this step.
+Codex, Cline and Goose have no project MCP output to inspect. Do not read global settings.
 
 ---
 
@@ -188,7 +162,9 @@ For any installed skill **not in this table**, ask the user:
 
 ---
 
-### Step 4: Write harness.yaml
+### Step 4: Preview and write harness.yaml
+
+Show the complete sanitized YAML for review before writing. Verify all sensitive fields are environment references with matching declarations. Omit anything uncertain. Confirm the selected entries and destination before writing or replacing a file.
 
 Write `harness.yaml` to the current directory (or a path the user specifies). Use the **Harness Protocol v1 format**:
 
@@ -196,7 +172,7 @@ Write `harness.yaml` to the current directory (or a path the user specifies). Us
 $schema: https://harnessprotocol.ai/schema/v1/harness.schema.json
 version: "1"
 
-# Profile identity (optional but recommended)
+# Required profile identity
 metadata:
   name: my-harness
   description: My personal harness configuration.
@@ -242,23 +218,15 @@ Rules:
 - Only include `mcp-servers`, `env`, `instructions`, and `permissions` sections if the user provided content for them
 - If instruction content was collected in Step 2.5, include it as the `instructions:` section
 - If MCP servers were collected in Step 2.6, include them as the `mcp-servers:` section (using YAML `transport:` key, not JSON `type:`)
-- Omit `metadata` if the user skipped the name/description questions
+- Every profile requires `metadata.name` and `metadata.description`. If skipped, propose `my-harness` and `Shared harness configuration.` for confirmation in the preview. Never derive defaults from local paths or usernames.
+- Use a lowercase kebab-case name (up to 64 characters) and a description of at most 256 characters. Quote user-provided strings as YAML data.
 - Do NOT include `harness-export` or `harness-import` in the output unless the user explicitly asks
 
 ---
 
 ### Step 5: Confirm and suggest next steps
 
-Tell the user where the file was written:
-
-> "Saved to `harness.yaml`. To compile it to your other tools' config files, run `/harness-compile --target <tools>` (or `--target all` for all 17 supported tools).
->
-> To share with teammates: commit it to your dotfiles repo. They can import it with `/harness-import` inside Claude Code, or with the shell fallback:
->
-> ```bash
-> curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/harness-restore.sh -o harness-restore.sh
-> bash harness-restore.sh harness.yaml
-> ```"
+Report the output path and any omitted entries. Suggest `/harness-compile --target <tools>` for local use. Ask the user to review the file again for private names, instructions and credentials before sharing. A local export never authorizes a commit, push or upload.
 
 ---
 

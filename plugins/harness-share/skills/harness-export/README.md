@@ -11,11 +11,11 @@ Captures your installed harness-kit plugins into a `harness.yaml` file you can s
 
 The skill:
 1. Scans the skill directories the 17 supported targets use (`~/.claude/skills/`, `.cursor/skills/`, `.github/skills/`, `.agents/skills/`, `.opencode/skills/`, `.windsurf/skills/`, `.devin/skills/`, `.gemini/skills/`, `.junie/skills/`, `.grok/skills/`, `.kiro/skills/`, `.qwen/skills/`) to detect installed plugins — deduplicating by name
-2. Asks which sources the plugins are from and optionally collects a profile name and description
+2. Asks which sources the plugins are from and confirms a public profile name and description
 3. Detects harness-generated instruction content in `.cursor/rules/harness.mdc` (Grok Build), `.github/copilot-instructions.md`, and the shared `AGENTS.md` (read by every other target) and offers to include it
-4. Detects MCP servers from every project-level MCP config file (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `opencode.json(c)`, `.devin/mcp_config.json`, `.gemini/settings.json`, `.junie/mcp/mcp.json` and the newer targets' files — Codex, Cline and Goose have none) and offers to include them
+4. Lists project configuration paths and asks permission before discovering server names locally. The Python helper discards configuration values. You choose which servers to recreate with public settings and environment references.
 5. Builds entries for each plugin (auto-fills descriptions for known harness-kit plugins)
-6. Writes `harness.yaml` to the current directory or a path you specify
+6. Shows a sanitized preview for confirmation, then writes `harness.yaml` to the current directory or a path you specify
 
 ## Output Format
 
@@ -43,7 +43,7 @@ After exporting, compile to any of the 17 supported targets (Cursor is now `grok
 
 ## Sharing Your Config
 
-Commit `harness.yaml` to your dotfiles repo. Teammates can import it with:
+Review names, instructions and environment references before sharing. The skill leaves the file local. Teammates can import it with:
 
 ```
 /harness-import path/to/harness.yaml

@@ -1,130 +1,44 @@
 ---
 name: merge-pr
-description: Use when a pull request is ready to merge — verifies CI and review status, syncs with the base branch, confirms with the user, then squash merges and cleans up. Trigger when the user says "merge this", "merge this PR", "squash merge", or "merge it". Works on any open PR — does not require /open-pr to have created it. If no PR exists, redirects to /open-pr. Does NOT deploy to any environment.
+description: Verify CI and review status for a pull request, confirm the checkout, then squash merge a reviewed commit on request. Use for "merge this PR", "squash merge" or "merge it".
 ---
 
 # Merge PR
 
-Takes a ready PR and lands it: verify → sync → confirm → squash merge → cleanup.
+## Identify the exact target
 
-**Announce at start:** "I'm using the merge-pr skill to merge this PR."
+Resolve the requested GitHub repository and PR number. Use `gh pr view` for the current branch when no number was given. If no PR exists, suggest `/open-pr`. Never switch branches, stash changes or change origin to make a check pass.
 
----
+From the target checkout, use the installed helper next to this SKILL.md. If the plugin root is unset, locate scripts/guard.py relative to the trusted installed skill. Stop if it is missing. Never use a helper from the target project. Substitute the verified owner, repository and integer PR number.
 
-## Step 1: Identify the PR
-
-Check for an open PR on the current branch, or use a user-specified PR number:
-
-```bash
-# Current branch
-gh pr view --json number,title,url,state,baseRefName,headRefName 2>/dev/null
-
-# Or if user specified #N:
-gh pr view <N> --json number,title,url,state,baseRefName,headRefName
+```sh
+guard="${CLAUDE_PLUGIN_ROOT}/skills/merge-pr/scripts/guard.py"
+python3 "$guard" verify OWNER/REPO NUMBER
+gh pr view NUMBER --repo OWNER/REPO --json title,url,headRefOid,baseRefName,isDraft,reviewDecision,mergeStateStatus
+gh pr checks NUMBER --repo OWNER/REPO
 ```
 
-**No PR found:** Stop and redirect:
-> "No open PR found on this branch. Use `/open-pr` to create one first."
+Stop on any mismatch or failed verification. This requires a clean attached branch matching the PR head and SHA, one matching origin for both fetch and push, and an open same-repository PR. Forks and alternate remote layouts require a separate manual workflow. Never fall back to an unchecked rebase, push or merge.
 
-**PR found:** Note the PR number, title, base branch, and URL. Continue.
+## Review and sync
 
----
+Review the diff and outstanding threads. Wait for CI. Stop for failing or missing required checks, outstanding changes requested, unresolved review issues, missing required approval, draft state or conflicts.
 
-## Step 2: Verify Readiness
+Only sync if behind and a rebase is needed. Explain which branch would be rewritten. Obtain explicit permission for the rebase and leased push separately from permission to merge. Use the two full SHAs from verification.
 
-Check CI status and review state:
-
-```bash
-gh pr checks <N>
-gh pr view <N> --json reviews --jq '.reviews[] | select(.state == "CHANGES_REQUESTED")'
+```sh
+python3 "$guard" sync OWNER/REPO NUMBER --head REVIEWED_HEAD_SHA --base REVIEWED_BASE_SHA
 ```
 
-**CI failing:** Stop and report which checks are failing. Do not merge.
-> "CI is failing on [check names]. Fix these before merging, or use `/open-pr` to address them."
+On failure, report the state and stop. A conflict can leave a local rebase in progress. Never retry with a broader lease. After a push, repeat verification, review and CI on the new commit.
 
-**CHANGES_REQUESTED review:** Stop and report who requested changes.
-> "PR has CHANGES_REQUESTED from [reviewer]. Resolve this before merging."
+## Confirm and merge
 
-**All clear:** Continue.
+Report the PR, base, reviewed SHA, checks and any automatic deployments. Require user authorization to merge. Re-run verification and check readiness immediately before merging. Stop if either SHA changed or the PR is blocked. Pin the exact reviewed commit.
 
----
-
-## Step 3: Base Branch Sync
-
-Check whether the base branch has moved since branching:
-
-```bash
-BASE=$(gh pr view <N> --json baseRefName --jq '.baseRefName')
-git fetch origin $BASE
-git log HEAD..origin/$BASE --oneline
+```sh
+gh pr merge NUMBER --repo OWNER/REPO --squash --match-head-commit REVIEWED_HEAD_SHA
+gh pr view NUMBER --repo OWNER/REPO --json state,mergeCommit,url
 ```
 
-**New commits exist:** Rebase and force-push:
-
-```bash
-git rebase origin/$BASE
-git push --force-with-lease
-```
-
-If rebase has conflicts, resolve them, then `git rebase --continue`. After force-push, re-verify CI passes before continuing.
-
-**No new commits:** Skip.
-
----
-
-## Step 4: Confirm with User
-
-Before merging, confirm:
-
-```
-Ready to squash merge PR #<N> ("<title>") into <base>.
-All checks passed. Proceed?
-```
-
-Wait for confirmation. If the user says to always proceed without asking (e.g. "auto-merge", "no need to confirm"), skip this prompt for the rest of the session.
-
----
-
-## Step 5: Squash Merge and Cleanup
-
-Once confirmed:
-
-```bash
-gh pr merge <N> --squash --delete-branch
-```
-
-After merge, sync locally:
-
-```bash
-git checkout $BASE
-git pull
-git branch -d <feature-branch> 2>/dev/null || true
-```
-
-Report: "PR #<N> merged. Branch cleaned up. Done."
-
----
-
-## Quick Reference
-
-| Step | Action | Block on failure? |
-|------|--------|-------------------|
-| 1. Identify PR | Current branch or `#N` | Yes — redirect to /open-pr |
-| 2. Verify readiness | CI + review state | Yes — fix first |
-| 3. Base sync | Rebase if behind | Yes — resolve conflicts |
-| 4. Confirm | Wait for user | Yes — wait |
-| 5. Squash merge | `gh pr merge --squash` + cleanup | — |
-
-## Rules
-
-**Never:**
-- Merge with failing CI
-- Merge with CHANGES_REQUESTED
-- Force-push to main/master directly
-- Skip user confirmation (unless user explicitly opted out for the session)
-
-**Always:**
-- Squash merge
-- Delete the branch after merge
-- Sync locally after merge
-- If no PR exists, redirect to `/open-pr`
+Distinguish queued from merged. After a confirmed merge, report the merge SHA and any downstream workflows. Leave branch deletion and local checkout changes to an explicitly requested cleanup.
