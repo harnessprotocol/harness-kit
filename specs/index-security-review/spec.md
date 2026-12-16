@@ -49,6 +49,7 @@ Taken 2026-12-15, after the listing cleanup:
     - An npm or PyPI package: its published source is scanned like a plugin, without installing it.
     - A remote endpoint only, or another package type: not scanned for now, and the page says why.
     - Every npm or PyPI entry is already checked against OSV malware advisories (SR-20).
+    - Measured 2026-12-15 over 94,434 registry entries (all entries, not only listed ones): 29,212 (31%) name an npm or PyPI package, 60,921 (65%) are remote only, 3,717 (4%) have another package type and 584 have neither. So this plan reaches about a third of them. 29,798 of the entries without an npm or PyPI package give a repository URL, but nothing shows that a remote server runs that code.
 
 ## Acceptance criteria
 
