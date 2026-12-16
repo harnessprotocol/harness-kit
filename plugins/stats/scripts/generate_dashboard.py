@@ -81,7 +81,7 @@ def shorten_project(full_path: str) -> str:
     if rel == home or rel.startswith(home + "/"):
         rel = rel[len(home):]
     # Take last non-empty segment
-    parts = [p for p in rel.split("/") if p]
+    parts = [p for p in rel.replace("\\", "/").split("/") if p]
     if parts:
         return parts[-1]
     return "home"
@@ -530,7 +530,9 @@ def inject_into_template(report: dict, script_dir: Path) -> str:
     if template.count("/*__CHART_JS__*/") != 1 or not chart.strip():
         sys.exit("Missing local chart renderer")
     # Omit the source map link from the standalone file.
-    template = template.replace("/*__CHART_JS__*/", chart.split("//# sourceMappingURL=")[0])
+    license_text = (template_path.parent / "vendor/Chart.js.LICENSE.md").read_text(encoding="utf-8")
+    renderer = f"/*{license_text}*/\n" + chart.split("//# sourceMappingURL=")[0]
+    template = template.replace("/*__CHART_JS__*/", renderer)
     # Report fields are data, including project names containing HTML.
     data_json = json.dumps(report).replace("<", "\\u003c")
     replacement = f"/*__DASHBOARD_DATA__*/ {data_json} /*__END__*/"

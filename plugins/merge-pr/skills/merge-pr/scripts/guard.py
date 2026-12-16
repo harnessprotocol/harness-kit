@@ -73,7 +73,7 @@ def main():
     require(target(args.repo, args.number) == original, "PR changed during rebase")
     checkout(args.repo, branch, new_sha)
     ref = "refs/heads/" + branch
-    subprocess.run(["git", "push", "--force-with-lease=" + ref + ":" + sha,
+    subprocess.run(["git", "push", "--no-follow-tags", "--force-with-lease=" + ref + ":" + sha,
                     "origin", new_sha + ":" + ref], check=True)
 
 

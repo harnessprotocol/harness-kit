@@ -118,7 +118,7 @@ If no harness marker blocks are found in any cross-platform file, skip this step
 
 ### Step 2.6: Detect cross-platform MCP servers
 
-Use the installed helper beside this SKILL.md from the project root. With no arguments it checks for known file paths only.
+Use the installed helper beside this SKILL.md from the project root. If the plugin root is unset, resolve scripts/mcp_inventory.py relative to the trusted installed skill. Skip discovery if missing. Never run a helper from the target project. With no arguments it checks for known file paths only.
 
 ```sh
 inventory="${CLAUDE_PLUGIN_ROOT}/skills/harness-export/scripts/mcp_inventory.py"

@@ -9,7 +9,7 @@ description: Verify CI and review status for a pull request, confirm the checkou
 
 Resolve the requested GitHub repository and PR number. Use `gh pr view` for the current branch when no number was given. If no PR exists, suggest `/open-pr`. Never switch branches, stash changes or change origin to make a check pass.
 
-From the target checkout, use the installed helper next to this SKILL.md. Substitute the verified owner, repository and integer PR number.
+From the target checkout, use the installed helper next to this SKILL.md. If the plugin root is unset, locate scripts/guard.py relative to the trusted installed skill. Stop if it is missing. Never use a helper from the target project. Substitute the verified owner, repository and integer PR number.
 
 ```sh
 guard="${CLAUDE_PLUGIN_ROOT}/skills/merge-pr/scripts/guard.py"

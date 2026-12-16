@@ -41,6 +41,11 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call(sys.executable, INVENTORY, paths[0])),
                          {paths[0]: ["db"]})
 
+    def test_opencode_named_servers(self):
+        path = "opencode.json"
+        (self.root / path).write_text('{"mcp":{"servers":{"type":"local","command":["PRIVATE_VALUE"]}}}')
+        self.assertEqual(json.loads(self.call(sys.executable, INVENTORY, path)), {path: ["servers"]})
+
     def test_export_invalid_sources(self):
         path = self.root / ".mcp.json"
         path.write_text('{"PRIVATE_VALUE":')
@@ -124,7 +129,7 @@ PATH=${PATH#*:}; exec git "$@"
         self.env.pop("MOVE")
         self.call(*sync)
         self.assertEqual((repo.parent / "writes").read_text().strip(),
-                         f"push --force-with-lease=refs/heads/feature:{sha} origin {sha}:refs/heads/feature")
+                         f"push --no-follow-tags --force-with-lease=refs/heads/feature:{sha} origin {sha}:refs/heads/feature")
 
     def test_private_offline_report(self):
         project = self.root / "projects/-private-home-Widget"
@@ -134,6 +139,8 @@ PATH=${PATH#*:}; exec git "$@"
             "sessionId": "private-session", "message": {
                 "model": "claude-sonnet-4-6", "usage": {"input_tokens": 33, "output_tokens": 19},
                 "content": [{"type": "text", "text": "PRIVATE_VALUE"}]}}) + "\n")
+        (self.root / "history.jsonl").write_text(json.dumps({
+            "sessionId": "private-session", "project": r"C:\private-folder\Widget"}))
         args = [sys.executable, STATS, "--no-open", "--claude-dir", self.root,
                 "--start", "2020-12-13", "--end", "2020-12-15"]
         output = self.root / "custom.html"
@@ -147,7 +154,8 @@ PATH=${PATH#*:}; exec git "$@"
             self.assertIn("Widget", html)
             self.assertIn("default-src 'none'", html)
             self.assertIn("Chart.js v4.4.0", html)
-            for value in ("PRIVATE_VALUE", "/private/home", "private-session",
+            self.assertIn("Permission is hereby granted", html)
+            for value in ("PRIVATE_VALUE", "private-folder", "/private/home", "private-session",
                           "/*__CHART_JS__*/", "sourceMappingURL", "<script src="):
                 self.assertNotIn(value, html)
         chart = ROOT / "stats/assets/vendor/chart.umd.js"

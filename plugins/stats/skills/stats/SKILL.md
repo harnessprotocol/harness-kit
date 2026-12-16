@@ -55,7 +55,7 @@ If the user specifies `--range all`, warn them it may take 10-30 seconds for lar
 
 ### Step 3: Summarize in Conversation
 
-After the dashboard opens, provide a brief text summary (3-5 bullets) so the user gets immediate context without switching to the browser:
+Once the file is ready, provide a brief text summary (3-5 bullets) so the user gets immediate context without switching to the browser:
 
 - Total messages, sessions, and output tokens for the period
 - Busiest and quietest days
@@ -66,7 +66,7 @@ Read the script's **stdout** to get these numbers — it prints a single JSON li
 
 ### Step 4: Offer Follow-Up
 
-End with: "The dashboard is open in your browser. Want a different date range, or should I dig into a specific pattern?"
+Report the saved path. Only describe the dashboard as open if verified. With --no-open, say the file is ready.
 
 The user can:
 - Ask for a different range → rerun the script

@@ -47,7 +47,10 @@ def inventory(name):
         config = parse_jsonc(text)
     servers = config.get(SOURCES[name], {})
     if name.startswith("opencode.") and "servers" in servers:
-        servers = servers["servers"]
+        nested = servers["servers"]
+        # A v1 server can itself be named "servers".
+        if nested.get("type") not in ("local", "remote"):
+            servers = nested
     if name.startswith(".amp/") and "amp" in config and "amp.mcpServers" not in config:
         servers = config["amp"].get("mcpServers", {})
     if not isinstance(servers, dict):
