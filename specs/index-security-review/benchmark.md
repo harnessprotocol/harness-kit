@@ -37,6 +37,21 @@ The script takes turns across the dataset's sources and writes one `SKILL.md` pe
 - Many malicious rows were constructed by injecting an attack into a normal skill, and engine authors may have tuned on the same public sources.
 - The rows are hostile text. Do not feed them to a model that has tools.
 
+### First results, 2026-12-15
+
+400 cases, 200 per label. Rules engines only, with outbound network blocked.
+
+| Engine | Malicious flagged | Benign flagged |
+|---|---|---|
+| Kit first pass 592a7867 (critical only) | 6 | 1 |
+| Cisco skill-scanner 2.3.3 | 45 | 3 |
+| SkillSpector 2.13.9 | 57 | 13 |
+| Either external engine | 72 | 16 |
+
+SkillSpector left 10 cases without a verdict and 15 partial. On the 385 cases every engine finished, the two external engines together flag 36% of malicious and 7% of benign skills.
+
+SkillSpector with a model (`claude-sonnet-5-5`, tools off) was then tried on skills no engine flagged. It was stopped early to limit cost: of 4 malicious skills it flagged 2, at 4 to 7 calls each. No benign case was run, so this says nothing yet about false alarms.
+
 ## Draw a weekly sample
 
 For the separate passed cohort, freeze a pool with one row per distinct indexed folder digest. Filter to the current first-pass status `passed`, set `firstPass` to `passed` and use `label: "unlabelled"`. Preserve the pool alongside its archives. Choose the seed and size before inspecting the outcomes. For example, to select 25 cases without replacement from at least 25 candidates, run
