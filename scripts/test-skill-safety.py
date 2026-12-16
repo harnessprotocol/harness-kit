@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -45,6 +46,14 @@ class SafetyTests(unittest.TestCase):
         path = "opencode.json"
         (self.root / path).write_text('{"mcp":{"servers":{"type":"local","command":["PRIVATE_VALUE"]}}}')
         self.assertEqual(json.loads(self.call(sys.executable, INVENTORY, path)), {path: ["servers"]})
+
+    def test_export_profile_example(self):
+        skill = (INVENTORY.parent.parent / "SKILL.md").read_text()
+        examples = re.findall(r"```yaml\n(.*?)\n```", skill, re.S)
+        self.assertRegex(examples[0], r"(?m)^metadata:\n  name: .+\n  description: .+")
+        self.assertIn("${DB_CONNECTION_STRING}", examples[1])
+        self.assertIn("name: DB_CONNECTION_STRING", examples[2])
+        self.assertIn("sensitive: true", examples[2])
 
     def test_export_invalid_sources(self):
         path = self.root / ".mcp.json"

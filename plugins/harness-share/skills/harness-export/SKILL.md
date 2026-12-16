@@ -74,7 +74,7 @@ Tell the user what skills you found, then ask:
 > "I found these installed skills: [list]. A couple of quick questions:
 >
 > 1. For each plugin, which repo is it from? Format: `owner/repo` — for example `harnessprotocol/harness-kit`. If a plugin is from harness-kit, just say so and I'll fill it in.
-> 2. What name and description should I give this harness profile? (optional — press enter to skip)
+> 2. What public name and short description should I use for this profile? I can propose neutral defaults for your review.
 > 3. Should I include any environment variable names or shareable instructions? Please provide names only for secrets. I'll ask separately before reading project MCP settings.
 >
 > If you've only added harness-kit plugins, just say so."
@@ -172,7 +172,7 @@ Write `harness.yaml` to the current directory (or a path the user specifies). Us
 $schema: https://harnessprotocol.ai/schema/v1/harness.schema.json
 version: "1"
 
-# Profile identity (optional but recommended)
+# Required profile identity
 metadata:
   name: my-harness
   description: My personal harness configuration.
@@ -218,7 +218,8 @@ Rules:
 - Only include `mcp-servers`, `env`, `instructions`, and `permissions` sections if the user provided content for them
 - If instruction content was collected in Step 2.5, include it as the `instructions:` section
 - If MCP servers were collected in Step 2.6, include them as the `mcp-servers:` section (using YAML `transport:` key, not JSON `type:`)
-- Omit `metadata` if the user skipped the name/description questions
+- Every profile requires `metadata.name` and `metadata.description`. If skipped, propose `my-harness` and `Shared harness configuration.` for confirmation in the preview. Never derive defaults from local paths or usernames.
+- Use a lowercase kebab-case name (up to 64 characters) and a description of at most 256 characters. Quote user-provided strings as YAML data.
 - Do NOT include `harness-export` or `harness-import` in the output unless the user explicitly asks
 
 ---
