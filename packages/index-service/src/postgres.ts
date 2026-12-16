@@ -333,6 +333,23 @@ export class PostgresIndexRepository implements IndexRepository {
     return result.rows[0]?.digest ?? null;
   }
 
+  async kitVersions(ids: string[], keyId: string) {
+    const versions = new Map<string, { blocked: boolean; record: unknown }>();
+    if (!ids.length) return versions;
+    const rows = await this.db.query(
+      `SELECT i.id, sig.payload, EXISTS (
+         SELECT FROM blocklist b WHERE b.item_id = i.id AND (b.digest IS NULL OR b.digest = cur.digest)
+       ) AS blocked
+       FROM unnest($1::text[]) AS i(id)
+       CROSS JOIN LATERAL (SELECT ${CURRENT_DIGEST_SQL.replaceAll("$1", "i.id")} AS digest) cur
+       LEFT JOIN signatures sig ON sig.kind = 'version' AND sig.key_id = $2
+         AND sig.subject = i.id || '|' || cur.digest`,
+      [ids, keyId],
+    );
+    for (const row of rows.rows) versions.set(row.id, { blocked: row.blocked, record: row.blocked ? null : row.payload });
+    return versions;
+  }
+
   async currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]> {
     if (itemIds.length === 0) return [];
     const result = await this.db.query(

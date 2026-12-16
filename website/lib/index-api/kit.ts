@@ -1,7 +1,7 @@
 // The add command for a selection (specs/marketplace-kit/spec.md, K-1 to K-6). Everything here
 // comes from a third party and ends up in a command someone pastes into a shell, so a value that
 // is not plainly safe leaves its item out. Only type imports: node and vitest load this directly.
-import type { IndexDetail } from './client';
+import type { IndexDetail, IndexItem } from './client';
 
 export const CLI_COMMAND = 'npx @harnessprotocol/cli add';
 
@@ -52,10 +52,14 @@ function reasonOrItem({ id, ...input }: KitInput): { reason: string } | Omit<Kit
     return { reason: input.problem === 'gone' ? 'No longer in the index.' : 'Could not be loaded from the index.' };
   }
   const { detail } = input;
-  if (detail.blocked) return { reason: 'On the blocklist.' };
-  if (detail.item.kind === 'mcp-server') return { reason: 'MCP servers can’t be added with the command yet.' };
-  if (detail.item.kind !== 'skill') return { reason: 'Only skills can be added with the command so far.' };
-  const record = detail.latest?.record;
+  const result = candidate(id, detail.item.kind, detail.blocked, detail.latest?.record);
+  return 'reason' in result ? result : { ...result, detail };
+}
+
+function candidate(id: string, kind: IndexItem['kind'], blocked: boolean, record?: NonNullable<IndexDetail['latest']>['record'] | null): { reason: string } | Omit<KitItem, 'name' | 'detail'> {
+  if (blocked) return { reason: 'On the blocklist.' };
+  if (kind === 'mcp-server') return { reason: 'MCP servers can’t be added with the command yet.' };
+  if (kind !== 'skill') return { reason: 'Only skills can be added with the command so far.' };
   if (!record) return { reason: 'No signed version yet.' };
   if (!SAFE_ID.test(id) || id.slice(3).split('/').some((part) => part === '.' || part === '..')) {
     return { reason: 'Its path has characters that can’t go into a command safely.' };
@@ -67,7 +71,29 @@ function reasonOrItem({ id, ...input }: KitInput): { reason: string } | Omit<Kit
   ) {
     return { reason: 'The index does not say where to download it.' };
   }
-  return { id, ref: `${id}@${digest.slice(0, 32)}`, source: `${id.slice(3)}@${commit}`, digest, detail };
+  if (!entryName(id.slice(3) + '@' + commit)) return { reason: 'No entry name can be made from its folder name.' };
+  return { id, ref: `${id}@${digest.slice(0, 32)}`, source: `${id.slice(3)}@${commit}`, digest };
+}
+
+/** Undefined indicates an older index. Never infer eligibility from a scan. */
+export function kitReason(item: IndexItem): string | null | undefined {
+  if (item.kind === 'skill' && !item.kit) return undefined;
+  const result = candidate(item.id, item.kind, item.kit?.blocked ?? false, item.kit?.record);
+  return 'reason' in result ? result.reason : null;
+}
+
+/** Stable rounds preserve the current sort within each repo and keep every eligible result. */
+export function readySkills(items: IndexItem[]): IndexItem[] {
+  const rounds: IndexItem[][] = [];
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    if (kitReason(item) !== null) continue;
+    const repo = item.id.split('/').slice(0, 2).join('/').toLowerCase();
+    const round = counts.get(repo) ?? 0;
+    (rounds[round] ??= []).push(item);
+    counts.set(repo, round + 1);
+  }
+  return rounds.flat();
 }
 
 /** The same entry name the command derives, from the item's folder or repo. */
@@ -87,10 +113,6 @@ export function buildKit(inputs: KitInput[]): Kit {
       continue;
     }
     const base = entryName(result.source);
-    if (!base) {
-      left.push({ id: input.id, reason: 'No entry name can be made from its folder name.' });
-      continue;
-    }
     let name = base;
     for (let n = 2; names.has(name); n += 1) name = `${base.slice(0, 61)}-${n}`;
     names.add(name);

@@ -25,6 +25,20 @@ function input(path, over = {}) {
   };
 }
 
+import { kitReason, readySkills } from '../lib/index-api/kit.ts';
+
+test('discovery matches the command and keeps every eligible skill in stable repo rounds', () => {
+  const other = input('third', { id: 'gh:example/tools/third', record: { repo: 'example/tools' } });
+  const rows = [input('first'), input('second'), other, input('blocked', { blocked: true }),
+    input('unsigned', { latest: null }), input('invalid', { record: { commit: 'bad' } }),
+    input('plugin', { kind: 'plugin' }), input('server', { kind: 'mcp-server' })];
+  const cards = rows.map(({ id, detail }) => ({ id, kind: detail.item.kind, kit: { blocked: detail.blocked, record: detail.latest?.record } }));
+  assert.deepEqual(cards.map(kitReason), rows.map(row => buildKit([row]).left[0]?.reason ?? null));
+  assert.deepEqual(readySkills(cards), [cards[0], cards[2], cards[1]]);
+  assert.equal(kitReason({ ...cards[0], kit: undefined }), undefined);
+  assert.deepEqual(readySkills([{ ...cards[0], kit: undefined }]), []);
+});
+
 test('K-1, K-2: one command and matching entries, each item pinned to its version', () => {
   const kit = buildKit([input('one/review'), input('two/review')]);
   assert.equal(kit.command, [CLI_COMMAND, `gh:acme/skills/one/review@${'b'.repeat(32)}`, `gh:acme/skills/two/review@${'b'.repeat(32)}`].join(' \\\n  '));

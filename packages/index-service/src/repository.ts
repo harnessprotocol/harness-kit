@@ -36,6 +36,8 @@ export interface IndexRepository {
    * itself included, listed one first. Empty when it has no version.
    */
   copiesOf(itemId: string, idScope?: string): Promise<Item[]>;
+  /** One current, key-specific version lookup per result page. */
+  kitVersions(ids: string[], keyId: string): Promise<Map<string, { blocked: boolean; record: unknown }>>;
   /** Scan label and status of each listed item's current version. Items with no scan are left out. */
   currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]>;
   appendEvent(e: Omit<IndexEvent, "seq">): Promise<IndexEvent>;

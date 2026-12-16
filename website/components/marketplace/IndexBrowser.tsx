@@ -9,6 +9,7 @@ import { CONTENT_FILTERS, CONTENT_LABEL, contentFilter } from '@/lib/index-api/c
 import type { ContentCounts, ContentFilter } from '@/lib/index-api/contents';
 import { KIND_LABEL, MAX_OFFSET, PAGE_SIZE, TABLE_PAGE_SIZE, byFamily, detailHref, getContentCounts, getStats, getTags, listedBy, repoUrl, searchItems, timeAgo, topicColor, topicLabel } from '@/lib/index-api/client';
 import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/lib/index-api/client';
+import { kitReason, readySkills } from '@/lib/index-api/kit';
 import { SelectButton } from './tray';
 
 // The crawled, scanned and signed index (packages/index-service). Every field is
@@ -37,6 +38,7 @@ const SORTS: Array<{ value: SortKey; label: string }> = [
 ];
 
 type View = 'cards' | 'table';
+const CANDIDATES = 96;
 const VIEW_KEY = 'marketplace-view';
 const pageSizeFor = (view: View) => (view === 'table' ? TABLE_PAGE_SIZE : PAGE_SIZE);
 
@@ -74,7 +76,7 @@ function readUrl() {
   // the table, it lands on the table page that holds that card page's first item.
   const linkSize = p.has('view') ? size : PAGE_SIZE;
   const offset = Math.floor(((page - 1) * linkSize) / size) * size;
-  return { q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, view, offset: Math.min(offset, Math.floor(MAX_OFFSET / size) * size) };
+  return { kit: kind === 'skill' && p.get('kit') === '1', q: (p.get('q') ?? '').slice(0, 200), kind, sort, tag, has, view, offset: Math.min(offset, Math.floor(MAX_OFFSET / size) * size) };
 }
 
 /**
@@ -83,6 +85,8 @@ function readUrl() {
  */
 export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   const [ready, setReady] = useState(false);
+  const [kit, setKit] = useState(false);
+  const [kitAvailable, setKitAvailable] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<'' | ItemKind>('');
@@ -109,6 +113,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     setQuery(initial.q);
     setSearch(initial.q);
     setKind(initial.kind);
+    setKit(initial.kit);
     setSort(initial.sort);
     setTag(initial.tag);
     setHas(initial.has);
@@ -180,6 +185,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
     const p = new URLSearchParams();
     if (search) p.set('q', search);
     if (kind) p.set('kind', kind);
+    if (kit) p.set('kit', '1');
     if (tag) p.set('tag', tag);
     if (has) p.set('has', has);
     if (sort !== 'popular') p.set('sort', sort);
@@ -195,10 +201,22 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
       setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
       setPending(true);
     }
-    searchItems({ q: search || undefined, kind: kind || undefined, tag: tag || undefined, contains: has || undefined, sort, offset, limit: pageSize }, controller.signal)
+    searchItems({ kit: true, q: search || undefined, kind: kind || undefined, tag: tag || undefined, contains: has || undefined, sort, offset: kit ? 0 : offset, limit: kit ? CANDIDATES : pageSize }, controller.signal)
       .then((body) => {
+        if (controller.signal.aborted) return;
+        setKitAvailable(body.kitMetadata === true);
+        if (kit && !body.kitMetadata) {
+          setKit(false);
+          setOffset(0);
+          return;
+        }
+        const items = kit ? readySkills(body.items) : body.items;
+        if (kit && offset && offset >= items.length) {
+          setOffset(0);
+          return;
+        }
         shown.current = qs;
-        setState({ status: 'ready', items: body.items, total: body.total });
+        setState({ status: 'ready', items: kit ? items.slice(offset, offset + pageSize) : items, total: kit ? items.length : body.total });
         setPending(false);
       })
       .catch(() => {
@@ -213,7 +231,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
         setPending(false);
       });
     return () => controller.abort();
-  }, [search, kind, tag, has, sort, offset, pageSize, view, attempt, ready]);
+  }, [search, kit, kind, tag, has, sort, offset, pageSize, view, attempt, ready]);
 
   const chooseView = (next: View) => {
     if (next === view) return;
@@ -228,7 +246,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   // Rendered after mount only: the static HTML would carry the build's "ago".
   const ago = ready ? timeAgo(updatedAt) : null;
   const pageButton = `cursor-pointer rounded-xl px-5 py-2.5 text-sm text-fd-foreground transition-colors disabled:cursor-default disabled:opacity-40 ${focusRing}`;
-  const filtered = Boolean(search || tag || has);
+  const filtered = Boolean(search || tag || has || kit);
 
   return (
     <div>
@@ -269,7 +287,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <div role="tablist" aria-label="Kind" className="flex flex-wrap gap-x-8 gap-y-3">
           {KINDS.map((k) => {
-            const active = kind === k.value;
+            const active = !kit && kind === k.value;
             const n = counts[k.value];
             return (
               <button
@@ -282,6 +300,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                   active ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'
                 }`}
                 onClick={() => {
+                  setKit(false);
                   setKind(k.value);
                   setHas('');
                   setOffset(0);
@@ -295,6 +314,13 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
               </button>
             );
           })}
+          {(kitAvailable || kit) && (
+            <button type="button" role="tab" aria-selected={kit}
+              onClick={() => { setKit(true); setKind('skill'); setHas(''); setOffset(0); }}
+              className={`cursor-pointer pb-2 text-lg ${focusRing} ${kit ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}>
+              Ready to add
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
@@ -317,6 +343,12 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
         </div>
       </div>
 
+      {kit && (
+        <p className="mb-5 text-sm text-fd-muted-foreground">
+          Skills with a signed version the kit command can use. We check the first {CANDIDATES} matches and show one per repository before repeats. Review each skill before installing.{' '}
+          <button type="button" onClick={() => { setKit(false); setOffset(0); }} className={`cursor-pointer underline ${focusRing}`}>Browse all matching skills</button>
+        </p>
+      )}
       {kind === 'plugin' && contents && (
         <div role="group" aria-label="Contains" className="mb-4 flex flex-wrap items-center gap-2">
           <span className="mr-1 text-sm text-fd-muted-foreground">Contains</span>
@@ -422,7 +454,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
             {state.items.length === 0 ? (
               <div className="rounded-2xl px-6 py-16 text-center" style={{ background: 'var(--bg-surface)' }}>
                 <p className="mb-4 text-fd-muted-foreground">
-                  {search ? `Nothing matches “${search}”${tag ? ` in ${topicLabel(tag)}` : ''}.` : 'Nothing matches.'}
+                  {kit ? `No skills in the first ${CANDIDATES} matches are ready to add.` : search ? `Nothing matches “${search}”${tag ? ` in ${topicLabel(tag)}` : ''}.` : 'Nothing matches.'}
                 </p>
                 {filtered && (
                   <button
@@ -430,6 +462,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                     className={pageButton}
                     style={{ background: 'var(--bg-elevated)' }}
                     onClick={() => {
+                      setKit(false);
                       setQuery('');
                       setSearch('');
                       setTag('');
@@ -508,6 +541,12 @@ function CardShell({ children, footer }: { children: React.ReactNode; footer: Re
 
 // Detail links skip prefetch: the item page is one static shell that loads its data in the
 // browser, so prefetching 24 of them per page fetched nothing useful.
+function KitStatus({ item }: { item: IndexItem }) {
+  const reason = kitReason(item);
+  if (reason === undefined) return null;
+  return <span className={reason ? 'text-xs text-fd-muted-foreground' : 'text-xs font-medium text-fd-foreground'}>{reason ?? 'Ready to add'}</span>;
+}
+
 function IndexCard({ item }: { item: IndexItem }) {
   const gh = repoUrl(item.repo);
   const stars = formatStars(item.stars);
@@ -560,6 +599,7 @@ function IndexCard({ item }: { item: IndexItem }) {
           {item.description || 'No description.'}
         </p>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fd-muted-foreground">
+          <KitStatus item={item} />
           {item.license && <span>{item.license}</span>}
           {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
           {item.scanStatus === 'critical' && (
@@ -677,6 +717,7 @@ function IndexRow({ item }: { item: IndexItem }) {
               )}
             </span>
             <span className="block truncate text-sm text-fd-muted-foreground">{item.description || 'No description.'}</span>
+            <KitStatus item={item} />
           </span>
         </Link>
       </td>

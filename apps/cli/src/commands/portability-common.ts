@@ -12,6 +12,10 @@ import {
   resolveTargetAlias,
   capabilityForResource,
   computeFileHash,
+  checkRetiredSettings,
+  resourcesToProfile,
+  buildPermissionsText,
+  findMarkerBlock,
   parseHarness,
   parseNativeExtensionBlock,
   profileToResources,
@@ -326,7 +330,11 @@ export async function retainManagedSourceOnlyResources(
     // store. An unapplied server has no file whose absence could be a deletion.
     const managedMcp = base.identity.kind === "mcp-server" &&
       !managedConfig.some(entry => entry.slot !== "permissions" && !intactPaths.has(entry.path));
-    if (sourceOnly || managedBytesIntact || managedMcp) {
+    // No permission file was written for a source-only policy such as
+    // Claude ask-only rules. Absence from native capture is expected.
+    const unwrittenPolicy = base.identity.kind === "permissions" &&
+      !managedConfig.some(entry => entry.slot !== "mcp-servers" && targets.includes(entry.target));
+    if (sourceOnly || managedBytesIntact || managedMcp || unwrittenPolicy) {
       result.push(base);
       indexByKey.set(key, result.length - 1);
     }
@@ -334,20 +342,17 @@ export async function retainManagedSourceOnlyResources(
   return result;
 }
 
-function managedMarkerContent(content: string, slot: string): string | null {
-  const lines = content.split("\n");
-  let start = -1;
-  let endMarker = "";
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index].trim();
-    if (start < 0 && line.startsWith("<!-- BEGIN harness:") && line.endsWith(`:${slot} -->`)) {
-      start = index;
-      endMarker = line.replace("<!-- BEGIN ", "<!-- END ");
-      continue;
-    }
-    if (start >= 0 && line === endMarker) return lines.slice(start + 1, index).join("\n");
+// File ownership does not confer ownership of surrounding text or other profiles.
+export function ownedBlock(text: string, owned: PortabilityState["ownership"][number]): ReturnType<typeof findMarkerBlock> {
+  const name = owned.markerName ?? "resolved";
+  const block = findMarkerBlock(text, name, owned.slot);
+  const lines = text.split("\n").map(line => line.trim());
+  const tag = "harness:" + name + ":" + owned.slot + " -->";
+  const count = lines.filter(line => line === "<!-- BEGIN " + tag || line === "<!-- END " + tag).length;
+  if (count && (!block || count !== 2 || /<!-- (BEGIN|END) harness:/.test(block.content))) {
+    throw new Error("Ambiguous managed instructions in " + owned.path);
   }
-  return null;
+  return block;
 }
 
 async function captureModifiedManagedInstructions(
@@ -367,8 +372,18 @@ async function captureModifiedManagedInstructions(
       selectedTargets.has(entry.target) && ["operational", "behavioral", "identity"].includes(entry.slot))) {
       const content = await readOptional(resolve(root, owned.path));
       if (content === null || `sha256:${computeFileHash(content)}` === owned.digest) continue;
-      const marker = managedMarkerContent(content, owned.slot);
-      if (marker === null || value[owned.slot] === marker) continue;
+      const block = ownedBlock(content, owned);
+      if (!block) continue;
+      let marker = block.content;
+      if (owned.slot === "operational" && owned.target !== "claude-code") {
+        const permissions = state.lastApplied.find(r => r.identity.kind === "permissions")?.value as HarnessConfig["permissions"];
+        const generated = permissions && buildPermissionsText(permissions);
+        if (generated && marker.endsWith("\n\n" + generated)) marker = marker.slice(0, -generated.length - 2);
+      }
+      if ((base.value as Record<string, unknown>)[owned.slot] === marker) {
+        result.set(resourceKey, base);
+        continue;
+      }
       value[owned.slot] = marker;
       modified = true;
     }
@@ -420,6 +435,15 @@ export async function buildReconciliationContext(
   );
   const retainedCurrent = await retainManagedSourceOnlyResources(root, capturedCurrent, state, targets);
   const current = await captureModifiedManagedInstructions(root, retainedCurrent, state, targets);
+  // Manual cleanup is the required completion of a retired policy. It is
+  // not a second competing edit to an unsupported replacement rule.
+  const priorPolicy = state.lastApplied.find(r => r.identity.kind === "permissions");
+  if (priorPolicy && !current.some(r => r.identity.kind === "permissions") &&
+      layerResult.resources.some(r => r.identity.kind === "permissions")) {
+    const effective = resourcesToProfile(layerResult.resources, { metadata: { name: "resolved", description: "Effective settings" }, scope: "project" });
+    const retired = await checkRetiredSettings(effective, targets, fs, currentPlatform());
+    if (retired.some(e => e.kind === "permissions" && e.status === "ok")) current.push(priorPolicy);
+  }
   const initial = reconcileResources({
     base: state.lastApplied,
     current,

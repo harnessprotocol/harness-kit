@@ -3,6 +3,7 @@ import { stringify } from "yaml";
 import {
   applyFileTransaction,
   capabilityForResource,
+  checkRetiredSettings,
   compile,
   computeFileHash,
   digestValue,
@@ -27,6 +28,7 @@ import type {
 import { NodeFsProvider } from "@harness-kit/core/node";
 import {
   buildReconciliationContext,
+  ownedBlock,
   currentPlatform,
   configWithResolvedLocalSources,
   parseResolutions,
@@ -337,10 +339,12 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
   const ownedInScope = context.state.ownership.filter((owned) =>
     selectedTargets.has(owned.target) &&
     (options.resourceKind !== "skill" || owned.slot === "skills"));
-  if (ownedInScope.some(owned => owned.slot === "mcp-servers" || owned.slot === "mcp-permissions")) {
-    const removed = plan.operations.find(op => op.direction === "delete-native" && op.base?.identity.kind === "mcp-server");
-    if (removed) throw new Error(`Review shared settings and remove MCP server '${removed.base!.alias}' there before applying. The file was preserved.`);
-  }
+  const retired = options.resourceKind ? [] : await checkRetiredSettings(
+    resourcesToProfile(resources, { metadata: { name: "resolved", description: "Effective settings" }, scope: "project" }),
+    context.targets, new NodeFsProvider(context.root), currentPlatform(),
+  );
+  const stale = retired.find(entry => entry.status === "drift");
+  if (stale) throw new Error("Review shared settings in " + stale.path + " and remove " + stale.name + " before applying. The file was preserved.");
   for (const owned of ownedInScope) {
     if (plannedPaths.has(owned.path)) continue;
     const before = await readOptional(resolve(context.root, owned.path));
@@ -351,6 +355,9 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
       const wanted = resources.some(resource =>
         (owned.slot !== "permissions" && resource.identity.kind === "mcp-server") ||
         (owned.slot !== "mcp-servers" && resource.identity.kind === "permissions"));
+      if (owned.slot !== "mcp-permissions" && retired.some(entry =>
+        entry.target === owned.target && entry.path === owned.path && entry.status === "ok") &&
+        (!wanted || owned.slot === "permissions")) continue;
       if (wanted && owned.digest === "sha256:" + computeFileHash(before)) {
         native.ownership.push(owned);
       } else {
@@ -361,7 +368,15 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     if (`sha256:${computeFileHash(before)}` !== owned.digest) {
       throw new Error(`refusing to remove user-modified managed file ${owned.path}`);
     }
-    native.changes.push({ path: owned.path, before, after: null });
+    if (["operational", "behavioral", "identity", "constraints"].includes(owned.slot)) {
+      const block = ownedBlock(before, owned);
+      if (!block) throw new Error("Cannot locate managed instructions in " + owned.path);
+      const lines = before.split("\n");
+      lines.splice(block.startLine, block.endLine - block.startLine + 1);
+      native.changes.push({ path: owned.path, before, after: lines.join("\n") || null });
+    } else {
+      native.changes.push({ path: owned.path, before, after: null });
+    }
   }
 
   const nativePaths = native.changes.map(change => change.path);

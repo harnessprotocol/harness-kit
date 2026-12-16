@@ -81,6 +81,7 @@ export {
   toDialect,
 } from "./surfaces/mcp-dialects.js";
 export { compileSkills } from "./compile/skills.js";
+export { checkRetiredSettings } from "./compile/check-native.js";
 export { compilePermissions, buildPermissionsText } from "./compile/permissions.js";
 export { resolveExtends } from "./compile/extends.js";
 
