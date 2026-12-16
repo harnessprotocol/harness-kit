@@ -54,6 +54,22 @@
 - CLI bundling preserves `node:` import prefixes (tsup's `removeNodeProtocol` default silently broke `node:sqlite` in dist while tests stayed green); a dist smoke test now runs the built artifact.
 - **pr-sweep and harness-import frontmatter now parses as YAML.** Each `description` contained `: ` in an unquoted scalar, which strict YAML parsers reject; both now use a folded block. pr-sweep 0.2.2, harness-share 0.4.1.
 
+## 0.20.0 — 2026-12-16
+
+### Added
+
+- **Marketplace discovery.** The **Ready to add** view shows pinned install commands for eligible skills and groups results across repositories. The full Skills view, table view, and plugin filters help compare results.
+- **Project checks.** The CLI checks project MCP servers and supported native permission settings for drift. It flags settings that need manual review.
+
+### Fixed
+
+- Capture and apply preserve profile names and managed instruction boundaries. Removing a managed block leaves personal notes and other profiles in place.
+- **Harness Export** asks before inspecting project MCP settings, lists server names by source, and lets users review public settings and environment references before writing a profile.
+- **Merge PR** verifies the repository, branch, and reviewed commit before syncing. Rewriting branch history requires separate approval.
+- **Stats** renders charts offline and keeps reports in private files. Reports omit full project paths and session IDs.
+
+Portable Harness Protocol v1 profiles still work. See the [v0.20.0 release notes and downloads](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.20.0).
+
 ## 0.11.0 — 2026-07-27
 
 ### Breaking
