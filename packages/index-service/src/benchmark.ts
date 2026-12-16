@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { scanDirectory } from "@harness-kit/core";
+import { scanDirectory, skillDirectoryDigest } from "@harness-kit/core";
 import { ArchiveFs } from "./archive-fs.js";
 import { DEFAULT_CAPS, extractArchive, type ExtractedFile } from "./archive.js";
 
@@ -23,6 +23,7 @@ export interface Result {
   error?: string;
 }
 export type Run = Pick<Sample, "id" | "label" | "kind" | "sha256"> & {
+  contentSha256: string;
   results: Record<Engine, Result>;
 };
 const LIMITS = { timeout: 180_000, archive: 16 * 1024 * 1024, report: 32 * 1024 * 1024 };
@@ -31,6 +32,10 @@ const binary = { skillspector: "skillspector", cisco: "skill-scanner" };
 
 export function parseReport(engine: typeof external[number], raw: unknown, plugin: boolean): Result {
   const report = raw as Record<string, unknown>;
+  const failed = (row: Record<string, unknown>) => !row || typeof row !== "object" || row.error ||
+    (Array.isArray(row.errors) ? row.errors.length > 0 : row.errors) ||
+    row.success === false || row.execution_successful === false || row.status === "error" || row.status === "failed";
+  if (failed(report)) throw new Error("failed report");
   let severities: unknown[];
   let partial = false;
   if (engine === "skillspector") {
@@ -40,7 +45,18 @@ export function parseReport(engine: typeof external[number], raw: unknown, plugi
   } else {
     const rows = plugin ? report?.results : [report];
     if (!Array.isArray(rows) || !rows.length) throw new Error("no skills scanned");
-    severities = rows.map(row => row.max_severity);
+    const order = ["NONE", "SAFE", "INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
+    severities = rows.map(row => {
+      if (failed(row) || !Array.isArray(row.findings) || row.findings_count !== row.findings.length ||
+          typeof row.is_safe !== "boolean") throw new Error("invalid scan");
+      const maximum = String(row.max_severity).toUpperCase();
+      const levels = row.findings.map((f: { severity: string }) => order.indexOf(String(f.severity).toUpperCase()));
+      if (levels.some((n: number) => n < 0) || (levels.length
+        ? Math.max(...levels) !== order.indexOf(maximum)
+        : !["NONE", "SAFE"].includes(maximum)) ||
+        (["HIGH", "CRITICAL"].includes(maximum) && row.is_safe)) throw new Error("inconsistent scan");
+      return maximum;
+    });
     // The recursive scan covers skill folders only, even when it completes.
     partial = plugin;
   }
@@ -56,21 +72,40 @@ export function summarize(rows: Run[]) {
     eitherExternal: external, any: ["firstPass", ...external] } as const;
   return Object.fromEntries(Object.entries(groups).map(([group, members]) => {
     let tp = 0, fp = 0, tn = 0, fn = 0, unavailable = 0, partial = 0, flagged = 0;
+    const unknown = { malicious: 0, benign: 0, unlabelled: 0 };
+    const partialByLabel = { malicious: 0, benign: 0, unlabelled: 0 };
     for (const row of rows) {
       const results = members.map(engine => row.results[engine]);
-      if (results.some(r => r.partial)) partial++;
+      const incomplete = results.some(r => r.partial);
+      if (incomplete) { partial++; partialByLabel[row.label]++; }
       // Failures never turn into clean results. For a union, an observed hit
       // decides the verdict even if another engine did not finish.
       const hit = results.some(r => r.flagged === true);
-      if (!hit && results.some(r => r.flagged === null)) { unavailable++; continue; }
+      if (!hit && (incomplete || results.some(r => r.flagged === null))) {
+        unavailable++;
+        unknown[row.label]++;
+        continue;
+      }
       if (hit) flagged++;
       if (row.label === "malicious") hit ? tp++ : fn++;
       if (row.label === "benign") hit ? fp++ : tn++;
     }
     return [group, { tp, fp, tn, fn, unavailable, partial, flagged, total: rows.length,
-      recall: tp + fn ? tp / (tp + fn) : null,
-      falsePositiveRate: fp + tn ? fp / (fp + tn) : null }];
+      unknown, partialByLabel,
+      recall: !unknown.malicious && tp + fn ? tp / (tp + fn) : null,
+      falsePositiveRate: !unknown.benign && fp + tn ? fp / (fp + tn) : null,
+      recallBounds: bounds(tp, fn, unknown.malicious),
+      falsePositiveRateBounds: bounds(fp, tn, unknown.benign) }];
   }));
+}
+
+function bounds(hits: number, misses: number, unknown: number) {
+  const total = hits + misses + unknown;
+  return total ? { lower: hits / total, upper: (hits + unknown) / total } : null;
+}
+
+export function pairedSummary(rows: Run[]) {
+  return summarize(rows.filter(row => Object.values(row.results).every(r => !r.partial && r.flagged !== null)));
 }
 
 export function manifest(value: unknown): Sample[] {
@@ -87,6 +122,23 @@ export function manifest(value: unknown): Sample[] {
     hashes.add(s.sha256);
   }
   return value;
+}
+
+// Draw without replacement from a frozen pool. The selection is invariant
+// to input order. Repeat with the same seed to reproduce a weekly draw.
+export function drawPassed(pool: unknown, seed: string, size: number): Sample[] {
+  const candidates = manifest(pool);
+  if (!seed.trim() || !Number.isSafeInteger(size) || size < 1 || size > candidates.length) {
+    throw new Error("expected a seed and a sample size within the candidate pool");
+  }
+  if (candidates.some(item => item.label !== "unlabelled" ||
+      (item as Sample & { firstPass?: string }).firstPass !== "passed")) {
+    throw new Error("sample pool must be unlabelled and passed");
+  }
+  return candidates.map(item => ({
+    item, rank: createHash("sha256").update(seed + "\0" + item.sha256).digest("hex"),
+  })).sort((a, b) => a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0)
+    .slice(0, size).map(({ item }) => item);
 }
 
 // Only the scanner process sees the extracted input. Never use the sample as
@@ -114,15 +166,19 @@ async function scanExternal(engine: typeof external[number], files: ExtractedFil
     const output = join(cwd, "report.json");
     const args = engine === "skillspector" ? ["scan", root, "--no-llm"]
       : plugin ? ["scan-all", root, "--recursive", "--lenient"] : ["scan", root, "--lenient"];
+    let nonzero = false;
     try {
       await run(binary[engine], [...args, "--format", "json", "--output", output], cwd);
     } catch (err) {
       // Findings can cause a numeric nonzero exit with a valid JSON report.
       const e = err as { killed?: boolean; code?: unknown };
-      if (e.killed || typeof e.code !== "number") return { flagged: null, error: "engine failed or timed out" };
+      nonzero = true;
+      if (e.killed || e.code !== 1) return { flagged: null, error: "engine failed or timed out" };
     }
     if ((await stat(output)).size > LIMITS.report) throw new Error("report too large");
-    return parseReport(engine, JSON.parse(await readFile(output, "utf8")), plugin);
+    const verdict = parseReport(engine, JSON.parse(await readFile(output, "utf8")), plugin);
+    if (nonzero && !verdict.flagged) return { flagged: null, error: "nonzero exit without a threshold hit" };
+    return verdict;
   } catch {
     return { flagged: null, error: "missing, empty or invalid report" };
   } finally {
@@ -142,6 +198,7 @@ export async function benchmark(samples: Sample[], folder: string, firstPassVers
     }
   } finally { await rm(scratch, { recursive: true, force: true }); }
   const rows: Run[] = [];
+  const seen = new Set<string>();
   for (const { id, kind, label, archive, sha256 } of manifest(samples)) {
     const path = join(folder, archive);
     if ((await stat(path)).size > LIMITS.archive) throw new Error("archive too large");
@@ -152,6 +209,11 @@ export async function benchmark(samples: Sample[], folder: string, firstPassVers
     const files = extracted.files;
     const entry = kind === "plugin" ? ".claude-plugin/plugin.json" : "SKILL.md";
     if (!files.some(file => file.path === entry)) throw new Error("missing manifest for " + id);
+    const contentSha256 = skillDirectoryDigest(files.map(file => ({
+      path: file.path, digest: createHash("sha256").update(file.bytes).digest("hex"),
+    })));
+    if (seen.has(contentSha256)) throw new Error("duplicate extracted content");
+    seen.add(contentSha256);
     const fs = new ArchiveFs(files);
     let firstPass: Result;
     try {
@@ -162,7 +224,7 @@ export async function benchmark(samples: Sample[], folder: string, firstPassVers
     const [skillspector, cisco] = await Promise.all(external.map(engine => versions[engine]
       ? scanExternal(engine, files, kind === "plugin", run)
       : { flagged: null, error: "engine version unavailable" }));
-    rows.push({ id, kind, label, sha256, results: { firstPass, skillspector, cisco } });
+    rows.push({ id, kind, label, sha256, contentSha256, results: { firstPass, skillspector, cisco } });
   }
-  return { versions, summary: summarize(rows), rows };
+  return { versions, summary: summarize(rows), paired: pairedSummary(rows), rows };
 }

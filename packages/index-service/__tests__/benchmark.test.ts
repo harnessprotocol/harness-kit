@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import tar from "tar-stream";
 import { describe, expect, it } from "vitest";
-import { benchmark, manifest, parseReport, summarize, type Run, type Runner, type Sample } from "../src/benchmark.js";
+import { benchmark, drawPassed, manifest, parseReport, pairedSummary, summarize, type Run, type Runner, type Sample } from "../src/benchmark.js";
 
 function row(label: Run["label"], hits: (boolean | null)[]): Run {
   const [firstPass, skillspector, cisco] = hits.map(flagged => ({ flagged }));
-  return { id: "test", label, kind: "skill", sha256: "", results: { firstPass, skillspector, cisco } };
+  return { id: "test", label, kind: "skill", sha256: "", contentSha256: "", results: { firstPass, skillspector, cisco } };
 }
 
 describe("SR-1 rules benchmark", () => {
@@ -28,13 +28,49 @@ describe("SR-1 rules benchmark", () => {
   });
 
   it("counts partial coverage and rejects failed, missing and unknown verdicts", () => {
-    expect(parseReport("cisco", { results: [{ max_severity: "low" }, { max_severity: "high" }] }, true))
+    const report = { max_severity: "low", findings: [{ severity: "low" }], findings_count: 1, is_safe: true };
+    const high = { max_severity: "high", findings: [{ severity: "high" }], findings_count: 1, is_safe: false };
+    expect(() => parseReport("cisco", { ...report, error: "stopped" }, false)).toThrow();
+    expect(() => parseReport("cisco", { ...report, findings_count: 0 }, false)).toThrow();
+    expect(() => parseReport("cisco", { ...report, max_severity: "high" }, false)).toThrow();
+    expect(() => parseReport("cisco", { ...high, is_safe: true }, false)).toThrow();
+    expect(() => parseReport("cisco", { results: [{ ...report, errors: ["failed"] }] }, true)).toThrow();
+    expect(parseReport("cisco", { results: [report, high] }, true))
       .toEqual({ flagged: true, partial: true });
     expect(parseReport("skillspector", { execution_successful: true, issues: [{ severity: "CRITICAL" }] }, false))
       .toEqual({ flagged: true, partial: true });
     expect(() => parseReport("skillspector", { execution_successful: false, issues: [] }, false)).toThrow();
     expect(() => parseReport("cisco", { results: [] }, true)).toThrow();
     expect(() => parseReport("cisco", { max_severity: "unexpected" }, false)).toThrow();
+  });
+
+  it("bounds missing labels and compares all engines on the same complete cases", () => {
+    const cases = [row("malicious", [false, true, false]), row("malicious", [false, null, false]),
+      row("benign", [false, false, false]), row("unlabelled", [true, false, true])];
+    cases[2].results.cisco.partial = true;
+    expect(summarize(cases).any).toMatchObject({
+      tp: 1, tn: 0, fn: 0, recall: null, falsePositiveRate: null, unavailable: 2,
+      unknown: { benign: 1, malicious: 1, unlabelled: 0 }, partialByLabel: { benign: 1 },
+      recallBounds: { lower: 0.5, upper: 1 }, falsePositiveRateBounds: { lower: 0, upper: 1 },
+    });
+    expect(pairedSummary(cases).firstPass).toMatchObject({ total: 2, recall: 0, falsePositiveRate: null });
+    expect(pairedSummary(cases).any).toMatchObject({ total: 2, recall: 1, flagged: 2 });
+    cases[2].results.cisco.flagged = true;
+    expect(summarize(cases).any).toMatchObject({ fp: 1, partial: 1, falsePositiveRate: 1 });
+  });
+
+  it("draws reproducible samples from an explicitly passed pool only", () => {
+    const pool = Array.from({ length: 10 }, (_, i) => ({
+      id: String(i), kind: "skill", archive: i + ".tar.gz", firstPass: "passed",
+      label: "unlabelled", sha256: String(i).repeat(64),
+    }));
+    const draw = drawPassed(pool, "week1", 4);
+    expect(new Set(draw.map(item => item.id)).size).toBe(4);
+    expect(drawPassed([...pool].reverse(), "week1", 4)).toEqual(draw);
+    expect(drawPassed(pool, "week2", 4)).not.toEqual(draw);
+    expect(() => drawPassed(pool, "week1", 11)).toThrow();
+    expect(() => drawPassed([{ ...pool[0], firstPass: "warning" }], "week1", 1)).toThrow();
+    expect(() => drawPassed([{ ...pool[0], label: "benign" }], "week1", 1)).toThrow();
   });
 
   it("requires distinct, digest-pinned samples and explicit labels", () => {
@@ -80,6 +116,15 @@ describe("SR-1 rules benchmark", () => {
       for (const path of [marker, ...seen]) await expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
       await expect(benchmark([{ ...sample, sha256: "0".repeat(64) }], folder, "test", run)).rejects.toThrow("hash mismatch");
       expect(seen).toHaveLength(2);
+      const abnormal: Runner = async (...args) => {
+        try { return await run(...args); } catch { throw Object.assign(new Error("crash"), { code: 2 }); }
+      };
+      expect((await benchmark([sample], folder, "test", abnormal)).rows[0].results.skillspector.flagged).toBeNull();
+      const repacked = gzipSync(Buffer.concat(chunks), { level: 0 });
+      const duplicate = { ...sample, id: "other", archive: "two.tar.gz",
+        sha256: createHash("sha256").update(repacked).digest("hex") };
+      await writeFile(join(folder, duplicate.archive), repacked);
+      await expect(benchmark([sample, duplicate], folder, "test", run)).rejects.toThrow("duplicate extracted");
     } finally { await rm(folder, { recursive: true, force: true }); }
   });
 });
