@@ -24,7 +24,8 @@ jobs:
     outputs:
       version: ${{ steps.extract.outputs.version }}
     steps:
-      - name: Extract version from tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Extract release or rehearsal version
         id: extract
         env:
           DISPATCH_VERSION: ${{ inputs.version }}
@@ -35,12 +36,16 @@ jobs:
           else
             VERSION="${GITHUB_REF#refs/tags/v}"
           fi
-          if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$'; then
+          if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)*)?$ ]]; then
             echo "::error::Tag '$GITHUB_REF' is not a valid semver release tag (expected v1.2.3)"
             exit 1
           fi
+          if [[ "$GITHUB_EVENT_NAME" == push && ! -s "docs/releases/v$VERSION.md" ]]; then
+            echo "::error::Review and commit docs/releases/v$VERSION.md before tagging."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Releasing v$VERSION"
+          echo "Building v$VERSION"
 
   # Hard gate: a release must not build or publish anything unless the full test
   # suite, dependency audit, and manifest checks pass on the tagged commit. This
@@ -60,6 +65,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Test the distribution gates
+        run: node --test scripts/release-npm.test.mjs
 
       - name: Validate plugin & marketplace manifests
         run: bash scripts/validate-manifests.sh
@@ -89,18 +97,14 @@ jobs:
       - name: Build and test all packages
         run: pnpm turbo run build test
 
-  # Publishes the CLI as the unscoped `harness-kit` npm package: one bundle with
-  # the workspace packages inlined. Uses npm Trusted Publishing (OIDC), so there
-  # is no npm token. The trusted publisher must be configured on npmjs.com for
-  # harnessprotocol/harness-kit, workflow release.yml. The first version is
-  # published by hand, which is when the package can be linked to this workflow;
-  # a version that already exists on npm is skipped.
+  # Test the exact tarball that the tag-only staging job will use.
   build-cli-npm:
     needs: [prepare, gate]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      integrity: ${{ steps.pack.outputs.integrity }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -110,20 +114,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
-
-      # Trusted publishing needs npm 11.5.1 or later.
-      - name: Ensure npm supports trusted publishing
-        run: |
-          required="11.5.1"
-          current="$(npm --version)"
-          if [ "$(printf '%s\n%s\n' "$required" "$current" | sort -V | head -n1)" != "$required" ]; then
-            npm install -g npm@latest
-          fi
-          npm --version
 
       - name: Stamp version
-        run: bash scripts/stamp-version.sh ${{ needs.prepare.outputs.version }}
+        run: bash scripts/stamp-version.sh "$VERSION"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -134,25 +127,16 @@ jobs:
           HK_NPM_VERSION: ${{ needs.prepare.outputs.version }}
           HARNESS_RELEASE: "1"
 
-      # The trusted publisher allows staging only: a release goes live after a
-      # maintainer approves it on npmjs.com (or `npm stage approve <id>`) with 2FA.
-      - name: Stage the npm release
-        if: github.event_name == 'push'
-        working-directory: apps/cli/npm-dist
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          if npm view "@harnessprotocol/cli@${VERSION}" version >/dev/null 2>&1; then
-            echo "::notice::@harnessprotocol/cli@${VERSION} is already on npm; skipping publish."
-            exit 0
-          fi
-          if [[ "$VERSION" == *-* ]]; then
-            # npm refuses a prerelease without an explicit non-latest tag.
-            npm stage publish . --provenance --access public --tag next
-          else
-            npm stage publish . --provenance --access public
-          fi
-          echo "::notice::@harnessprotocol/cli@${VERSION} is staged. Approve it at https://www.npmjs.com/package/@harnessprotocol/cli to publish."
+      - name: Pack, install and smoke-test the CLI
+        id: pack
+        run: bash scripts/release-npm.sh pack
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-candidate
+          path: harnessprotocol-cli-*.tgz
+          if-no-files-found: error
+          retention-days: 1
 
   # darwin-arm64, darwin-x64, linux-x64, linux-arm64.
   build-cli-standalone:
@@ -198,12 +182,9 @@ jobs:
       formula: harness-kit
       binary: harness-kit
 
-  release:
-    needs: [prepare, build-cli-standalone, build-desktop, check-homebrew]
+  assemble:
+    needs: [prepare, build-cli-npm, build-cli-standalone, build-desktop, check-homebrew]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
@@ -236,6 +217,7 @@ jobs:
           for f in "${EXPECTED[@]}"; do
             [[ -f "$f" ]] || { echo "::error::Missing release asset $f"; ls -l; exit 1; }
           done
+          [[ $(find . -type f | wc -l) -eq ${#EXPECTED[@]} ]] || { echo "Unexpected release asset"; exit 1; }
           sha256sum "${EXPECTED[@]}" > SHA256SUMS
           cat SHA256SUMS
 
@@ -248,12 +230,98 @@ jobs:
           bash scripts/stamp-homebrew.sh --version "$VERSION" --label "v${VERSION}" \
             --assets assets --formula stamped/Formula/harness-kit.rb --cask stamped/Casks/harness-kit.rb
 
+      - name: Preserve the checked assets and stamped recipes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle
+          path: |
+            assets/
+            stamped/
+          if-no-files-found: error
+          retention-days: 1
+
+  # npm trusted publishing stays in release.yml. Only this job may stage.
+  stage-npm:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, build-cli-npm, assemble]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      INTEGRITY: ${{ needs.build-cli-npm.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-candidate
+      - name: Stage the tested archive for maintainer approval
+        run: |
+          set -euo pipefail
+          if bash scripts/release-npm.sh status; then
+            echo "Exact package already published"
+            exit 0
+          else
+            code=$?
+            if [[ $code == 3 ]]; then echo "Waiting for dist-tag"; exit 0; fi
+            [[ $code == 2 ]] || exit "$code"
+          fi
+          archive="./harnessprotocol-cli-$VERSION.tgz"
+          [[ "sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" == "$INTEGRITY" ]]
+          npm install -g npm@11.20.0 --ignore-scripts
+          tag=latest
+          if [[ $VERSION == *-* ]]; then tag=next; fi
+          npm stage publish "$archive" --provenance --access public --tag "$tag"
+          echo "::notice::Approve @harnessprotocol/cli@$VERSION with 2FA on npmjs.com"
+
+  verify-npm:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, build-cli-npm, stage-npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Wait for the approved registry package and test a fresh install
+        run: bash scripts/release-npm.sh wait
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          INTEGRITY: ${{ needs.build-cli-npm.outputs.integrity }}
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, assemble, verify-npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle
+      - name: Verify restored release files
+        run: |
+          test -s stamped/Formula/harness-kit.rb
+          test -s stamped/Casks/harness-kit.rb
+          cd assets
+          sha256sum --check SHA256SUMS
+
       - name: Create GitHub Release
         if: github.event_name == 'push'
         working-directory: assets
         run: |
           gh release create "v${VERSION}" \
-            --generate-notes \
+            --verify-tag --notes-file "../docs/releases/v${VERSION}.md" \
             --title "v${VERSION}" \
             ./*
         env:

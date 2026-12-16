@@ -182,8 +182,4 @@ The only process the webview can start is an allowlisted plugin installer throug
 
 ## Release checklist
 
-1. Bump `version` in `plugins/<name>/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (must match)
-2. Commit: `chore: bump research plugin to vX.Y.Z`
-3. Create a GitHub release: `gh release create vX.Y.Z --generate-notes`
-
-`--generate-notes` auto-generates notes from commits since the last tag.
+Follow [the release guide](docs/release.md). Keep plugin manifest and marketplace versions aligned when publishing a plugin change. Rehearse the Kit release on a branch and review the versioned notes before tagging. The tag workflow owns GitHub release creation, Homebrew updates and production docs after npm verification.
