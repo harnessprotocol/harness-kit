@@ -9,6 +9,9 @@ Requirements-first: the behaviour is settled, the architecture follows the exist
 3. **Public surface (SR-12, SR-13, SR-15, SR-16, SR-19).** The label, the security notice page and the detail-page wording. Each is a separate PR.
 4. **Upstream blocks (SR-20).** The crawler reads the registry's `status` (deleted entries are unlisted) and asks OSV about each page's npm and PyPI packages in one batch; a `MAL-` advisory blocks the item. The crawler may add blocklist entries (migration 019), never change or remove one.
 5. **Wider coverage (SR-21, SR-22).** The rules tier runs on every listed version, oldest first, in parallel tasks. At the trial's median of 10 seconds, about 31,000 skills and plugins is about 86 CPU-hours once, then only new digests. Exact copies share a digest and cost one run. The model pass is unchanged.
+6. **MCP packages (SR-23 to SR-27).** In order: fetch and first-pass scan of npm and PyPI packages, queued like plugins; the "Not scanned" reasons on the page; engine output only after its own benchmark (SR-26). Package archives are far larger than skills, so the first run records sizes and how many hit a cap before the caps are set.
+
+Cisco mcp-scanner (Apache-2.0) is a candidate for step 6. Its source-code analysis calls a model, so it would sit in the model pass, not the rules tier. It is untested here.
 
 ## How it runs
 

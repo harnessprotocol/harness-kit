@@ -23,6 +23,35 @@ The JSON manifest is a nonempty array of objects with these fields.
 
 Each archive has one enclosing folder containing the item, including its root SKILL.md or .claude-plugin/plugin.json. The benchmark rejects duplicate archive hashes and duplicate extracted folder digests and reads files through the index archive reader with its size, path and link checks. Use a trusted manifest. Restrict network access on the worker, since third-party rule engines can perform package lookups. Temporary directories and a minimal process environment limit what the command passes to scanners. Use OS isolation for untrusted inputs.
 
+### A first labelled set
+
+[MaliciousSkillBench](https://huggingface.co/datasets/ProtectSkills/MaliciousSkillBench) (CC BY 4.0) has 9,740 labelled skills. Download `primary.parquet`, then build a sample outside the repository:
+
+```sh
+uv run --with pyarrow python -I packages/index-service/scripts/benchmark-sample.py /path/to/primary.parquet /path/to/sample --per-label 200
+```
+
+The script takes turns across the dataset's sources and writes one `SKILL.md` per case. Read the result with these limits:
+
+- Skill text only. It says nothing about malicious scripts, plugins or MCP packages.
+- Many malicious rows were constructed by injecting an attack into a normal skill, and engine authors may have tuned on the same public sources.
+- The rows are hostile text. Do not feed them to a model that has tools.
+
+### First results, 2026-12-15
+
+400 cases, 200 per label. Rules engines only, with outbound network blocked.
+
+| Engine | Malicious flagged | Benign flagged |
+|---|---|---|
+| Kit first pass 592a7867 (critical only) | 6 | 1 |
+| Cisco skill-scanner 2.3.3 | 45 | 3 |
+| SkillSpector 2.13.9 | 57 | 13 |
+| Either external engine | 72 | 16 |
+
+SkillSpector left 10 cases without a verdict and 15 partial. On the 385 cases every engine finished, the two external engines together flag 36% of malicious and 7% of benign skills.
+
+SkillSpector with a model (`claude-sonnet-5-5`, tools off) was then tried on skills no engine flagged. It was stopped early to limit cost: of 4 malicious skills it flagged 2, at 4 to 7 calls each. No benign case was run, so this says nothing yet about false alarms.
+
 ## Draw a weekly sample
 
 For the separate passed cohort, freeze a pool with one row per distinct indexed folder digest. Filter to the current first-pass status `passed`, set `firstPass` to `passed` and use `label: "unlabelled"`. Preserve the pool alongside its archives. Choose the seed and size before inspecting the outcomes. For example, to select 25 cases without replacement from at least 25 candidates, run

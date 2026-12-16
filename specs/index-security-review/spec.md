@@ -1,6 +1,6 @@
 # Index security review
 
-Check listed skills and plugins with free open-source engines, measure what those engines miss, and let a person decide what gets a label or a block.
+Check listed skills, plugins and MCP servers with free open-source engines, measure what those engines miss, and let a person decide what gets a label or a block.
 
 Extends `specs/marketplace-aggregator` and `specs/index-quality`. Their threat model ("scans warn only"), signed blocklist, caps and opt-out still apply.
 
@@ -32,7 +32,7 @@ Derived from those:
 6. A decision applies to a digest. `ok` expires when the item gets a new digest; a label or a block persists until an operator changes it.
 7. The model pass runs on flagged files plus the manifest only, with no tools, and only through an API key held in Secret Manager. It never uses a person's CLI login.
 8. A malicious decision uses the existing `admin block`. Nothing new is needed to stop installs.
-9. MCP servers stay `not-scanned` in this spec. An engine needs the server's tool list or source, and the registry entries carry neither.
+9. Replaced by decision 15.
 
 Taken after the first draft:
 
@@ -42,6 +42,14 @@ Taken after the first draft:
     - Changed 2026-12-15: the decision first blocked `deleted` entries too. The registry then held 2,683 deleted entries; 2,513 gave a reason, and nearly all were renames, retirements or packages that no longer exist. Blocking them would have put about 2,700 renamed servers on the public security notice page. Advisory-listed malware still blocks, and a package npm or PyPI removed for malware reaches OSV.
 13. **Daily model-spend cap.** Set from the benchmark's measured cost per item, before the model pass is turned on.
 14. **Engine choice.** The benchmark picks SkillSpector, Cisco skill-scanner or both. Cisco reads skills only, so plugins need a wrapper.
+
+Taken 2026-12-15, after the listing cleanup:
+
+15. **MCP servers are in scope.** How far one can be checked depends on what its registry entry points to:
+    - An npm or PyPI package: its published source is scanned like a plugin, without installing it.
+    - A remote endpoint only, or another package type: not scanned for now, and the page says why.
+    - Every npm or PyPI entry is already checked against OSV malware advisories (SR-20).
+    - Measured 2026-12-15 over 94,434 registry entries (all entries, not only listed ones): 29,212 (31%) name an npm or PyPI package, 60,921 (65%) are remote only, 3,717 (4%) have another package type and 584 have neither. So this plan reaches about a third of them. 29,798 of the entries without an npm or PyPI package give a repository URL, but nothing shows that a remote server runs that code.
 
 ## Acceptance criteria
 
@@ -78,6 +86,13 @@ Upstream
 Coverage (later stage)
 - [ ] SR-21: WHEN the rules tier is widened THE SYSTEM SHALL run a rules engine once per (digest, engine version) over every listed version, scanning identical digests once, and re-run it on a new digest or a new engine version.
 - [ ] SR-22: THE SYSTEM SHALL keep model spend independent of coverage: only versions a rules engine rates high or critical reach the model pass, and the daily cap (SR-10) still applies.
+
+MCP servers
+- [ ] SR-23: WHEN a listed MCP entry names an npm or PyPI package at a version THE SYSTEM SHALL download that version's published archive, check it against the package registry's published hash, unpack it under the archive caps and run the first-pass scanner on it. It SHALL never install the package or run any of its scripts.
+- [ ] SR-24: WHEN an MCP package's first-pass scan is `critical` or `warnings` THE SYSTEM SHALL queue it for review under SR-4 to SR-14, with the archive hash as its digest.
+- [ ] SR-25: WHEN an MCP server has not been scanned THE SYSTEM SHALL show "Not scanned" and the reason: remote server, unsupported package type, no package, or over a cap.
+- [ ] SR-26: THE SYSTEM SHALL not show engine output for MCP packages until the benchmark has been run on a labelled set of MCP packages. Results on skill text do not count.
+- [ ] SR-27: THE SYSTEM SHALL not connect to a server's remote endpoint.
 
 Operation
 - [ ] SR-17: THE SYSTEM SHALL report per run: versions queued, run, failed and skipped, counts by engine recommendation, model calls and model spend.
@@ -124,13 +139,15 @@ Feature branch, conventional commits, PR with CI green. Never push to `main`.
 ## Out of scope
 
 - Buying or partnering with a scanner vendor.
-- MCP server scanning (decision 9).
+- Connecting to remote MCP servers to read their tool lists, and scanning container images, MCPB bundles and other package types.
 - Labels other than `offensive-security`. More are added by a later spec once reviewers have seen what the queue holds.
 - Runtime guardrails or install-time scanning on a user's machine.
 
 ## Open questions
 
-- Whether `MaliciousSkillBench`, which Cisco cites, is public is unchecked.
+- Resolved 2026-12-15: `MaliciousSkillBench` is public (Hugging Face `ProtectSkills/MaliciousSkillBench`, CC BY 4.0). It holds skill text only, so it cannot measure bundled scripts, plugins or MCP packages.
+- No labelled set of malicious MCP packages has been picked. OSV `MAL-` packages are a candidate, but the registries remove most of them.
+- Whether to read tool lists from remote servers is undecided. It means connecting to third-party servers, and most of the tool-description checks in MCP scanners need that list.
 - Resolved 2026-12-15: the registry gives an optional `statusMessage`, and most `deleted` entries are renames (see decision 12). The crawler reads `status` and unlists deleted entries.
 - Resolved 2026-12-15: SR-20 checks OSV `MAL-` advisories for npm and PyPI packages, at the version the registry entry names. An entry is checked when the crawl reads it: changed entries each run, every entry on the weekly full walk.
 
