@@ -12,6 +12,7 @@ import { isValidItemId, MAX_ID_LENGTH } from "../ids.js";
 import { createPool, SHORT_STATEMENT_MS } from "../db.js";
 import { isEntryScript } from "./util.js";
 import { formatJudgeReport, judgeIndex } from "../crawl/judge.js";
+import { computeSignals, formatSignalReport } from "../signals.js";
 import { MARK_COPIES_KEY, noCoverKey, WIDE_GATE_ITEMS, WIDE_GATE_KEY } from "../crawl/state.js";
 
 const USAGE = `usage:
@@ -25,6 +26,7 @@ const USAGE = `usage:
   admin wide
   admin resume-wide
   admin judge-index [--apply]
+  admin signals [--apply]
 Item ids: gh:<owner>/<repo>[/<path>] or mcp:<name>. Digests: 64 lowercase hex characters.
 Reasons: 1 to 500 characters.`;
 
@@ -211,6 +213,12 @@ async function doJudgeIndex(repo: IndexRepository, args: string[], now: Date): P
   return formatJudgeReport(await judgeIndex(repo, now, args[0] === "--apply"));
 }
 
+/** Security badges for every listed item (specs/index-security). A dry run prints the counts and stores nothing. */
+async function doSignals(repo: IndexRepository, args: string[], now: Date): Promise<string> {
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--apply")) throw new UsageError("signals takes only --apply");
+  return formatSignalReport(await computeSignals(repo, now, args[0] === "--apply"));
+}
+
 async function doStatus(repo: IndexRepository, args: string[]): Promise<string> {
   if (args.length > 0) throw new UsageError("status takes no arguments");
   const [flags, counts, blocklist] = await Promise.all([repo.getFlags(), repo.countItemsByStatus(), repo.blocklist()]);
@@ -249,6 +257,8 @@ export async function runAdmin(argv: string[], repo: IndexRepository, now: () =>
       return doResumeWide(repo, args, now().toISOString());
     case "judge-index":
       return doJudgeIndex(repo, args, now());
+    case "signals":
+      return doSignals(repo, args, now());
     default:
       throw new UsageError(command === undefined ? "missing command" : `unknown command: ${command.slice(0, 40)}`);
   }

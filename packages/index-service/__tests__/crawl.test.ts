@@ -506,6 +506,10 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       packages: [{ registryType: "npm", identifier: "@a/srv", version: "1.0.0", env: [{ name: "A_KEY", required: true }] }],
     });
     expect((await repo.getItem("mcp:io.a/none"))!.install).toBeUndefined();
+    // What the registry lists is counted before validation drops the http remote and the oci package.
+    const offers = Object.fromEntries((await repo.signalInputsAfter("", 100)).map((i) => [i.item.id, i.offers]));
+    expect(offers["mcp:io.a/remote"]).toEqual({ remotes: 2, packages: 1 });
+    expect(offers["mcp:io.a/none"]).toEqual({ remotes: 0, packages: 1 });
   });
 
   it("records the listing marketplace as a source", async () => {

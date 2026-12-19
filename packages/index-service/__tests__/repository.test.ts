@@ -59,7 +59,7 @@ if (databaseUrl) {
       pg ??= PostgresIndexRepository.fromConnectionString(databaseUrl);
       await applyMigrations(pg.pool);
       await pg.pool.query(
-        "TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures RESTART IDENTITY CASCADE",
+        "TRUNCATE items, versions, scans, scan_queue, events, blocklist, crawl_state, flags, signatures, candidates, security_signal_history, mcp_offers, security_signals RESTART IDENTITY CASCADE",
       );
       await pg.pool.query("UPDATE event_counter SET n = 0");
       return pg;
@@ -436,6 +436,50 @@ for (const harness of harnesses) {
       expect(await repo.countItemsByStatus()).toEqual({ active: 1, missing: 0, delisted: 2 });
     });
 
+    describe("security signals", () => {
+      it("reads an item's current scan, block and repo, and stores the signal", async () => {
+        const at = "2026-12-19T00:00:00.000Z";
+        await repo.upsertItem(item("sig", 5, { repo: "Acme/Sig" }));
+        await repo.addVersion(version("gh:acme/sig", DIGEST_A));
+        await repo.addCandidates(["acme/sig"], "search", at);
+        await repo.recordRefresh(new Map([["acme/sig", { head: "c1", stars: 5, pushedAt: at, archived: true }]]), at);
+        const permissions = { network_access: false, file_writes: false, env_var_reads: ["TOKEN"], external_urls: ["https://example.com"], filesystem_patterns: [] };
+        const report = { scan_status: "passed", permissions_known: true, permissions, facts: { access: { shell: "found" } } };
+        await repo.putMcpOffers("gh:acme/sig", { remotes: 2, packages: 0 });
+        await repo.putMcpOffers("gh:acme/sig", { remotes: 1, packages: 3 });
+        await repo.enqueueScan("gh:acme/sig", DIGEST_A, "archives/a.tgz");
+        await repo.putScan({ itemId: "gh:acme/sig", digest: DIGEST_A, report: report as never, label: "x" });
+
+        const [input] = await repo.signalInputsAfter("", 10);
+        expect(input).toMatchObject({
+          digest: DIGEST_A,
+          scan: { status: "passed", permissionsKnown: true, access: { shell: "found" }, declared: { network: true, files: false, env: true } },
+          offers: { remotes: 1, packages: 3 },
+          blocked: false,
+          repo: { checked: true, archived: true, pushedAt: at },
+        });
+        await repo.block({ itemId: "gh:acme/sig", digest: DIGEST_A, reason: "r", at });
+        expect((await repo.signalInputsAfter("", 10))[0]?.blocked).toBe(true);
+        expect(await repo.signalInputsAfter("gh:acme/sig", 10)).toEqual([]);
+
+        const signal = {
+          itemId: "gh:acme/sig",
+          digest: DIGEST_A,
+          exposure: "runs-commands" as const,
+          evidence: "no-findings" as const,
+          source: "archived-or-quiet" as const,
+          remote: false,
+          reasons: ["exposure:shell-found"],
+          computedAt: at,
+        };
+        await repo.putSignals([signal]);
+        await repo.putSignals([{ ...signal, evidence: "blocked" }]);
+        expect(await repo.getSignal("gh:acme/sig")).toEqual({ ...signal, evidence: "blocked" });
+        await repo.putSignals([{ ...signal, evidence: "blocked" }]);
+        expect((await repo.signalHistory("gh:acme/sig")).map((c) => [c.was.evidence, c.now.evidence])).toEqual([["no-findings", "blocked"]]);
+      });
+    });
+
     describe("signatures", () => {
       const sig = (subject: string, keyId: string, signature = "c2ln") => ({
         kind: "version" as const,
@@ -654,6 +698,9 @@ describe.skipIf(!databaseUrl)("least privilege (postgres)", () => {
       expect(await repo.addBlock({ itemId: "mcp:io.x/bad", reason: "r", at: "2026-12-01T00:00:00.000Z" })).toBe(true);
       expect(await repo.addBlock({ itemId: "mcp:io.x/bad", reason: "other", at: "2026-12-01T00:00:00.000Z" })).toBe(false);
       expect(await repo.hasBlock("mcp:io.x/bad")).toBe(true);
+      // The registry's counts (migration 021): the crawler writes and rewrites them.
+      await repo.putMcpOffers("gh:acme/crawled", { remotes: 1, packages: 0 });
+      await repo.putMcpOffers("gh:acme/crawled", { remotes: 2, packages: 0 });
     });
     for (const sql of [
       "SELECT * FROM scans",
