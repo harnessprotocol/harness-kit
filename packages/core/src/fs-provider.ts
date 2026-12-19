@@ -12,6 +12,8 @@
  */
 export interface FsProvider {
   readFile(path: string): Promise<string>;
+  /** Optional raw read; the scanner uses it to identify binary files. */
+  readBytes?(path: string): Promise<Uint8Array>;
   writeFile(path: string, content: string): Promise<void>;
   exists(path: string): Promise<boolean>;
   mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;

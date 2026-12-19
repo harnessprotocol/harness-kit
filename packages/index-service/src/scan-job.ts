@@ -1,4 +1,4 @@
-import { fileDigest, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
+import { fileDigest, MEASURED_RULES, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
 import type { SecurityReport } from "@harness-kit/shared";
 import { ArchiveFs } from "./archive-fs.js";
 import { DEFAULT_CAPS, extractArchive } from "./archive.js";
@@ -67,7 +67,7 @@ async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> 
   // manifest makes it a plugin, anything else is scanned as a skill folder.
   const kind = extracted.files.some((f) => f.path === MANIFEST) ? "plugin" : "skill";
   const fs = new ArchiveFs(extracted.files);
-  const report = await scanDirectory({ dir: fs.root, fs, kind });
+  const report = await scanDirectory({ dir: fs.root, fs, kind, measuredRules: MEASURED_RULES });
   // Stored beside the scan so comparing items needs no archive read (facts.ts).
   return { ...report, facts: itemFacts(extracted.files) } as SecurityReport;
 }

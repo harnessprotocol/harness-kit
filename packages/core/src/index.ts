@@ -146,6 +146,7 @@ export { CURRENT_PROTOCOL_VERSION } from "./utils/protocol-version.js";
 // Security scanner
 export { scanPlugin, scanDirectory } from "./security/scanner.js";
 export { scanLabel } from "./security/label.js";
+export { MEASURED_RULES } from "./security/standards.js";
 export {
   runSecurityRules,
   detectExternalUrls,
