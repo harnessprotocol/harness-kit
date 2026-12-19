@@ -48,6 +48,8 @@ export interface IndexRepository {
    */
   putScan(scan: ScanRecord): Promise<void>;
   getScan(itemId: string, digest: string): Promise<ScanRecord | null>;
+  /** The most recently stored real result for another version of the item. */
+  previousScan(itemId: string, digest: string): Promise<ScanRecord | null>;
   enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void>;
   /**
    * Hands each queued job to exactly one caller, or returns null when none is waiting.

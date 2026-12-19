@@ -14,12 +14,10 @@ export interface PackageRef {
 const ECOSYSTEM: Record<PackageRef["registryType"], string> = { npm: "npm", pypi: "PyPI" };
 const MAL_ID = /^MAL-[0-9]{4}-[0-9A-Za-z-]{1,40}$/;
 
-/**
- * The malware advisory ids for each package, in the order given. A package with a version is
- * matched for that version only; one without is matched for any version. Throws when OSV does
- * not answer with one result per query: a failed check is never read as "no advisories".
- */
-export async function malwareAdvisories(
+const ADVISORY_ID = /^[A-Z]{2,12}-[0-9A-Za-z-]{1,60}$/;
+
+/** Every advisory id for each package, in the order given. Throws as malwareAdvisories does. */
+export async function advisories(
   fetchFn: typeof globalThis.fetch,
   pkgs: PackageRef[],
   signal?: AbortSignal,
@@ -46,8 +44,22 @@ export async function malwareAdvisories(
     for (const r of results) {
       const vulns = r && typeof r === "object" ? (r as Record<string, unknown>).vulns : undefined;
       const ids = Array.isArray(vulns) ? vulns.map((v) => (v && typeof v === "object" ? (v as Record<string, unknown>).id : undefined)) : [];
-      out.push(ids.filter((id): id is string => typeof id === "string" && MAL_ID.test(id)));
+      out.push(ids.filter((id): id is string => typeof id === "string" && ADVISORY_ID.test(id)));
     }
   }
   return out;
+}
+
+/**
+ * The malware advisory ids for each package, in the order given. A package with a version is
+ * matched for that version only; one without is matched for any version. Throws when OSV does
+ * not answer with one result per query: a failed check is never read as "no advisories".
+ */
+export async function malwareAdvisories(
+  fetchFn: typeof globalThis.fetch,
+  pkgs: PackageRef[],
+  signal?: AbortSignal,
+  timeoutMs = 20_000,
+): Promise<string[][]> {
+  return (await advisories(fetchFn, pkgs, signal, timeoutMs)).map((ids) => ids.filter((id) => MAL_ID.test(id)));
 }
