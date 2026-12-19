@@ -121,6 +121,19 @@ Display
 4. Browse filters.
 5. The review engine and its benchmark gate (SR-1, SR-2, SEC-25), independent of steps 3 and 4. Engine-derived Evidence appears only after the benchmark has run for that engine version.
 
+## Step 1 as built
+
+`src/signals.ts` computes the badges and `admin signals [--apply]` counts them (dry run) or stores them. Differences from the text above:
+
+- Exposure reads the scan's stored capability facts (`report.facts.access`). The `files` tier covers reading as well as writing, so its public name must say both.
+- Evidence has no Reviewed or Labelled yet: the review store does not exist.
+- Exposure also reads the report's declared permissions and findings (`report.permissions`), so a declared capability raises the tier.
+- Not scanned causes: remote server, package not scanned, unsupported package type, no package, not read yet, not scanned yet, scan failed.
+- The crawler stores how many remotes and packages the registry lists (`mcp_offers`), since install validation drops some. Counts fill in within one weekly full walk after migration 021, so read the tier counts after that.
+- A repo GitHub says is gone reads as Archived or quiet, with reason `gone`.
+- The inputs hash and per-input `checked_at` arrive with the weekly refresh (step 2).
+- The chip count has no advisory cause until step 2.
+
 ## Open items
 
 - [NEEDS CLARIFICATION: Exposure tiers for MCP servers with a local package. Does the scanner see enough of an npm or PyPI archive to say "Runs commands", or is every local MCP "Network access" until SR-23 ships?]

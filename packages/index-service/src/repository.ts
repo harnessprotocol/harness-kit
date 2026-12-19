@@ -1,4 +1,4 @@
-import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignatureKind, UnsignedVersionPage, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateInfo, CandidateSource, BarReasonName, WatchChange, RepoHead, SweepSlice, CostReport } from "./types.js";
+import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignatureKind, UnsignedVersionPage, McpOffers, SecuritySignal, SignalChange, SignalInput, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateInfo, CandidateSource, BarReasonName, WatchChange, RepoHead, SweepSlice, CostReport } from "./types.js";
 
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
@@ -92,6 +92,15 @@ export interface IndexRepository {
   getCandidate(name: string): Promise<CandidateInfo | null>;
   /** Active items with an id above `after` (code-unit order), at most `limit`. */
   activeItemsAfter(after: string, limit: number): Promise<Item[]>;
+  /** What each active item's signal is computed from, for ids above \`after\` as activeItemsAfter orders them. */
+  signalInputsAfter(after: string, limit: number): Promise<SignalInput[]>;
+  /** Replaces each item's signal, adding a history row where a tier or the remote flag changed. */
+  putSignals(signals: SecuritySignal[]): Promise<void>;
+  getSignal(itemId: string): Promise<SecuritySignal | null>;
+  /** The item's recorded changes, oldest first. */
+  signalHistory(itemId: string): Promise<SignalChange[]>;
+  /** Replaces what the MCP Registry lists for a stored item. */
+  putMcpOffers(itemId: string, offers: McpOffers): Promise<void>;
   /**
    * Repos to walk: head unknown, head not yet processed under `rules`, or etag cleared; a repo
    * whose last walks failed waits `fails` × `backoffMs` after the last one. Watched repos and

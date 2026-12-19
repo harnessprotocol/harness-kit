@@ -4,7 +4,8 @@ import type { IndexRepository } from "./repository.js";
 import { topicTags } from "./topics.js";
 import { verdict } from "./crawl/bar.js";
 import { curatedRepo } from "./crawl/curation.js";
-import { type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import type { SecurityReport } from "@harness-kit/shared";
+import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -336,6 +337,72 @@ export class MemoryIndexRepository implements IndexRepository {
       result.set(id, { blocked, record: signed?.payload ?? null });
     }
     return result;
+  }
+
+  private signals = new Map<string, SecuritySignal>();
+  private changes: SignalChange[] = [];
+  private offers = new Map<string, McpOffers>();
+
+  async putMcpOffers(itemId: string, offers: McpOffers): Promise<void> {
+    this.offers.set(itemId, { ...offers });
+  }
+
+  async signalHistory(itemId: string): Promise<SignalChange[]> {
+    return structuredClone(this.changes.filter((c) => c.itemId === itemId));
+  }
+
+  async signalInputsAfter(after: string, limit: number): Promise<SignalInput[]> {
+    const items = await this.activeItemsAfter(after, limit);
+    const blocks = await this.blocklist();
+    return Promise.all(
+      items.map(async (item) => {
+        const digest = await this.currentDigest(item.id);
+        const scan = digest === null ? null : await this.getScan(item.id, digest);
+        const report = scan?.report as (SecurityReport & { facts?: { access?: NonNullable<SignalInput["scan"]>["access"] } }) | undefined;
+        const repo = item.repo === undefined ? null : await this.getCandidate(item.repo);
+        const offers = this.offers.get(item.id);
+        const permissions = report?.permissions;
+        const declared = permissions && {
+          network: permissions.network_access === true || (permissions.external_urls?.length ?? 0) > 0,
+          files: permissions.file_writes === true || (permissions.filesystem_patterns?.length ?? 0) > 0,
+          env: (permissions.env_var_reads?.length ?? 0) > 0,
+        };
+        return {
+          item,
+          ...(digest !== null ? { digest } : {}),
+          ...(report
+            ? {
+                scan: {
+                  status: report.scan_status,
+                  permissionsKnown: report.permissions_known === true,
+                  ...(report.facts?.access ? { access: report.facts.access } : {}),
+                  ...(declared ? { declared } : {}),
+                },
+              }
+            : {}),
+          blocked: blocks.some((b) => b.itemId === item.id && (b.digest === undefined || b.digest === digest)),
+          ...(repo
+            ? { repo: { checked: repo.checked, archived: repo.archived, ...(repo.gone ? { gone: true } : {}), ...(repo.pushedAt !== undefined ? { pushedAt: repo.pushedAt } : {}) } }
+            : {}),
+          ...(offers ? { offers: { ...offers } } : {}),
+        };
+      }),
+    );
+  }
+
+  async putSignals(signals: SecuritySignal[]): Promise<void> {
+    for (const now of signals) {
+      const was = this.signals.get(now.itemId);
+      if (was && (was.exposure !== now.exposure || was.evidence !== now.evidence || was.source !== now.source || was.remote !== now.remote)) {
+        const tiers = ({ exposure, evidence, source, remote }: SecuritySignal) => ({ exposure, evidence, source, remote });
+        this.changes.push({ itemId: now.itemId, was: tiers(was), now: tiers(now) });
+      }
+      this.signals.set(now.itemId, structuredClone(now));
+    }
+  }
+
+  async getSignal(itemId: string): Promise<SecuritySignal | null> {
+    return structuredClone(this.signals.get(itemId) ?? null);
   }
 
   async currentScanSummaries(itemIds: string[]): Promise<ScanSummary[]> {

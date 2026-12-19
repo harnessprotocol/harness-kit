@@ -4,7 +4,7 @@ import type { IndexRepository } from "./repository.js";
 import { readInstall } from "./install.js";
 import { BAR } from "./crawl/bar.js";
 import { HIDDEN_KEYS, OFFICIAL_KEYS } from "./crawl/curation.js";
-import { type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -342,6 +342,134 @@ export class PostgresIndexRepository implements IndexRepository {
   async currentDigest(itemId: string): Promise<string | null> {
     const result = await this.db.query<{ digest: string | null }>(`SELECT ${CURRENT_DIGEST_SQL} AS digest`, [itemId]);
     return result.rows[0]?.digest ?? null;
+  }
+
+  async signalInputsAfter(after: string, limit: number): Promise<SignalInput[]> {
+    const items = await this.activeItemsAfter(after, limit);
+    if (items.length === 0) return [];
+    const result = await this.db.query<{
+      item_id: string;
+      digest: string | null;
+      status: string | null;
+      permissions_known: boolean | null;
+      access: NonNullable<SignalInput["scan"]>["access"] | null;
+      blocked: boolean;
+      checked: boolean | null;
+      archived: boolean | null;
+      pushed_at: Date | null;
+      gone: boolean | null;
+      declared_network: boolean | null;
+      declared_files: boolean | null;
+      declared_env: boolean | null;
+      remotes: number | null;
+      packages: number | null;
+    }>(
+      // jsonb_to_record unpacks each stored report once, however many of its fields are read.
+      `SELECT i.id AS item_id, cur.digest, r.scan_status AS status,
+         r.permissions_known = 'true'::jsonb AS permissions_known, r.facts->'access' AS access,
+         r.permissions->'network_access' = 'true'::jsonb OR r.permissions->'external_urls' <> '[]'::jsonb AS declared_network,
+         r.permissions->'file_writes' = 'true'::jsonb OR r.permissions->'filesystem_patterns' <> '[]'::jsonb AS declared_files,
+         r.permissions->'env_var_reads' <> '[]'::jsonb AS declared_env,
+         EXISTS (SELECT FROM blocklist b WHERE b.item_id = i.id AND (b.digest IS NULL OR b.digest = cur.digest)) AS blocked,
+         c.stars IS NOT NULL AS checked, c.archived, c.pushed_at, c.gone, o.remotes, o.packages
+       FROM unnest($1::text[], $2::text[]) AS i(id, repo)
+       CROSS JOIN LATERAL (SELECT ${CURRENT_DIGEST_SQL.replaceAll("$1", "i.id")} AS digest) cur
+       LEFT JOIN scans s ON s.item_id = i.id AND s.digest = cur.digest
+       LEFT JOIN LATERAL jsonb_to_record(s.report) AS r(scan_status text, permissions_known jsonb, permissions jsonb, facts jsonb) ON true
+       LEFT JOIN candidates c ON c.key = lower(i.repo)
+       LEFT JOIN mcp_offers o ON o.item_id = i.id`,
+      [items.map((i) => i.id), items.map((i) => i.repo ?? null)],
+    );
+    const rows = new Map(result.rows.map((r) => [r.item_id, r]));
+    return items.map((item) => {
+      const r = rows.get(item.id)!;
+      return {
+        item,
+        ...(r.digest !== null ? { digest: r.digest } : {}),
+        ...(r.status !== null
+          ? {
+              scan: {
+                status: r.status,
+                permissionsKnown: r.permissions_known === true,
+                ...(r.access ? { access: r.access } : {}),
+                declared: { network: r.declared_network === true, files: r.declared_files === true, env: r.declared_env === true },
+              },
+            }
+          : {}),
+        blocked: r.blocked,
+        // `archived` is NOT NULL in the table, so null means the join found no repo.
+        ...(r.archived !== null
+          ? { repo: { checked: r.checked === true, archived: r.archived, ...(r.gone ? { gone: true } : {}), ...(r.pushed_at !== null ? { pushedAt: iso(r.pushed_at) } : {}) } }
+          : {}),
+        ...(r.remotes !== null && r.packages !== null ? { offers: { remotes: r.remotes, packages: r.packages } } : {}),
+      };
+    });
+  }
+
+  async putSignals(signals: SecuritySignal[]): Promise<void> {
+    if (signals.length === 0) return;
+    const rows = signals.map((s) => ({
+      item_id: s.itemId,
+      digest: s.digest ?? null,
+      exposure: s.exposure,
+      evidence: s.evidence,
+      source: s.source,
+      remote: s.remote,
+      reasons: s.reasons,
+      computed_at: s.computedAt,
+    }));
+    // One statement: `changed` reads the rows as they were before the upsert.
+    await this.db.query(
+      `WITH incoming AS (
+         SELECT * FROM jsonb_to_recordset($1::jsonb) AS t(item_id text, digest text, exposure text, evidence text,
+           source text, remote boolean, reasons jsonb, computed_at timestamptz)),
+       changed AS (
+         INSERT INTO security_signal_history (item_id, at, was, now, reasons)
+         SELECT i.item_id, i.computed_at,
+           jsonb_build_object('exposure', s.exposure, 'evidence', s.evidence, 'source', s.source, 'remote', s.remote),
+           jsonb_build_object('exposure', i.exposure, 'evidence', i.evidence, 'source', i.source, 'remote', i.remote),
+           i.reasons
+         FROM incoming i JOIN security_signals s ON s.item_id = i.item_id
+         WHERE (s.exposure, s.evidence, s.source, s.remote) IS DISTINCT FROM (i.exposure, i.evidence, i.source, i.remote))
+       INSERT INTO security_signals (item_id, digest, exposure, evidence, source, remote, reasons, computed_at)
+       SELECT item_id, digest, exposure, evidence, source, remote, reasons, computed_at FROM incoming
+       ON CONFLICT (item_id) DO UPDATE SET digest = EXCLUDED.digest, exposure = EXCLUDED.exposure,
+         evidence = EXCLUDED.evidence, source = EXCLUDED.source, remote = EXCLUDED.remote,
+         reasons = EXCLUDED.reasons, computed_at = EXCLUDED.computed_at`,
+      [JSON.stringify(rows)],
+    );
+  }
+
+  async putMcpOffers(itemId: string, offers: McpOffers): Promise<void> {
+    await this.db.query(
+      `INSERT INTO mcp_offers (item_id, remotes, packages) VALUES ($1, $2, $3)
+       ON CONFLICT (item_id) DO UPDATE SET remotes = EXCLUDED.remotes, packages = EXCLUDED.packages`,
+      [itemId, offers.remotes, offers.packages],
+    );
+  }
+
+  async signalHistory(itemId: string): Promise<SignalChange[]> {
+    const result = await this.db.query("SELECT item_id, was, now FROM security_signal_history WHERE item_id = $1 ORDER BY n", [itemId]);
+    return result.rows.map((r) => ({ itemId: r.item_id, was: r.was, now: r.now }));
+  }
+
+  async getSignal(itemId: string): Promise<SecuritySignal | null> {
+    const result = await this.db.query(
+      "SELECT item_id, digest, exposure, evidence, source, remote, reasons, computed_at FROM security_signals WHERE item_id = $1",
+      [itemId],
+    );
+    const r = result.rows[0];
+    if (!r) return null;
+    return {
+      itemId: r.item_id,
+      ...(r.digest !== null ? { digest: r.digest } : {}),
+      exposure: r.exposure,
+      evidence: r.evidence,
+      source: r.source,
+      remote: r.remote,
+      reasons: r.reasons,
+      computedAt: iso(r.computed_at),
+    };
   }
 
   async kitVersions(ids: string[], keyId: string) {
