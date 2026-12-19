@@ -269,3 +269,56 @@ export interface UnsignedVersionPage {
   /** The highest `n` the page examined, signed or not: the next page's `after`. Null when no version lies past `after`. */
   last: number | null;
 }
+
+export type Exposure = "runs-commands" | "network" | "files" | "environment" | "none-found" | "unknown";
+export type Evidence = "blocked" | "flagged" | "no-findings" | "not-scanned";
+export type SourceTier = "archived-or-quiet" | "official" | "known-publisher" | "not-curated" | "not-checked";
+
+/** One item's security badges (specs/index-security). Reviewed and Labelled arrive with the review store. */
+export interface SecuritySignal {
+  itemId: string;
+  /** The current version's digest; absent for an entry with none (MCP). */
+  digest?: string;
+  exposure: Exposure;
+  evidence: Evidence;
+  source: SourceTier;
+  /** Has a remote endpoint: a flag beside Exposure, not a tier. */
+  remote: boolean;
+  /** Why each badge says what it says, as `<badge>:<code>`. */
+  reasons: string[];
+  computedAt: string;
+}
+
+export interface McpOffers {
+  remotes: number;
+  packages: number;
+}
+
+/** One change of a tier or the remote flag. */
+export interface SignalChange {
+  itemId: string;
+  was: SignalTiers;
+  now: SignalTiers;
+}
+
+export type SignalTiers = Pick<SecuritySignal, "exposure" | "evidence" | "source" | "remote">;
+
+/** The stored data a signal is computed from. */
+export interface SignalInput {
+  item: Item;
+  digest?: string;
+  /** The current version's stored scan, when there is one. */
+  scan?: {
+    status: string;
+    permissionsKnown: boolean;
+    access?: { shell?: string; network?: string; files?: string; env?: string };
+    /** What the manifest declares or the scan's own findings show, beside the capability facts. */
+    declared?: { network: boolean; files: boolean; env: boolean };
+  };
+  /** A blocklist entry covers the item or its current version. */
+  blocked: boolean;
+  /** The item's repo as the crawl last checked it. */
+  repo?: { checked: boolean; archived: boolean; gone?: boolean; pushedAt?: string };
+  /** How many remotes and packages the registry lists for an MCP entry, usable or not. */
+  offers?: McpOffers;
+}

@@ -24,6 +24,11 @@ export const MCP_REASONS: readonly string[] = [NO_INSTALL, FREE_HOST, TEST_NAME,
 const official = new Set(OFFICIAL_REPOS.map((r) => r.toLowerCase()));
 const hidden = new Set(Object.keys(HIDDEN_REPOS).map((r) => r.toLowerCase()));
 
+/** Whether an MCP Registry name sits under a listed vendor's own namespace. */
+export function isVendorName(name: string): boolean {
+  return under(name.toLowerCase().split("/", 1)[0] ?? "", VENDOR_NS);
+}
+
 /** "show" for an official repo, "hide" for a hidden one, undefined for the bar to decide. */
 export function curatedRepo(name: string): "show" | "hide" | undefined {
   const key = name.toLowerCase();

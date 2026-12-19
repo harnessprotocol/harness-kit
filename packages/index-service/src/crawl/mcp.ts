@@ -261,6 +261,18 @@ async function advisories(opts: Opts, servers: McpServerRecord[]): Promise<Map<s
   return out;
 }
 
+/** Its own try: a database without migration 021 yet must not stop a malware block. */
+async function storeOffers(opts: Opts, s: McpServerRecord): Promise<void> {
+  try {
+    await opts.repo.putMcpOffers(s.id, {
+      remotes: Array.isArray(s.remotes) ? s.remotes.length : 0,
+      packages: Array.isArray(s.packages) ? s.packages.length : 0,
+    });
+  } catch {
+    opts.count("offers:error");
+  }
+}
+
 /** Stores one registry entry. Errors are counted, not thrown: one bad entry must not stop the rest. */
 async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | undefined): Promise<void> {
   const { repo, at } = opts;
@@ -306,6 +318,7 @@ async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | unde
       await repo.appendEvent({ at, type: "new-item", itemId: s.id });
       await writeState(repo, pendingKey, at, {});
     }
+    await storeOffers(opts, s);
     if (malware !== undefined && !(await repo.hasBlock(s.id))) {
       // Event first, as in delist(): a crash between the two repeats the event instead of losing it.
       await repo.appendEvent({ at, type: "blocked", itemId: s.id, reason: malware });
