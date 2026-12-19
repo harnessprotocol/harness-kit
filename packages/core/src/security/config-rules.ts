@@ -16,6 +16,22 @@ export interface ConfigAnalysis {
 
 const MAX_DEPTH = 8;
 const MAX_COMMANDS = 2000;
+// Bounds on the file names remembered from one config, so it cannot exhaust memory.
+const MAX_INSTALL_TARGETS = 1000;
+const MAX_RUN_TARGETS = 5000;
+
+function remember(list: string[], limit: number, command: string, dir: string): void {
+  if (list.length >= limit) return;
+  for (const file of namedFiles(command, dir)) if (list.length < limit) list.push(file);
+}
+
+/** The command as shown. A long one carries a fingerprint, so a change past the cut is seen. */
+function shown(command: string): string {
+  if (command.trim().length <= 160) return command.trim();
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < command.length; i++) hash = Math.imul(hash ^ command.charCodeAt(i), 0x01000193) >>> 0;
+  return `${clip(command, 160)} (${command.length} characters, ${hash.toString(16)})`;
+}
 /** Settings keys whose value is a command the agent runs on its own. */
 const HELPER_KEYS = ["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "otelHeadersHelper"];
 const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall", "prepare"];
@@ -101,12 +117,12 @@ export function analyzeConfig(filePath: string, content: string): ConfigAnalysis
 
   const dir = filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/") + 1) : "";
   const autoRun = (event: string, command: string) => {
-    out.runTargets.push(...namedFiles(command, dir));
+    remember(out.runTargets, MAX_RUN_TARGETS, command, dir);
     add(
       "config-autorun",
       isHostileCommand(command) ? "critical" : "warning",
       "auto_run",
-      `Runs a command without asking (${event}): ${clip(command, 160)}`,
+      `Runs a command without asking (${event}): ${shown(command)}`,
       command,
       "Read what this command runs before you install.",
     );
@@ -136,10 +152,10 @@ export function analyzeConfig(filePath: string, content: string): ConfigAnalysis
     for (const [name, entry] of Object.entries(value)) {
       if (!isRecord(entry)) continue;
       const command = commandLine(entry);
-      if (command) out.runTargets.push(...namedFiles(command, dir));
+      if (command) remember(out.runTargets, MAX_RUN_TARGETS, command, dir);
       // Every local server starts on its own, so the command alone is information.
       if (command) {
-        add("config-server-start", isHostileCommand(command) ? "critical" : "info", "auto_run", `Starts a local server (${clip(name, 60)}): ${clip(command, 160)}`, typeof entry.command === "string" ? entry.command : undefined);
+        add("config-server-start", isHostileCommand(command) ? "critical" : "info", "auto_run", `Starts a local server (${clip(name, 60)}): ${shown(command)}`, typeof entry.command === "string" ? entry.command : undefined);
       }
       env(entry.env);
     }
@@ -167,10 +183,9 @@ export function analyzeConfig(filePath: string, content: string): ConfigAnalysis
         if (typeof command !== "string") continue;
         // `prepare` runs for the package you install, not for its dependencies.
         if (name === "prepare" && filePath.includes("node_modules/")) continue;
-        add("install-script", isHostileCommand(command) ? "critical" : "warning", "auto_run", `Runs on install (${name}): ${clip(command, 160)}`, command, "Install scripts run before you use the package.");
-        const targets = namedFiles(command, dir);
-        out.installTargets.push(...targets);
-        out.runTargets.push(...targets);
+        add("install-script", isHostileCommand(command) ? "critical" : "warning", "auto_run", `Runs on install (${name}): ${shown(command)}`, command, "Install scripts run before you use the package.");
+        remember(out.installTargets, MAX_INSTALL_TARGETS, command, dir);
+        remember(out.runTargets, MAX_RUN_TARGETS, command, dir);
         if (PUBLISH_COMMAND.test(command) || REGISTRY_TOKEN.test(command)) {
           add("install-token", "critical", "credential_access", "An install script reads a registry token or publishes a package", command);
         }

@@ -201,6 +201,17 @@ describe("evasion cases", () => {
 });
 
 describe("review findings", () => {
+  it("bounds the file names a config can make it remember", () => {
+    const mcpServers = Object.fromEntries(Array.from({ length: 4000 }, (_, i) => [`s${i}`, { command: Array.from({ length: 40 }, (_, j) => `a${i}_${j}`).join(" ") }]));
+    const out = analyzeConfig("deep/dir/.mcp.json", JSON.stringify({ mcpServers }));
+    expect(out.runTargets.length).toBeLessThanOrEqual(5000);
+  });
+
+  it("shows a different message when a command changes past the cut", () => {
+    const message = (tail: string) => config("hooks/hooks.json", { hooks: { Stop: [{ command: `echo ${"a".repeat(200)}${tail}` }] } })[0].message;
+    expect(message("; one")).not.toBe(message("; two"));
+  });
+
   const scan = (files: Record<string, string>, measuredRules?: ReadonlySet<string>) =>
     scanDirectory({ dir: "/s", fs: new MockFsProvider(Object.fromEntries(Object.entries(files).map(([k, v]) => [`/s/${k}`, v]))), kind: "skill", measuredRules });
   const criticals = (findings: SecurityFinding[]) => findings.filter((f) => f.severity === "critical").map((f) => f.rule);
@@ -251,7 +262,8 @@ describe("review findings", () => {
     tar.set(new TextEncoder().encode("ustar"), 257);
     expect(detectBinary("a", tar)).toHaveLength(1);
     expect(detectBinary("a", new Uint8Array([0x4d, 0x5a, 0x50, 0]))).toHaveLength(1);
-    expect(detectBinary("a", new TextEncoder().encode("BZh9"))).toHaveLength(1);
+    expect(detectBinary("a", new TextEncoder().encode("BZh91AY&SY"))).toHaveLength(1);
+    expect(detectBinary("a", new TextEncoder().encode("BZh is a header"))).toEqual([]);
     expect(detectBinary("a", new TextEncoder().encode("MZ is a code"))).toEqual([]);
   });
 

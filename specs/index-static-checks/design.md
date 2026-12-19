@@ -31,7 +31,9 @@ that carries a class per case.
 
 ## Rollout
 
-1. Deploy the scan job. New checks store `info` (SC-33). Nothing on a card changes.
+1. Merging deploys the image (`.github/workflows/index-service.yml`). Then run the `index-migrate`
+   job by hand for migration 021; until then drift is skipped. New checks store `info` (SC-33).
+   Nothing on a card changes.
 2. Confirm the scan job can reach `api.osv.dev`. If not, dependencies read `not-checked`.
 3. Read flag rates per rule on a sample, then add rule ids to `MEASURED_RULES` one at a time.
 4. A backfill rescan is a separate, ask-first step.

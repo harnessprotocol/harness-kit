@@ -22,7 +22,8 @@ export interface Drift {
   gainsReach: string[];
 }
 
-export const LARGE_FILE_BYTES = 1024 * 1024;
+// The archive reader refuses files over 1 MiB, so this has to sit well below it.
+export const LARGE_FILE_BYTES = 256 * 1024;
 const MAX_ENTRIES = 200;
 const MAX_TEXT_BYTES = 512 * 1024;
 const CODE = /\.(?:sh|bash|zsh|js|mjs|cjs|jsx|ts|tsx|py|rb|ps1|json|toml|ya?ml)$/i;

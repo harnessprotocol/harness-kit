@@ -419,7 +419,8 @@ export class PostgresIndexRepository implements IndexRepository {
     const result = await this.db.query(
       `SELECT item_id, digest, report, label FROM scans
        WHERE item_id = $1 AND digest <> $2 AND report->>'scan_status' IS DISTINCT FROM 'not_scanned'
-       ORDER BY created_at DESC LIMIT 1`,
+         AND first_scanned_at < COALESCE((SELECT first_scanned_at FROM scans WHERE item_id = $1 AND digest = $2), 'infinity')
+       ORDER BY first_scanned_at DESC LIMIT 1`,
       [itemId, digest],
     );
     const r = result.rows[0];

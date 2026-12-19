@@ -80,14 +80,20 @@ async function scanOne(job: ScanJob, deps: ScanJobDeps): Promise<SecurityReport>
   const facts = itemFacts(extracted.files);
   const stored: StoredReport & { facts: typeof facts } = { ...report, facts };
   stored.inventory = inventory(extracted.files, stored);
-  const earlier = await repo.previousScan(job.itemId, job.digest);
+  // Drift is extra: a lookup that fails (the column is not migrated yet) must not cost the scan.
+  const earlier = await repo.previousScan(job.itemId, job.digest).catch((error: unknown) => {
+    console.error(`drift skipped: ${job.itemId} ${job.digest.slice(0, 12)} ${errorText(error)}`);
+    return null;
+  });
   const before = (earlier?.report as StoredReport | undefined)?.inventory;
   if (earlier && before) stored.drift = drift(earlier.digest, before, stored.inventory);
-  stored.dependencies = await checkDependencies(extracted.files, deps.fetch, deps.now ?? (() => new Date()));
+  // Half the job's time at most: a slow lookup must leave the scan itself stored.
+  const lookup = AbortSignal.timeout(Math.ceil((deps.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS) / 2));
+  stored.dependencies = await checkDependencies(extracted.files, deps.fetch, deps.now ?? (() => new Date()), lookup);
   // A failed lookup keeps what an earlier scan of these same files found.
   if (stored.dependencies.status === "not-checked") {
     const own = (await repo.getScan(job.itemId, job.digest))?.report as StoredReport | undefined;
-    if (own?.dependencies?.status === "checked") stored.dependencies = own.dependencies;
+    if (own?.dependencies?.status === "checked" || own?.dependencies?.status === "partial") stored.dependencies = own.dependencies;
   }
   return stored;
 }

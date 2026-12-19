@@ -64,10 +64,70 @@ describe("drift", () => {
   });
 });
 
+describe("before the migration", () => {
+  it("stores the scan when the earlier version cannot be looked up", async () => {
+    const repo = new MemoryIndexRepository();
+    repo.previousScan = async () => { throw new Error("column first_scanned_at does not exist"); };
+    const blobs = new MemoryBlobStore();
+    const raw = files({ "SKILL.md": "a" });
+    const digest = skillDirectoryDigest(raw.map((f) => ({ path: f.path, digest: fileDigest(f.bytes) })));
+    await blobs.putImmutable(digest, await packFiles(raw), "application/gzip");
+    await repo.enqueueScan("i", digest, digest);
+    expect(await runScanJob({ repo, blobs, maxJobs: 1 })).toEqual({ scanned: 1, failed: 0 });
+    expect((await repo.getScan("i", digest))?.report.scan_status).toBe("passed");
+  });
+});
+
 describe("unpinned install", () => {
   it("marks a package with no version", () => {
     const pkg = (version?: string) => mcpInstall([], [{ registryType: "npm", identifier: "a", version }])?.packages[0];
     expect(pkg()?.unpinned).toBe(true);
     expect(pkg("1.0.0")?.unpinned).toBeUndefined();
+  });
+});
+
+describe("review findings", () => {
+  const status = async (map: Record<string, string>, fetchFn = answering({})) => checkDependencies(files(map), fetchFn, now);
+
+  it("does not let a broken or empty lockfile read as clean", async () => {
+    const manifest = '{"dependencies":{"a":"^1"}}';
+    expect((await status({ "package.json": manifest, "package-lock.json": "garbage {" })).status).toBe("not-pinned");
+    expect((await status({ "package.json": manifest, "test/yarn.lock": "" })).status).toBe("not-pinned");
+    expect((await status({ "package.json": manifest, "sub/requirements.txt": "x==1.0" })).unpinned).toBe(true);
+    expect((await status({ "requirements.txt": "x==1.0\ny>=2" })).unpinned).toBe(true);
+  });
+
+  it("looks up the package an alias installs, and no local ones", () => {
+    expect(names({ "yarn.lock": '"lodash@npm:evil-pkg@1.0.0":\n  version "1.0.0"\n' })).toEqual(["evil-pkg@1.0.0"]);
+    expect(names({ "package-lock.json": '{"dependencies":{"lodash":{"version":"npm:evil-pkg@1.0.0"}}}' })).toEqual(["evil-pkg@1.0.0"]);
+    expect(names({ "yarn.lock": '"me@workspace:.":\n  version: 0.0.0-use.local\n' })).toEqual([]);
+    expect(names({ "uv.lock": '[[package]]\nname = "me"\nversion = "0.1"\nsource = { editable = "." }\n' })).toEqual([]);
+  });
+
+  it("says a padded lockfile was only partly checked", async () => {
+    const pins = Array.from({ length: 5001 }, (_, i) => `p${i}==1.0`).join("\n");
+    expect((await status({ "requirements.txt": pins })).status).toBe("partial");
+  });
+
+  it("reads every page of advisories", async () => {
+    const paged = (async (_url: unknown, init?: { body?: unknown }) => {
+      const [q] = (JSON.parse(String(init?.body)) as { queries: Array<{ page_token?: string }> }).queries;
+      return new Response(JSON.stringify({ results: [q.page_token ? { vulns: [{ id: "MAL-2026-2" }] } : { vulns: [], next_page_token: "n" }] }));
+    }) as typeof globalThis.fetch;
+    expect((await status({ "requirements.txt": "a==1.0" }, paged)).malware[0].ids).toEqual(["MAL-2026-2"]);
+  });
+
+  it("compares a rescanned old version only with older ones", async () => {
+    const repo = new MemoryIndexRepository();
+    const record = (digest: string) => ({ itemId: "i", digest, label: "", report: { scan_status: "passed" } as never });
+    await repo.putScan(record("old"));
+    await repo.putScan(record("new"));
+    await repo.putScan(record("old"));
+    expect(await repo.previousScan("i", "old")).toBeNull();
+    expect((await repo.previousScan("i", "new"))?.digest).toBe("old");
+  });
+
+  it("marks a tag such as latest as unpinned", () => {
+    expect(mcpInstall([], [{ registryType: "npm", identifier: "a", version: "latest" }])?.packages[0].unpinned).toBe(true);
   });
 });

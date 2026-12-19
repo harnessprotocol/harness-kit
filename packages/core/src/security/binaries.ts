@@ -9,7 +9,6 @@ const MAGIC: Array<[type: string, kind: "program" | "archive", bytes: number[]]>
   ["macOS or Java compiled code", "program", [0xca, 0xfe, 0xba, 0xbe]],
   ["Windows program", "program", [0x4d, 0x5a]],
   ["WebAssembly module", "program", [0x00, 0x61, 0x73, 0x6d]],
-  ["bzip2 archive", "archive", [0x42, 0x5a, 0x68]],
   ["zip archive", "archive", [0x50, 0x4b, 0x03, 0x04]],
   ["gzip archive", "archive", [0x1f, 0x8b]],
   ["7z archive", "archive", [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]],
@@ -18,9 +17,13 @@ const MAGIC: Array<[type: string, kind: "program" | "archive", bytes: number[]]>
 ];
 
 export function detectBinary(filePath: string, bytes: Uint8Array): SecurityFinding[] {
-  const tar = String.fromCharCode(...bytes.subarray(257, 262)) === "ustar";
+  // Both checks ask for more than the letters, which ordinary text can hold.
+  const tar = String.fromCharCode(...bytes.subarray(257, 262)) === "ustar" && bytes.subarray(0, 100).includes(0);
+  const bzip2 = /^BZh[1-9]1AY&SY/.test(String.fromCharCode(...bytes.subarray(0, 10)));
   const hit: (typeof MAGIC)[number] | undefined = tar
     ? ["tar archive", "archive", []]
+    : bzip2
+    ? ["bzip2 archive", "archive", []]
     : MAGIC.find(
         ([, , magic]) =>
           magic.every((b, i) => bytes[i] === b) &&

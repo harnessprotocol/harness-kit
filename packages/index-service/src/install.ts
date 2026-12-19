@@ -76,7 +76,9 @@ function checkPackage(registryType: unknown, identifier: unknown, version: unkno
   return {
     registryType: registryType as McpPackage["registryType"],
     identifier,
-    ...(typeof version === "string" && VERSION_RE.test(version) ? { version } : { unpinned: true as const }),
+    ...(typeof version === "string" && VERSION_RE.test(version) ? { version } : {}),
+    // `latest` and other tags name no version.
+    ...(typeof version === "string" && VERSION_RE.test(version) && /\d/.test(version) ? {} : { unpinned: true as const }),
     env,
   };
 }
