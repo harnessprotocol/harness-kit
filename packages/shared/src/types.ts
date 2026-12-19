@@ -168,7 +168,14 @@ export type SecurityFindingCategory =
   | "suspicious_script"
   | "permission_request"
   | "network_access"
-  | "agent_instruction";
+  | "agent_instruction"
+  | "auto_run"
+  | "traffic_redirect"
+  | "hidden_text"
+  | "credential_access"
+  | "persistence"
+  | "agent_abuse"
+  | "binary_content";
 
 export interface SecurityFinding {
   id: string;
@@ -179,6 +186,12 @@ export interface SecurityFinding {
   line_number?: number;
   code_snippet?: string;
   recommendation?: string;
+  /** The static check that raised it. Absent on the older pattern rules. */
+  rule?: string;
+  /** Set when an unmeasured check was stored as `info`. */
+  assigned_severity?: SecurityFindingSeverity;
+  /** Matching OWASP Agentic Skills and MCP Top 10 ids. */
+  standards?: string[];
 }
 
 export interface SecurityPermissionsSummary {

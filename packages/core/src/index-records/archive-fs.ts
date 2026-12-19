@@ -57,10 +57,14 @@ export class ArchiveFs implements FsProvider {
   }
 
   async readFile(path: string): Promise<string> {
+    return new TextDecoder("utf-8").decode(await this.readBytes(path));
+  }
+
+  async readBytes(path: string): Promise<Uint8Array> {
     const key = this.key(path);
     const bytes = key === null ? undefined : this.files.get(key);
     if (!bytes) throw new Error(`ENOENT: ${path}`);
-    return new TextDecoder("utf-8").decode(bytes);
+    return bytes;
   }
 
   async exists(path: string): Promise<boolean> {

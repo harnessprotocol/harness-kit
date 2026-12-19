@@ -1,8 +1,10 @@
-import { fileDigest, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
+import { fileDigest, MEASURED_RULES, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
 import type { SecurityReport } from "@harness-kit/shared";
 import { ArchiveFs } from "./archive-fs.js";
 import { DEFAULT_CAPS, extractArchive } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
+import { checkDependencies, type DependencyReport } from "./deps.js";
+import { drift, inventory, type Drift, type Inventory } from "./drift.js";
 import { itemFacts } from "./facts.js";
 import type { IndexRepository } from "./repository.js";
 import type { ScanJob } from "./types.js";
@@ -17,7 +19,12 @@ export interface ScanJobDeps {
   maxJobs: number;
   /** Per-job limit in milliseconds. Default 60 seconds. */
   jobTimeoutMs?: number;
+  /** Used for advisory lookups. Without it dependencies are recorded as not checked. */
+  fetch?: typeof globalThis.fetch;
+  now?: () => Date;
 }
+
+type StoredReport = SecurityReport & { inventory?: Inventory; dependencies?: DependencyReport; drift?: Drift };
 
 function errorText(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -48,7 +55,8 @@ class StorageError extends Error {}
 const MAX_ATTEMPTS = 3;
 const DEFAULT_JOB_TIMEOUT_MS = 60_000;
 
-async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> {
+async function scanOne(job: ScanJob, deps: ScanJobDeps): Promise<SecurityReport> {
+  const { blobs, repo } = deps;
   let archive: Uint8Array | null;
   try {
     archive = await blobs.get(job.archiveKey);
@@ -67,9 +75,27 @@ async function scanOne(job: ScanJob, blobs: BlobStore): Promise<SecurityReport> 
   // manifest makes it a plugin, anything else is scanned as a skill folder.
   const kind = extracted.files.some((f) => f.path === MANIFEST) ? "plugin" : "skill";
   const fs = new ArchiveFs(extracted.files);
-  const report = await scanDirectory({ dir: fs.root, fs, kind });
+  const report = await scanDirectory({ dir: fs.root, fs, kind, measuredRules: MEASURED_RULES });
   // Stored beside the scan so comparing items needs no archive read (facts.ts).
-  return { ...report, facts: itemFacts(extracted.files) } as SecurityReport;
+  const facts = itemFacts(extracted.files);
+  const stored: StoredReport & { facts: typeof facts } = { ...report, facts };
+  stored.inventory = inventory(extracted.files, stored);
+  // Drift is extra: a lookup that fails (the column is not migrated yet) must not cost the scan.
+  const earlier = await repo.previousScan(job.itemId, job.digest).catch((error: unknown) => {
+    console.error(`drift skipped: ${job.itemId} ${job.digest.slice(0, 12)} ${errorText(error)}`);
+    return null;
+  });
+  const before = (earlier?.report as StoredReport | undefined)?.inventory;
+  if (earlier && before) stored.drift = drift(earlier.digest, before, stored.inventory);
+  // Half the job's time at most: a slow lookup must leave the scan itself stored.
+  const lookup = AbortSignal.timeout(Math.ceil((deps.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS) / 2));
+  stored.dependencies = await checkDependencies(extracted.files, deps.fetch, deps.now ?? (() => new Date()), lookup);
+  // A failed lookup keeps what an earlier scan of these same files found.
+  if (stored.dependencies.status === "not-checked") {
+    const own = (await repo.getScan(job.itemId, job.digest))?.report as StoredReport | undefined;
+    if (own?.dependencies?.status === "checked" || own?.dependencies?.status === "partial") stored.dependencies = own.dependencies;
+  }
+  return stored;
 }
 
 class JobTimeout extends Error {}
@@ -109,7 +135,7 @@ export async function runScanJob(deps: ScanJobDeps): Promise<{ scanned: number; 
         failed++;
       } else {
         try {
-          report = await withTimeout(scanOne(job, deps.blobs), timeoutMs);
+          report = await withTimeout(scanOne(job, deps), timeoutMs);
           scanned++;
         } catch (error) {
           if (error instanceof StorageError) {

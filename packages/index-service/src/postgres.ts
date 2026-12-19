@@ -543,6 +543,18 @@ export class PostgresIndexRepository implements IndexRepository {
     return r ? { itemId: r.item_id, digest: r.digest, report: r.report, label: r.label } : null;
   }
 
+  async previousScan(itemId: string, digest: string): Promise<ScanRecord | null> {
+    const result = await this.db.query(
+      `SELECT item_id, digest, report, label FROM scans
+       WHERE item_id = $1 AND digest <> $2 AND report->>'scan_status' IS DISTINCT FROM 'not_scanned'
+         AND first_scanned_at < COALESCE((SELECT first_scanned_at FROM scans WHERE item_id = $1 AND digest = $2), 'infinity')
+       ORDER BY first_scanned_at DESC LIMIT 1`,
+      [itemId, digest],
+    );
+    const r = result.rows[0];
+    return r ? { itemId: r.item_id, digest: r.digest, report: r.report, label: r.label } : null;
+  }
+
   async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
     await this.db.query(
       `INSERT INTO scan_queue (item_id, digest, archive_key) VALUES ($1, $2, $3)

@@ -22,6 +22,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<{ scan
       repo: new PostgresIndexRepository(pool),
       blobs: new GcsBlobStore(new Storage(), bucket),
       maxJobs,
+      fetch: globalThis.fetch,
     });
     // Exit code 0 even when failed > 0: not_scanned is a recorded outcome, not a job failure.
     console.log(JSON.stringify(result));

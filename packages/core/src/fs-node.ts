@@ -14,6 +14,10 @@ export class NodeFsProvider implements FsProvider {
     return readFile(path, "utf-8");
   }
 
+  async readBytes(path: string): Promise<Uint8Array> {
+    return readFile(path);
+  }
+
   async writeFile(path: string, content: string): Promise<void> {
     await writeFile(path, content, "utf-8");
   }

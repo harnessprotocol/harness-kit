@@ -649,7 +649,7 @@ const NETWORK_SEND_INSENSITIVE = new RegExp(
   ].join("|"),
   "i",
 );
-function sendsOverNetwork(line: string): boolean {
+export function sendsOverNetwork(line: string): boolean {
   return CURL_SEND.test(line) || WGET_SEND.test(line) || NETWORK_SEND_INSENSITIVE.test(line);
 }
 

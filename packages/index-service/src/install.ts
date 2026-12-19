@@ -23,6 +23,8 @@ export interface McpPackage {
   registryType: "npm" | "pypi";
   identifier: string;
   version?: string;
+  /** No version is named, so each start runs whatever is newest. */
+  unpinned?: true;
   env: Array<{ name: string; required: boolean }>;
 }
 
@@ -75,6 +77,8 @@ function checkPackage(registryType: unknown, identifier: unknown, version: unkno
     registryType: registryType as McpPackage["registryType"],
     identifier,
     ...(typeof version === "string" && VERSION_RE.test(version) ? { version } : {}),
+    // `latest` and other tags name no version.
+    ...(typeof version === "string" && VERSION_RE.test(version) && /\d/.test(version) ? {} : { unpinned: true as const }),
     env,
   };
 }

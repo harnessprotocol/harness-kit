@@ -6,7 +6,12 @@ import type {
   SecurityScanStatus,
 } from "@harness-kit/shared";
 import { findingId } from "./rules.js";
-import { runSecurityRules } from "./rules.js";
+import { runSecurityRules, isTestFile } from "./rules.js";
+import { detectAbuse, detectInstallTokenUse, detectLockedArchive } from "./abuse-rules.js";
+import { detectBinary } from "./binaries.js";
+import { analyzeConfig } from "./config-rules.js";
+import { detectHiddenText } from "./hidden-text.js";
+import { withStandards } from "./standards.js";
 
 // ── Plugin manifest types ───────────────────────────────────────
 
@@ -46,6 +51,11 @@ export interface ScanDirectoryOptions {
   kind: "plugin" | "skill";
   /** Include info-level findings in the report (default: true) */
   includeInfo?: boolean;
+  /**
+   * When given, a static check not in this set reports `info` and keeps the severity it
+   * assigned in `assigned_severity`. The index passes MEASURED_RULES for listed items.
+   */
+  measuredRules?: ReadonlySet<string>;
 }
 
 const MANIFEST_PATH = ".claude-plugin/plugin.json";
@@ -87,13 +97,35 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   const findings: SecurityFinding[] = [];
   const { files, symlinks, unreadable } = await collectFiles(dir, fs);
   let scannedFiles = 0;
+  const installTargets = new Set<string>();
+  const runTargets = new Set<string>();
+  const staticFindings: SecurityFinding[] = [];
+  const add = (_filePath: string, found: SecurityFinding[]) => {
+    for (const f of found) staticFindings.push(f);
+  };
 
   for (const filePath of files) {
     // A symlink may point outside the folder; count it, never read through it.
     if (symlinks.has(filePath) || unreadable.has(filePath)) continue;
+    if (fs.readBytes) {
+      try {
+        add(filePath, detectBinary(filePath, await fs.readBytes(fs.joinPath(dir, filePath))));
+      } catch {
+        // The text read below counts an unreadable file.
+      }
+    }
     const content = await readText(fs, fs.joinPath(dir, filePath), alwaysText(filePath));
     if (content === null) continue;
     scannedFiles++;
+
+    // Hidden text and config run on every text file, the manifest included.
+    add(filePath, detectHiddenText(filePath, content));
+    const config = analyzeConfig(filePath, content);
+    add(filePath, config.findings);
+    for (const target of config.installTargets) installTargets.add(target);
+    for (const target of config.runTargets) runTargets.add(target);
+    add(filePath, detectAbuse(filePath, content));
+    add(filePath, detectLockedArchive(filePath, content));
 
     // The manifest is analyzed for declared permissions below; running the content
     // rules over it would double-report the env vars it declares.
@@ -102,6 +134,21 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
     for (const f of runSecurityRules({ pluginName: manifest.name, filePath, content })) {
       findings.push(f);
     }
+  }
+
+  // Files an install script names, checked once all the config has been read.
+  for (const target of installTargets) {
+    if (!files.includes(target) || symlinks.has(target) || unreadable.has(target)) continue;
+    const content = await readText(fs, fs.joinPath(dir, target), true);
+    if (content !== null) add(target, detectInstallTokenUse(target, content));
+  }
+
+  // Code under test is shown as information, unless a command runs it by itself. A binary
+  // is what it is wherever it sits.
+  for (const f of staticFindings) {
+    const path = f.file_path ?? "";
+    const underTest = f.rule !== "binary-file" && isTestFile(path) && !runTargets.has(path);
+    findings.push(underTest ? { ...f, severity: "info" } : f);
   }
 
   // Analyze manifest for permission requests. Use the plugin-relative manifest path so
@@ -116,7 +163,12 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   // Collapse repeats of the same issue in the same file. A single pattern (e.g. a glob)
   // matched on many lines of one file is one finding, not many — repeated identical
   // findings are noise that drowns out genuine signal and inflates severity counts.
-  const dedupedFindings = dedupeFindings(findings);
+  const gated = findings.map((f) => {
+    const { measuredRules } = options;
+    if (!measuredRules || !f.rule || measuredRules.has(f.rule) || f.severity === "info") return withStandards(f);
+    return withStandards({ ...f, severity: "info" as const, assigned_severity: f.severity });
+  });
+  const dedupedFindings = dedupeFindings(gated);
 
   // Build permissions summary
   const permissions = buildPermissionsSummary(manifest, dedupedFindings);
@@ -323,7 +375,7 @@ export function dedupeFindings(findings: SecurityFinding[]): SecurityFinding[] {
   const deduped: SecurityFinding[] = [];
 
   for (const finding of findings) {
-    const key = `${finding.severity}|${finding.category}|${finding.message}|${finding.file_path ?? ""}`;
+    const key = `${finding.severity}|${finding.assigned_severity ?? ""}|${finding.category}|${finding.message}|${finding.file_path ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     deduped.push(finding);

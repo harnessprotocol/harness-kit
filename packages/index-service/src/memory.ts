@@ -453,6 +453,13 @@ export class MemoryIndexRepository implements IndexRepository {
     return this.scans.get(`${itemId}\n${digest}`) ?? null;
   }
 
+  async previousScan(itemId: string, digest: string): Promise<ScanRecord | null> {
+    // Insertion order stands in for first_scanned_at: a rescan keeps its place in the map.
+    const all = [...this.scans.values()];
+    const own = all.findIndex((s) => s.itemId === itemId && s.digest === digest);
+    return all.slice(0, own === -1 ? all.length : own).reverse().find((s) => s.itemId === itemId && s.digest !== digest && s.report.scan_status !== "not_scanned") ?? null;
+  }
+
   async enqueueScan(itemId: string, digest: string, archiveKey: string): Promise<void> {
     if (this.queue.some((j) => j.itemId === itemId && j.digest === digest)) return;
     this.queue.push({ itemId, digest, archiveKey, claimedAt: null, attempts: 0 });

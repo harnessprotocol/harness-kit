@@ -62,7 +62,7 @@ describe("install facts", () => {
     expect(mcpInstall([], [{ registryType: "pypi", identifier: "srv", version: "1.2; id" }])).toEqual({
       kind: "mcp",
       remotes: [],
-      packages: [{ registryType: "pypi", identifier: "srv", env: [] }],
+      packages: [{ registryType: "pypi", identifier: "srv", unpinned: true, env: [] }],
     });
   });
 
