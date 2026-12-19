@@ -98,10 +98,10 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   const { files, symlinks, unreadable } = await collectFiles(dir, fs);
   let scannedFiles = 0;
   const installTargets = new Set<string>();
-  const add = (filePath: string, found: SecurityFinding[]) => {
-    // Code under test is shown as information: tests are not what runs.
-    const underTest = isTestFile(filePath);
-    for (const f of found) findings.push(underTest ? { ...f, severity: "info" } : f);
+  const runTargets = new Set<string>();
+  const staticFindings: SecurityFinding[] = [];
+  const add = (_filePath: string, found: SecurityFinding[]) => {
+    for (const f of found) staticFindings.push(f);
   };
 
   for (const filePath of files) {
@@ -123,6 +123,7 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
     const config = analyzeConfig(filePath, content);
     add(filePath, config.findings);
     for (const target of config.installTargets) installTargets.add(target);
+    for (const target of config.runTargets) runTargets.add(target);
     add(filePath, detectAbuse(filePath, content));
     add(filePath, detectLockedArchive(filePath, content));
 
@@ -140,6 +141,14 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
     if (!files.includes(target) || symlinks.has(target) || unreadable.has(target)) continue;
     const content = await readText(fs, fs.joinPath(dir, target), true);
     if (content !== null) add(target, detectInstallTokenUse(target, content));
+  }
+
+  // Code under test is shown as information, unless a command runs it by itself. A binary
+  // is what it is wherever it sits.
+  for (const f of staticFindings) {
+    const path = f.file_path ?? "";
+    const underTest = f.rule !== "binary-file" && isTestFile(path) && !runTargets.has(path);
+    findings.push(underTest ? { ...f, severity: "info" } : f);
   }
 
   // Analyze manifest for permission requests. Use the plugin-relative manifest path so
@@ -366,7 +375,7 @@ export function dedupeFindings(findings: SecurityFinding[]): SecurityFinding[] {
   const deduped: SecurityFinding[] = [];
 
   for (const finding of findings) {
-    const key = `${finding.severity}|${finding.category}|${finding.message}|${finding.file_path ?? ""}`;
+    const key = `${finding.severity}|${finding.assigned_severity ?? ""}|${finding.category}|${finding.message}|${finding.file_path ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     deduped.push(finding);

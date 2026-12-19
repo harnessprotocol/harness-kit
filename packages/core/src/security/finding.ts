@@ -51,5 +51,5 @@ const CODE = /\.(?:sh|bash|zsh|fish|js|mjs|cjs|jsx|ts|tsx|py|rb|ps1|bat|cmd)$/i;
 export function isCodePath(path: string): boolean {
   if (CODE.test(path)) return true;
   const dirs = path.toLowerCase().split("/").slice(0, -1);
-  return (dirs.includes("hooks") || dirs.includes("scripts")) && !/\.(?:json|md|mdx|mdc|yaml|yml|txt)$/i.test(path);
+  return (dirs.includes("hooks") || dirs.includes("scripts")) && !/\.(?:json|md|mdx|mdc|yaml|yml|txt|csv|tsv)$/i.test(path);
 }

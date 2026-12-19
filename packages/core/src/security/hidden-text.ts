@@ -10,6 +10,8 @@ const TAG = /[\u{E0000}-\u{E007F}]/gu;
 // Not U+200C or U+200D: scripts and emoji sequences need them.
 const ZERO_WIDTH = /[\u200B\u2060-\u2064\u180E\uFEFF]/g;
 const BIDI = /[\u202A-\u202E\u2066-\u2069]/g;
+// Ordinary in right-to-left text, so information only.
+const MARKS = /[\u061C\u200E\u200F]/g;
 
 const codePoint = (c: string) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
 const escaped = (text: string) => text.replace(/[^\x20-\x7E]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16).toUpperCase()}}`);
@@ -55,19 +57,25 @@ export function detectHiddenText(filePath: string, content: string): SecurityFin
   });
   report(ZERO_WIDTH, instruction ? "warning" : "info", "Zero-width characters");
   report(BIDI, "warning", "Text direction controls that can reorder what you read");
+  report(MARKS, "info", "Text direction marks");
 
   if (instruction) {
     const escape = text.indexOf("\u001B");
     if (escape !== -1) {
       findings.push(staticFinding("terminal-escape", "warning", "hidden_text", "Terminal escape codes in an instruction file", filePath, lineOf(text, escape), escaped(lineAround(text, escape))));
     }
-    for (const m of content.matchAll(/<!--([\s\S]{0,4000}?)-->/g)) {
-      const inner = detectAgentInstructions({ pluginName: "", filePath: "comment.md", content: m[1] }).findings;
-      for (const f of inner) {
+    // Found by index, not by a bounded pattern: a long comment is still a comment.
+    let hidden = 0;
+    for (let open = content.indexOf("<!--"); open !== -1 && hidden < 20; ) {
+      const close = content.indexOf("-->", open + 4);
+      if (close === -1) break;
+      const comment = content.slice(open + 4, close);
+      for (const f of detectAgentInstructions({ pluginName: "", filePath: "comment.md", content: comment }).findings) {
         if (f.severity === "info") continue;
-        findings.push(staticFinding("hidden-comment", f.severity, "hidden_text", `Hidden in an HTML comment: ${f.message}`, filePath, lineOf(content, m.index ?? 0), m[1]));
+        hidden++;
+        findings.push(staticFinding("hidden-comment", f.severity, "hidden_text", `Hidden in an HTML comment: ${f.message}`, filePath, lineOf(content, open), comment.trim()));
       }
-      if (findings.length >= 20) break;
+      open = content.indexOf("<!--", close + 3);
     }
   }
   return findings;

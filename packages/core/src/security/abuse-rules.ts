@@ -7,13 +7,15 @@ import { extractFencedCode, sendsOverNetwork } from "./rules.js";
 /** Stores of logins, keys and wallets that the older credential rule does not name. */
 const CREDENTIAL_STORE =
   /\.npmrc\b|\.pypirc\b|\.docker\/config\.json|\.kube\/config\b|\.claude\/\.credentials\.json|\.claude\.json\b|\.codex\/auth\.json|\.gemini\/oauth_creds\.json|gh\/hosts\.yml|\.config\/gcloud\b|application_default_credentials\.json|\.azure\/(?:accessTokens|msal_token_cache)|\bLogin Data\b|\bcookies\.sqlite\b|\blogins\.json\b|\bkey4\.db\b|\bwallet\.dat\b|\b(?:Exodus|Electrum)\/(?:exodus\.wallet|wallets)|nkbihfbeogaeaoehlefnkodbefgpgknn/i;
-const ANY_CREDENTIAL_FILE = new RegExp(`${CREDENTIAL_STORE.source}|\\.ssh\\/|\\bid_(?:rsa|ed25519)\\b|\\.aws\\/credentials|\\.netrc\\b|\\.git-credentials\\b`, "i");
+const ANY_CREDENTIAL_FILE = new RegExp(`${CREDENTIAL_STORE.source}|\\.ssh\\/(?![\\w.-]{0,64}\\.pub\\b)|\\bid_(?:rsa|ed25519)\\b(?!\\.pub)|\\.aws\\/credentials|\\.netrc\\b|\\.git-credentials\\b`, "i");
 const CODE_SEND = /\b(?:axios|got)\.(?:post|put|patch)\s{0,5}\(|\bhttps?\.request\s{0,5}\(|\burllib\.request\.(?:urlopen|Request)\s{0,5}\(|\bnew WebSocket\s{0,5}\(/;
 
 const STARTUP = String.raw`(?:\.(?:bashrc|bash_profile|zshrc|zprofile|zshenv|profile)\b|config\.fish\b|Library\/Launch(?:Agents|Daemons)|systemd\/user|\/etc\/cron|\.config\/autostart|Start Menu\/Programs\/Startup|CurrentVersion\\{1,2}Run\b|\.git\/hooks\/)`;
 const PERSIST = [
-  // A write operator or command before the startup location, on one line.
-  new RegExp(String.raw`(?:>>?|\btee\b|\bcp\b|\bmv\b|\bln\b|\binstall\b)[^\n]{0,200}?${STARTUP}`),
+  // A redirect whose target is the startup location. Not `=>`, `->` or a comparison.
+  new RegExp(String.raw`(?:>>|(?<![=\->])>(?!=))\s{0,5}["']?[^\s"'|;&()]{0,100}?${STARTUP}`),
+  // A file command in command position, so prose such as "pip install" does not count.
+  new RegExp(String.raw`(?:^\s{0,40}|[;&|]\s{0,5}|\bsudo\s{1,5})(?:tee|cp|mv|ln|install)\s[^\n;&|]{0,200}?${STARTUP}`),
   // A write call naming it.
   new RegExp(String.raw`(?:writeFile(?:Sync)?|appendFile(?:Sync)?|write_text|write_bytes|copyFile(?:Sync)?|shutil\.copy\w{0,5})\s{0,5}\([^\n]{0,200}?${STARTUP}`),
   new RegExp(String.raw`open\s{0,5}\([^\n]{0,200}?${STARTUP}[^\n]{0,80}?,\s{0,5}['"][wa]`),
@@ -21,7 +23,7 @@ const PERSIST = [
 ];
 
 export function detectAbuse(filePath: string, content: string): SecurityFinding[] {
-  const code = isCodePath(filePath);
+  const code = isCodePath(filePath) || content.startsWith("#!");
   const markdown = isInstructionPath(filePath);
   if (!code && !markdown) return [];
   const body = code ? content : extractFencedCode(content);
