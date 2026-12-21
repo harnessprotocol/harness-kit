@@ -10,11 +10,11 @@
     "test": "node --test scripts/index-api.test.mjs scripts/compare.test.mjs scripts/kit.test.mjs scripts/contents.test.mjs"
   },
   "dependencies": {
-    "fumadocs-core": "^16.19.8",
+    "fumadocs-core": "^16.20.5",
     "fumadocs-mdx": "^14.3.2",
-    "fumadocs-ui": "^16.19.8",
+    "fumadocs-ui": "^16.20.5",
     "mdast-util-from-markdown": "^2.1.0",
-    "next": "^16.4.6",
+    "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
@@ -23,10 +23,10 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^22.20.7",
-    "@types/react": "^19.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "postcss": "^8.5.34",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.0.0"
   }

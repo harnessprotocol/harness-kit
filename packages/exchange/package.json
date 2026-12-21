@@ -26,13 +26,13 @@
   "dependencies": {
     "@harness-kit/core": "workspace:*",
     "@noble/ed25519": "^2.1.0",
-    "@noble/hashes": "^1.7.2",
+    "@noble/hashes": "^1.8.2",
     "ajv": "^8",
     "ajv-formats": "^3",
     "canonicalize": "^2.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^4",
     "tsup": "^8",
     "vitest": "^4.1.12"
