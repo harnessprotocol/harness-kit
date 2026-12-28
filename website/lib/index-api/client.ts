@@ -1,7 +1,8 @@
 // Read-only client for the crawled index (packages/index-service). Everything it returns is
 // third-party text: render it as text, never as HTML, and link only to GitHub.
-import { isCommit, isRepo, marketplaceNameFor, mcpInstall, pathFromId, planFromIndex, pluginInstall, skillInstall } from './install';
-import type { InstallPlan } from './install';
+import { isCommit, isRepo, marketplaceNameFor, mcpSpec, pathFromId, pluginSpec, skillSpec, specFromIndex } from './install';
+import type { InstallSpec } from './install';
+import { buildKit } from './kit';
 import { readContentCounts } from './contents';
 import type { ContentCounts } from './contents';
 
@@ -280,15 +281,15 @@ async function readMarketplace(repo: string, ref: string, signal?: AbortSignal):
 }
 
 /**
- * Works out the install command for an item, or null when it cannot be built safely.
+ * Works out the install facts for an item, or null when they cannot be trusted.
  * Plugins: the item's own repo marketplace at the indexed commit, then up to three
  * marketplaces that list it. Skills: a copy at the indexed commit. MCP servers: the
  * MCP Registry entry.
  */
-export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Promise<InstallPlan | null> {
+export async function installSpec(detail: IndexDetail, signal?: AbortSignal): Promise<InstallSpec | null> {
   const { item, current } = detail;
   const commit = current?.commit;
-  const fromIndex = planFromIndex(detail.install, item.id);
+  const fromIndex = specFromIndex(detail.install, item.id);
   if (fromIndex) return fromIndex;
   if (item.kind === 'plugin' && isRepo(item.repo)) {
     const candidates: Array<[string, string]> = [[item.repo, isCommit(commit) ? commit : 'HEAD']];
@@ -297,7 +298,7 @@ export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Pr
     if (path === null) return null;
     for (const [repo, ref] of candidates) {
       const name = marketplaceNameFor(await readMarketplace(repo, ref, signal), item.name, repo, { repo: item.repo, path });
-      if (name) return pluginInstall(item.name, repo, name);
+      if (name) return pluginSpec(item.name, repo, name);
     }
     return null;
   }
@@ -305,7 +306,11 @@ export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Pr
     const path = pathFromId(item.id, item.repo);
     if (path === null) return null;
     const folder = path.split('/').pop() || item.repo.split('/')[1]!;
-    return skillInstall(folder, item.repo, path, commit);
+    const spec = skillSpec(folder, item.repo, path, commit);
+    if (spec?.kind !== 'skill') return null;
+    // Only a signed version can go to `harness-kit add`; buildKit holds that rule.
+    const signed = buildKit([{ id: item.id, detail }]).items[0];
+    return signed ? { ...spec, kitRef: signed.ref, kitName: signed.name } : spec;
   }
   if (item.kind === 'mcp-server' && item.id.startsWith('mcp:')) {
     try {
@@ -313,7 +318,7 @@ export async function installPlan(detail: IndexDetail, signal?: AbortSignal): Pr
         `${REGISTRY_URL}/v0/servers/${encodeURIComponent(item.id.slice(4))}/versions/latest`,
         signal,
       );
-      return mcpInstall(body.server);
+      return mcpSpec(body.server);
     } catch {
       return null;
     }
