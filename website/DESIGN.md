@@ -16,6 +16,8 @@ The home page is deliberately short: headline with two actions, the demo, one li
 
 Light (`:root`) is the default. `.dark` is the pine variant. The theme layer is site-only and is not part of `packages/design-tokens`.
 
+`/explore` is the app as a page: one window of real screens, clickable where the app's controls are, with tabs below. It stays dark in both themes. Refresh its screens with `pnpm demo:stills` in `apps/desktop`; it writes `public/media/explore/` and `components/site/explore/screens.json`.
+
 ## Brand
 
 - **Wordmark:** `harness-kit` in lowercase, Schibsted Grotesk 800. The hyphen is drawn as a rounded bar (`.hk-cursor`) in `--site-accent`: green on light, lime on dark.
