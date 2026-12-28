@@ -58,8 +58,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Set the MACOS_ARM64_RUNNER variable to a self-hosted runner's label when
+          # GitHub has no Apple silicon capacity.
           - target: darwin-arm64
-            runner: macos-15
+            runner: ${{ vars.MACOS_ARM64_RUNNER || 'macos-15' }}
             bundles: ''
           - target: linux-x64
             runner: ubuntu-22.04

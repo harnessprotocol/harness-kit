@@ -52,8 +52,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Set the MACOS_ARM64_RUNNER variable to a self-hosted runner's label when
+          # GitHub has no Apple silicon capacity.
           - target: darwin-arm64
-            runner: macos-15
+            runner: ${{ vars.MACOS_ARM64_RUNNER || 'macos-15' }}
             node: '24'
           # Pinned: Node 24.24.0 for Intel Macs leaves too little Mach-O header
           # room for postject, and the binary aborts at launch ("unsupported
@@ -198,13 +200,13 @@ jobs:
           bash ../../scripts/macos-notarize.sh "$RUNNER_TEMP/harness-kit-notarize.zip"
           # Gatekeeper's online check. The ticket can take a short while to
           # reach Apple's CDN after the Accepted verdict.
-          for attempt in 1 2 3 4 5 6; do
+          for attempt in {1..20}; do
             if out="$(spctl -a -vv -t install dist/harness-kit 2>&1)" && grep -q 'Notarized Developer ID' <<<"$out"; then
               echo "$out"
               exit 0
             fi
             echo "spctl attempt $attempt: $out"
-            sleep 20
+            sleep 30
           done
           echo "::error::Gatekeeper does not see the notarization ticket for harness-kit"
           exit 1
