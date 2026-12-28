@@ -5,7 +5,7 @@ import { topicTags } from "./topics.js";
 import { verdict } from "./crawl/bar.js";
 import { curatedRepo } from "./crawl/curation.js";
 import type { SecurityReport } from "@harness-kit/shared";
-import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, SIZE_SKIPS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -602,15 +602,20 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
+    const unread = (key: string) =>
+      !this.crawl.get(`repo:${key}`)?.etag && SIZE_SKIPS.some((r) => this.crawl.get(`repo-skip:${key}`)?.cursor?.includes(`"reason":"${r}"`));
     return [...this.candidates.entries()]
       .filter(([, c]) => c.watch === undefined && c.source !== "mcp")
       .filter(([, c]) => !(holdNewFinds && c.source === "search" && c.done === undefined))
       .filter(([key, c]) => c.head === undefined || c.done !== c.head || c.rules !== rules || !this.crawl.get(`repo:${key}`)?.etag)
       .filter(([, c]) => c.fails === 0 || c.walkedAt === undefined || Date.parse(c.walkedAt) <= Date.parse(now) - c.fails * backoffMs)
-      .map(([, c]) => c)
+      .map(([key, c]) => ({ ...c, unread: c.fails === 0 && unread(key) }))
       .sort(
         (a, b) =>
-          (b.stars ?? -1) - (a.stars ?? -1) || (a.walkedAt ?? "").localeCompare(b.walkedAt ?? "") || a.seq - b.seq,
+          Number(b.unread) - Number(a.unread) ||
+          (b.stars ?? -1) - (a.stars ?? -1) ||
+          (a.walkedAt ?? "").localeCompare(b.walkedAt ?? "") ||
+          a.seq - b.seq,
       )
       .slice(0, limit)
       .map((c) => ({

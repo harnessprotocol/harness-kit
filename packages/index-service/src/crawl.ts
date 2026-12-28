@@ -427,7 +427,7 @@ class Crawler {
     }
   }
 
-  /** Checks known repos cheaply, then walks those that changed, most stars first. */
+  /** Checks known repos cheaply, then walks those that changed, in pendingCandidates order. */
   async walkRepos(refreshEnd: number): Promise<void> {
     await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
     await this.refresh(refreshEnd);
