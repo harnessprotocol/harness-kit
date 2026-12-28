@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
-            runner: macos-15
+            runner: macos-26
             node: '24'
           # Pinned: Node 24.24.0 for Intel Macs leaves too little Mach-O header
           # room for postject, and the binary aborts at launch ("unsupported
