@@ -2,7 +2,7 @@ import { extractRepoArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, type Caps, type 
 import type { BlobStore } from "./blobs.js";
 import { ArchiveTooLarge, MAX_SEARCH_PAGES, RateLimited, REFRESH_BATCH, SEARCH_PAGE_SIZE, type GitHubApi, type RepoMeta, type SearchPage } from "./github.js";
 import { licenseAllowsExcerpt } from "./licenses.js";
-import type { IndexRepository } from "./repository.js";
+import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
 import { REPO_RE } from "./sources/common.js";
 import { cleanText } from "./text.js";
 import { findItemsInRepo, loadSeeds } from "./sources/index.js";
@@ -37,6 +37,10 @@ export const PENDING_LIMIT = 5000;
 export const FAIL_BACKOFF_MS = 6 * 3600_000;
 /** Most of a run spent on the batched repo check before walking. */
 export const REFRESH_SHARE_MS = 10 * 60_000;
+/** Turns of the batched check: half go to listed repos; a lane with nothing left gives up its turns. */
+export const REFRESH_ORDER: readonly RefreshLane[] = ["listed", "new", "listed", "rest"];
+/** A listed repo not checked for this long is overdue: the run logs a warning. Eight runs at the 6-hour schedule. */
+export const LISTED_OVERDUE_MS = 48 * 3600_000;
 /**
  * The end of a run kept for the MCP Registry. The repo walk always has more to do, so without
  * this it used the whole run and the registry step never started. At most a quarter of the run.
@@ -112,6 +116,10 @@ export interface CrawlReport {
   quality?: QualityReport;
   /** The MCP Registry step, when it ran. */
   mcp?: McpReport;
+  /** Listed repos (walked, not watched) after this run, and how many were not checked for LISTED_OVERDUE_MS. */
+  listed?: ListedFreshness;
+  /** The wide-crawl gate is closed: repos found by search wait for `admin resume-wide`. */
+  wideGateClosed?: true;
   githubCalls: number;
   stoppedEarly?: StopReason;
   durationMs: number;
@@ -331,14 +339,27 @@ class Crawler {
     await this.repo.removeCandidate(name);
   }
 
-  /** Checks known repos in batches of REFRESH_BATCH, oldest check first, until `end`. */
+  /**
+   * Checks known repos in batches of REFRESH_BATCH until `end`, taking a batch from each lane of
+   * REFRESH_ORDER in turn. One queue with never-checked repos first left listed repos unchecked
+   * from 2026-12-19 to 2026-12-28, while the sweep found more new repos than a run could check.
+   */
   async refresh(end: number): Promise<void> {
     const ask = this.deps.github.refreshRepos?.bind(this.deps.github);
     if (!ask) return;
     const before = new Date(this.started).toISOString();
-    while (this.deps.now().getTime() < end && !this.deadlineHit()) {
-      const names = await this.repo.candidatesToRefresh(before, REFRESH_BATCH);
-      if (names.length === 0) return;
+    const empty = new Set<RefreshLane>();
+    for (let turn = 0; this.deps.now().getTime() < end && !this.deadlineHit(); turn++) {
+      const lane = REFRESH_ORDER[turn % REFRESH_ORDER.length]!;
+      if (empty.has(lane)) {
+        if (REFRESH_ORDER.every((l) => empty.has(l))) return;
+        continue;
+      }
+      const names = await this.repo.candidatesToRefresh(lane, before, REFRESH_BATCH);
+      if (names.length === 0) {
+        empty.add(lane);
+        continue;
+      }
       let results: Map<string, RepoHead | null>;
       try {
         results = await this.checkBatch(ask, names);
@@ -945,6 +966,8 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   }
   report.itemsAdded = crawler.itemsAdded;
   report.quality = crawler.quality;
+  report.listed = await deps.repo.listedFreshness(new Date(deps.now().getTime() - LISTED_OVERDUE_MS).toISOString());
+  if (crawler.gateClosed()) report.wideGateClosed = true;
 
   // The walk may have used its share of the run; the registry has what is left of it.
   if (!crawler.runOver()) {

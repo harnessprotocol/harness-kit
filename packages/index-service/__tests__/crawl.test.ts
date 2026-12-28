@@ -11,7 +11,7 @@ import { MemoryBlobStore } from "../src/blobs.js";
 import { MemoryImageStore } from "../src/covers.js";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
-import { crawl, CRAWL_RULES, type CrawlDeps } from "../src/crawl.js";
+import { crawl, CRAWL_RULES, LISTED_OVERDUE_MS, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
 import { packFiles } from "../src/crawl/pack.js";
 import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archive.js";
@@ -1506,6 +1506,55 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       gh.calls = [];
       await crawl(deps(gh, opts));
       expect(gh.calls.filter((c) => c.startsWith("head"))).toEqual(["head o/mid"]);
+    });
+
+    it("checks listed repos in a run whose new repos would fill the whole check", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } } });
+      await crawl(deps(gh));
+
+      const finds = Array.from({ length: 300 }, (_, i) => `n/r${i}`);
+      await repo.addCandidates(finds, "search", new Date(clock).toISOString());
+      await checkedRepo("w/watched", 0);
+      gh.repos["o/a"] = { ...gh.repos["o/a"], commit: "a2" };
+      clock += 3600_000;
+      gh.refreshes = [];
+      const real = gh.refreshRepos.bind(gh);
+      // Each batch takes a minute, so the check has time for four of the eight it would need.
+      gh.refreshRepos = async (names) => {
+        clock += 60_000;
+        return real(names);
+      };
+      gh.calls = [];
+      await crawl(deps(gh, { refreshShareMs: 4 * 60_000, wideGateItems: 0 }));
+      expect(gh.refreshes[0]).toEqual(["o/a"]);
+      expect(gh.refreshes.map((b) => b.length)).toEqual([1, 50, 1, 50]);
+      expect(gh.refreshes[2]).toEqual(["w/watched"]);
+      expect(gh.calls).toContain("archive o/a");
+    });
+
+    it("reports listed repos left unchecked for two days, and a closed wide-crawl gate", async () => {
+      const gh = new RefreshingGitHub({ "o/a": { commit: "a1", files: { "SKILL.md": skill("a", "A") } } });
+      const first = await crawl(deps(gh));
+      expect(first.listed).toEqual({ repos: 1, overdue: 0 });
+      expect(first.wideGateClosed).toBeUndefined();
+
+      clock += LISTED_OVERDUE_MS + 60_000;
+      gh.refreshLimit = 0;
+      const second = await crawl(deps(gh, { wideGateItems: 0 }));
+      expect(second.listed).toEqual({ repos: 1, overdue: 1 });
+      expect(second.wideGateClosed).toBe(true);
+    });
+
+    it("does not call a repo overdue when it was found and walked in the same run", async () => {
+      const refs = [{ name: "ef", source: { source: "github", repo: "r/ef" } }];
+      const gh = new RefreshingGitHub({
+        "o/m": { commit: "m1", files: { ".claude-plugin/marketplace.json": JSON.stringify({ name: "m", plugins: refs }) } },
+        "r/ef": { commit: "e1", files: { "SKILL.md": skill("ef", "E") } },
+      });
+      expect((await crawl(deps(gh, { seeds: ["o/m"] }))).listed).toEqual({ repos: 2, overdue: 0 });
+      // Never checked since: it counts from its walk.
+      clock += LISTED_OVERDUE_MS + 60_000;
+      expect((await repo.listedFreshness(new Date(clock - LISTED_OVERDUE_MS).toISOString())).overdue).toBe(2);
     });
 
     it("an unchanged repo whose etag was cleared is still walked", async () => {

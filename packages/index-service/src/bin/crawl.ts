@@ -3,7 +3,7 @@
 import { Storage } from "@google-cloud/storage";
 import { GcsBlobStore } from "../blobs.js";
 import { R2ImageStore } from "../covers.js";
-import { crawl, SEARCH_SHARE_MS, type CrawlReport } from "../crawl.js";
+import { crawl, LISTED_OVERDUE_MS, SEARCH_SHARE_MS, type CrawlReport } from "../crawl.js";
 import { GitHubClient } from "../github.js";
 import { PostgresIndexRepository } from "../postgres.js";
 import { createPool, LONG_STATEMENT_MS } from "../db.js";
@@ -24,6 +24,12 @@ export function imageStore(env: NodeJS.ProcessEnv): R2ImageStore | undefined {
   if (IMAGE_VARS.every((name) => !env[name])) return undefined;
   const [endpoint, bucket, accessKeyId, secretAccessKey, publicUrl] = IMAGE_VARS.map((name) => required(env, name)) as [string, string, string, string, string];
   return new R2ImageStore({ endpoint: endpoint.replace(/\/+$/, ""), bucket, accessKeyId, secretAccessKey, publicUrl: publicUrl.replace(/\/+$/, "") });
+}
+
+/** What to log when listed repos go unchecked: every run can succeed while the listings go stale. */
+export function overdueWarning(report: CrawlReport): string | undefined {
+  if (!report.listed || report.listed.overdue === 0) return undefined;
+  return `${report.listed.overdue} of ${report.listed.repos} listed repos were not checked for ${LISTED_OVERDUE_MS / 3600_000} hours`;
 }
 
 /** Env: DATABASE_URL, GITHUB_TOKEN, ARCHIVE_BUCKET; optional IMAGE_* (imageStore above), GITHUB_CALL_BUDGET, CRAWL_DEADLINE_MS, CRAWL_SEARCH_MS. The token is never logged. */
@@ -54,6 +60,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<CrawlR
       searchShareMs,
     });
     console.log(JSON.stringify(report));
+    const warning = overdueWarning(report);
+    if (warning !== undefined) console.warn(JSON.stringify({ severity: "WARNING", message: warning }));
     return report;
   } finally {
     await pool.end();
