@@ -34,7 +34,7 @@ outputs:
     description: "'true' when signing and notarization are set up."
     value: ${{ steps.setup.outputs.enabled }}
   identity:
-    description: 'The Developer ID Application signing identity, e.g. "Developer ID Application: Name (TEAMID)".'
+    description: SHA-1 fingerprint of the Developer ID Application certificate.
     value: ${{ steps.setup.outputs.identity }}
   api-key-path:
     description: Path of the written .p8 file, for notarytool --key and Tauri's APPLE_API_KEY_PATH.
@@ -92,8 +92,10 @@ runs:
         # shellcheck disable=SC2046
         security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
 
+        # The fingerprint, not the name: a self-hosted Mac may hold a certificate of the
+        # same name in its own keychain, and codesign then rejects the name as ambiguous.
         IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" \
-          | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
+          | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Developer ID Application: .*/\1/p' | head -1)"
         if [[ -z "$IDENTITY" ]]; then
           echo "::error::APPLE_CERTIFICATE holds no valid Developer ID Application identity."
           security find-identity -v -p codesigning "$KEYCHAIN" || true
