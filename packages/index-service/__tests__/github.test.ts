@@ -243,7 +243,7 @@ describe("GitHubClient", () => {
 
     it("refuses more than one batch", async () => {
       const c = new GitHubClient({ token: "t", fetch: stub([json({})]).fetch, budget: 5 });
-      await expect(c.refreshRepos(Array.from({ length: 101 }, (_, i) => `o/r${i}`))).rejects.toThrow("at most 100");
+      await expect(c.refreshRepos(Array.from({ length: 51 }, (_, i) => `o/r${i}`))).rejects.toThrow("at most 50");
     });
   });
 

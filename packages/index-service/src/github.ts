@@ -27,8 +27,11 @@ export const BASE_WAIT_MS = 60_000;
 export const MAX_REFUSALS = 5;
 
 type Quota = "core" | "search" | "graphql";
-/** Repos asked about in one GraphQL query; 100 cost 1 point of 5,000 an hour (measured 2026-12-14). */
-export const REFRESH_BATCH = 100;
+/**
+ * Repos asked about in one GraphQL query. At 100 GitHub answered 502 after about 11 s and each half
+ * then took about 6 s (measured 2026-12-28), so half of the check's time went on failed requests.
+ */
+export const REFRESH_BATCH = 50;
 
 async function readCapped(res: Response, max: number): Promise<string> {
   if (!res.body) return "";

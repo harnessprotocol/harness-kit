@@ -1,6 +1,6 @@
 import { readInstall } from "./install.js";
 import { scanStatusOf } from "./signing.js";
-import type { IndexRepository } from "./repository.js";
+import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
 import { topicTags } from "./topics.js";
 import { verdict } from "./crawl/bar.js";
 import { curatedRepo } from "./crawl/curation.js";
@@ -519,9 +519,15 @@ export class MemoryIndexRepository implements IndexRepository {
     }
   }
 
-  async candidatesToRefresh(before: string, limit: number): Promise<string[]> {
+  async listedFreshness(before: string): Promise<ListedFreshness> {
+    const listed = [...this.candidates.values()].filter(isListed);
+    return { repos: listed.length, overdue: listed.filter((c) => (c.checkedAt ?? c.walkedAt ?? c.discoveredAt) < before).length };
+  }
+
+  async candidatesToRefresh(lane: RefreshLane, before: string, limit: number): Promise<string[]> {
+    const laneOf = (c: MemoryCandidate): RefreshLane => (isListed(c) ? "listed" : c.checkedAt === undefined ? "new" : "rest");
     return [...this.candidates.values()]
-      .filter((c) => c.checkedAt === undefined || c.checkedAt < before)
+      .filter((c) => laneOf(c) === lane && (c.checkedAt === undefined || c.checkedAt < before))
       .sort((a, b) => (a.checkedAt ?? "").localeCompare(b.checkedAt ?? "") || a.seq - b.seq)
       .slice(0, limit)
       .map((c) => c.name);

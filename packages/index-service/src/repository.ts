@@ -1,5 +1,18 @@
 import type { BlockEntry, CrawlState, FlagName, Flags, IndexEvent, Item, ItemStatus, ScanJob, ScanRecord, ScanSummary, SearchQuery, TagCountQuery, SignatureKind, UnsignedVersionPage, McpOffers, SecuritySignal, SignalChange, SignalInput, StoredSignature, Version, ItemKind, ContentCounts, Candidate, CandidateInfo, CandidateSource, BarReasonName, WatchChange, RepoHead, SweepSlice, CostReport } from "./types.js";
 
+/**
+ * Which repos a batched check asks about: listed repos (ListedFreshness), those never checked, and the
+ * rest (watched, held back, or known from the MCP Registry). Every repo is in exactly one.
+ */
+export type RefreshLane = "listed" | "new" | "rest";
+
+export interface ListedFreshness {
+  /** Repos walked and not watched since: any items they hold are listed. Some hold none. */
+  repos: number;
+  /** Of those, the ones not checked since the cutoff. One never checked counts from its last walk, which asks GitHub too. */
+  overdue: number;
+}
+
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
   getItem(id: string): Promise<Item | null>;
@@ -77,8 +90,10 @@ export interface IndexRepository {
    * search find a marketplace references becomes a reference, so the wide-crawl gate never holds it.
    */
   addCandidates(names: string[], source: CandidateSource, at: string): Promise<void>;
-  /** Repos not checked since `before`, never-checked first, at most `limit`. */
-  candidatesToRefresh(before: string, limit: number): Promise<string[]>;
+  /** Repos of one lane not checked since `before`, never-checked first, then oldest check first, at most `limit`. */
+  candidatesToRefresh(lane: RefreshLane, before: string, limit: number): Promise<string[]>;
+  /** How many repos are listed, and how many of those were not checked since `before`. */
+  listedFreshness(before: string): Promise<ListedFreshness>;
   /** Stores each check (keyed by name, any case); a null result means the repo is gone. */
   recordRefresh(results: Map<string, RepoHead | null>, at: string): Promise<void>;
   /**
