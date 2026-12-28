@@ -109,11 +109,12 @@
 .explore-head h1 { margin: 0; font-size: clamp(2rem, 4.4vw, 3.5rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; }
 .live { position: relative; }
 .live::before { content: ""; position: absolute; inset: -100px -20vw -60px; pointer-events: none; background: radial-gradient(45% 45% at 50% 45%, color-mix(in oklch, var(--site-glow) 38%, transparent), transparent 80%); }
-.live-window { position: relative; overflow: hidden; border-radius: 16px; background: #171614; box-shadow: 0 50px 120px -30px var(--site-shadow); }
+.live-window { position: relative; overflow: clip; border-radius: 16px; background: #171614; box-shadow: 0 50px 120px -30px var(--site-shadow); }
 .live-pane { position: relative; aspect-ratio: 16 / 10; }
-.live-pane img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 180ms ease-out; }
-.live-pane img.is-on { opacity: 1; }
-.live-spot { position: absolute; border: 0; padding: 0; border-radius: 7px; background: transparent; cursor: pointer; transition: background 120ms; }
+.live-pane img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0s 180ms; }
+/* The next screen fades in over the last, which holds until it is covered. */
+.live-pane img.is-on { z-index: 1; opacity: 1; transition: opacity 180ms ease-out; }
+.live-spot { position: absolute; z-index: 2; border: 0; padding: 0; border-radius: 7px; background: transparent; cursor: pointer; transition: background 120ms; }
 .live-spot:hover { background: rgb(198 240 106 / 0.18); }
 .live-spot:focus-visible { outline: 2px solid #c6f06a; outline-offset: 1px; }
 .live-spot.is-marked::after { content: ""; position: absolute; right: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: #c6f06a; animation: live-ping 2s ease-out infinite; }
@@ -126,13 +127,14 @@
 .live-tabs button:focus-visible { outline: 3px solid var(--site-accent); outline-offset: 2px; }
 .live-bar p { margin: 0; font-size: 14px; color: var(--site-ink-2); }
 .live-bar a { color: var(--site-accent); }
-/* Narrow: a taller window onto the same screen, slid to the part that matters. */
+/* Narrow: a taller window onto the same screen. Swipe for the rest. */
 @media (max-width: 700px) {
   .explore-wrap { padding: 28px 16px 80px; }
-  .live-window { aspect-ratio: 4 / 5; }
-  .live-pane { width: 200%; transform: translateX(calc(var(--pan) * -1)); transition: transform 320ms cubic-bezier(0.25, 1, 0.5, 1); }
+  .live-window { aspect-ratio: 4 / 5; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .live-pane { width: 200%; }
+  .live-spot.is-marked::before { content: ""; position: absolute; inset: -14px -8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .live-pane, .live-pane img { transition: none; }
+  .live-pane img, .live-pane img.is-on { transition: none; }
   .live-spot.is-marked::after { animation: none; }
 }

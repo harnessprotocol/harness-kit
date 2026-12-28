@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
@@ -16,6 +17,8 @@ const W = 1280;
 const H = 800;
 
 type Rect = [x: number, y: number, w: number, h: number];
+// Captures land here and move to the site only once every screen worked.
+const STAGE = mkdtempSync(join(tmpdir(), "explore-stills-"));
 const screens: Record<string, { spots: { to: string; label: string; rect: Rect }[] }> = {};
 
 /** A control's box as percentages of the window. */
@@ -32,10 +35,9 @@ async function capture(page: Page, name: string, spots: [to: string, label: stri
   await page.waitForTimeout(700);
   screens[name] = { spots: [] };
   for (const [to, label, target] of spots) screens[name].spots.push({ to, label, rect: await rect(target) });
-  const png = join(IMAGES, `${name}.png`);
+  const png = join(STAGE, `${name}.png`);
   await page.screenshot({ path: png });
-  execFileSync("cwebp", ["-quiet", "-q", "86", png, "-o", join(IMAGES, `${name}.webp`)]);
-  unlinkSync(png);
+  execFileSync("cwebp", ["-quiet", "-q", "86", png, "-o", join(STAGE, `${name}.webp`)]);
 }
 
 test("capture explore screens", async ({ appPage: page }) => {
@@ -103,5 +105,7 @@ test("capture explore screens", async ({ appPage: page }) => {
   await page.getByText("Structured Code Explainer").first().waitFor();
   await capture(page, "marketplace", nav());
 
+  for (const name of Object.keys(screens)) copyFileSync(join(STAGE, `${name}.webp`), join(IMAGES, `${name}.webp`));
   writeFileSync(DATA, JSON.stringify(screens, null, 2) + "\n");
+  rmSync(STAGE, { recursive: true, force: true });
 });
