@@ -19,7 +19,8 @@
     "generate:write-scope": "node scripts/generate-write-scope.mjs",
     "generate:registry": "node scripts/generate-write-scope.mjs",
     "generate:state-schema": "node scripts/generate-state-schema.mjs",
-    "demo:record": "playwright test --config e2e/playwright.demo.config.ts"
+    "demo:record": "playwright test --config e2e/playwright.demo.config.ts",
+    "demo:stills": "playwright test --config e2e/playwright.stills.config.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

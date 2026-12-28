@@ -1,0 +1,358 @@
+{
+  "machine": {
+    "spots": [
+      {
+        "to": "compare",
+        "label": "See how github differs in Codex",
+        "rect": [
+          71.68,
+          57.95,
+          13.06,
+          4.5
+        ]
+      },
+      {
+        "to": "copy",
+        "label": "Copy postgres to Grok Build",
+        "rect": [
+          84.75,
+          71.45,
+          13.07,
+          4.5
+        ]
+      },
+      {
+        "to": "drift",
+        "label": "Open drift",
+        "rect": [
+          25.28,
+          27.89,
+          11.25,
+          3.33
+        ]
+      },
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "compare": {
+    "spots": [
+      {
+        "to": "copy",
+        "label": "Copy postgres to Grok Build",
+        "rect": [
+          61,
+          73.35,
+          7.13,
+          4.5
+        ]
+      },
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "copy": {
+    "spots": [
+      {
+        "to": "copied",
+        "label": "Apply the copy",
+        "rect": [
+          71.72,
+          95.03,
+          4.1,
+          2.72
+        ]
+      },
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "copied": {
+    "spots": [
+      {
+        "to": "drift",
+        "label": "Open drift",
+        "rect": [
+          25.28,
+          27.89,
+          11.25,
+          3.33
+        ]
+      },
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "drift": {
+    "spots": [
+      {
+        "to": "preview",
+        "label": "Fix all",
+        "rect": [
+          91.25,
+          33.97,
+          6.57,
+          3.63
+        ]
+      },
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "preview": {
+    "spots": [
+      {
+        "to": "fixed",
+        "label": "Apply the fix",
+        "rect": [
+          59.59,
+          80.63,
+          10.72,
+          3.63
+        ]
+      }
+    ]
+  },
+  "fixed": {
+    "spots": [
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "profile": {
+    "spots": [
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          30.04,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  },
+  "marketplace": {
+    "spots": [
+      {
+        "to": "machine",
+        "label": "Machine",
+        "rect": [
+          1.25,
+          11.38,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "profile",
+        "label": "Profile",
+        "rect": [
+          1.25,
+          15.48,
+          13.67,
+          3.86
+        ]
+      },
+      {
+        "to": "marketplace",
+        "label": "Marketplace",
+        "rect": [
+          1.25,
+          23.69,
+          13.67,
+          3.86
+        ]
+      }
+    ]
+  }
+}

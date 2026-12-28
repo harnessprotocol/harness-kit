@@ -101,3 +101,38 @@
   .home-sec:last-child { padding-bottom: 96px; }
 }
 @media (prefers-reduced-motion: reduce) { .site-video-play { transition: none; } }
+
+/* Explore: the app in a window, dark in both themes like the app itself. */
+/* Sized by height too, so the screen and its tabs share the first view. */
+.explore-wrap { max-width: min(1280px, max(760px, calc((100svh - 290px) * 1.6 + 56px))); margin: 0 auto; padding: 32px 28px 120px; }
+.explore-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 28px; }
+.explore-head h1 { margin: 0; font-size: clamp(2rem, 4.4vw, 3.5rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; }
+.live { position: relative; }
+.live::before { content: ""; position: absolute; inset: -100px -20vw -60px; pointer-events: none; background: radial-gradient(45% 45% at 50% 45%, color-mix(in oklch, var(--site-glow) 38%, transparent), transparent 80%); }
+.live-window { position: relative; overflow: hidden; border-radius: 16px; background: #171614; box-shadow: 0 50px 120px -30px var(--site-shadow); }
+.live-pane { position: relative; aspect-ratio: 16 / 10; }
+.live-pane img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 180ms ease-out; }
+.live-pane img.is-on { opacity: 1; }
+.live-spot { position: absolute; border: 0; padding: 0; border-radius: 7px; background: transparent; cursor: pointer; transition: background 120ms; }
+.live-spot:hover { background: rgb(198 240 106 / 0.18); }
+.live-spot:focus-visible { outline: 2px solid #c6f06a; outline-offset: 1px; }
+.live-spot.is-marked::after { content: ""; position: absolute; right: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: #c6f06a; animation: live-ping 2s ease-out infinite; }
+.live-spot.is-cell::after { right: auto; left: calc(50% + 24px); top: calc(50% - 8px); }
+@keyframes live-ping { 0% { box-shadow: 0 0 0 0 rgb(198 240 106 / 0.6); } 70%, 100% { box-shadow: 0 0 0 10px rgb(198 240 106 / 0); } }
+.live-bar { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-top: 20px; }
+.live-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-tabs button { cursor: pointer; border: 0; border-radius: 999px; padding: 9px 16px; font: 600 14px/1.2 var(--font-sans), system-ui, sans-serif; background: var(--site-surface-2); color: var(--site-ink); }
+.live-tabs button[aria-pressed="true"] { background: var(--site-lime); color: var(--site-on-lime); }
+.live-tabs button:focus-visible { outline: 3px solid var(--site-accent); outline-offset: 2px; }
+.live-bar p { margin: 0; font-size: 14px; color: var(--site-ink-2); }
+.live-bar a { color: var(--site-accent); }
+/* Narrow: a taller window onto the same screen, slid to the part that matters. */
+@media (max-width: 700px) {
+  .explore-wrap { padding: 28px 16px 80px; }
+  .live-window { aspect-ratio: 4 / 5; }
+  .live-pane { width: 200%; transform: translateX(calc(var(--pan) * -1)); transition: transform 320ms cubic-bezier(0.25, 1, 0.5, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-pane, .live-pane img { transition: none; }
+  .live-spot.is-marked::after { animation: none; }
+}
