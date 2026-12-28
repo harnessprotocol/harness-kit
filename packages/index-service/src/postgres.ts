@@ -4,7 +4,7 @@ import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository
 import { readInstall } from "./install.js";
 import { BAR } from "./crawl/bar.js";
 import { HIDDEN_KEYS, OFFICIAL_KEYS } from "./crawl/curation.js";
-import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS } from "./types.js";
+import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, SIZE_SKIPS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -775,12 +775,14 @@ export class PostgresIndexRepository implements IndexRepository {
     const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean; discovered_at: Date; listed: boolean }>(
       `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find, c.discovered_at, c.done IS NOT NULL AS listed
        FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
+       LEFT JOIN crawl_state k ON k.key = 'repo-skip:' || c.key
        WHERE c.watch IS NULL AND c.source <> 'mcp'
          AND (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
          AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
          AND NOT ($5 AND c.source = 'search' AND c.done IS NULL)
-       ORDER BY c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
-      [rules, limit, now, backoffMs, holdNewFinds],
+       ORDER BY (c.fails = 0 AND s.etag IS NULL AND COALESCE(k.cursor LIKE ANY($6::text[]), false)) DESC,
+         c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
+      [rules, limit, now, backoffMs, holdNewFinds, SIZE_SKIPS.map((reason) => `%"reason":"${reason}"%`)],
     );
     return result.rows.map((r) => ({
       name: r.name,

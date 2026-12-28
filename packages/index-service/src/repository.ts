@@ -119,8 +119,9 @@ export interface IndexRepository {
   /**
    * Repos to walk: head unknown, head not yet processed under `rules`, or etag cleared; a repo
    * whose last walks failed waits `fails` × `backoffMs` after the last one. Watched repos and
-   * repos only an MCP entry names are left out. Most stars first, then least recently walked.
-   * At most `limit`.
+   * repos only an MCP entry names are left out. Most stars first, then least recently walked,
+   * except that repos skipped for a size limit and not read since (skip on record, etag gone, no
+   * failed walk) come ahead of all others. At most `limit`.
    */
   pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds?: boolean): Promise<Candidate[]>;
   /**

@@ -128,6 +128,31 @@ for (const harness of harnesses) {
       expect(await repo.lastEventAt()).toBe("2026-12-03T10:00:00.000Z");
     });
 
+    it("queues repos skipped for size and not read since ahead of repos with more stars", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      const names = ["acme/Popular", "acme/Archive", "acme/Kept", "acme/Reread", "acme/Files"];
+      await repo.addCandidates(names, "search", at);
+      await repo.recordRefresh(
+        new Map(names.map((n, i) => [n, { head: "h", stars: 100 - i * 10, pushedAt: at, archived: false, topical: true }])),
+        at,
+      );
+      const skip = (name: string, reason: string) =>
+        repo.putCrawlState({ key: `repo-skip:${name}`, cursor: JSON.stringify({ reason, commit: "h", at }), updatedAt: at });
+      await skip("acme/archive", "cap:archive");
+      await skip("acme/kept", "cap:repoKeptBytes");
+      // Read again since the skip: the etag says so.
+      await skip("acme/reread", "cap:repoKeptBytes");
+      await repo.putCrawlState({ key: "repo:acme/reread", etag: "e", updatedAt: at });
+      // Not a limit the reader changed: stays in star order.
+      await skip("acme/files", "cap:repoFiles");
+      const order = async (limit: number) => (await repo.pendingCandidates(2, limit, at, 0)).map((c) => c.name);
+      expect(await order(10)).toEqual(["acme/Archive", "acme/Kept", "acme/Popular", "acme/Reread", "acme/Files"]);
+      expect(await order(2)).toEqual(["acme/Archive", "acme/Kept"]);
+      // One failed re-read gives up the front place, so a repo that always times out cannot hold it.
+      await repo.markWalked("acme/Archive", undefined, 2, at, true);
+      expect(await order(10)).toEqual(["acme/Kept", "acme/Popular", "acme/Archive", "acme/Reread", "acme/Files"]);
+    });
+
     it("install facts round-trip through upsertItem", async () => {
       const install = { kind: "plugin" as const, marketplaceRepo: "acme/m", marketplaceName: "mk", plugin: "p" };
       await repo.upsertItem(item("p", 0, { install }));
