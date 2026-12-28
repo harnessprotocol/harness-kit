@@ -970,6 +970,62 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.getItem("gh:o/huge/skills/pdf")).not.toBeNull();
   });
 
+  describe("a repo too large to hold at once", () => {
+    const filler = "x".repeat(3000);
+    const bounds = { ...DEFAULT_REPO_BOUNDS, keepTotalBytes: 4000 };
+    const big = () => ({
+      "skills/a/SKILL.md": skill("a", "A skill", "Body A."),
+      "skills/a/run.sh": "echo a",
+      "docs/one.txt": filler,
+      "docs/two.txt": filler,
+    });
+
+    it("versions its items exactly as a whole read would", async () => {
+      const gh = new FakeGitHub({ "o/big": { commit: "c1", files: big() } });
+      const report = await crawl(deps(gh, { repoBounds: bounds }));
+      expect(report.skipped).toEqual({});
+      const files = [
+        { path: "SKILL.md", digest: fileDigest(enc.encode(big()["skills/a/SKILL.md"])) },
+        { path: "run.sh", digest: fileDigest(enc.encode("echo a")) },
+      ];
+      expect(await repo.latestVersion("gh:o/big/skills/a")).toMatchObject({ commit: "c1", digest: skillDirectoryDigest(files), files: 2 });
+    });
+
+    it("reads every item's files before any picture", async () => {
+      const images = new MemoryImageStore();
+      const pictured = { ...big(), LICENSE: "MIT", "skills/a/README.md": "![x](shot.png)", "skills/z/SKILL.md": skill("z", "Z", "z".repeat(2000)) };
+      const gh = new FakeGitHub({ "o/big": { commit: "c1", files: pictured, binaries: { "skills/a/shot.png": new Uint8Array(9000) } } });
+      await crawl(deps(gh, { images, repoBounds: { ...bounds, keepTotalBytes: 11_000 }, caps: { ...DEFAULT_CAPS, maxTotalBytes: 20_000 } }));
+      expect(await repo.latestVersion("gh:o/big/skills/z")).toMatchObject({ commit: "c1" });
+    });
+
+    it("skips, and does not version, an item whose files do not fit; the others still update", async () => {
+      const files = { ...big(), "skills/b/SKILL.md": skill("b", "B skill", "Body B."), "skills/b/data.txt": "y".repeat(5000) };
+      const gh = new FakeGitHub({ "o/big": { commit: "c1", files } });
+      const report = await crawl(deps(gh, { repoBounds: bounds }));
+      expect(report.skipped).toEqual({ "cap:repoKeptBytes": 1 });
+      expect(await repo.latestVersion("gh:o/big/skills/a")).toMatchObject({ commit: "c1" });
+      expect(await repo.latestVersion("gh:o/big/skills/b")).toBeNull();
+      expect(await repo.getItem("gh:o/big/skills/b")).toMatchObject({ lastSkip: { reason: "cap:repoKeptBytes" } });
+    });
+
+    it("reports the item cap, not the read limit, for an item over its own cap", async () => {
+      const gh = new FakeGitHub({ "o/big": { commit: "c1", files: { ...big(), "skills/a/data.txt": filler } } });
+      const report = await crawl(deps(gh, { repoBounds: bounds, caps: { ...DEFAULT_CAPS, maxTotalBytes: 2000 } }));
+      expect(report.skipped).toEqual({ "cap:maxTotalBytes": 1 });
+      expect(await repo.latestVersion("gh:o/big/skills/a")).toBeNull();
+    });
+
+    it("keeps a marketplace plugin over its cap listed, though none of its files are manifests", async () => {
+      const market = JSON.stringify({ name: "m", plugins: [{ name: "p", source: "./plug" }] });
+      const files = { ".claude-plugin/marketplace.json": market, "plug/a.txt": filler, "plug/b.txt": filler };
+      const gh = new FakeGitHub({ "o/mk": { commit: "c1", files } });
+      const report = await crawl(deps(gh, { repoBounds: bounds, caps: { ...DEFAULT_CAPS, maxTotalBytes: 2000 } }));
+      expect(report.skipped).toEqual({ "cap:maxTotalBytes": 1 });
+      expect(await repo.getItem("gh:o/mk/plug")).toMatchObject({ status: "active", lastSkip: { reason: "cap:maxTotalBytes" } });
+    });
+  });
+
   it("unlicensed repo stores no excerpt", async () => {
     const long = "word ".repeat(80).trim();
     const gh = new FakeGitHub({

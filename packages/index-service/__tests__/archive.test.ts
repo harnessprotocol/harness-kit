@@ -141,6 +141,15 @@ describe("extractRepoArchive", () => {
     expect(r.large).toEqual([{ path: "c/demo.gif", size: big.length }]);
   });
 
+  it("holds only what `keep` accepts, and lists the rest by size", async () => {
+    const tgz = await build([{ name: "r-1/a/SKILL.md", body: "x".repeat(600) }, { name: "r-1/b/blob", body: "y".repeat(600) }]);
+    const r = await extractRepoArchive(tgz, { ...DEFAULT_REPO_BOUNDS, keepTotalBytes: 1000 }, (path) => path.endsWith("SKILL.md"));
+    expect(r).toMatchObject({ ok: true, unread: [{ path: "b/blob", size: 600 }] });
+    if (r.ok) expect(r.files.map((f) => f.path)).toEqual(["a/SKILL.md"]);
+    // What it turns down still counts against the repo's total.
+    expect(await extractRepoArchive(tgz, { ...DEFAULT_REPO_BOUNDS, maxTotalBytes: 1000 }, () => false)).toEqual({ ok: false, reason: "cap:repoBytes" });
+  });
+
   it("rejects a repo whose kept bytes exceed keepTotalBytes", async () => {
     const r = await extractRepoArchive(
       await build([

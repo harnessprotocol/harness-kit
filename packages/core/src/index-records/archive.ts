@@ -56,6 +56,8 @@ export interface RepoExtract {
   large: Array<{ path: string; size: number }>;
   /** Symlink and hardlink entries; never followed, never kept. */
   links: Array<{ path: string; type: "symlink" | "hardlink" }>;
+  /** Files of at most `keepFileBytes` the caller's `keep` turned down: path and size, no bytes. */
+  unread?: Array<{ path: string; size: number }>;
 }
 
 export type RepoExtractResult = RepoExtract | { ok: false; reason: string };
@@ -72,6 +74,8 @@ interface WalkOptions {
   maxFileBytes: number;
   /** Lenient: most bytes held in memory; beyond it the repo is rejected. */
   keepTotalBytes?: number;
+  /** Lenient: which files' bytes to hold. All of them when absent. */
+  keep?: (path: string) => boolean;
   reasons: { files: string; total: string; depth: string };
 }
 
@@ -79,6 +83,7 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
   const files: ExtractedFile[] = [];
   const large: RepoExtract["large"] = [];
   const links: RepoExtract["links"] = [];
+  const unread: NonNullable<RepoExtract["unread"]> = [];
   const seen = new Set<string>();
   let prefix: string | undefined;
   let entries = 0;
@@ -152,6 +157,13 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
       }
 
       const size = header.size ?? 0;
+      if (size <= o.maxFileBytes && o.keep && !o.keep(path)) {
+        if (total + size > o.maxTotalBytes) throw new Reject(o.reasons.total);
+        total += size;
+        unread.push({ path, size });
+        entry.resume();
+        continue;
+      }
       // Dropping a kept file silently would hide items and mark indexed ones missing, so the repo is rejected.
       if (o.keepTotalBytes !== undefined && kept + size > o.keepTotalBytes && size <= o.maxFileBytes) throw new Reject("cap:repoKeptBytes");
       if (size > o.maxFileBytes) {
@@ -177,7 +189,7 @@ async function walk(tgz: Uint8Array, o: WalkOptions): Promise<RepoExtractResult>
       files.push({ path, bytes: new Uint8Array(Buffer.concat(chunks)) });
     }
     if (streamError) throw streamError;
-    return { ok: true, files, large, links };
+    return { ok: true, files, large, links, ...(o.keep ? { unread } : {}) };
   } catch (e) {
     const err = streamError ?? e;
     if (err instanceof Reject) return { ok: false, reason: err.message };
@@ -205,9 +217,9 @@ export async function extractArchive(tgz: Uint8Array, caps: Caps): Promise<Extra
  * Extract a whole repo's tarball within repo-level bounds. Links and large files
  * are recorded, not fatal: per-item caps decide which items they disqualify.
  * Unsafe names, duplicates and entries outside the single top-level prefix still
- * reject the repo.
+ * reject the repo. With `keep`, only the files it accepts hold memory; the rest are listed in `unread`.
  */
-export async function extractRepoArchive(tgz: Uint8Array, bounds: RepoBounds = DEFAULT_REPO_BOUNDS): Promise<RepoExtractResult> {
+export async function extractRepoArchive(tgz: Uint8Array, bounds: RepoBounds = DEFAULT_REPO_BOUNDS, keep?: (path: string) => boolean): Promise<RepoExtractResult> {
   return walk(tgz, {
     maxFiles: bounds.maxFiles,
     maxTotalBytes: bounds.maxTotalBytes,
@@ -215,6 +227,7 @@ export async function extractRepoArchive(tgz: Uint8Array, bounds: RepoBounds = D
     maxFileBytes: bounds.keepFileBytes,
     keepTotalBytes: bounds.keepTotalBytes,
     strict: false,
+    ...(keep ? { keep } : {}),
     reasons: { files: "cap:repoFiles", total: "cap:repoBytes", depth: "cap:repoDepth" },
   });
 }

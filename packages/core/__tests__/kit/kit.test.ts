@@ -147,6 +147,18 @@ describe("preparing a kit (K-2, K-10)", () => {
   });
 });
 
+describe("a repo too large to hold at once", () => {
+  it("still installs a skill from it, reading only that folder", async () => {
+    const wanted = skill("small");
+    // 65 files of 1 MiB beside it: over what a whole read holds.
+    const bulk: FakeSkill = { repo: wanted.repo, path: "media", files: {} };
+    for (let i = 0; i < 65; i += 1) bulk.files[`${i}.bin`] = new Uint8Array(1024 * 1024);
+    const index = fakeIndex([wanted, bulk]);
+    const [result] = await prepareKit([index.ref(wanted)], index.options);
+    expect(result).toMatchObject({ ok: true });
+  }, 60_000);
+});
+
 describe("writing a kit (K-11, K-12, K-13)", () => {
   it("adds pinned entries that compile verifies, keeping the file's comments", async () => {
     writeFileSync(inProject("harness.yaml"), '# mine\nversion: "1"\nmetadata:\n  name: demo\n  description: Demo\n');

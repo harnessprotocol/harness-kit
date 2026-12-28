@@ -86,7 +86,7 @@ function relativeTo(root: string, path: string): string | undefined {
  * Applies per-item caps and link rejection to one item, counting the repo's
  * large (not kept) files and link entries that fall under the item's root.
  */
-export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extras: Pick<RepoExtract, "large" | "links">, caps: Caps): string | undefined {
+export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extras: Pick<RepoExtract, "large" | "links" | "unread">, caps: Caps): string | undefined {
   for (const l of extras.links) {
     const rel = relativeTo(item.path, l.path);
     if (rel !== undefined) return cleanText(`${l.type}: ${rel}`);
@@ -96,8 +96,12 @@ export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extr
   if (paths.some((p) => p.split("/").length > caps.maxDepth)) return "cap:maxDepth";
   if (paths.length > caps.maxFiles) return "cap:maxFiles";
   if (large.length > 0 || files.some((f) => f.bytes.byteLength > caps.maxFileBytes)) return "cap:maxFileBytes";
-  const total = files.reduce((n, f) => n + f.bytes.byteLength, 0) + large.reduce((n, f) => n + f.size, 0);
+  // An unread file is in `files` with no bytes: its size counts here.
+  const unread = (extras.unread ?? []).filter((f) => relativeTo(item.path, f.path) !== undefined);
+  const total = [...large, ...unread].reduce((n, f) => n + f.size, files.reduce((n, f) => n + f.bytes.byteLength, 0));
   if (total > caps.maxTotalBytes) return "cap:maxTotalBytes";
+  // Never version an item with a file we did not read: its digest and archive would be wrong.
+  if (unread.length > 0) return "cap:repoKeptBytes";
   return undefined;
 }
 
@@ -105,7 +109,7 @@ export function planItem(
   repo: string,
   item: DiscoveredItem,
   licensed: boolean,
-  extras: Pick<RepoExtract, "large" | "links"> = { large: [], links: [] },
+  extras: Pick<RepoExtract, "large" | "links" | "unread"> = { large: [], links: [] },
   caps: Caps = DEFAULT_CAPS,
 ): PlannedItem {
   const files = rootFiles(item);

@@ -45,7 +45,7 @@ One container image (`packages/index-service/Dockerfile`, built from the reposit
 | `node dist/migrate.js` | schema owner | job `index-migrate` |
 | `node dist/admin.js <command>` | operator | run by an operator, not deployed |
 
-Size `index-crawl` at 2 GiB of memory or more. A repo is held in memory while it is processed: up to 64 MiB of kept file bytes (`keepTotalBytes`; a repo over that is skipped as `cap:repoKeptBytes`, its indexed items kept), plus the compressed archive, the decompressed tar stream and the packed archives. Cloud Run's 512 MiB default is too small.
+Size `index-crawl` at 2 GiB of memory or more. A repo is held in memory while it is processed: up to 64 MiB of kept file bytes (`keepTotalBytes`). A repo over that is unpacked again, holding only the manifests and then the files of the items within their caps; an item that still does not fit is skipped as `cap:repoKeptBytes` and kept. Add the compressed archive (up to 256 MiB, briefly twice that as it downloads), the decompressed tar stream and the packed archives. Cloud Run's 512 MiB default is too small.
 
 Required env per bin is listed under "Environment per bin".
 

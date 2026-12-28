@@ -19,6 +19,10 @@ export class ArchiveTooLarge extends Error {
 }
 
 const MAX_ERROR_BODY = 64 * 1024;
+/** Largest repo download, compressed. Held whole in memory while the repo is processed. */
+export const DEFAULT_MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
+/** A download's own time limit, body included. The crawl's item limit still cuts it off sooner. */
+const ARCHIVE_TIMEOUT_MS = 90_000;
 /** Code search allows 10 requests a minute; this keeps under it. */
 export const SEARCH_INTERVAL_MS = 10_000;
 /** Wait after a refusal that names no time, doubled on each refusal in a row. */
@@ -134,7 +138,7 @@ export class GitHubClient implements GitHubApi {
     waitUntil?: number;
     searchIntervalMs?: number;
   }) {
-    this.#maxArchiveBytes = opts.maxArchiveBytes ?? 64 * 1024 * 1024;
+    this.#maxArchiveBytes = opts.maxArchiveBytes ?? DEFAULT_MAX_ARCHIVE_BYTES;
     this.#timeoutMs = opts.requestTimeoutMs ?? 15_000;
     this.#token = opts.token;
     this.#fetch = opts.fetch ?? globalThis.fetch;
@@ -154,7 +158,7 @@ export class GitHubClient implements GitHubApi {
     this.#limit = until;
   }
 
-  async #call(path: string, extra: Record<string, string> = {}, signal?: AbortSignal, body?: string): Promise<Response> {
+  async #call(path: string, extra: Record<string, string> = {}, signal?: AbortSignal, body?: string, timeoutMs?: number): Promise<Response> {
     const quota: Quota = path.startsWith("/search/") ? "search" : path === "/graphql" ? "graphql" : "core";
     for (;;) {
       if (this.#used >= this.#budget) throw new RateLimited(this.#resetAt, "GitHub call budget spent");
@@ -164,7 +168,7 @@ export class GitHubClient implements GitHubApi {
         this.#lastSearch = this.#now();
       }
       this.#used++;
-      const res = await this.#send(path, extra, signal, body);
+      const res = await this.#send(path, extra, signal, body, timeoutMs);
       const refused = await this.#refusal(res);
       if (refused === undefined) {
         this.#refusals[quota] = 0;
@@ -184,8 +188,8 @@ export class GitHubClient implements GitHubApi {
     }
   }
 
-  async #send(path: string, extra: Record<string, string>, signal?: AbortSignal, body?: string): Promise<Response> {
-    const timeout = AbortSignal.timeout(this.#timeoutMs);
+  async #send(path: string, extra: Record<string, string>, signal?: AbortSignal, body?: string, timeoutMs = this.#timeoutMs): Promise<Response> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const res = await this.#fetch(`${API}${path}`, {
       ...(body !== undefined ? { method: "POST", body } : {}),
       signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
@@ -276,7 +280,7 @@ export class GitHubClient implements GitHubApi {
   }
 
   async archive(repo: string, commit: string, signal?: AbortSignal): Promise<Uint8Array> {
-    const res = await this.#call(`/repos/${repo}/tarball/${commit}`, {}, signal);
+    const res = await this.#call(`/repos/${repo}/tarball/${commit}`, {}, signal, undefined, Math.max(this.#timeoutMs, ARCHIVE_TIMEOUT_MS));
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
       this.#fail("archive", res);

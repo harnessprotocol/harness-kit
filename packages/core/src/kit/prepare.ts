@@ -2,7 +2,7 @@
 // comes out only when its signed record, the blocklist and the downloaded bytes all agree
 // (specs/marketplace-kit/design.md, "Fetch and pin"). Node only.
 import { ArchiveFs } from "../index-records/archive-fs.js";
-import { DEFAULT_CAPS, extractRepoArchive, type ExtractedFile, type RepoExtract } from "../index-records/archive.js";
+import { DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, extractRepoArchive, type ExtractedFile, type RepoExtract, type RepoExtractResult } from "../index-records/archive.js";
 import { itemFacts, type ItemFacts } from "../index-records/facts.js";
 import type { SignedVersionRecord } from "../index-records/records.js";
 import { checkIndexedVersion, type TrustFailure } from "../index-records/verify.js";
@@ -15,7 +15,7 @@ import type { KitRef } from "./ref.js";
 export const DEFAULT_INDEX_URL = "https://index-api-4w223y4jzq-uc.a.run.app";
 
 /** Compressed repo download limit; the crawler's limits apply after unpacking. */
-const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 120_000;
 /** Sent to the index only, so its request logs can distinguish CLI requests from other clients. */
@@ -178,21 +178,30 @@ export async function prepareKit(refs: KitRef[], options: PrepareOptions = {}): 
   };
 
   let blocklist: Promise<unknown> | undefined;
-  const archives = new Map<string, Promise<RepoExtract>>();
-  const archive = (repo: string, commit: string): Promise<RepoExtract> => {
+  const downloads = new Map<string, Promise<Uint8Array>>();
+  const wholes = new Map<string, Promise<RepoExtractResult>>();
+  /** The repo's files; of a repo too large to hold at once, only those of the item at `path`. */
+  const archive = async (repo: string, commit: string, path: string): Promise<RepoExtract> => {
     const key = `${repo}@${commit}`;
-    let pending = archives.get(key);
-    if (!pending) {
-      pending = (async () => {
+    let download = downloads.get(key);
+    if (!download) {
+      download = (async () => {
         const response = await get(`https://codeload.github.com/${repo}/tar.gz/${commit}`);
         if (!response.ok) throw new Refused(`GitHub answered ${response.status} for ${key}`);
-        const extracted = await extractRepoArchive(await readCapped(response, MAX_ARCHIVE_BYTES));
-        if (!extracted.ok) throw new Refused(`the repository could not be unpacked: ${extracted.reason}`);
-        return extracted;
+        return readCapped(response, MAX_ARCHIVE_BYTES);
       })();
-      archives.set(key, pending);
+      downloads.set(key, download);
     }
-    return pending;
+    const tgz = await download;
+    let whole = wholes.get(key);
+    if (!whole) wholes.set(key, (whole = extractRepoArchive(tgz)));
+    let extracted = await whole;
+    // The crawler lists items of such repos, so they must install too.
+    if (!extracted.ok && extracted.reason === "cap:repoKeptBytes") {
+      extracted = await extractRepoArchive(tgz, DEFAULT_REPO_BOUNDS, (file) => path === "" || file === path || file.startsWith(`${path}/`));
+    }
+    if (!extracted.ok) throw new Refused(`the repository could not be unpacked: ${extracted.reason}`);
+    return extracted;
   };
 
   const prepare = async (ref: KitRef): Promise<KitSkill> => {
@@ -222,7 +231,7 @@ export async function prepareKit(refs: KitRef[], options: PrepareOptions = {}): 
       throw new Refused("its signed record does not say where to download it");
     }
 
-    const bytes = itemFiles(await archive(repo, commit), path);
+    const bytes = itemFiles(await archive(repo, commit, path), path);
     const digest = skillDirectoryDigest(bytes.map((file) => ({ path: file.path, digest: fileDigest(file.bytes) })));
     if (digest !== record.digest) throw new Refused("the downloaded files do not match the signed digest");
     const files = asText(bytes);
