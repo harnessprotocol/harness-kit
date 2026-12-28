@@ -16,7 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@google-cloud/kms": "^6.5.0",
+    "@google-cloud/kms": "^6.5.1",
     "@google-cloud/storage": "^9.1.0",
     "@harness-kit/core": "workspace:*",
     "@harness-kit/shared": "workspace:*",
