@@ -31,8 +31,8 @@ const SAME_REPO = [
   /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|raw)\/[^/]+\/(.+)$/i,
 ];
 const PICTURE = /\.(png|jpe?g|webp)$/i;
-const LICENSE_FILE = /^(licen[sc]e|copying|unlicense)([-_.].*)?$/i;
-const NOTICE_FILE = /^notice([-_.].*)?$/i;
+export const LICENSE_FILE = /^(licen[sc]e|copying|unlicense)([-_.].*)?$/i;
+export const NOTICE_FILE = /^notice([-_.].*)?$/i;
 /** Root license files that mean the whole repo, alone or as a choice. Any other (`LICENSE-ASSETS`) splits it. */
 const WHOLE_REPO_LICENSE = /^(licen[sc]e|copying|unlicense)([-_.](mit|apache|apache-2\.0|bsd))?(\.(md|txt|rst))?$/i;
 /** The REUSE convention: licenses are set per path, which we do not read. */
@@ -99,25 +99,39 @@ function licenseTextOf(files: ExtractedFile[]): string | undefined {
   return all.map((f) => `=== ${f.path} ===\n\n${new TextDecoder("utf-8").decode(f.bytes)}`).join("\n\n");
 }
 
-/** `extracted` is the whole repo; `root` is the item's folder in it. */
-export function pickCover(extracted: Pick<RepoExtract, "files" | "links" | "large">, repo: string, root: string): CoverSource | undefined {
-  const { files } = extracted;
-  const all = [...files, ...extracted.links, ...extracted.large].map((f) => f.path);
+/** The repo pictures the README of the item at `root` shows, in the order it shows them. */
+function readmeImages(files: ExtractedFile[], repo: string, root: string): string[] {
   const readmePath = (root === "" ? "readme.md" : `${root}/readme.md`).toLowerCase();
   const readme = files.find((f) => f.path.toLowerCase() === readmePath);
-  if (!readme) return undefined;
-  const licenseText = licenseTextOf(files);
-  if (licenseText === undefined) return undefined;
+  if (!readme) return [];
   const text = new TextDecoder("utf-8").decode(readme.bytes).slice(0, MAX_README_CHARS);
+  const paths: string[] = [];
   let seen = 0;
   for (const m of text.matchAll(IMAGE)) {
     if (++seen > MAX_REFS) break;
     const path = repoPath((m[1] ?? m[2]).trim(), repo, posix.dirname(readme.path));
-    if (path === undefined || !PICTURE.test(path)) continue;
-    const file = files.find((f) => f.path === path);
-    if (file && file.bytes.byteLength >= MIN_BYTES && !separatelyLicensed(path, root, all)) return { path, bytes: file.bytes, licenseText };
+    if (path !== undefined && PICTURE.test(path)) paths.push(path);
   }
-  return undefined;
+  return paths;
+}
+
+/**
+ * The README image of the item at `root` that may be copied: the first one large enough and not
+ * licensed apart. `all` is every path in the repo; `sizeOf` is undefined for a file not held.
+ */
+export function coverPath(files: ExtractedFile[], sizeOf: (path: string) => number | undefined, all: string[], repo: string, root: string): string | undefined {
+  return readmeImages(files, repo, root).find((path) => (sizeOf(path) ?? 0) >= MIN_BYTES && !separatelyLicensed(path, root, all));
+}
+
+/** `extracted` is the whole repo; `root` is the item's folder in it. */
+export function pickCover(extracted: Pick<RepoExtract, "files" | "links" | "large" | "unread">, repo: string, root: string): CoverSource | undefined {
+  const { files } = extracted;
+  const all = [...files, ...extracted.links, ...extracted.large, ...(extracted.unread ?? [])].map((f) => f.path);
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const path = coverPath(files, (p) => byPath.get(p)?.bytes.byteLength, all, repo, root);
+  if (path === undefined) return undefined;
+  const licenseText = licenseTextOf(files);
+  return licenseText === undefined ? undefined : { path, bytes: byPath.get(path)!.bytes, licenseText };
 }
 
 /** PNG, JPEG or WebP by content: a name can say anything, and only these reach the decoder. */

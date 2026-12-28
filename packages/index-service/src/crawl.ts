@@ -17,6 +17,7 @@ import { JUDGED_KEY, verdict, type BarReason } from "./crawl/bar.js";
 import { curatedRepo } from "./crawl/curation.js";
 import { packFiles } from "./crawl/pack.js";
 import { overCap, rootRange, sliceQuery, splitSlice, SWEEP_CYCLE_MS, SWEEP_QUERIES, SWEEP_TOPICS, sweepKey, type SweepQuery } from "./crawl/sweep.js";
+import { extractItemFiles, withUnread } from "./crawl/large.js";
 import { MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
@@ -516,10 +517,19 @@ class Crawler {
       if (e instanceof ArchiveTooLarge) return { ok: false, reason: "cap:archive", retry: false, noindex: await this.noindexAt(name, commit) };
       throw e;
     }
-    const extracted = await extractRepoArchive(tgz, this.deps.repoBounds ?? DEFAULT_REPO_BOUNDS);
+    const bounds = this.deps.repoBounds ?? DEFAULT_REPO_BOUNDS;
+    let extracted = await extractRepoArchive(tgz, bounds);
+    // Too much to hold at once: read it again, holding only what its items need.
+    if (!extracted.ok && extracted.reason === "cap:repoKeptBytes") {
+      extracted = await extractItemFiles(name, tgz, bounds, this.deps.caps ?? DEFAULT_CAPS, {
+        topical,
+        images: this.deps.images !== undefined && licenseAllowsExcerpt(meta.license),
+        maxItems: this.deps.maxRepoItems ?? MAX_REPO_ITEMS,
+      });
+    }
     // A repo over a bound can still opt out: the marker is looked up on its own.
     if (!extracted.ok) return { ok: false, reason: extracted.reason, retry: false, noindex: await this.noindexAt(name, commit) };
-    const found = findItemsInRepo(name, extracted.files, { topical });
+    const found = findItemsInRepo(name, withUnread(extracted), { topical });
     // The opt-out counts even when the marker is a link or too large to keep.
     const noindex =
       found.noindex || extracted.large.some((f) => f.path === NOINDEX_FILE) || extracted.links.some((l) => l.path === NOINDEX_FILE);
