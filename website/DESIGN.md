@@ -76,6 +76,15 @@ Rules:
 - Radii are 10 to 14px on blocks and 6px on inline code.
 - Shadows are only for the demo video, and use `--site-shadow`.
 
+## Install panel
+
+`components/marketplace/InstallPanel.tsx`.
+
+- Type: 14px for labels and titles, 13px JetBrains Mono for code, 12px for meta.
+- Tool logos (`public/tool-logos/`) sit on a tile of 32px in the picker and 40px in headers, with the glyph at 5/8 of the tile. Colour logos keep their colours. Single-colour logos take the text colour. A tool with no logo gets its first letter.
+- Picker buttons are at least 52px tall and 10px round. Cards are 14px round.
+- The picked tool is the only one with an accent ring.
+
 ## Marketplace covers
 
 Every marketplace card and item page opens with a cover (`components/marketplace/ItemCover.tsx`).

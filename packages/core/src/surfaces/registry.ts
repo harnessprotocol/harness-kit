@@ -514,13 +514,15 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     docs: [
       "https://docs.devin.ai/cli/extensibility/mcp/configuration",
       "https://docs.devin.ai/desktop/devin-desktop-faq",
+      "https://docs.devin.ai/cli/extensibility/skills/overview",
     ],
     family: "devin",
     priority: false,
-    // Legacy compile target values (Devin still reads .windsurf/skills),
-    // kept until a later task corrects them.
+    // Project scope keeps the legacy folder, which Devin still reads. It reads
+    // no ~/.windsurf, so personal skills go to the shared folder it documents;
+    // its own ~/.config/devin/skills is %APPDATA% on Windows.
     compileSkillsDir: ".windsurf/skills",
-    compileGlobalSkillsDir: ".windsurf/skills",
+    compileGlobalSkillsDir: ".agents/skills",
     // Devin Desktop (`devin-desktop`, formerly Windsurf) and the Devin CLI
     // (`devin`) read the same ~/.config/devin and .devin/ (C2).
     requiredBinary: ["devin", "devin-desktop"],
@@ -703,10 +705,15 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     // Compiled through the AGENTS.md family (D6): AGENTS.md plus the shared .agents/skills.
     compileInstructionFile: "AGENTS.md",
     compileSkillsDir: ".agents/skills",
-    compileGlobalSkillsDir: ".agents/skills",
+    // Cline's skills page lists only its own folder for personal skills.
+    compileGlobalSkillsDir: ".cline/skills",
     label: "Cline",
     verifiedAt: "2026-12-07",
-    docs: ["https://docs.cline.bot/cline-cli/mcp-servers", "https://docs.cline.bot/cline-cli/overview"],
+    docs: [
+      "https://docs.cline.bot/cline-cli/mcp-servers",
+      "https://docs.cline.bot/cline-cli/overview",
+      "https://docs.cline.bot/customization/skills",
+    ],
     family: "cline",
     priority: true,
     requiredBinary: "cline",
