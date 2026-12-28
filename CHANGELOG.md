@@ -54,6 +54,13 @@
 - CLI bundling preserves `node:` import prefixes (tsup's `removeNodeProtocol` default silently broke `node:sqlite` in dist while tests stayed green); a dist smoke test now runs the built artifact.
 - **pr-sweep and harness-import frontmatter now parses as YAML.** Each `description` contained `: ` in an unquoted scalar, which strict YAML parsers reject; both now use a folded block. pr-sweep 0.2.2, harness-share 0.4.1.
 
+## 0.21.0 — 2026-12-28
+
+### Added
+
+- **More checks in `harness-kit scan`.** The scan now reports hidden text and terminal escapes, config that runs commands or turns permissions off, install scripts, binary files, locked archives, credential store access and persistence. A folder that passed before may now show findings.
+- **Install from a marketplace item page.** Pick your AI tool to get a prompt to paste or commands to run.
+
 ### Fixed
 
 - **Personal skills for Devin and Cline go where those tools read them.** Devin's now go to `~/.agents/skills` (was `~/.windsurf/skills`) and Cline's to `~/.cline/skills` (was `~/.agents/skills`). Copies already in the old folders are left in place, and `skills discover --global` still lists `~/.windsurf/skills`. Importing from your home folder now reads `~/.agents/skills` too. Project folders are unchanged.
