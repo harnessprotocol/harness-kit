@@ -54,12 +54,21 @@ jobs:
         include:
           - target: darwin-arm64
             runner: macos-15
+            node: '24'
+          # Pinned: Node 24.24.0 for Intel Macs leaves too little Mach-O header
+          # room for postject, and the binary aborts at launch ("unsupported
+          # thread-local, larger than 4GB"). 24.24.0 is a security release, so go
+          # back to '24' once a later 24.x passes the smoke test below.
+          # https://github.com/nodejs/node/issues/68460
           - target: darwin-x64
             runner: macos-15-intel
+            node: '24.23.0'
           - target: linux-x64
             runner: ubuntu-24.04
+            node: '24'
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+            node: '24'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -67,7 +76,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node }}
           cache: pnpm
 
       - name: Stamp version
