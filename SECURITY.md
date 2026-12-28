@@ -29,21 +29,22 @@ Security updates will be released as patch versions and documented in the [GitHu
 harness-kit is a plugin marketplace and configuration system for AI coding tools. The project consists of:
 
 1. **Plugins** - Installable skills, agents, and scripts distributed through the marketplace
-2. **Marketplace App** - Next.js web application for browsing and discovering plugins
-3. **Board Server** - WebSocket server for real-time kanban board features
-4. **Desktop App** - Tauri-based desktop application with React frontend and Rust backend
-5. **CLI Tools** - Command-line utilities for harness management
+2. **Website** (`website/`) - Next.js documentation site and marketplace browser
+3. **Index Service** (`packages/index-service/`) - Crawls, scans and signs the index of installable items, and serves it through a read-only HTTP API
+4. **Registry Service** (`packages/registry-service/`) and **Admin Console** (`apps/admin-console/`) - Organization registry API and its web console, managed or self-hosted
+5. **Desktop App** - Tauri-based desktop application with React frontend and Rust backend
+6. **CLI Tools** - Command-line utilities for harness management
 
 ### Trust Boundaries
 
 - **Plugin Code Execution**: Plugins execute with the same permissions as Claude Code. Users should review plugin code before installation.
-- **Web Services**: The marketplace app and board-server expose HTTP/WebSocket endpoints. These services should be deployed with appropriate network isolation.
+- **Web Services**: The website, index service, registry service and admin console expose HTTP endpoints. These services should be deployed with appropriate network isolation.
 - **Desktop App**: The Tauri desktop app has access to local filesystem and system APIs through its Rust backend.
 
 ### Authentication & Authorization
 
-- **Supabase Integration**: The marketplace app uses Supabase for authentication and data persistence. Row-level security (RLS) policies control data access.
-- **Board Server**: Currently designed for local development use. Production deployments should implement authentication and authorization appropriate to their threat model.
+- **Index Service**: The HTTP API is read-only. Crawling, scanning, signing and serving each use their own database role.
+- **Registry Service**: Web console users sign in with GitHub OAuth. CLI and desktop clients use a device authorization flow.
 - **Plugin Permissions**: Plugins inherit the execution context of Claude Code and have access to the local filesystem within the project directory.
 
 ## Secrets Management
@@ -53,18 +54,27 @@ harness-kit is a plugin marketplace and configuration system for AI coding tools
 Sensitive configuration values should NEVER be committed to version control. Use `.env` files for local development and environment-specific secret management for production.
 
 **For Local Development:**
-1. Copy `.env.example` to `.env` in the relevant service directory
+1. Create a `.env` file in the relevant service directory
 2. Fill in your credentials (never commit the `.env` file)
 3. Ensure `.env` is in `.gitignore`
 
 **Required Secrets by Service:**
 
-**Board Server (`packages/board-server/`):**
-- `BOARD_PORT` - WebSocket server port (default: 4800)
+**Index Service (`packages/index-service/`):**
+- `DATABASE_URL` - Postgres connection string, one per database role
+- `GITHUB_TOKEN` - crawler only
+- `IMAGE_ACCESS_KEY_ID`, `IMAGE_SECRET_ACCESS_KEY` - crawler only, when listing pictures are on
+
+See [its README](packages/index-service/README.md) for the full list per process.
+
+**Registry Service (`packages/registry-service/`):**
+- `DATABASE_URL` - Postgres connection string
+- `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` - blob storage credentials
+- `GITHUB_CLIENT_SECRET` - web console sign-in (used with `GITHUB_CLIENT_ID`)
+- `CONTRACT_BOOTSTRAP_SECRET` - enables a test-only endpoint; leave unset in production
 
 ### Secret Rotation
 
-- **Supabase Keys**: Rotate through Supabase project settings. Update environment variables in all deployment environments.
 - **Database Credentials**: Rotate through your database provider. Update `DATABASE_URL` in all environments.
 - **API Keys**: Any third-party API keys should be rotated according to the provider's recommendations.
 
@@ -73,7 +83,7 @@ Sensitive configuration values should NEVER be committed to version control. Use
 - Use environment-specific secrets management (e.g., GitHub Secrets, Vercel Environment Variables, AWS Secrets Manager)
 - Never log secrets or include them in error messages
 - Use `.env.example` files to document required variables without including real values
-- Limit secret access to the minimum required scope (e.g., use Supabase anon key for client-side, service role key only for server operations)
+- Limit secret access to the minimum required scope (e.g., give each index service process only its own database role)
 
 ## Deployment Security
 
@@ -84,21 +94,17 @@ Before deploying harness-kit services to production:
 - [ ] All secrets are stored in a secure secrets management system (not in code or config files)
 - [ ] `.env` files are excluded from version control (verify `.gitignore`)
 - [ ] CORS is configured to allow only trusted origins
-- [ ] Supabase Row Level Security (RLS) policies are enabled and tested
 - [ ] HTTPS/TLS is enabled for all web services
-- [ ] WebSocket connections use WSS (secure WebSocket)
 - [ ] Database connection strings use SSL/TLS
 - [ ] Rate limiting is configured for public API endpoints
 - [ ] Logging is configured to exclude sensitive data
 - [ ] Security headers are configured (CSP, HSTS, X-Frame-Options, etc.)
 
-### Board Server (`packages/board-server/`)
+### Registry Service (`packages/registry-service/`)
 
-- Run behind a reverse proxy (nginx, Caddy) with TLS termination
-- Implement authentication before production use
-- Configure CORS to whitelist specific origins only
-- Set reasonable rate limits on WebSocket connections
-- Monitor for abnormal connection patterns
+- Terminate TLS in front of it: the service itself speaks plain HTTP and listens on all interfaces
+- Set `WEB_ORIGIN` and `CLIENT_ORIGINS` to the origins you trust
+- Leave `CONTRACT_BOOTSTRAP_SECRET` unset
 
 ### Desktop App (`apps/desktop/`)
 
@@ -205,9 +211,8 @@ In addition to dependency scanning, we recommend:
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
 - [Tauri Security Guide](https://v2.tauri.app/security/)
 - [Next.js Security Headers](https://nextjs.org/docs/advanced-features/security-headers)
-- [Supabase Security](https://supabase.com/docs/guides/auth/security)
 - [npm Security Best Practices](https://docs.npmjs.com/security-best-practices)
 
 ---
 
-**Last Updated:** 2026-04-18
+**Last Updated:** 2026-12-27

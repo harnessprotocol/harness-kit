@@ -49,10 +49,9 @@ This builds all packages in dependency order using Turborepo (caches outputs —
 ### Build specific packages
 
 ```bash
-pnpm build:website      # Documentation website
-pnpm build:marketplace  # Marketplace web app
+pnpm build:website      # Documentation website and marketplace
+pnpm build:admin        # Registry admin console
 pnpm build:desktop      # Desktop app (requires Rust, copies to $HOME/Applications/)
-pnpm build:board-server # Board WebSocket server
 ```
 
 ### Development mode
@@ -60,10 +59,10 @@ pnpm build:board-server # Board WebSocket server
 Run development servers with hot reload:
 
 ```bash
-pnpm dev:website        # Documentation site
-pnpm dev:marketplace    # Marketplace web app
+pnpm dev:website        # Documentation site and marketplace
+pnpm dev:admin          # Registry admin console
+pnpm dev:registry       # Registry service
 pnpm dev:desktop        # Tauri desktop app
-pnpm dev:board-server   # Board server
 ```
 
 ---
@@ -349,7 +348,7 @@ Six checks run on every PR via `validate.yml`:
 | `requires.env` schema | Each env entry has `name`, `description`, and valid `required`/`sensitive` booleans |
 | Protocol schema | All `plugin.json` files validate against the Protocol's `plugin.schema.json` |
 
-Plus five additional jobs: `test-all` (runs `pnpm test:all` across all packages), `core-build-test` (includes `pnpm audit --audit-level=critical`), `desktop-build-test`, `board-build`, `docs-build`. All must pass before merge. If they fail: fix manifests or source, push, CI re-runs automatically.
+Plus seven additional jobs: `plugin-validate`, `security-scan`, `test-all` (runs `pnpm test:all` across all packages), `core-build-test` (includes `pnpm audit --audit-level=critical`), `desktop-build-test`, `desktop-macos-rust`, `docs-build`. All must pass before merge. If they fail: fix manifests or source, push, CI re-runs automatically.
 
 ---
 
