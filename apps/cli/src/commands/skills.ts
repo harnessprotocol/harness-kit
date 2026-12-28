@@ -83,7 +83,9 @@ export async function skillsDiscoverCommand(flags: DiscoverFlags): Promise<void>
   const roots = TARGETS.flatMap((target) => [
     { target: target.id, scope: "project" as const, path: resolve(project, target.skillsDir ?? ".claude/skills") },
     ...(flags.global
-      ? [{ target: target.id, scope: "personal" as const, path: resolve(home, target.globalSkillsDir) }]
+      ? [target.globalSkillsDir, ...(target.id === "devin" ? [".windsurf/skills"] : [])]
+          // Earlier versions wrote Devin's personal skills to .windsurf; still listed.
+          .map((dir) => ({ target: target.id, scope: "personal" as const, path: resolve(home, dir) }))
       : []),
   ]);
   const entries: Array<{ name: string; digest: string; path: string; scope: string; target: string }> = [];

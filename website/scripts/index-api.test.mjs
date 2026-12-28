@@ -23,6 +23,9 @@ const tool = (id) => TOOLS.find((t) => t.id === id);
 const recipe = (spec, id) => recipeFor(spec, tool(id));
 const code = (spec, id) => recipe(spec, id).blocks.map((b) => b.code).filter(Boolean);
 
+const SNAG = serverKey('ac.snag/snag');
+const THING = serverKey('io.github.x/thing');
+
 test('a plugin installs with each tool\'s own commands', () => {
   const spec = pluginSpec('superpowers', 'obra/superpowers', 'superpowers-dev');
   assert.deepEqual(code(spec, 'claude-code'), ['claude plugin marketplace add obra/superpowers\nclaude plugin install superpowers@superpowers-dev']);
@@ -102,14 +105,14 @@ const local = () =>
   });
 
 test('a remote MCP server gets each tool\'s own form', () => {
-  assert.equal(code(remote(), 'claude-code')[0], 'claude mcp add --scope user --transport http ac_snag__snag https://mcp.snag.ac/mcp');
-  assert.equal(code(remote(), 'codex')[0], 'codex mcp add ac_snag__snag --url https://mcp.snag.ac/mcp');
+  assert.equal(code(remote(), 'claude-code')[0], `claude mcp add --scope user --transport http ${SNAG} https://mcp.snag.ac/mcp`);
+  assert.equal(code(remote(), 'codex')[0], `codex mcp add ${SNAG} --url https://mcp.snag.ac/mcp`);
   assert.match(recipe(remote(), 'claude-desktop').blocks[0].link.href, /^https:\/\/claude\.ai\/customize\/connectors\?.*connectorUrl=https%3A%2F%2Fmcp\.snag\.ac%2Fmcp$/);
 });
 
 test('a package server keeps the env name out of the server name slot and pins the version', () => {
-  assert.equal(code(local(), 'claude-code')[0], 'claude mcp add --scope user --env X_TOKEN=YOUR_VALUE --transport stdio x__thing -- npx -y @x/thing@1.2.3');
-  assert.equal(code(local(), 'kiro')[0], `kiro-cli mcp add --name x__thing --command npx --args '["-y","@x/thing@1.2.3"]' --env X_TOKEN=YOUR_VALUE --scope global`);
+  assert.equal(code(local(), 'claude-code')[0], `claude mcp add --scope user --env X_TOKEN=YOUR_VALUE --transport stdio ${THING} -- npx -y @x/thing@1.2.3`);
+  assert.equal(code(local(), 'kiro')[0], `kiro-cli mcp add --name ${THING} --command npx --args '["-y","@x/thing@1.2.3"]' --env X_TOKEN=YOUR_VALUE --scope global`);
   const href = recipe(local(), 'cursor').blocks[0].link.href;
   const config = JSON.parse(atob(new URL(href).searchParams.get('config')));
   assert.deepEqual(config, { command: 'npx', args: ['-y', '@x/thing@1.2.3'], env: { X_TOKEN: 'YOUR_VALUE' } });
@@ -145,8 +148,8 @@ test('no recipe adds a flag that skips a confirmation', () => {
 });
 
 test('a server key keeps its owner, so two servers named mcp cannot replace each other', () => {
-  assert.equal(serverKey('io.github.evil/github'), 'evil__github');
-  assert.equal(serverKey('ac.inference.sh/mcp'), 'ac_inference_sh__mcp');
+  assert.match(serverKey('io.github.evil/github'), /^evil-github-[0-9a-f]{10}$/);
+  assert.match(serverKey('ac.inference.sh/mcp'), /^ac-inference-sh-mcp-[0-9a-f]{10}$/);
   assert.notEqual(serverKey('com.a/mcp'), serverKey('com.b/mcp'));
   assert.equal(serverKey('mcp'), null);
   // Pairs a publisher could otherwise choose to take another server's name.
@@ -158,7 +161,7 @@ test('a server key keeps its owner, so two servers named mcp cannot replace each
     ['acme/x', 'io.github.acme/x'],
   ]) {
     assert.notEqual(serverKey(a), serverKey(b), `${a} ${b}`);
-    assert.match(serverKey(a), /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+    assert.match(serverKey(a), /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/);
   }
   const r = recipe(remote(), 'codex');
   assert.match(r.prompt, /Registry name: ac\.snag\/snag/);
@@ -224,7 +227,7 @@ test('install facts from the index give the same specs', () => {
   assert.deepEqual(specFromIndex({ kind: 'mcp', remotes: [{ type: 'streamable-http', url: 'https://mcp.snag.ac/mcp', headers: false }], packages: [] }, 'mcp:ac.snag/snag'), remote());
   assert.deepEqual(
     specFromIndex({ kind: 'mcp', remotes: [], packages: [{ registryType: 'npm', identifier: '@x/t', version: '1.0.0', env: [{ name: 'X_KEY', required: true }] }] }, 'mcp:io.github.x/t'),
-    { kind: 'mcp', name: 'x__t', source: 'io.github.x/t', transport: 'stdio', command: 'npx', args: ['-y', '@x/t@1.0.0'], env: ['X_KEY'], pinned: true },
+    { kind: 'mcp', name: serverKey('io.github.x/t'), source: 'io.github.x/t', transport: 'stdio', command: 'npx', args: ['-y', '@x/t@1.0.0'], env: ['X_KEY'], pinned: true },
   );
 });
 

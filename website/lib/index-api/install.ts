@@ -3,6 +3,9 @@
 // into a shell, so each one must match a strict pattern or no command is built at all.
 // No relative imports: scripts/index-api.test.mjs loads this file directly with Node.
 
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -121,28 +124,20 @@ function envList(raw: unknown): RegistryEnv[] | null {
   return out;
 }
 
-/** Six hex digits of FNV-1a, to keep apart two names that would otherwise read the same. */
-function shortHash(text: string): string {
-  let h = 0x811c9dc5;
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
-  return h.toString(16).padStart(8, '0').slice(-6);
-}
-
 /**
  * The config key for a registry server. The last part alone is often `mcp` or a well-known
- * name, and some tools replace an existing server without asking, so the owner stays in it:
- * `.` in the owner becomes `_` and the `/` becomes `__`, which no namespace can spell. Anything
- * that loses information (another character, a cut) gets a hash of the full name.
+ * name, and some tools replace an existing server without asking, so the owner stays in it.
+ * Only letters, digits and hyphens: Gemini CLI and Claude Code permission rules split a
+ * server name at underscores. Hyphens alone are ambiguous, so a hash of the full registry
+ * name always ends the key and no publisher can choose another server's.
  */
 export function serverKey(registryName: string): string | null {
   if (!REGISTRY_NAME.test(registryName)) return null;
   const [namespace, name] = registryName.split('/') as [string, string];
-  // A GitHub owner has no dot, so dropping the prefix cannot meet another namespace.
-  const owner = /^io\.github\.[A-Za-z0-9-]+$/i.test(namespace) ? namespace.slice('io.github.'.length) : namespace.replace(/\./g, '_');
-  const plain = owner === namespace.replace(/\./g, '_') ? /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(namespace) : true;
-  const full = `${owner}__${name.replace(/[^A-Za-z0-9_-]/g, '-')}`;
-  const lossy = !plain || /[^A-Za-z0-9_-]/.test(name) || full.length > 64;
-  const key = lossy ? `${full.slice(0, 57)}-${shortHash(registryName)}` : full;
+  const owner = namespace.replace(/^io\.github\./i, '');
+  const readable = `${owner}-${name}`.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 53).replace(/-$/, '');
+  const hash = bytesToHex(sha256(registryName)).slice(0, 10);
+  const key = `${readable}-${hash}`;
   return isName(key) ? key : null;
 }
 

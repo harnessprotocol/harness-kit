@@ -56,7 +56,7 @@
 
 ### Fixed
 
-- **Personal skills for Devin and Cline go where those tools read them.** Devin's now go to `~/.agents/skills` (was `~/.windsurf/skills`) and Cline's to `~/.cline/skills` (was `~/.agents/skills`). Copies already in the old folders are left in place. Project folders are unchanged.
+- **Personal skills for Devin and Cline go where those tools read them.** Devin's now go to `~/.agents/skills` (was `~/.windsurf/skills`) and Cline's to `~/.cline/skills` (was `~/.agents/skills`). Copies already in the old folders are left in place, and `skills discover --global` still lists `~/.windsurf/skills`. Importing from your home folder now reads `~/.agents/skills` too. Project folders are unchanged.
 
 ## 0.20.0 — 2026-12-16
 
