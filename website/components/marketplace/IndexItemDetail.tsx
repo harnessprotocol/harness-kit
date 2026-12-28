@@ -4,14 +4,17 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
-import { API_URL, KIND_LABEL, getItem, getVersions, installPlan, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
+import { API_URL, KIND_LABEL, getItem, getVersions, installSpec, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
 import { inside, runsNothing } from '@/lib/index-api/contents';
 import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
 import { capabilitiesFrom } from '@/lib/index-api/install';
-import type { InstallPlan } from '@/lib/index-api/install';
+import type { InstallSpec } from '@/lib/index-api/install';
+import { recipeFor } from '@/lib/index-api/recipes';
+import type { Tool } from '@/lib/index-api/recipes';
 import { Avatar } from './Avatar';
 import { formatStars, itemHue, sharesRepoStars } from './IndexBrowser';
+import { CopyButton, InstallPanel, ToolMark, useInstallTool } from './InstallPanel';
 import { ItemCover } from './ItemCover';
 import { ScanReport } from './ScanReport';
 import { SelectButton } from './tray';
@@ -46,7 +49,8 @@ export function IndexItemDetail() {
   const id = useSearchParams().get('id') ?? '';
   const [detail, setDetail] = useState<Load<IndexDetail>>({ status: 'loading' });
   const [versions, setVersions] = useState<IndexVersion[]>([]);
-  const [plan, setPlan] = useState<Load<InstallPlan | null>>({ status: 'loading' });
+  const [spec, setSpec] = useState<Load<InstallSpec | null>>({ status: 'loading' });
+  const [tool, setTool] = useInstallTool();
 
   useEffect(() => {
     if (!id) {
@@ -55,18 +59,18 @@ export function IndexItemDetail() {
     }
     const controller = new AbortController();
     setDetail({ status: 'loading' });
-    setPlan({ status: 'loading' });
+    setSpec({ status: 'loading' });
     getItem(id, controller.signal)
       .then((d) => {
         setDetail({ status: 'ready', value: d });
         document.title = `${d.item.name} | Marketplace | Harness Kit`;
         if (d.blocked) {
-          setPlan({ status: 'ready', value: null });
+          setSpec({ status: 'ready', value: null });
           return;
         }
-        installPlan(d, controller.signal)
-          .then((p) => setPlan({ status: 'ready', value: p }))
-          .catch(() => !controller.signal.aborted && setPlan({ status: 'ready', value: null }));
+        installSpec(d, controller.signal)
+          .then((p) => setSpec({ status: 'ready', value: p }))
+          .catch(() => !controller.signal.aborted && setSpec({ status: 'ready', value: null }));
       })
       .catch((e: Error) => {
         if (controller.signal.aborted) return;
@@ -180,6 +184,11 @@ export function IndexItemDetail() {
             </div>
           )}
 
+          <section aria-labelledby="install-h" className="mb-11">
+            <h2 id="install-h" className="scroll-mt-24 mb-3 text-xl font-bold text-fd-foreground">Install</h2>
+            <InstallBody spec={spec} blocked={blocked} gh={gh} tool={tool} onTool={setTool} />
+          </section>
+
           {lead && (
             <section aria-labelledby="readme-h" className="mb-11">
               <h2 id="readme-h" className="mb-3 text-xl font-bold text-fd-foreground">From the README</h2>
@@ -200,11 +209,6 @@ export function IndexItemDetail() {
               )}
             </section>
           )}
-
-          <section aria-labelledby="install-h" className="mb-11">
-            <h2 id="install-h" className="mb-3 text-xl font-bold text-fd-foreground">Install</h2>
-            <InstallBody plan={plan} blocked={blocked} gh={gh} />
-          </section>
 
           {scan !== null && <ScanReport id={item.id} repo={item.repo} commit={current?.commit} scan={scan} />}
 
@@ -259,7 +263,7 @@ export function IndexItemDetail() {
 
           <SelectButton item={item} className="h-11 rounded-xl bg-[var(--bg-surface)] font-medium text-fd-foreground hover:brightness-110" />
 
-          {plan.status === 'ready' && plan.value && !blocked && <QuickInstall plan={plan.value} />}
+          {spec.status === 'ready' && spec.value && !blocked && <QuickInstall spec={spec.value} tool={tool} />}
 
           <section aria-labelledby="touch-h" className={panel} style={panelStyle}>
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -356,51 +360,39 @@ export function IndexItemDetail() {
   );
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+/** The picked tool's first way in, kept in view beside the page. */
+function QuickInstall({ spec, tool }: { spec: InstallSpec; tool: Tool }) {
+  const recipe = recipeFor(spec, tool);
+  const first = recipe.blocks.find((b) => b.code);
+  const text = first?.code ?? recipe.prompt;
   return (
-    <button
-      type="button"
-      className="h-9 cursor-pointer rounded-[10px] px-3.5 text-sm text-fd-foreground outline-none focus-visible:ring-2 focus-visible:ring-fd-primary/50"
-      style={{ background: 'var(--bg-elevated)' }}
-      onClick={() => {
-        navigator.clipboard?.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-    >
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  );
-}
-
-function QuickInstall({ plan }: { plan: InstallPlan }) {
-  return (
-    <section aria-labelledby="qi-h" className="overflow-hidden rounded-2xl" style={panelStyle}>
-      <div className="flex items-center justify-between gap-2 py-3 pl-5 pr-3">
-        <h2 id="qi-h" className="flex items-center gap-2 text-[15px] font-semibold text-fd-foreground">
-          <span className="font-mono" style={{ color: 'var(--accent-text)' }}>&gt;_</span>
-          Install <span className="text-xs font-normal text-fd-muted-foreground">· {plan.where}</span>
-        </h2>
-        <CopyButton text={plan.lines.join('\n')} />
+    <section aria-labelledby="qi-h" className={panel} style={panelStyle}>
+      <div className="flex items-center gap-3">
+        <ToolMark tool={tool} />
+        <div className="min-w-0 flex-1">
+          <h2 id="qi-h" className="m-0 text-sm font-semibold text-fd-foreground">{tool.name}</h2>
+          <a href="#install-h" className="text-xs">All tools and the prompt</a>
+        </div>
+        {text && <CopyButton key={text} text={text} label={first ? 'Copy' : 'Copy prompt'} />}
       </div>
-      <pre className="m-0 whitespace-pre-wrap break-all px-5 py-3.5 font-mono text-[13px] leading-6 text-fd-foreground" style={{ background: 'var(--bg-base)' }}>
-        {plan.lines.map((l) => (
-          <div key={l}>
-            <span className="text-fd-muted-foreground">$ </span>
-            {l}
-          </div>
-        ))}
-      </pre>
+      {first && (
+        <p className="mb-0 mt-3 text-xs text-fd-muted-foreground">{first.title}</p>
+      )}
+      {recipe.method === 'Not supported' && <p className="mb-0 mt-3 text-xs leading-5 text-fd-muted-foreground">{recipe.blocks[0]?.title}</p>}
+      {first && (
+        <pre className="mb-0 mt-2 border-0 whitespace-pre-wrap break-all rounded-[10px] px-3.5 py-3 font-mono text-[13px] leading-6 text-fd-foreground" style={{ background: 'var(--bg-base)' }}>
+          {first.code}
+        </pre>
+      )}
+      {first?.note && <p className="mb-0 mt-2 text-xs leading-5 text-fd-muted-foreground">{first.note}</p>}
     </section>
   );
 }
 
-function InstallBody({ plan, blocked, gh }: { plan: Load<InstallPlan | null>; blocked: boolean; gh: string | null }) {
+function InstallBody({ spec, blocked, gh, tool, onTool }: { spec: Load<InstallSpec | null>; blocked: boolean; gh: string | null; tool: Tool; onTool: (id: string) => void }) {
   if (blocked) return <p className="text-[15px] text-fd-muted-foreground">No install command: this version is blocked.</p>;
-  if (plan.status === 'loading') return <p className="text-[15px] text-fd-muted-foreground">Working out the install command…</p>;
-  if (plan.status !== 'ready' || !plan.value) {
+  if (spec.status === 'loading') return <p className="text-[15px] text-fd-muted-foreground">Working out the install command…</p>;
+  if (spec.status !== 'ready' || !spec.value) {
     return (
       <p className="text-[15px] text-fd-muted-foreground">
         No install command for this item yet: it is not in a marketplace or registry entry we can read safely.
@@ -412,24 +404,7 @@ function InstallBody({ plan, blocked, gh }: { plan: Load<InstallPlan | null>; bl
       </p>
     );
   }
-  const text = plan.value.lines.join('\n');
-  return (
-    <>
-      <p className="mb-2.5 text-[15px] text-fd-muted-foreground">In a {plan.value.where === 'Claude Code' ? 'terminal, with Claude Code installed' : 'terminal'}:</p>
-      <div className="relative">
-        <pre className="m-0 overflow-x-auto rounded-xl px-5 py-4 pr-24 font-mono text-sm leading-7 text-fd-foreground" style={panelStyle}>
-          {text}
-        </pre>
-        <div className="absolute right-2.5 top-2.5">
-          <CopyButton text={text} />
-        </div>
-      </div>
-      {plan.value.note && <p className="mt-2.5 text-sm text-fd-muted-foreground">{plan.value.note}</p>}
-      <p className="mt-2.5 text-sm text-fd-muted-foreground">
-        Installs from the author&apos;s source, not from harness-kit. Read what you install.
-      </p>
-    </>
-  );
+  return <InstallPanel spec={spec.value} tool={tool} onTool={onTool} />;
 }
 
 function WhatsInside({ contents }: { contents: unknown }) {

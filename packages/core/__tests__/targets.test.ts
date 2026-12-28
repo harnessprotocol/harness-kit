@@ -14,7 +14,7 @@ const LEGACY_TARGETS: IntegrationTarget[] = [
   { id: "copilot-vscode", label: "GitHub Copilot", requiredBinary: "copilot", skillsDir: ".github/skills", globalSkillsDir: ".copilot/skills", layout: "flat", instructionFile: ".github/copilot-instructions.md", mcpConfigFile: ".vscode/mcp.json", mcpConfigFormat: "json", mcpRootKey: "servers", envRefDialect: "vscode" },
   { id: "codex", label: "OpenAI Codex", requiredBinary: "codex", skillsDir: ".agents/skills", globalSkillsDir: ".codex/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null, skillsReadDirect: true },
   { id: "opencode", label: "OpenCode", skillsDir: ".opencode/skills", globalSkillsDir: ".config/opencode/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: "opencode.json", mcpConfigFormat: "json" },
-  { id: "devin", label: "Devin", requiredBinary: "devin", skillsDir: ".windsurf/skills", globalSkillsDir: ".windsurf/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null },
+  { id: "devin", label: "Devin", requiredBinary: "devin", skillsDir: ".windsurf/skills", globalSkillsDir: ".agents/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: null, mcpConfigFormat: null },
   { id: "gemini", label: "Gemini CLI", requiredBinary: "gemini", skillsDir: ".gemini/skills", globalSkillsDir: ".gemini/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: ".gemini/settings.json", mcpConfigFormat: "json" },
   { id: "junie", label: "Junie", requiredBinary: "junie", skillsDir: ".junie/skills", globalSkillsDir: ".junie/skills", layout: "flat", instructionFile: "AGENTS.md", mcpConfigFile: ".junie/mcp/mcp.json", mcpConfigFormat: "json" },
 ];
@@ -105,6 +105,11 @@ describe("TARGETS registry", () => {
     }
     expect(getTarget("codex").globalSkillsDir).toBe(".codex/skills");
     expect(getTarget("opencode").globalSkillsDir).toBe(".config/opencode/skills");
+  });
+
+  it("writes Devin's and Cline's personal skills where their docs say they read them", () => {
+    expect(getTarget("devin").globalSkillsDir).toBe(".agents/skills");
+    expect(getTarget("cline").globalSkillsDir).toBe(".cline/skills");
   });
 
   it("cursor uses nested layout", () => {

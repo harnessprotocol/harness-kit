@@ -27,9 +27,13 @@ const GLOBAL_SKILL_DIRS: Record<AdapterId, string[]> = {
   copilot: [globalSkillDir("copilot-vscode")],
   opencode: [globalSkillDir("opencode")],
   pi: [".pi/skills"],
-  "agents-md": TARGETS
-    .filter((target) => ["codex", "opencode", "devin", "gemini", "junie"].includes(target.id))
-    .map((target) => target.globalSkillsDir),
+  "agents-md": [
+    ...TARGETS
+      .filter((target) => ["codex", "opencode", "devin", "gemini", "junie"].includes(target.id))
+      .map((target) => target.globalSkillsDir),
+    // Earlier versions wrote Devin's personal skills here; still read for import.
+    ".windsurf/skills",
+  ],
 };
 
 /**
