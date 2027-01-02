@@ -136,7 +136,7 @@ describe("planBulkCopy", () => {
     await put(".codex/config.toml", '[mcp_servers.one]\ncommand = "one"\nenv = { KEY = "${KEY}" }\n');
     expect(outcomes(await plan(["mcp-server:one"], ["codex"]))).toEqual(["one codex needs-confirmation"]);
     const result = await plan(["mcp-server:one"], ["codex"], true);
-    expect(result.items[0]!.plan.overwrites?.map((delta) => delta.path)).toEqual(["notExpanded"]);
+    expect(result.items[0]!.plan.overwrites?.map((delta) => delta.path)).toEqual(["unexpandedReferences"]);
     expect(result.changes[0]!.after).toContain('env_vars = ["KEY"]');
     expect(result.changes[0]!.after).not.toContain("${KEY}");
   });

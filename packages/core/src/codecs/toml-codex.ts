@@ -40,7 +40,7 @@ export type CodexMcpValue = McpServer & {
    * Kit 0.21 and earlier wrote these, so without it a server that cannot sign
    * in looks the same as the working copy it came from.
    */
-  notExpanded?: string[];
+  unexpandedReferences?: string[];
 };
 
 export interface CodexMcpReadResult {
@@ -220,7 +220,7 @@ export function readCodexMcp(content: string): CodexMcpReadResult {
           command: raw.command,
           ...(args && args.length > 0 ? { args } : {}),
           ...(env ? { env } : {}),
-          ...notExpanded(raw),
+          ...unexpandedReferences(raw),
         },
       });
       continue;
@@ -240,7 +240,7 @@ export function readCodexMcp(content: string): CodexMcpReadResult {
           transport: "http",
           url: raw.url,
           ...(Object.keys(headers).length > 0 ? { headers } : {}),
-          ...notExpanded(raw),
+          ...unexpandedReferences(raw),
         },
       });
       continue;
@@ -404,8 +404,8 @@ function refuseReference(field: string, value: string, instead: string): void {
   );
 }
 
-/** See `CodexMcpValue.notExpanded`. Takes the table as written, before `env_vars` and the like become references. */
-function notExpanded(raw: Record<string, unknown>): { notExpanded?: string[] } {
+/** See `CodexMcpValue.unexpandedReferences`. Takes the table as written, before `env_vars` and the like become references. */
+function unexpandedReferences(raw: Record<string, unknown>): { unexpandedReferences?: string[] } {
   const fields: string[] = [];
   // Not `args`: `sh -c 'echo ${X}'` is meant to arrive as text.
   for (const field of ["env", "http_headers"]) {
@@ -414,7 +414,7 @@ function notExpanded(raw: Record<string, unknown>): { notExpanded?: string[] } {
       if (typeof item === "string" && ENV_REFERENCE.test(item)) fields.push(`${field}.${key}`);
     }
   }
-  return fields.length > 0 ? { notExpanded: fields } : {};
+  return fields.length > 0 ? { unexpandedReferences: fields } : {};
 }
 
 /** `{ "a" = "b" }` on one line. An inline table keeps the managed region contiguous. */
