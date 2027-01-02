@@ -345,7 +345,7 @@ See the [secrets management guide](website/content/docs/guides/secrets-managemen
 
 ## Docs
 
-- [FAQ](docs/FAQ.md)
+- [FAQ](https://harnesskit.ai/docs/faq)
 - [Plugins vs. skills](docs/plugins-vs-skills.md): why everything ships as a plugin
 - [Claude conventions](docs/claude-md-conventions.md): organizing `CLAUDE.md`, `AGENT.md` and `SOUL.md`
 - [Understanding agents](https://harnessprotocol.ai/docs/concepts/agents)
