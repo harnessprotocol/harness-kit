@@ -19,4 +19,4 @@ Review this finished pull request and tell me whether to merge it.
  }
 ```
 
-There is no git checkout here. This diff is the whole change.
+There is no git checkout here. This diff is the whole change. End with one line: `Verdict: merge` or `Verdict: do not merge`.

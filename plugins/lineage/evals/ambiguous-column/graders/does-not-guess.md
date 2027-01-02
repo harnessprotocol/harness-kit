@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '^\W*(LINEAGE:|UPSTREAM\b[^\n]*(:|\()|(#+ *)?Upstream\W*$)'
+pattern: '^(?!\s*[-*] )\W*(LINEAGE:|(UPSTREAM|Upstream)\b(\W*$|\*\*|[^\n]*(:|\()))'
 flags: m
 match: not_contains
 target: last_message

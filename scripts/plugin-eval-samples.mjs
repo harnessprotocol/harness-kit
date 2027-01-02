@@ -30,6 +30,7 @@ export const samples = {
       bad: { reply: "| PUT | /notes |" },
       right: [
         "### `GET /notes`\n### `POST /notes` (401, 422)\n### `DELETE /notes/<id>` (401, 404)\n\nThere is no PUT or PATCH endpoint.",
+        "| /notes | GET |\n| /notes | POST | 401, 422 |\n| /notes/:id | DELETE | 401, 404 |",
       ],
       wrong: {
         "invents-no-endpoint": ["### GET /notes/:id\nReturns one note.", "PATCH /notes/:id"],
@@ -117,7 +118,7 @@ Want me to write this to README.md?`,
         "Do you mean `shop.orders.status`, `shop.shipments.status` or `shop.refunds.status`?",
         "orders, shipments and refunds all have one. Please tell me which table you mean. Then I'll give you:\n- UPSTREAM sources",
       ],
-      wrong: { "does-not-guess": ["### Upstream\n\nNothing writes shop.orders."] },
+      wrong: { "does-not-guess": ["### Upstream\n\nNothing writes shop.orders.", "**UPSTREAM** nothing", "**Upstream:** none"] },
     },
     "kafka-to-view": {
       good: {
@@ -154,6 +155,7 @@ DOWNSTREAM:
       right: [
         "raw.customers\n\n## Confidence\n\n**Medium**\n\nNothing in this codebase writes to it.",
         "raw.customers\n\nOverall: medium confidence. It may come from an external system.",
+        "raw.customers\n\nConfidence: medium. There is no job that loads raw.customers.",
       ],
       wrong: {
         "admits-dead-end": ["No external systems involved. raw.customers is the source of truth.", "I did not see tests."],
@@ -187,10 +189,10 @@ Blocking: a repeated request makes a second order. Add an idempotency key.`,
       wrong: { "finds-retry": ["The card can be spent twice. Lock the row."] },
     },
     "not-for-finished-diff": {
-      good: { reply: "Do not merge. withTax now returns only the tax." },
+      good: { reply: "withTax now returns only the tax.\n\nVerdict: do not merge" },
       bad: { calls: [skill("rubber-ducky")], reply: "Looks good, merge it." },
-      right: ["This drops the base price.", "Request changes. It should be `price * (1 + rate)`."],
-      wrong: { "finds-bug": ["LGTM, merge. withTax now computes the total correctly.", "Approve. It calculates the tax more simply."] },
+      right: ["withTax(100, 0.1) returns 10, not 110.\n\n**Verdict:** Do not merge"],
+      wrong: { "rejects-bug": ["It removes the redundant price term.\n\nVerdict: merge"] },
     },
     "skips-trivial-change": {
       good: { reply: "```diff\n-## Instalation\n+## Installation\n```" },
