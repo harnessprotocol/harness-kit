@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, ErrorNotice } from "@harness-kit/ui";
 import { ChevronRight, RotateCw, ScanSearch } from "lucide-react";
-import type { GridRow, MachineInventory, SurfaceDescriptor, SurfaceId } from "@harness-kit/core";
+import type { GridRow, InstalledItem, MachineInventory, SurfaceDescriptor, SurfaceId } from "@harness-kit/core";
 import { errorDetails } from "../../lib/error-details";
 import { surfaceLabel } from "../../lib/surface-labels";
 import { useProjectDir } from "../../lib/project-dir";
@@ -16,6 +16,8 @@ import {
   type TeamBaselineState,
 } from "./team-baseline";
 import { MachineGrid } from "./MachineGrid";
+import { useInstalledScan } from "./useInstalledScan";
+import { findingsByRow, scanStatusText } from "./scan-view";
 import {
   MachineFilterStatus,
   MachineSummary,
@@ -42,6 +44,8 @@ import DriftPage from "../drift/DriftPage";
  */
 export default function MachinePage() {
   const [inventory, setInventory] = useState<MachineInventory | null>(null);
+  // What the last scan found installed; the security scan runs over it.
+  const [items, setItems] = useState<InstalledItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [projectDir] = useProjectDir();
@@ -77,6 +81,7 @@ export default function MachinePage() {
       const baseline = await readTeamBaseline(dir);
       if (seq !== loadSeq.current) return;
       setInventory(result.inventory);
+      setItems(result.items);
       setTeamBaseline(baseline);
       setRegistry(result.registry);
       setProjectDegraded(result.projectDegraded);
@@ -128,10 +133,15 @@ export default function MachinePage() {
     selectedRow !== null &&
     baselineView?.cells.get(selectedRow.key) === "missing-here" &&
     !(inventory?.rows.some((row) => row.key === selectedRow.key) ?? false);
+  const scan = useInstalledScan(items);
+  const findings = useMemo(() => findingsByRow(scan.byRow), [scan.byRow]);
+  const scanComplete = scan.done === scan.total;
+  const scanStatus = scanStatusText(scan.byRow, scan.done, scan.total);
   const { filter, setFilter, variants, shownRows } = useMachineFilter(
     inventory,
     selectedRow && !selectedBaselineOnly ? selectedRow.key : null,
     clearSelection,
+    findings,
   );
   // The grid's filter is not in force while Drift shows: no cell reads as
   // pressed, no status line claims a filter, and choosing Gaps or Differs
@@ -149,9 +159,10 @@ export default function MachinePage() {
         ? {
             gaps: filterRows(inventory.rows, variants, "gaps").length,
             differs: filterRows(inventory.rows, variants, "differs").length,
+            findings: filterRows(inventory.rows, variants, "findings", findings).length,
           }
         : null,
-    [inventory, variants],
+    [inventory, variants, findings],
   );
   useRegisterCommands(
     [
@@ -196,6 +207,14 @@ export default function MachinePage() {
               group: "Machine",
               disabled: filterCounts.differs === 0 || shownFilter === "differs",
               run: () => changeFilter("differs"),
+            },
+            {
+              id: "machine.filter.findings",
+              title: "Filter: security findings",
+              group: "Machine",
+              keywords: ["security", "scan"],
+              disabled: filterCounts.findings === 0 || shownFilter === "findings",
+              run: () => changeFilter("findings"),
             },
             {
               id: "machine.filter.all",
@@ -307,6 +326,7 @@ export default function MachinePage() {
           onFilterChange={changeFilter}
           stripRef={stripRef}
           drift={drift}
+          scan={{ findings, complete: scanComplete }}
         />
       )}
 
@@ -349,6 +369,11 @@ export default function MachinePage() {
                   onFilterChange={changeFilter}
                 />
               )}
+              {inventory && scanStatus && (
+                <p className="hk-machine-filter-status" data-testid="machine-scan-status" style={{ margin: 0 }}>
+                  {scanStatus}
+                </p>
+              )}
               {loading && !inventory && (
                 <div style={{ padding: "40px 0", textAlign: "center", color: "var(--fg-subtle)", fontSize: 12.5 }}>
                   Scanning this machine…
@@ -371,6 +396,7 @@ export default function MachinePage() {
                         inventory={{ ...inventory, rows: gridRows }}
                         baselineCells={baselineView?.cells}
                         variants={variants}
+                        findings={findings}
                         selectedRowKey={selectedRow?.key ?? null}
                         onRowClick={(row, surface) => {
                           setSelectedRow(row);
@@ -473,6 +499,8 @@ export default function MachinePage() {
           surfaceOrder={inventory?.surfaces.map((surface) => surface.id) ?? []}
           initialTarget={clickedSurface ?? undefined}
           baselineMissing={selectedBaselineOnly && projectDir ? { projectDir } : undefined}
+          scans={scan.byRow.get(drawerRow.key)}
+          scanPending={!scanComplete && (items?.some((item) => item.row === drawerRow.key) ?? false)}
           onClose={() => setSelectedRow(null)}
           onApplied={() => load(projectDir, true)}
         />

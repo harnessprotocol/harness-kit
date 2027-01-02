@@ -109,6 +109,8 @@ fn main() {
                 // Harness detection (used by Fleet)
                 "detect_harnesses",
                 "detect_installed_tools",
+                // Files of one installed skill or plugin, for the Machine scan
+                "read_installed_item",
                 // Runtime FS scope grants (used by Fleet/Drift's project scope)
                 "grant_project_scope",
                 "choose_project_dir",

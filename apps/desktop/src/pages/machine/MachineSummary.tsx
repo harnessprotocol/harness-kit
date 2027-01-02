@@ -11,6 +11,7 @@ import {
   withView,
   type DriftCellState,
   type MachineFilter,
+  type ScanCellState,
 } from "./machine-view-model";
 
 const NO_VARIANTS: Map<string, Record<SurfaceId, CellVariant>> = new Map();
@@ -29,6 +30,8 @@ export function useMachineFilter(
   inventory: MachineInventory | null,
   selectedRowKey: string | null,
   clearSelection: () => void,
+  /** Rows with security findings, for the "findings" filter. */
+  findings?: ReadonlyMap<string, unknown>,
 ) {
   const [searchParams, setSearchParams] = useSearchParams();
   const filter = filterOf(searchParams);
@@ -42,8 +45,8 @@ export function useMachineFilter(
     [inventory],
   );
   const shownRows = useMemo(
-    () => (inventory ? filterRows(inventory.rows, variants, filter) : NO_ROWS),
-    [inventory, variants, filter],
+    () => (inventory ? filterRows(inventory.rows, variants, filter, findings) : NO_ROWS),
+    [inventory, variants, filter, findings],
   );
   useEffect(() => {
     if (selectedRowKey !== null && !shownRows.some((row) => row.key === selectedRowKey)) {
@@ -56,6 +59,7 @@ export function useMachineFilter(
 const FILTER_WORDING: Record<Exclude<MachineFilter, "all">, string> = {
   gaps: "with a closable gap",
   differs: "whose content differs",
+  findings: "with security findings",
 };
 
 /**
@@ -113,6 +117,8 @@ export interface MachineSummaryProps {
   stripRef: RefObject<HTMLDivElement | null>;
   /** The "Drift vs harness.yaml" cell (AC-18); omitted, the strip has none. */
   drift?: DriftCellState;
+  /** The Findings cell; omitted, the strip has none. */
+  scan?: ScanCellState;
 }
 
 /**
@@ -129,6 +135,7 @@ export function MachineSummary({
   onFilterChange,
   stripRef,
   drift,
+  scan,
 }: MachineSummaryProps) {
   return (
     <div
@@ -138,7 +145,7 @@ export function MachineSummary({
       aria-label="Summary"
       tabIndex={-1}
     >
-      <SummaryStrip cells={machineSummaryCells(inventory, variants, filter, onFilterChange, drift)} />
+      <SummaryStrip cells={machineSummaryCells(inventory, variants, filter, onFilterChange, drift, scan)} />
     </div>
   );
 }
@@ -153,7 +160,7 @@ export interface MachineFilterStatusProps {
   onFilterChange: (filter: MachineFilter) => void;
 }
 
-/** One line over the grid while a Gaps or Differs filter is on; nothing otherwise. */
+/** One line over the grid while a filter is on; nothing otherwise. */
 export function MachineFilterStatus({ filter, shownCount, totalCount, onFilterChange }: MachineFilterStatusProps) {
   if (filter === "all") return null;
   return (

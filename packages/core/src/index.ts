@@ -158,6 +158,21 @@ export {
   ALL_RULES,
 } from "./security/rules.js";
 export { formatSecurityReport } from "./security/report.js";
+export { findingName } from "./security/finding-name.js";
+export type {
+  InstalledItem,
+  InstalledItemSource,
+  InstalledFile,
+  InstalledFolder,
+  ScannedKind,
+} from "./security/installed.js";
+export {
+  InstalledFolderFs,
+  installedContentRoots,
+  installedItems,
+  scanInstalledFolder,
+  scanInstalledServer,
+} from "./security/installed.js";
 
 // ── Adapters (WP-2.1 + WP-2.2) ─────────────────────────────────
 //
@@ -342,7 +357,7 @@ export type {
   FieldDelta,
   MachineInventory,
 } from "./observe/machine-inventory.js";
-export { computeMachineInventory, buildMachineInventory } from "./observe/machine-inventory.js";
+export { computeMachineInventory, buildMachineInventory, observeMachine } from "./observe/machine-inventory.js";
 export type {
   ObservationSnapshotMeta,
   StoredResource,

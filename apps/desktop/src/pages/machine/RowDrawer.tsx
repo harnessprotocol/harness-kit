@@ -19,6 +19,8 @@ import {
 import type { CellActionView } from "./cell-actions";
 import { rowBaselineSource } from "./cell-state";
 import { baselineCompileCommand } from "./team-baseline";
+import { ScanSection } from "./ScanFindings";
+import type { ItemScan } from "./installed-scan";
 import { deprecatedAfterFor, docLabels, formatVerifiedDate, writesToTrustGatedStore } from "./surface-facts";
 
 /**
@@ -58,7 +60,13 @@ export interface RowDrawerProps {
    * offers the CLI that compiles the baseline instead of Apply.
    */
   baselineMissing?: { projectDir: string };
+  /** This row's security scan results, one per installed copy. */
+  scans?: readonly ItemScan[];
+  /** True while copies of this row may still be scanned. */
+  scanPending?: boolean;
 }
+
+const NO_SCANS: readonly ItemScan[] = [];
 
 export function RowDrawer({
   row,
@@ -69,6 +77,8 @@ export function RowDrawer({
   onApplied,
   initialTarget,
   baselineMissing,
+  scans = NO_SCANS,
+  scanPending = false,
 }: RowDrawerProps) {
   const presentSurfaces = Object.entries(row.cells).filter(
     ([, cell]) => cell.status === "present",
@@ -266,6 +276,8 @@ export function RowDrawer({
           ))}
         </div>
       </div>
+
+      <ScanSection scans={scans} pending={scanPending} />
 
       {/* Cross-surface differences */}
       {diffs.length > 0 && (
