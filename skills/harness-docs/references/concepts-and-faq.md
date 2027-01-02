@@ -6,13 +6,13 @@
 
 ### What is harness-kit?
 
-harness-kit is a harness-agnostic framework for AI coding tools. Plugins, skills, MCP servers, hooks, and conventions live in one portable config. It works with Claude Code today and is designed to travel across tools (Copilot, Cursor, Windsurf, whatever comes next).
+harness-kit is a harness-agnostic framework for AI coding tools. Plugins, skills, MCP servers, hooks, and conventions live in one portable config. It works with Claude Code today and is designed to travel across tools (Copilot, Grok Build, Devin, whatever comes next).
 
 Plugins are the entry point: installable slash commands that bundle complete workflows and follow you across every project. Export your full setup as a `harness.yaml`, share it with a teammate, and they're up and running.
 
 ### What is a harness?
 
-Every AI coding tool has its own setup folder — Claude Code's `~/.claude`, Cursor's `.cursor`, Copilot's config. A **harness** is that setup: the configuration that tells your AI how to work in a given session. **Harness Kit** is the app that operates all of them, collapsing the per-tool harnesses into one `harness.yaml`.
+Every AI coding tool has its own setup folder — Claude Code's `~/.claude`, Grok Build's `.cursor`, Copilot's config. A **harness** is that setup: the configuration that tells your AI how to work in a given session. **Harness Kit** is the app that operates all of them, collapsing the per-tool harnesses into one `harness.yaml`.
 
 ### Skill vs. Plugin
 
