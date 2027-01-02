@@ -4,7 +4,7 @@ import { useState } from 'react';
 // Shapes match what `harness-kit compile` writes. Only tools whose MCP file compile writes belong here.
 const OUTPUTS = [
   {
-    tool: 'Claude Code, Copilot',
+    tool: 'Claude Code',
     file: '.mcp.json',
     body: `"mcpServers": {
   "github": {

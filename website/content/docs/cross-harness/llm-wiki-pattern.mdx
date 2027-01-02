@@ -90,7 +90,7 @@ On `harness-kit compile`, this gets rendered to the active harness's format:
 ├── prompts/wiki-ingest.prompt.md
 ├── prompts/wiki-query.prompt.md
 └── prompts/wiki-lint.prompt.md
-.mcp.json
+.mcp.json                                 # .vscode/mcp.json in CLI 0.21.1 and earlier
 ```
 
 User runs the workflow the same way regardless of harness. The instruction format renders. The skill bodies render. The MCP entry renders. Nothing about the *user's experience* of the pattern depends on which harness is loaded.
