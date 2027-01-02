@@ -63,6 +63,13 @@ jobs:
         working-directory: website
         run: pnpm install --frozen-lockfile
 
+      # The index items that get a static page. A preview builds a sample instead, so that a push
+      # to main does not read long listings from the index.
+      - name: Fetch popular marketplace items
+        if: github.event_name != 'push'
+        working-directory: website
+        run: node scripts/fetch-popular.mjs --full
+
       - name: Build
         working-directory: website
         run: pnpm run build

@@ -37,6 +37,10 @@ export default async function MarketplacePage() {
             Request removal
           </a>
           <span className="mx-2 opacity-40">·</span>
+          <Link href="/marketplace/popular" className="text-fd-foreground no-underline hover:underline">
+            Popular plugins and skills
+          </Link>
+          <span className="mx-2 opacity-40">·</span>
           <Link href="/marketplace/security" className="text-fd-foreground no-underline hover:underline">
             Security notices
           </Link>

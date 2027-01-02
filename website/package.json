@@ -4,10 +4,10 @@
   "private": true,
   "packageManager": "pnpm@10.29.1",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/fetch-popular.mjs && next dev",
+    "build": "node scripts/fetch-popular.mjs && next build",
     "start": "next start",
-    "test": "node --test scripts/index-api.test.mjs scripts/compare.test.mjs scripts/kit.test.mjs scripts/contents.test.mjs"
+    "test": "node --test scripts/index-api.test.mjs scripts/compare.test.mjs scripts/kit.test.mjs scripts/contents.test.mjs scripts/popular.test.mjs"
   },
   "dependencies": {
     "@noble/hashes": "^1.8.2",
