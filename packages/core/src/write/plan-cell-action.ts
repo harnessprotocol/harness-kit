@@ -163,7 +163,7 @@ function lossFor(
 }
 
 /** Resolve a store's absolute path for this platform and scope. */
-function storePath(fs: FsProvider, store: ConfigStore, opts: ObserveOptions): string | null {
+export function storePath(fs: FsProvider, store: ConfigStore, opts: ObserveOptions): string | null {
   if (!storeAppliesOn(store, opts.platform)) return null;
   const relative = store.pathByPlatform?.[opts.platform] ?? store.path;
   if (store.scope === "user") return fs.joinPath(opts.homeRoot, relative);

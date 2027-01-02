@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-source-skill"
+description = "Enables the read_source_skill command without any pre-configured scope."
+commands.allow = ["read_source_skill"]
+
+[[permission]]
+identifier = "deny-read-source-skill"
+description = "Denies the read_source_skill command without any pre-configured scope."
+commands.deny = ["read_source_skill"]

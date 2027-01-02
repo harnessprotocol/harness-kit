@@ -155,6 +155,12 @@ pub fn run() {
             commands::installed_tools::detect_installed_tools,
             // Files of one installed skill or plugin, for the Machine scan
             commands::installed_item::read_installed_item,
+            // Git repositories added as skill sources
+            commands::skill_sources::fetch_skill_source,
+            commands::skill_sources::list_skill_source,
+            commands::skill_sources::read_source_skill,
+            commands::skill_sources::forget_skill_source,
+            commands::skill_sources::cancel_skill_source,
             // Runtime FS scope grants (used by the project scope of Machine, Drift and Compile)
             commands::fs_scope::grant_project_scope,
             commands::fs_scope::choose_project_dir,

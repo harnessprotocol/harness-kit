@@ -25,6 +25,7 @@ const ROUTES = [
   "/harness/permissions",
   "/comparator",
   "/marketplace",
+  "/sources",
   "/marketplace/research",
   "/observatory",
   "/observatory/sessions",

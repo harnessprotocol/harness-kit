@@ -8,9 +8,8 @@ import { resolveExtends } from "../compile/extends.js";
 import { directSkillActions, projectSkillDir } from "../compile/skills.js";
 import { NodeFsProvider } from "../fs-node.js";
 import { parseHarness } from "../parser/parse-harness.js";
-import { evaluatePolicy } from "../portability/layers.js";
 import { LEGACY_PERSONAL_PROFILE_PATH, PERSONAL_PROFILE_PATH } from "../portability/profile-path.js";
-import type { HarnessResource } from "../portability/types.js";
+import { skillSourceRefusal } from "../portability/source-policy.js";
 import { applyFileTransaction } from "../portability/transaction.js";
 import type { TransactionFileChange, TransactionResult, TransactionRootId } from "../portability/types.js";
 import { validateHarness } from "../schema/validate.js";
@@ -160,25 +159,15 @@ async function loadProfile(context: KitContext): Promise<Profile> {
   return { text: target.text, policies: policies.filter((policy): policy is HarnessPolicy => policy !== undefined) };
 }
 
-/** Why policy refuses this skill, or null. A deny rule may name the repo, the folder or the pin. */
+/** Why policy refuses this skill, or null. */
 function policyRefusal(skill: KitSkill, policies: HarnessPolicy[]): string | null {
   // The commit follows the last "@"; a folder name may hold one too.
-  const path = skill.source.slice(0, skill.source.lastIndexOf("@"));
-  const forms = [...new Set([skill.source, path, path.split("/").slice(0, 2).join("/")])];
-  for (const policy of policies) {
-    const results = forms.map((source) =>
-      evaluatePolicy(
-        { identity: { kind: "skill", source }, revision: { digest: skill.digest } } as HarnessResource,
-        policy,
-      ),
-    );
-    const denied = results.flat().find((violation) => violation.rule === "denied-sources");
-    if (denied) return denied.detail;
-    if (results.every((violations) => violations.some((violation) => violation.rule === "allowed-sources"))) {
-      return `source '${path}' is outside the organization allowlist`;
-    }
-  }
-  return null;
+  const at = skill.source.lastIndexOf("@");
+  const source = skill.source.slice(0, at);
+  return skillSourceRefusal(
+    { repository: source.split("/").slice(0, 2).join("/"), source, commit: skill.source.slice(at + 1), digest: skill.digest },
+    policies,
+  );
 }
 
 /** Skills the policy of the target profile refuses, by entry name. */

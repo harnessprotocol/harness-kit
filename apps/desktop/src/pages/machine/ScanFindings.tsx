@@ -48,6 +48,26 @@ function FindingList({ findings }: { findings: SecurityFinding[] }) {
   );
 }
 
+/** Findings by severity; notes, and what follows the first eight, behind "more". */
+export function Findings({ findings }: { findings: readonly SecurityFinding[] }) {
+  const sorted = bySeverity(findings);
+  const main = sorted.filter((f) => f.severity !== "info");
+  const rest = [...main.slice(SHOWN), ...sorted.filter((f) => f.severity === "info")];
+  return (
+    <>
+      {main.length > 0 && <FindingList findings={main.slice(0, SHOWN)} />}
+      {rest.length > 0 && (
+        <details>
+          <summary className="hk-scan-more">
+            {main.length > SHOWN ? `${rest.length} more` : `${rest.length} ${rest.length === 1 ? "note" : "notes"}`}
+          </summary>
+          <FindingList findings={rest} />
+        </details>
+      )}
+    </>
+  );
+}
+
 /** The drawer's "Security scan" section: every installed copy, its findings and what was read. */
 export function ScanSection({ scans, pending }: { scans: readonly ItemScan[]; pending: boolean }) {
   const groups = scanGroups(scans);
@@ -57,35 +77,22 @@ export function ScanSection({ scans, pending }: { scans: readonly ItemScan[]; pe
       <h3 className="hk-drawer-heading">Security scan</h3>
       {groups.length === 0 && <p className="hk-scan-note">Waiting to be scanned…</p>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {groups.map((group, index) => {
-          const findings = "report" in group.outcome ? bySeverity(group.outcome.report.findings) : [];
-          const main = findings.filter((f) => f.severity !== "info");
-          const rest = [...main.slice(SHOWN), ...findings.filter((f) => f.severity === "info")];
-          return (
-            <div key={`${group.path}-${index}`} className="hk-scan-group">
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-base)" }}>
-                {group.surfaces.map((id) => surfaceLabel(id)).join(", ")}
-              </div>
-              <div className="hk-finding-code">{group.path}</div>
-              <p className="hk-scan-note">
-                {"report" in group.outcome
-                  ? group.isServer
-                    ? "Its config entry was scanned. The server's own code was not read."
-                    : scanLabel(group.outcome.report)
-                  : `Not scanned. ${group.outcome.notScanned}`}
-              </p>
-              {main.length > 0 && <FindingList findings={main.slice(0, SHOWN)} />}
-              {rest.length > 0 && (
-                <details>
-                  <summary className="hk-scan-more">
-                    {main.length > SHOWN ? `${rest.length} more` : `${rest.length} ${rest.length === 1 ? "note" : "notes"}`}
-                  </summary>
-                  <FindingList findings={rest} />
-                </details>
-              )}
+        {groups.map((group, index) => (
+          <div key={`${group.path}-${index}`} className="hk-scan-group">
+            <div style={{ fontSize: 12, fontWeight: 600, color: "var(--fg-base)" }}>
+              {group.surfaces.map((id) => surfaceLabel(id)).join(", ")}
             </div>
-          );
-        })}
+            <div className="hk-finding-code">{group.path}</div>
+            <p className="hk-scan-note">
+              {"report" in group.outcome
+                ? group.isServer
+                  ? "Its config entry was scanned. The server's own code was not read."
+                  : scanLabel(group.outcome.report)
+                : `Not scanned. ${group.outcome.notScanned}`}
+            </p>
+            {"report" in group.outcome && <Findings findings={group.outcome.report.findings} />}
+          </div>
+        ))}
       </div>
     </section>
   );

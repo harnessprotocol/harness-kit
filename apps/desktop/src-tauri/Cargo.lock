@@ -1454,6 +1454,7 @@ dependencies = [
  "chrono",
  "dirs",
  "ed25519-dalek",
+ "libc",
  "reqwest",
  "rusqlite",
  "security-framework",

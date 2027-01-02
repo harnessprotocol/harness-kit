@@ -2235,6 +2235,12 @@
           "markdownDescription": "Enables the apply_surface_transaction command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-skill-source",
+          "markdownDescription": "Enables the cancel_skill_source command without any pre-configured scope."
+        },
+        {
           "description": "Enables the check_for_updates command without any pre-configured scope.",
           "type": "string",
           "const": "allow-check-for-updates",
@@ -2317,6 +2323,18 @@
           "type": "string",
           "const": "allow-export-plugin-to-folder",
           "markdownDescription": "Enables the export_plugin_to_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fetch_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fetch-skill-source",
+          "markdownDescription": "Enables the fetch_skill_source command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the forget_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-forget-skill-source",
+          "markdownDescription": "Enables the forget_skill_source command without any pre-configured scope."
         },
         {
           "description": "Enables the get_acknowledged_drift_items command without any pre-configured scope.",
@@ -2463,6 +2481,12 @@
           "markdownDescription": "Enables the list_sessions_summary command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-skill-source",
+          "markdownDescription": "Enables the list_skill_source command without any pre-configured scope."
+        },
+        {
           "description": "Enables the migrate_drift_acknowledgements command without any pre-configured scope.",
           "type": "string",
           "const": "allow-migrate-drift-acknowledgements",
@@ -2557,6 +2581,12 @@
           "type": "string",
           "const": "allow-read-session-transcript",
           "markdownDescription": "Enables the read_session_transcript command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_source_skill command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-source-skill",
+          "markdownDescription": "Enables the read_source_skill command without any pre-configured scope."
         },
         {
           "description": "Enables the read_stats_cache command without any pre-configured scope.",
@@ -2757,6 +2787,12 @@
           "markdownDescription": "Denies the apply_surface_transaction command without any pre-configured scope."
         },
         {
+          "description": "Denies the cancel_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-skill-source",
+          "markdownDescription": "Denies the cancel_skill_source command without any pre-configured scope."
+        },
+        {
           "description": "Denies the check_for_updates command without any pre-configured scope.",
           "type": "string",
           "const": "deny-check-for-updates",
@@ -2839,6 +2875,18 @@
           "type": "string",
           "const": "deny-export-plugin-to-folder",
           "markdownDescription": "Denies the export_plugin_to_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fetch_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fetch-skill-source",
+          "markdownDescription": "Denies the fetch_skill_source command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the forget_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-forget-skill-source",
+          "markdownDescription": "Denies the forget_skill_source command without any pre-configured scope."
         },
         {
           "description": "Denies the get_acknowledged_drift_items command without any pre-configured scope.",
@@ -2985,6 +3033,12 @@
           "markdownDescription": "Denies the list_sessions_summary command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-skill-source",
+          "markdownDescription": "Denies the list_skill_source command without any pre-configured scope."
+        },
+        {
           "description": "Denies the migrate_drift_acknowledgements command without any pre-configured scope.",
           "type": "string",
           "const": "deny-migrate-drift-acknowledgements",
@@ -3079,6 +3133,12 @@
           "type": "string",
           "const": "deny-read-session-transcript",
           "markdownDescription": "Denies the read_session_transcript command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_source_skill command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-source-skill",
+          "markdownDescription": "Denies the read_source_skill command without any pre-configured scope."
         },
         {
           "description": "Denies the read_stats_cache command without any pre-configured scope.",

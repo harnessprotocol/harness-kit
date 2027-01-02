@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Skill sources in the desktop app.** Add any Git repository, at any branch or tag, read its skills with a security scan of each, and install several for several tools as one change with one Undo. The page marks skills that are new or changed since you last looked, and installed ones that have an update. You see what an update changes before you take it. A private repository is read with your Git sign-in only after you allow it.
 - **Security findings in the desktop app's Machine grid.** Every installed skill, plugin and MCP server is scanned on your machine. Findings are named in the grid, with the file, line and matched text in the drawer.
 - **Turn a skill or MCP server off for one tool** from the Machine grid, and back on, without deleting it. You see the change before it is written and can undo it in Settings › Activity.
 - **Skill updates in the desktop app.** Check installed skills for newer marketplace versions, compare any version with your copy file by file, and pin the version you want to keep.
@@ -26,6 +27,7 @@
 
 ### Fixed
 
+- **Skill descriptions written over several lines** are read whole. A description that starts with `>` or `|` showed as that one character.
 - **`harness-kit apply` no longer copies a secret from a tool's file into `harness.yaml`.** When `.mcp.json` held a password or token as plain text, apply could write it to `harness.yaml`, Kit's local state and other tools' files. It now writes a variable name, as `capture` does, and keeps the name `harness.yaml` already uses. If you ran apply with such a file, check `harness.yaml` and the other tools' files for the value. Replace the secret if you committed one.
 - **A blocked `harness-kit apply` says what to do.** It names what differs and gives the `--resolve` option for each choice. Applying right after `capture` is no longer blocked by a secret in the tool's file.
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.

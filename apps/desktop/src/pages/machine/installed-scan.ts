@@ -8,13 +8,13 @@ import { errorDetails } from "../../lib/error-details";
 export type ItemScan = { item: InstalledItem } & ({ report: SecurityReport } | { notScanned: string });
 
 /** Largest file whose text is scanned. Same as `file_bytes` in installed_item.rs. */
-const MAX_TEXT_BYTES = 1024 * 1024;
+export const MAX_TEXT_BYTES = 1024 * 1024;
 /** Folders read and scanned at once. */
 const CONCURRENCY = 3;
 /** How long the rules may hold the webview's only thread before the UI gets a turn. */
 const SLICE_MS = 12;
 
-function yielder(): () => Promise<void> {
+export function yielder(): () => Promise<void> {
   let last = performance.now();
   return async () => {
     if (performance.now() - last < SLICE_MS) return;

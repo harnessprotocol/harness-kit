@@ -42,7 +42,13 @@ export const NAV: NavEntry[] = [
       { label: "Usage", path: "/observatory" },
     ],
   },
-  { id: "marketplace", label: "Marketplace", path: "/marketplace", icon: Store, shortcut: 4 },
+  {
+    id: "marketplace", label: "Marketplace", path: "/marketplace", icon: Store, shortcut: 4,
+    children: [
+      { label: "Plugins", path: "/marketplace" },
+      { label: "Skill sources", path: "/sources" },
+    ],
+  },
 ];
 
 export const SETTINGS: NavEntry = { id: "settings", label: "Settings", path: "/preferences", icon: Settings };

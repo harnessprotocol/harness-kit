@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fetch-skill-source"
+description = "Enables the fetch_skill_source command without any pre-configured scope."
+commands.allow = ["fetch_skill_source"]
+
+[[permission]]
+identifier = "deny-fetch-skill-source"
+description = "Denies the fetch_skill_source command without any pre-configured scope."
+commands.deny = ["fetch_skill_source"]

@@ -80,6 +80,12 @@ fn main() {
                 "detect_installed_tools",
                 // Files of one installed skill or plugin, for the Machine scan
                 "read_installed_item",
+                // Git repositories added as skill sources
+                "fetch_skill_source",
+                "list_skill_source",
+                "read_source_skill",
+                "forget_skill_source",
+                "cancel_skill_source",
                 // Runtime FS scope grants (used by Fleet/Drift's project scope)
                 "grant_project_scope",
                 "choose_project_dir",

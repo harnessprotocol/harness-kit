@@ -2,6 +2,7 @@ import { SURFACES } from "./registry.js";
 import { storeAppliesOn } from "./types.js";
 import type { ConfigStore, PlatformPathOverrides, SurfaceDescriptor } from "./types.js";
 import { OFF_SERVERS_FILE, SETTINGS_KEYS } from "./off-switch.js";
+import { SKILL_SOURCES_FILE } from "../sources/skill-sources.js";
 import { SKILL_PINS_FILE } from "../updates/pins.js";
 import { SKILLS_CLI_LOCK } from "../updates/tracked.js";
 import { isWritableHomePath } from "./write-scope.js";
@@ -60,7 +61,7 @@ export function homeReadScope(
   platform: Platform,
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): HomeReadScope {
-  const files = new Set<string>([OFF_SERVERS_FILE, SKILL_PINS_FILE, SKILLS_CLI_LOCK, ...Object.keys(SETTINGS_KEYS)]);
+  const files = new Set<string>([OFF_SERVERS_FILE, SKILL_PINS_FILE, SKILL_SOURCES_FILE, SKILLS_CLI_LOCK, ...Object.keys(SETTINGS_KEYS)]);
   const directories = new Set<string>();
   const addFile = (path: string) => {
     const p = normalize(path);
