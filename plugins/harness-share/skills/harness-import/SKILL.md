@@ -96,10 +96,10 @@ Run these in Claude Code:
 /plugin marketplace add obra/superpowers-marketplace
 
 /plugin install explain@harness-kit
-/plugin install superpowers@obra
+/plugin install superpowers@superpowers-marketplace
 ```
 
-The marketplace short name to use in `/plugin install` commands is the **repo name** (last segment of `owner/repo`). Example: `harnessprotocol/harness-kit` → short name `harness-kit`.
+The marketplace short name to use in `/plugin install` commands is the `name` field in that repo's `.claude-plugin/marketplace.json`. It often matches the repo name, but not always, so read the file when you can. Example: `harnessprotocol/harness-kit` → `harness-kit`. If you cannot read it, use the repo name (last segment of `owner/repo`) and tell the user that `/plugin marketplace list` shows the actual name.
 
 For **legacy format** (`marketplace: key` + `marketplaces:` section), resolve as before:
 - `marketplace: harness-kit` + `marketplaces.harness-kit: harnessprotocol/harness-kit` → `/plugin marketplace add harnessprotocol/harness-kit`
@@ -347,7 +347,7 @@ Omit any row where nothing was written for that category (e.g., omit `MCP:` if t
 | Mistake | Fix |
 |---------|-----|
 | Including marketplaces for plugins the user didn't select | Only add `marketplace add` lines for marketplaces that have at least one selected plugin |
-| Forgetting to explain the `@name` convention | The `@name` in `/plugin install` must match the marketplace short name (repo name), not the owner |
+| Forgetting to explain the `@name` convention | The `@name` in `/plugin install` must match the `name` in the marketplace's `marketplace.json`, not the owner |
 | Skipping the marketplace add commands | They must come before the plugin installs, or the installs will fail |
 | Ignoring `mcp-servers`, `env`, `instructions` sections | Always check for these sections and handle them in the appropriate steps |
 | Prompting the user for sensitive env var values | Never ask for secret values — just tell the user which vars to set and where |

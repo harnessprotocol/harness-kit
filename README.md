@@ -236,11 +236,11 @@ It returns a summary, the key parts, how they connect, gotchas, and where to sta
 |--------|-------------|--------|
 | [`explain`](plugins/explain/skills/explain/README.md) | Layered explanations of files, functions, directories or concepts | `/explain src/auth/` |
 | [`research`](plugins/research/skills/research/README.md) | Turn any source into a structured knowledge base that grows | `/research https://...` |
-| [`review`](plugins/review/skills/review/README.md) | Code review with severity labels and cross-file analysis | `/review` |
+| [`review`](plugins/review/skills/review/README.md) | Code review with severity labels and cross-file analysis | `/review:review` |
 | [`lineage`](plugins/lineage/skills/lineage/README.md) | Column-level data lineage through SQL, Kafka, Spark and JDBC | `/lineage orders.amount` |
 | [`rubber-ducky`](plugins/rubber-ducky/skills/rubber-ducky/README.md) | A second opinion from another model on your plans and code | `/rubber-ducky` |
 
-[Browse all 17 plugins](.claude-plugin/marketplace.json) or run `/plugin marketplace browse harness-kit`.
+[Browse all 17 plugins](.claude-plugin/marketplace.json) or run `/plugin` in Claude Code and open the Discover tab.
 
 | Command | What it does |
 |---------|-------------|
@@ -260,7 +260,7 @@ It returns a summary, the key parts, how they connect, gotchas, and where to sta
 
 ```
 /plugin marketplace add obra/superpowers-marketplace
-/plugin install superpowers@obra
+/plugin install superpowers@superpowers-marketplace
 ```
 </details>
 
@@ -315,9 +315,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: harnessprotocol/harness-kit@v0.16.1
+      - uses: harnessprotocol/harness-kit@v0.21.1
         with:
           target: claude-code,grok-build,agents-md
+          cli-version: "0.21.1"
 ```
 
 The step exits 1 on drift and writes a table of the drifted files to the job summary. Run `harness compile` locally and commit the result to fix it.
@@ -328,7 +329,7 @@ The step exits 1 on drift and writes a table of the drifted files to the job sum
 | `harness-file` | `harness.yaml` | Path to the profile (`check`). |
 | `target` | all | Comma-separated targets (`check`). |
 | `baseline` | none | Team baseline `harness.yaml` in the checkout (`status`). |
-| `cli-version` | the release version | npm version or dist-tag of the `harness-kit` npm package, for example `latest`. |
+| `cli-version` | the release version | npm version or dist-tag of the `@harnessprotocol/cli` npm package, for example `latest`. |
 
 ## 🔒 Security and privacy
 

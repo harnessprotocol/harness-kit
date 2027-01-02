@@ -20,19 +20,19 @@ metadata:
 plugins:
   - name: research
     source: harnessprotocol/harness-kit
-    version: 0.5.0
+    version: 0.5.3
     description: Process any source into a compounding knowledge base
   - name: orient
     source: harnessprotocol/harness-kit
-    version: 0.2.0
+    version: 0.3.0
     description: Topic-focused session orientation
   - name: capture
     source: harnessprotocol/harness-kit
-    version: 0.4.0
+    version: 0.4.1
     description: Capture session insights for later reflection
   - name: explain
     source: harnessprotocol/harness-kit
-    version: 0.2.0
+    version: 0.2.1
     description: Layered code explanations
   - name: docgen
     source: harnessprotocol/harness-kit
@@ -42,7 +42,7 @@ plugins:
   # this role accrues (replaces the old out-of-spec `knowledge: memory-md`).
   - name: membrain
     source: harnessprotocol/harness-kit
-    version: 0.1.0
+    version: 0.1.2
     description: Graph-based agent memory
 
 # Web fetching for source-gathering during research.

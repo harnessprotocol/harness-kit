@@ -23,19 +23,19 @@ plugins:
     description: Structured code review for a branch, PR, or path
   - name: open-pr
     source: harnessprotocol/harness-kit
-    version: 0.1.0
+    version: 0.1.2
     description: Pre-flight checks and PR creation
   - name: merge-pr
     source: harnessprotocol/harness-kit
-    version: 0.1.0
+    version: 0.1.2
     description: Verify CI + review, sync base, squash-merge, clean up
   - name: pr-sweep
     source: harnessprotocol/harness-kit
-    version: 0.2.0
+    version: 0.2.2
     description: Cross-repo PR triage, review, and merge
   - name: explain
     source: harnessprotocol/harness-kit
-    version: 0.2.0
+    version: 0.2.1
     description: Layered code explanations
   - name: docgen
     source: harnessprotocol/harness-kit
@@ -43,13 +43,13 @@ plugins:
     description: Generate or update README / API / architecture docs
   - name: harness-share
     source: harnessprotocol/harness-kit
-    version: 0.3.0
+    version: 0.5.2
     description: Compile, export, import, and sync harness configs
   # Memory backend for the architecture/testing knowledge this role accrues
   # (replaces the old out-of-spec `knowledge: memory-md` block).
   - name: membrain
     source: harnessprotocol/harness-kit
-    version: 0.1.0
+    version: 0.1.2
     description: Graph-based agent memory
 
 instructions:
