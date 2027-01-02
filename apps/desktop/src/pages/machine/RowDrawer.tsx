@@ -247,6 +247,7 @@ export function RowDrawer({
                     style={{ color: "var(--accent-text)", fontSize: 9.5 }}
                   >
                     {entry.scope}
+                    {entry.linked ? ", link" : ""}
                     {entry.off ? ", off" : ""}
                   </span>
                   <span

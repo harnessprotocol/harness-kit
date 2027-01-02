@@ -72,6 +72,8 @@ export interface StoreEntry {
   nativeScope?: string;
   /** Where the surface installed this resource, when it records one. */
   installPath?: string;
+  /** The entry is a symbolic link to a folder elsewhere. */
+  linked?: true;
 }
 
 /** Something the executor looked at but could not observe, with why. */
@@ -479,9 +481,12 @@ async function readSkillsDirStore(
 ): Promise<StoreReadResult> {
   if (!(await fs.exists(absolutePath))) return empty();
 
+  // Unfiltered: a linked skill folder is installed too (`npx skills` links
+  // each tool's folder to ~/.agents/skills). Only its SKILL.md is read here,
+  // and every writer refuses a path that crosses a link.
   let dirEntries: string[];
   try {
-    dirEntries = await fs.readDir(absolutePath);
+    dirEntries = await (fs.readDirAll ? fs.readDirAll(absolutePath) : fs.readDir(absolutePath));
   } catch {
     return empty();
   }
@@ -490,9 +495,18 @@ async function readSkillsDirStore(
   const skipped: SkippedEntry[] = [];
   for (const dirEntry of [...dirEntries].sort()) {
     const skillDir = fs.joinPath(absolutePath, dirEntry);
-    if (!(await fs.isDirectory(skillDir))) continue;
+    const linked = (await fs.isSymlink?.(skillDir)) === true;
+    if (!linked && !(await fs.isDirectory(skillDir))) continue;
     const skillPath = fs.joinPath(skillDir, "SKILL.md");
-    if (!(await fs.exists(skillPath))) continue;
+    if (!(await fs.exists(skillPath))) {
+      if (linked) {
+        skipped.push({
+          file: skillDir,
+          reason: "is a link with no readable SKILL.md: it is broken, or leads outside the folders this app reads",
+        });
+      }
+      continue;
+    }
 
     const read = await readText(fs, skillPath);
     if (read.status === "missing") continue;
@@ -514,6 +528,7 @@ async function readSkillsDirStore(
       name,
       value,
       provenance: { file: skillPath, formatId: store.formatId },
+      ...(linked ? { linked: true as const } : {}),
     });
   }
   return { entries, skipped };

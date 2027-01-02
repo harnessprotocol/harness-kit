@@ -62,6 +62,8 @@ export interface GridCellEntry {
   digest: string;
   provenance: { file: string; formatId: StoreFormatId };
   needsConfirmation?: true;
+  /** A symbolic link to a folder elsewhere. */
+  linked?: true;
   /** Installed here and switched off for this surface. */
   off?: true;
 }
@@ -385,6 +387,7 @@ export function computeMachineInventory(
           digest: resource.digest,
           provenance: { ...resource.provenance },
           ...(resource.needsConfirmation ? { needsConfirmation: true as const } : {}),
+          ...(resource.linked ? { linked: true as const } : {}),
           ...(resource.off ? { off: true as const } : {}),
         })),
       };

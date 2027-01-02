@@ -36,6 +36,18 @@ still count when the app decides which copy is the baseline for a row.
 Instructions appear as one row per scope, User instructions and Project instructions,
 whatever each tool calls its file (`CLAUDE.md`, `AGENTS.md`).
 
+### Skills installed as links
+
+_Coming in the next desktop release. It is not in 0.21.1._
+
+Some installers, such as `npx skills`, keep one copy of a skill and link each tool's
+folder to it. The grid lists those skills too, and the drawer marks them `link`.
+
+The app never writes through a link. A tool with its own off setting can still turn a
+linked skill off for itself. Anything else that would change the shared folder is
+refused, with the reason. A link that is broken, or leads outside the folders the app
+may read, is listed in the diagnostics under the grid.
+
 ## Choosing a project
 
 The title bar holds one project selector. With no project, Machine scans only the

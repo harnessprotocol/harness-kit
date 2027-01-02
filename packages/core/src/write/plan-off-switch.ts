@@ -11,6 +11,7 @@ import { observeSurface } from "../observe/observe-surface.js";
 import type { ObservedResource, ObserveOptions, SurfaceObservation } from "../observe/observe-surface.js";
 import { readStore } from "../observe/read-store.js";
 import type { SkillStoreValue } from "../observe/read-store.js";
+import { linkOnPath } from "../portability/transaction.js";
 import { looksLikeSecret } from "../portability/secrets.js";
 import { isEntryDisabled } from "../surfaces/mcp-dialects.js";
 import type { McpDialect } from "../surfaces/mcp-dialects.js";
@@ -21,6 +22,7 @@ import { getSurfaceFrom } from "../surfaces/resolve.js";
 import { storeAppliesOn } from "../surfaces/types.js";
 import type { ConfigStore, SurfaceDescriptor, SurfaceId } from "../surfaces/types.js";
 import { isRecord } from "../utils/is-record.js";
+import { relativeTo } from "../utils/relative-to.js";
 import type { CellActionPlan } from "./plan-cell-action.js";
 import { isWritableStore } from "./write-store.js";
 import type { PlannedFileChange } from "./write-store.js";
@@ -329,7 +331,12 @@ export async function planOffSwitch(
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): Promise<OffSwitchPlan> {
   try {
-    return await plan(fs, request, { ...opts, projectRoot: null }, registry);
+    const planned = await plan(fs, request, { ...opts, projectRoot: null }, registry);
+    for (const change of planned.changes) {
+      const link = await linkOnPath(fs, opts.homeRoot, relativeTo(opts.homeRoot, change.path));
+      if (link !== null) throw new Refusal(`~/${link} is a link to somewhere else, and Harness Kit does not write through links.`);
+    }
+    return planned;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { ...settled([]), supported: false, noop: false, reason };
@@ -398,6 +405,32 @@ function sharedWith(
     .map((other) => other.label);
 }
 
+/**
+ * Other tools in use here that reach a skill with this text through a link.
+ * Where a link leads is not known here, so the same text counts as the same copy.
+ */
+async function linkedReaders(
+  fs: FsProvider,
+  request: OffSwitchRequest,
+  content: string,
+  opts: ObserveOptions,
+  registry: readonly SurfaceDescriptor[],
+): Promise<string[]> {
+  const labels: string[] = [];
+  for (const other of registry) {
+    if (other.id === request.surface || !request.detected.includes(other.id)) continue;
+    for (const { store, path } of userStores(other, "skill", opts)) {
+      const { entries } = await readStore(fs, store, fs.joinPath(opts.homeRoot, path));
+      for (const entry of entries) {
+        const value = entry.value as SkillStoreValue;
+        if (value.content !== content || labels.includes(other.label)) continue;
+        if ((await linkOnPath(fs, opts.homeRoot, relativeTo(opts.homeRoot, value.skillPath))) !== null) labels.push(other.label);
+      }
+    }
+  }
+  return labels;
+}
+
 async function planRename(
   fs: FsProvider,
   request: OffSwitchRequest,
@@ -419,16 +452,22 @@ async function planRename(
         `${descriptor.label} has no setting for this, and ${others.join(", ")} ${others.length === 1 ? "reads" : "read"} the same copy in ~/${store.path}. Changing it would change them too.`,
       );
     }
+    if ((await linkOnPath(fs, opts.homeRoot, relativeTo(opts.homeRoot, folder))) !== null) {
+      throw new Refusal(
+        `${descriptor.label} has no setting for this, and its copy is a link. Changing the folder it leads to would change every tool that uses that folder.`,
+      );
+    }
     const to = fs.joinPath(folder, request.on ? SKILL_FILE : OFF_SKILL_FILE);
     const content = await fs.readFile(from);
+    const linked = request.on ? [] : await linkedReaders(fs, request, content, opts, registry);
+    if (linked.length > 0) {
+      throw new Refusal(
+        `${descriptor.label} has no setting for this, and ${linked.join(", ")} ${linked.length === 1 ? "has" : "have"} a link to the same skill. Changing it could change them too.`,
+      );
+    }
     changes.push({ path: to, before: await readOrNull(fs, to), after: content }, { path: from, before: content, after: null });
   }
   return settled(changes, { how: "rename", file: relativeTo(opts.homeRoot, fs.dirname(changes[0]!.path)) });
-}
-
-function relativeTo(home: string, path: string): string {
-  const prefix = home.endsWith("/") ? home : `${home}/`;
-  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
 async function planEntries(

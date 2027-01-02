@@ -113,7 +113,14 @@ export class TauriFsProvider implements FsProvider {
       const info = await lstat(path);
       return info.isSymlink;
     } catch {
-      return false;
+      // The fs plugin checks where a link leads, so it refuses one that is
+      // broken or leads outside the scope. Its folder's listing still says so.
+      try {
+        const name = path.split("/").at(-1);
+        return (await readDir(posixDirname(path))).some((entry) => entry.name === name && entry.isSymlink);
+      } catch {
+        return false;
+      }
     }
   }
 

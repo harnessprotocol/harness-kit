@@ -40,6 +40,8 @@ export interface InstalledItem {
   /** The file it was observed in. */
   file: string;
   source: InstalledItemSource;
+  /** Its folder is a symbolic link to one elsewhere. */
+  linked?: true;
 }
 
 const CLAUDE_PLUGIN_CACHE = ".claude/plugins/cache";
@@ -65,6 +67,7 @@ export async function installedItems(
         scope: resource.scope,
         file: resource.provenance.file,
         source: await sourceOf(fs, resource, homeRoot),
+        ...(resource.linked ? { linked: true as const } : {}),
       });
     }
   }

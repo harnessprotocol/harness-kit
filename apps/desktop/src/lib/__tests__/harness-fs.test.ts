@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const invoke = vi.hoisted(() => vi.fn());
 const lstat = vi.hoisted(() => vi.fn());
+const readDir = vi.hoisted(() => vi.fn());
 const mkdir = vi.hoisted(() => vi.fn());
 const writeTextFile = vi.hoisted(() => vi.fn());
 const existsPlugin = vi.hoisted(() => vi.fn());
@@ -18,7 +19,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   readTextFile: async () => "",
   writeTextFile,
   exists: existsPlugin,
-  readDir: async () => [],
+  readDir: (...args: unknown[]) => readDir(...args),
   lstat,
   mkdir,
   rename: () => {
@@ -150,5 +151,15 @@ describe("TauriFsProvider", () => {
     expect(await fs.isDirectory("/home/user/.claude/x")).toBe(false);
     await fs.mkdir("/home/user/.claude/new", { recursive: true });
     expect(mkdir).toHaveBeenCalledWith("/home/user/.claude/new", { recursive: true });
+  });
+
+  it("still sees a link the fs scope refuses to look at", async () => {
+    const fs = new TauriFsProvider("/home/user");
+    lstat.mockRejectedValue(new Error("forbidden path"));
+    readDir.mockResolvedValue([{ name: "out", isSymlink: true }, { name: "real", isSymlink: false }]);
+    expect(await fs.isSymlink("/home/user/.claude/skills/out")).toBe(true);
+    expect(await fs.isSymlink("/home/user/.claude/skills/real")).toBe(false);
+    readDir.mockRejectedValue(new Error("forbidden path"));
+    expect(await fs.isSymlink("/home/user/.claude/skills/out")).toBe(false);
   });
 });

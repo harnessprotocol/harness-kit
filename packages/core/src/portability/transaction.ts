@@ -58,14 +58,19 @@ function assertRelativeSafePath(path: string): void {
  * cannot drift.
  */
 export async function assertNoSymlinkBoundary(fs: FsProvider, root: string, path: string): Promise<void> {
-  if (!fs.isSymlink) return;
+  const link = await linkOnPath(fs, root, path);
+  if (link !== null) throw new Error(`transaction path crosses a symbolic link: ${link}`);
+}
+
+/** The first symbolic link on the way from `root` to `path`, the file itself included, as a path relative to `root`. */
+export async function linkOnPath(fs: FsProvider, root: string, path: string): Promise<string | null> {
+  if (!fs.isSymlink) return null;
   const parts = path.split(/[\\/]+/).filter(Boolean);
   for (let index = 1; index <= parts.length; index += 1) {
     const candidate = fs.joinPath(root, ...parts.slice(0, index));
-    if (await fs.isSymlink(candidate)) {
-      throw new Error(`transaction path crosses a symbolic link: ${parts.slice(0, index).join("/")}`);
-    }
+    if (await fs.isSymlink(candidate)) return parts.slice(0, index).join("/");
   }
+  return null;
 }
 
 async function atomicWrite(
