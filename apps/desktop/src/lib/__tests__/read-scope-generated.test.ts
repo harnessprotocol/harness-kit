@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SURFACES, detectionTargets, homeReadScope, planUnpackAction } from "@harness-kit/core";
+import { SURFACES, detectionTargets, homeReadScope, installedContentRoots, planUnpackAction } from "@harness-kit/core";
 
 /**
  * The webview's home read scope is a generated capability whose allow lists
@@ -63,6 +63,16 @@ describe("generated read-scope capability", () => {
 
   it("generated detection data matches the registry", () => {
     expect(readJson(join(process.cwd(), "src-tauri", "generated", "detection.json"))).toEqual(detectionTargets());
+  });
+
+  it("generated scan roots match the registry and stay inside what the webview may list", () => {
+    const roots = readJson(join(process.cwd(), "src-tauri", "generated", "scan-roots.json")) as Record<string, string[]>;
+    for (const platform of Object.keys(PLATFORMS) as Array<keyof typeof PLATFORMS>) {
+      expect(roots[platform]).toEqual(installedContentRoots(platform));
+      const caps = [defaultCap(), ...generated().filter((c) => c.platforms?.includes(PLATFORMS[platform]))];
+      const readable = [...allowsOn(caps, "fs:scope"), ...allowsOn(caps, "fs:allow-read-dir")];
+      for (const root of roots[platform]!) expect(matches(readable, `$HOME/${root}/item`), root).toBe(true);
+    }
   });
 
   it("grants read commands only: never fs:scope, mkdir or any write", () => {

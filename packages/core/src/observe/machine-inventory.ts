@@ -437,8 +437,21 @@ export function computeMachineInventory(
   return { surfaces, rows, gaps, diffs };
 }
 
-/** Observe every surface, normalize, and compute — the one IO entry point. */
+/** `observeMachine`, for callers that need only the grid. */
 export async function buildMachineInventory(
+  fs: FsProvider,
+  opts: ObserveOptions,
+  surfaces: readonly SurfaceDescriptor[] = SURFACES,
+): Promise<MachineInventory> {
+  return (await observeMachine(fs, opts, surfaces)).inventory;
+}
+
+/**
+ * Observe every surface, normalize, and compute — the one IO entry point.
+ * Also returns the raw observations, which `installedItems` turns into what
+ * to scan. They hold unsanitized values: never persist or print them.
+ */
+export async function observeMachine(
   fs: FsProvider,
   opts: ObserveOptions,
   /**
@@ -448,7 +461,7 @@ export async function buildMachineInventory(
    * move it for one half only.
    */
   surfaces: readonly SurfaceDescriptor[] = SURFACES,
-): Promise<MachineInventory> {
+): Promise<{ inventory: MachineInventory; observations: SurfaceObservation[] }> {
   const observations = await observeAllSurfaces(fs, opts, [...surfaces]);
-  return computeMachineInventory(observations, surfaces);
+  return { inventory: computeMachineInventory(observations, surfaces), observations };
 }

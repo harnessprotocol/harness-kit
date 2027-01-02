@@ -16,7 +16,7 @@ const MAGIC: Array<[type: string, kind: "program" | "archive", bytes: number[]]>
   ["xz archive", "archive", [0xfd, 0x37, 0x7a, 0x58, 0x5a]],
 ];
 
-export function detectBinary(filePath: string, bytes: Uint8Array): SecurityFinding[] {
+export function detectBinary(filePath: string, bytes: Uint8Array, fileSize = bytes.length): SecurityFinding[] {
   // Both checks ask for more than the letters, which ordinary text can hold.
   const tar = String.fromCharCode(...bytes.subarray(257, 262)) === "ustar" && bytes.subarray(0, 100).includes(0);
   const bzip2 = /^BZh[1-9]1AY&SY/.test(String.fromCharCode(...bytes.subarray(0, 10)));
@@ -32,7 +32,7 @@ export function detectBinary(filePath: string, bytes: Uint8Array): SecurityFindi
       );
   if (!hit) return [];
   const [type, kind] = hit;
-  const size = bytes.length < 1024 ? `${bytes.length} B` : `${Math.round(bytes.length / 1024)} KB`;
+  const size = fileSize < 1024 ? `${fileSize} B` : `${Math.round(fileSize / 1024)} KB`;
   return [
     staticFinding("binary-file", kind === "program" ? "warning" : "info", "binary_content", `Ships a file the scanner cannot read: ${type}, ${size}`, filePath),
   ];

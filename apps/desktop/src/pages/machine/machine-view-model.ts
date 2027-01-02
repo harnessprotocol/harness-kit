@@ -58,18 +58,18 @@ export function familyGroups(surfaces: MachineInventory["surfaces"]): FamilyGrou
 }
 
 /** Which rows the grid shows, from the summary strip (AC-14). */
-export type MachineFilter = "all" | "gaps" | "differs";
+export type MachineFilter = "all" | "gaps" | "differs" | "findings";
 
 /** The chip a filter selects rows by. */
-const FILTER_VARIANT: Record<Exclude<MachineFilter, "all">, CellVariant> = {
+const FILTER_VARIANT: Record<Exclude<MachineFilter, "all" | "findings">, CellVariant> = {
   gaps: "gap",
   differs: "differs",
 };
 
-/** `?filter=gaps|differs`; anything else, including no param, is "all". */
+/** `?filter=gaps|differs|findings`; anything else, including no param, is "all". */
 export function filterOf(searchParams: URLSearchParams): MachineFilter {
   const value = searchParams.get("filter");
-  return value === "gaps" || value === "differs" ? value : "all";
+  return value === "gaps" || value === "differs" || value === "findings" ? value : "all";
 }
 
 /** A copy of `searchParams` with the filter set, or removed for "all". Other params are kept. */
@@ -112,13 +112,18 @@ export function withView(searchParams: URLSearchParams, view: MachineView): URLS
   return next;
 }
 
-/** The rows the filter keeps: those with at least one cell of the filter's variant. */
+/**
+ * The rows the filter keeps: those with at least one cell of the filter's
+ * variant, or for "findings" those the security scan found something in.
+ */
 export function filterRows(
   rows: GridRow[],
   variants: Map<string, Record<SurfaceId, CellVariant>>,
   filter: MachineFilter,
+  findings?: ReadonlyMap<string, unknown>,
 ): GridRow[] {
   if (filter === "all") return rows;
+  if (filter === "findings") return rows.filter((row) => findings?.has(row.key));
   const wanted = FILTER_VARIANT[filter];
   return rows.filter((row) => Object.values(variants.get(row.key) ?? {}).includes(wanted));
 }
@@ -137,6 +142,17 @@ export interface DriftCellState {
   /** Display name of the harness `harness=` narrows Drift to, or null for all. */
   harness: string | null;
   onSelect: () => void;
+}
+
+/** The strip's Findings cell: rows the security scan found something in. */
+export interface ScanCellState {
+  findings: ReadonlyMap<string, unknown>;
+  /** False while the scan still runs: a zero then is not a result. */
+  complete: boolean;
+}
+
+function findingsCell(cell: SummaryCell, scan: ScanCellState): SummaryCell {
+  return !scan.complete && cell.value === "0" ? { ...cell, value: "—", valueLabel: "scanning" } : cell;
 }
 
 /**
@@ -169,9 +185,10 @@ export function machineSummaryCells(
   filter: MachineFilter,
   onFilterChange: (filter: MachineFilter) => void,
   drift?: DriftCellState,
+  scan?: ScanCellState,
 ): SummaryCell[] {
-  const filterCell = (id: "gaps" | "differs", label: string): SummaryCell => {
-    const count = filterRows(inventory.rows, variants, id).length;
+  const filterCell = (id: Exclude<MachineFilter, "all">, label: string): SummaryCell => {
+    const count = filterRows(inventory.rows, variants, id, scan?.findings).length;
     return {
       id,
       label,
@@ -187,6 +204,7 @@ export function machineSummaryCells(
     { id: "rows", label: "Resources", value: String(inventory.rows.length) },
     filterCell("gaps", "Gaps"),
     filterCell("differs", "Differs"),
+    ...(scan ? [findingsCell(filterCell("findings", "Findings"), scan)] : []),
     ...(drift
       ? [
           {

@@ -2607,6 +2607,12 @@
           "markdownDescription": "Enables the read_hooks command without any pre-configured scope."
         },
         {
+          "description": "Enables the read_installed_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-installed-item",
+          "markdownDescription": "Enables the read_installed_item command without any pre-configured scope."
+        },
+        {
           "description": "Enables the read_live_activity command without any pre-configured scope.",
           "type": "string",
           "const": "allow-read-live-activity",
@@ -3277,6 +3283,12 @@
           "type": "string",
           "const": "deny-read-hooks",
           "markdownDescription": "Denies the read_hooks command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_installed_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-installed-item",
+          "markdownDescription": "Denies the read_installed_item command without any pre-configured scope."
         },
         {
           "description": "Denies the read_live_activity command without any pre-configured scope.",

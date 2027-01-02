@@ -1,8 +1,8 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
-import { buildMachineInventory } from "@harness-kit/core";
+import { installedItems, observeMachine } from "@harness-kit/core";
 import { resolveDesktopDefinitions } from "../../lib/definitions.js";
-import type { MachineInventory, SurfaceDescriptor } from "@harness-kit/core";
+import type { InstalledItem, MachineInventory, SurfaceDescriptor } from "@harness-kit/core";
 import { TauriFsProvider } from "../../lib/harness-fs";
 import { grantProjectDir } from "../../lib/project-dir";
 
@@ -49,6 +49,8 @@ export interface MachineScanResult {
   /** True when a project directory was requested but its runtime FS scope
    * grant failed — the inventory is machine-only and the UI should say so. */
   projectDegraded: boolean;
+  /** What to run the security scan over: one entry per installed copy. */
+  items: InstalledItem[];
   /** The surface registry the inventory used; baseline coverage must use the same one. */
   registry: SurfaceDescriptor[];
 }
@@ -76,7 +78,7 @@ export async function loadMachineInventory(scanRoot: string | null): Promise<Mac
   // moved config path reaches users without an app update. Degrades to the
   // compiled-in registry on any failure.
   const [definitions, lookups] = await Promise.all([resolveDesktopDefinitions(), installedToolLookups()]);
-  const inventory = await buildMachineInventory(
+  const { inventory, observations } = await observeMachine(
     fs,
     {
       projectRoot,
@@ -88,6 +90,7 @@ export async function loadMachineInventory(scanRoot: string | null): Promise<Mac
   );
   return {
     inventory,
+    items: await installedItems(fs, observations, home),
     projectDegraded: Boolean(scanRoot) && projectRoot === null,
     registry: definitions.surfaces,
   };

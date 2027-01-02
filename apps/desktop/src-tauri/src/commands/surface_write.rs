@@ -28,7 +28,7 @@ fn scope() -> &'static HashMap<String, PlatformScope> {
     })
 }
 
-fn current_platform() -> &'static str {
+pub(crate) fn current_platform() -> &'static str {
     if cfg!(target_os = "macos") {
         "darwin"
     } else if cfg!(target_os = "windows") {

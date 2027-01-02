@@ -60,6 +60,11 @@ export interface ObservedResource {
   provenance: { file: string; formatId: StoreFormatId };
   /** Stamped from the store: inventory may be incomplete or ambiguous. */
   needsConfirmation?: true;
+  /**
+   * Where the surface installed this resource, when it records one. Never
+   * copied into the inventory: it carries the machine owner's username.
+   */
+  installPath?: string;
 }
 
 export interface SurfaceObservation {
@@ -189,6 +194,7 @@ export async function observeSurface(
         value: entry.value,
         provenance: entry.provenance,
         ...(store.needsConfirmation ? { needsConfirmation: true as const } : {}),
+        ...(entry.installPath !== undefined ? { installPath: entry.installPath } : {}),
       });
     }
     skipped.push(...result.skipped);

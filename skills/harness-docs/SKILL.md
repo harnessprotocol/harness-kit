@@ -1,6 +1,6 @@
 ---
 name: harness-docs
-description: Harness Kit documentation — installation, plugin catalog, creating plugins, cross-harness setup, architecture, and FAQ. Use when working with or configuring harness-kit plugins, understanding the plugin/skill system, installing slash commands, setting up AI coding tool configuration, answering questions about the plugin marketplace, writing SKILL.md files, using harness.yaml, or integrating with Copilot, Cursor, or Codex. Do NOT use for general Claude Code questions unrelated to harness-kit.
+description: Harness Kit documentation — installation, plugin catalog, creating plugins, cross-harness setup, architecture, and FAQ. Use when working with or configuring harness-kit plugins, understanding the plugin/skill system, installing slash commands, setting up AI coding tool configuration, answering questions about the plugin marketplace, writing SKILL.md files, using harness.yaml, or integrating with Copilot, Grok Build (formerly Cursor), Devin (formerly Windsurf) or Codex. Do NOT use for general Claude Code questions unrelated to harness-kit.
 user-invocable: false
 ---
 
@@ -20,7 +20,7 @@ This is a background knowledge skill. When the user asks about harness-kit, load
 | Installation, architecture, quick start | `getting-started.md` |
 | Plugin list, what each plugin does | `plugin-catalog.md` |
 | Creating plugins, writing SKILL.md, frontmatter | `creating-plugins.md` |
-| Using with Copilot, Cursor, Codex | `cross-harness.md` |
+| Using with Copilot, Codex and other tools | `cross-harness.md` |
 | Core concepts, FAQ, harness.yaml, comparison with MCP/A2A | `concepts-and-faq.md` |
 
 Load with: `Read ${CLAUDE_SKILL_DIR}/references/<filename>.md`
@@ -41,7 +41,7 @@ Load with: `Read ${CLAUDE_SKILL_DIR}/references/<filename>.md`
 | merge-pr | `/merge-pr` | Merge a ready PR: verify CI, sync base, squash merge, clean up |
 | pr-sweep | `/pr-sweep` | Cross-repo PR sweep: triage, review, merge, fix CI |
 | dependabot-sweep | `/dependabot-sweep` | End-to-end Dependabot remediation: fetch alerts, fix per ecosystem, verify, open/merge a PR |
-| harness-share | `/harness-setup`, `/harness-export`, `/harness-import` | Compile, export, import, and sync harness configs across 8 AI coding tools |
+| harness-share | `/harness-setup`, `/harness-export`, `/harness-import` | Compile, export, import, and sync harness configs across 17 AI coding tools |
 | stats | `/stats:stats` | Interactive HTML dashboard for Claude Code token and session usage |
 | iterm-notify | — | macOS desktop notifications and iTerm2 badge management for Claude Code events |
 | frontend-design | `/frontend-design` | Production-grade frontend design rules: OKLCH color, typography, motion, accessibility |
