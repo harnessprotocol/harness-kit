@@ -7,20 +7,22 @@ import { appendMarkerBlock, findMarkerBlock, replaceMarkerBlock } from "../../co
 import type { AdapterContext, AdapterCapabilities, FilePlan, HarnessAdapter, DriftReport } from "../adapter.js";
 import type { ImportedFragment } from "../../import/types.js";
 import { readInstructionFileAsOpaqueBlock } from "../../import/read-instructions.js";
-import { mcpReadOptions, readMcpConfigFile } from "../../import/read-mcp.js";
+import { readMcpConfigFile } from "../../import/read-mcp.js";
 import { detectInstructionDrift, toDriftReport } from "../../fix/detect.js";
 
 const TARGET = "copilot-vscode" as const;
 
 // Declared honestly from exportConfig below: instructions
 // (copilot-instructions.md + behavioral.instructions.md) and mcp
-// (.vscode/mcp.json) are emitted — full. Skills copied to .github/skills —
+// (.mcp.json) are emitted — full. Skills copied to .github/skills —
 // full. Permissions are described in instructions only, not enforced —
 // partial. Subagents/hooks/model are not emitted at all.
 //
 // Import (WP-2.2): .github/copilot-instructions.md → opaque instruction
-// block (frontmatter stripped, never parsed) — full. .vscode/mcp.json is
-// structured JSON, reversed exactly — full. Skills/subagents/hooks/model/
+// block (frontmatter stripped, never parsed) — full. The deprecated
+// .vscode/mcp.json is structured JSON, reversed exactly — full; .mcp.json is
+// read by the claude-code adapter, which runs on every import.
+// Skills/subagents/hooks/model/
 // permissions have no importable structured artifact for copilot — none.
 const capabilities: AdapterCapabilities = {
   export: {
@@ -164,7 +166,7 @@ async function importConfig(ctx: AdapterContext): Promise<ImportedFragment[]> {
     ctx.fs,
     ".vscode/mcp.json",
     "copilot",
-    mcpReadOptions(TARGET),
+    { rootKey: "servers", envRefDialect: "vscode" },
   );
   if (mcpServers) {
     fragments.push({

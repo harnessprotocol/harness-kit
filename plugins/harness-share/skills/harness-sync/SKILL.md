@@ -28,7 +28,7 @@ A platform is present if any path in its "Detected by" column exists. Steps 2 an
 |---|---|---|---|
 | Claude Code | `CLAUDE.md`, `.claude/`, `.mcp.json` | `~/.claude/skills/` | `.mcp.json` |
 | Grok Build (was Cursor) | `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/` | `.cursor/skills/` | `.cursor/mcp.json` |
-| Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.github/skills/` | `.vscode/mcp.json` |
+| Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.github/skills/` | `.mcp.json`; also read the deprecated `.vscode/mcp.json` |
 | Codex | `.codex/` | `.agents/skills/` | global-only |
 | OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `.opencode/skills/` | `opencode.json` or `opencode.jsonc` |
 | Devin (was Windsurf) | `.devin/`, `.windsurf/` | `.windsurf/skills/`, `.devin/skills/` | `.devin/mcp_config.json` |
@@ -74,7 +74,7 @@ Distinguish global vs. project-local installs with a `(global)` or `(local)` tag
 
 Report marker blocks by their `{name}:{slot}` identifier. Every AGENTS.md-family platform reads the **same** `AGENTS.md` file — inventory it once, not once per platform, and list them all as sharing that one entry.
 
-**MCP server configs:** Parse each platform's "Project MCP file" from the table. Most hold servers under `mcpServers`; `.vscode/mcp.json` uses `servers`, OpenCode `mcp.servers` (1.x: names under `mcp`), Kilo `mcp`, Zed `context_servers`, Amp `amp.mcpServers`, and `.grok/config.toml` TOML `[mcp_servers.<name>]` tables. OpenCode, Kilo and Zed files may hold comments.
+**MCP server configs:** Parse each platform's "Project MCP file" from the table. Most hold servers under `mcpServers`; the deprecated `.vscode/mcp.json` uses `servers` (read it, never write it), OpenCode `mcp.servers` (1.x: names under `mcp`), Kilo `mcp`, Zed `context_servers`, Amp `amp.mcpServers`, and `.grok/config.toml` TOML `[mcp_servers.<name>]` tables. OpenCode, Kilo and Zed files may hold comments.
 - Codex, Cline, Goose: no project-level file harness-kit writes (Codex's `.codex/config.toml` is trust-gated; Cline and Goose keep MCP at user scope) — report their MCP row as `(global-only, not scanned)` rather than `(none)`, since `(none)` would wrongly imply an empty project config exists to compare against.
 
 List each server by name and transport type.

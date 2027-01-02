@@ -245,7 +245,7 @@ describe("compile command", () => {
 
       const output = env.getLog();
       expect(output).toContain(".github/copilot-instructions.md");
-      expect(output).toContain(".vscode/mcp.json");
+      expect(output).toContain(".mcp.json");
       expect(env.exitCode).toBeNull();
     });
 

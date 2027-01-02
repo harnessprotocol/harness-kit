@@ -43,7 +43,7 @@ Without an argument, looks for `harness.yaml` in the current directory.
 | `operational` | `CLAUDE.md` | `.cursor/rules/harness.mdc` | `.github/copilot-instructions.md` | `AGENTS.md` (shared) |
 | `behavioral` | `AGENT.md` | `.cursor/rules/behavioral.mdc` | `.github/instructions/behavioral.instructions.md` | (omitted) |
 | `identity` | `SOUL.md` | (omitted) | (omitted) | (omitted) |
-| MCP servers | `.mcp.json` | `.cursor/mcp.json` | `.vscode/mcp.json` | see below |
+| MCP servers | `.mcp.json` | `.cursor/mcp.json` | `.mcp.json` | see below |
 | Permissions | `.claude/settings.json` | instruction text | instruction text | instruction text (in `AGENTS.md`); OpenCode also gets `permissions` rules |
 
 Project MCP files for the other targets:

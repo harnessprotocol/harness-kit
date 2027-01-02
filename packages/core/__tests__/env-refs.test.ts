@@ -60,13 +60,12 @@ describe("VS Code predefined variables survive compile and import", () => {
     },
   };
 
-  it("compile to cursor and vscode keeps them and still rewrites real env refs", async () => {
+  it("compile to cursor keeps them and still rewrites real env refs; copilot stays plain", async () => {
     const { files } = await compileMcpServers(withPredefined, ["grok-build", "copilot-vscode"], new MockFsProvider());
     const cursor = JSON.parse(files.find((f) => f.platform === "grok-build")!.content).mcpServers;
-    const vscode = JSON.parse(files.find((f) => f.platform === "copilot-vscode")!.content).servers;
-    for (const s of [cursor, vscode]) {
-      expect(s.fs.args).toEqual(["${workspaceFolder}", "${userHome}/y", "--k=${env:KEY}"]);
-    }
+    const copilot = JSON.parse(files.find((f) => f.platform === "copilot-vscode")!.content).mcpServers;
+    expect(cursor.fs.args).toEqual(["${workspaceFolder}", "${userHome}/y", "--k=${env:KEY}"]);
+    expect(copilot.fs.args).toEqual(["${workspaceFolder}", "${userHome}/y", "--k=${KEY}"]);
   });
 
   it("import reads them back unchanged", async () => {
@@ -99,7 +98,7 @@ describe("VS Code predefined variables survive compile and import", () => {
 });
 
 describe("compile emits per-target env references", () => {
-  it("cursor and copilot get ${env:NAME} in env, headers, args and url; claude-code stays verbatim", async () => {
+  it("cursor gets ${env:NAME} in env, headers, args and url; claude-code and copilot stay verbatim", async () => {
     const { files } = await compileMcpServers(config, ["claude-code", "grok-build", "copilot-vscode"], new MockFsProvider());
     const cc = JSON.parse(files.find((f) => f.platform === "claude-code")!.content).mcpServers;
     expect(cc.github.env.GITHUB_TOKEN).toBe("${GITHUB_TOKEN}");
@@ -107,34 +106,42 @@ describe("compile emits per-target env references", () => {
     expect(cc.api.headers.Already).toBe("${env:ALREADY}");
 
     const cursor = JSON.parse(files.find((f) => f.platform === "grok-build")!.content).mcpServers;
-    const vscode = JSON.parse(files.find((f) => f.platform === "copilot-vscode")!.content).servers;
-    for (const s of [cursor, vscode]) {
-      expect(s.github.env.GITHUB_TOKEN).toBe("${env:GITHUB_TOKEN}");
-      expect(s.github.env.INPUT).toBe("${input:x}");
-      expect(s.github.args[0]).toBe("--token=${env:GITHUB_TOKEN}");
-      expect(s.api.url).toBe("https://${env:HOST}/mcp");
-      expect(s.api.headers.Authorization).toBe("Bearer ${env:API_TOKEN}");
-      expect(s.api.headers.Already).toBe("${env:ALREADY}");
-    }
+    expect(cursor.github.env.GITHUB_TOKEN).toBe("${env:GITHUB_TOKEN}");
+    expect(cursor.github.env.INPUT).toBe("${input:x}");
+    expect(cursor.github.args[0]).toBe("--token=${env:GITHUB_TOKEN}");
+    expect(cursor.api.url).toBe("https://${env:HOST}/mcp");
+    expect(cursor.api.headers.Authorization).toBe("Bearer ${env:API_TOKEN}");
+    expect(cursor.api.headers.Already).toBe("${env:ALREADY}");
+
+    const copilot = JSON.parse(files.find((f) => f.platform === "copilot-vscode")!.content).mcpServers;
+    expect(copilot.github.env.GITHUB_TOKEN).toBe("${GITHUB_TOKEN}");
+    expect(copilot.github.args[0]).toBe("--token=${GITHUB_TOKEN}");
+    expect(copilot.api.url).toBe("https://${HOST}/mcp");
+    expect(copilot.api.headers.Authorization).toBe("Bearer ${API_TOKEN}");
   });
 
-  it("writes .vscode/mcp.json under servers and preserves an existing servers object", async () => {
-    const fs = new MockFsProvider({
-      "/project/.vscode/mcp.json": JSON.stringify({
-        inputs: [],
-        servers: { keep: { type: "stdio", command: "keep-cmd" } },
-      }),
-    });
-    const { files } = await compileMcpServers(config, ["copilot-vscode"], fs);
-    const out = JSON.parse(files[0]!.content);
-    expect(out.mcpServers).toBeUndefined();
-    expect(out.inputs).toEqual([]);
-    expect(Object.keys(out.servers).sort()).toEqual(["api", "github", "keep"]);
+  it("writes Copilot's servers to .mcp.json, leaves .vscode/mcp.json alone and names what it repeats", async () => {
+    const old = `{
+  // VS Code allows comments here
+  "servers": { "keep": { "command": "keep-cmd" }, "github": { "command": "x" } },
+}`;
+    const fs = new MockFsProvider({ "/project/.vscode/mcp.json": old });
+    const { files, warnings } = await compileMcpServers(config, ["copilot-vscode"], fs);
+    expect(files.map((f) => f.path)).toEqual([".mcp.json"]);
+    const named = warnings.filter((w) => w.includes(".vscode/mcp.json"));
+    expect(named).toHaveLength(1);
+    expect(named[0]).toContain("still defines 'github'.");
+    expect(named[0]).not.toContain("keep");
+  });
+
+  it("says nothing about a .vscode/mcp.json that repeats no server", async () => {
+    const fs = new MockFsProvider({ "/project/.vscode/mcp.json": JSON.stringify({ servers: { keep: { command: "k" } } }) });
+    expect((await compileMcpServers(config, ["copilot-vscode"], fs)).warnings).toEqual([]);
   });
 });
 
 describe("write path matches compile byte for byte", () => {
-  it("planStoreWrite for the cursor and vscode stores equals compileMcpServers output", async () => {
+  it("planStoreWrite for the cursor and copilot stores equals compileMcpServers output", async () => {
     const { files } = await compileMcpServers(
       { ...config, "mcp-servers": { github: config["mcp-servers"]!.github! } },
       ["grok-build", "copilot-vscode"],
@@ -142,7 +149,7 @@ describe("write path matches compile byte for byte", () => {
     );
     for (const [surface, path] of [
       ["grok-build", ".cursor/mcp.json"],
-      ["copilot-vscode", ".vscode/mcp.json"],
+      ["copilot-vscode", ".mcp.json"],
     ] as const) {
       const store = SURFACES.find((s) => s.id === surface)!.stores.find((s) => s.kind === "mcp-server" && s.scope === "project" && s.path === path)!;
       const plan = await planStoreWrite(new MockFsProvider(), store, `/project/${path}`, {
@@ -152,7 +159,8 @@ describe("write path matches compile byte for byte", () => {
       });
       expect(plan.supported).toBe(true);
       if (!plan.supported) continue;
-      expect(plan.changes[0]!.after).toBe(files.find((f) => f.platform === surface)!.content);
+      // Compile ends a new JSONC file with a newline; the entry writer does not.
+      expect(plan.changes[0]!.after!.trimEnd()).toBe(files.find((f) => f.platform === surface)!.content.trimEnd());
     }
   });
 });
@@ -208,43 +216,11 @@ describe("legacy mcpServers in a servers-root file", () => {
     servers: { both: { type: "stdio", command: "new" } },
     mcpServers: { both: { type: "stdio", command: "old" }, old: { type: "stdio", command: "old-cmd" } },
   });
-  const one: HarnessConfig = {
-    version: "1",
-    metadata: { name: "t", description: "t" },
-    "mcp-servers": { fresh: { transport: "stdio", command: "f" } },
-  };
-
-  it("compile migrates into servers, warns, drops mcpServers; servers wins a clash", async () => {
-    const fs = new MockFsProvider({ "/project/.vscode/mcp.json": legacyFile });
-    const { files, warnings } = await compileMcpServers(one, ["copilot-vscode"], fs);
-    const out = JSON.parse(files[0]!.content);
-    expect(out.mcpServers).toBeUndefined();
-    expect(out.servers.both.command).toBe("new");
-    expect(out.servers.old.command).toBe("old-cmd");
-    expect(out.servers.fresh.command).toBe("f");
-    expect(warnings).toContain(
-      'Moved 2 server(s) from "mcpServers" to "servers" in .vscode/mcp.json (VS Code reads only "servers").',
-    );
-  });
 
   it("import sees leftover entries, servers wins", async () => {
     const fs = new MockFsProvider({ "/project/.vscode/mcp.json": legacyFile });
     const { imported } = await readMcpConfigFile(fs, ".vscode/mcp.json", "copilot", { rootKey: "servers" });
     expect(Object.keys(imported!.servers).sort()).toEqual(["both", "old"]);
     expect((imported!.servers.both!.value as { command: string }).command).toBe("new");
-  });
-
-  it("compile and write-store bytes stay equal on a legacy file", async () => {
-    const fs = new MockFsProvider({ "/project/.vscode/mcp.json": legacyFile });
-    const { files } = await compileMcpServers(one, ["copilot-vscode"], fs);
-    const store = SURFACES.find((s) => s.id === "copilot-vscode")!.stores.find(
-      (s) => s.kind === "mcp-server" && s.scope === "project" && s.path === ".vscode/mcp.json",
-    )!;
-    const plan = await planStoreWrite(fs, store, "/project/.vscode/mcp.json", {
-      kind: "mcp-server",
-      name: "fresh",
-      value: one["mcp-servers"]!.fresh!,
-    });
-    expect(plan.supported && plan.changes[0]!.after).toBe(files[0]!.content);
   });
 });

@@ -70,7 +70,7 @@ MCP has broad cross-platform support. The wiring location varies by tool:
 | Tool | MCP config file |
 |------|----------------|
 | Claude Code | `.mcp.json` |
-| Copilot (VS Code) | `.vscode/mcp.json` |
+| Copilot (VS Code) | `.mcp.json`, `~/.copilot/mcp-config.json` |
 | Cursor | `.cursor/mcp.json` |
 | OpenCode | `opencode.json` |
 | Gemini CLI | `.gemini/settings.json` |
@@ -100,7 +100,7 @@ Every AI coding tool uses the same configuration primitives with different names
 | Prompt Templates | `SKILL.md` in `.claude/skills/` | `.github/prompts/*.prompt.md` | Rule files with glob scope | Not yet supported |
 | Agent Definitions | `.claude/agents/*.md` | `.github/agents/*.agent.md` | Not yet supported | Not yet supported |
 | Skills | `.claude/skills/` | `.github/skills/` | `.cursor/skills/` | Own directory per tool (see above) |
-| Tool Servers | `.mcp.json` | `.vscode/mcp.json` | `.cursor/mcp.json` | Varies — see MCP Servers table above |
+| Tool Servers | `.mcp.json` | `.mcp.json` | `.cursor/mcp.json` | Varies — see MCP Servers table above |
 
 ## Three-Tier Scoping
 
