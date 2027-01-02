@@ -33,7 +33,7 @@ use super::surface_write::{
 };
 use crate::db::Db;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::State;
 
 const DEFAULT_LIMIT: i64 = 50;
@@ -288,7 +288,18 @@ pub(crate) fn undo_change_at(
     let (manifest, bytes) = read_manifest(home, &record)?;
     let writes = undo_plan(&manifest)?;
     let files: Vec<String> = writes.iter().map(|w| w.relative_path.clone()).collect();
+    let skills: Vec<PathBuf> = writes
+        .iter()
+        .filter(|w| w.content.is_none())
+        .map(|w| home.join(&w.relative_path))
+        .filter(|path| path.file_name().is_some_and(|name| name == "SKILL.md"))
+        .collect();
     apply_surface_transaction_in(home, writes)?;
+    // A copied skill is a folder with this one file. `remove_dir` takes only an
+    // empty folder, and never a link, so anything the user added keeps it.
+    for folder in skills.iter().filter_map(|path| path.parent()) {
+        let _ = std::fs::remove_dir(folder);
+    }
 
     // Mark the manifest so the list stops offering Undo. The digest is of the
     // bytes read above: a manifest rewritten in between is left alone.
@@ -629,6 +640,19 @@ mod tests {
         commit(&f, "c", "2026-11-01T10:00:00.000Z", ".codex/config.toml", None, "x = 1\n");
         undo_change_at(&f.db, f.home.path(), "c").unwrap();
         assert_eq!(read(&f, ".codex/config.toml"), None);
+    }
+
+    #[test]
+    fn undo_removes_the_folder_of_a_copied_skill_only_when_it_is_empty() {
+        let f = fixture();
+        commit(&f, "c", "2026-11-01T10:00:00.000Z", ".claude/skills/pdf/SKILL.md", None, "x\n");
+        commit(&f, "d", "2026-11-02T10:00:00.000Z", ".claude/skills/mine/SKILL.md", None, "x\n");
+        write(&f, ".claude/skills/mine/notes.md", "keep");
+        undo_change_at(&f.db, f.home.path(), "c").unwrap();
+        undo_change_at(&f.db, f.home.path(), "d").unwrap();
+        assert!(!f.home.path().join(".claude/skills/pdf").exists());
+        assert!(f.home.path().join(".claude/skills").exists());
+        assert_eq!(read(&f, ".claude/skills/mine/notes.md").as_deref(), Some("keep"));
     }
 
     #[test]
