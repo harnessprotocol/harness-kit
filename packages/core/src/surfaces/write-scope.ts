@@ -3,6 +3,7 @@ import { SURFACES } from "./registry.js";
 import { storeAppliesOn } from "./types.js";
 import type { ConfigStore, PlatformPathOverrides, SurfaceDescriptor } from "./types.js";
 import { OFF_SERVERS_FILE, SETTINGS_KEYS } from "./off-switch.js";
+import { SKILL_PINS_FILE } from "../updates/pins.js";
 import { isWritableStore } from "../write/write-store.js";
 
 type Platform = keyof PlatformPathOverrides;
@@ -58,7 +59,7 @@ export function homeWriteScope(
   platform: Platform,
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): HomeWriteScope {
-  const files = new Set<string>([OFF_SERVERS_FILE]);
+  const files = new Set<string>([OFF_SERVERS_FILE, SKILL_PINS_FILE]);
   const directories = new Set<string>();
   for (const surface of registry) {
     for (const store of surface.stores) {

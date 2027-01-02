@@ -21,6 +21,8 @@ import { rowBaselineSource } from "./cell-state";
 import { baselineCompileCommand } from "./team-baseline";
 import { OffSwitch } from "./OffSwitch";
 import { ScanSection } from "./ScanFindings";
+import { UpdatesSection } from "./SkillUpdates";
+import type { SkillUpdatesState } from "./useSkillUpdates";
 import type { ItemScan } from "./installed-scan";
 import { deprecatedAfterFor, docLabels, formatVerifiedDate, writesToTrustGatedStore } from "./surface-facts";
 
@@ -67,6 +69,8 @@ export interface RowDrawerProps {
   scans?: readonly ItemScan[];
   /** True while copies of this row may still be scanned. */
   scanPending?: boolean;
+  /** Newer versions of installed skills. */
+  updates?: SkillUpdatesState;
 }
 
 const NO_SCANS: readonly ItemScan[] = [];
@@ -83,6 +87,7 @@ export function RowDrawer({
   baselineMissing,
   scans = NO_SCANS,
   scanPending = false,
+  updates,
 }: RowDrawerProps) {
   const presentSurfaces = Object.entries(row.cells).filter(
     ([, cell]) => cell.status === "present",
@@ -282,6 +287,8 @@ export function RowDrawer({
           ))}
         </div>
       </div>
+
+      {updates && <UpdatesSection row={row.key} updates={updates} />}
 
       <ScanSection scans={scans} pending={scanPending} />
 

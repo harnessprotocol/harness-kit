@@ -13,10 +13,11 @@ import { RowDrawer } from "../machine/RowDrawer";
 import { DriftView } from "../drift/DriftView";
 import { summarizeDrift } from "../drift/drift-data";
 import { DRIFT_FIXTURE_ENTRIES } from "./drift-fixture-data";
-import { MACHINE_FIXTURE_INVENTORY, MACHINE_FIXTURE_SCANS } from "./machine-fixture-data";
+import { MACHINE_FIXTURE_INVENTORY, MACHINE_FIXTURE_SCANS, MACHINE_FIXTURE_UPDATES } from "./machine-fixture-data";
 import { findingsByRow, scanStatusText } from "../machine/scan-view";
 
 const FIXTURE_FINDINGS = findingsByRow(MACHINE_FIXTURE_SCANS);
+const FIXTURE_UPDATE_ROWS = new Set(MACHINE_FIXTURE_UPDATES.available.map((copy) => copy.row));
 const FIXTURE_SCANNED = [...MACHINE_FIXTURE_SCANS.values()].flat().length;
 
 /** The Drift fixture's entries, summarised as if Drift had scanned them. */
@@ -113,6 +114,7 @@ export default function MachineFixture() {
                   inventory={{ ...inventory, rows: shownRows }}
                   variants={variants}
                   findings={FIXTURE_FINDINGS}
+                  updates={FIXTURE_UPDATE_ROWS}
                   selectedRowKey={selectedRow?.key ?? null}
                   onRowClick={(row, surface) => {
                     setSelectedRow(row);
@@ -131,6 +133,7 @@ export default function MachineFixture() {
           gaps={inventory.gaps}
           surfaceOrder={inventory.surfaces.map((surface) => surface.id)}
           initialTarget={clickedSurface ?? undefined}
+          updates={MACHINE_FIXTURE_UPDATES}
           scans={MACHINE_FIXTURE_SCANS.get(drawerRow.key)}
           onClose={() => setSelectedRow(null)}
         />

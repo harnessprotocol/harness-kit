@@ -170,6 +170,7 @@ export {
   InstalledFolderFs,
   installedContentRoots,
   installedItems,
+  asSwitchedOn,
   scanInstalledFolder,
   scanInstalledServer,
 } from "./security/installed.js";
@@ -663,3 +664,12 @@ export type {
   SignedKind,
   SignedVersionRecord,
 } from "./index-records/records.js";
+
+// Newer versions of installed skills
+export { DEFAULT_INDEX_URL } from "./index-records/trust.js";
+export { SKILLS_CLI_LOCK, harnessSkills, skillsCliSkills, updateCommand } from "./updates/tracked.js";
+export type { TrackedSkill } from "./updates/tracked.js";
+export { UpdateError, checkSkillUpdate, fetchSkillVersion, installedDigest } from "./updates/versions.js";
+export type { IndexOptions, SkillFiles, SkillUpdate, SkillVersion, UpdateState } from "./updates/versions.js";
+export { SKILL_PINS_FILE, isSkillPinned, parseSkillPins, setSkillPin } from "./updates/pins.js";
+export type { SkillPin } from "./updates/pins.js";

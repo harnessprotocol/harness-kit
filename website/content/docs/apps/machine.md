@@ -91,6 +91,31 @@ Each change is listed in **Settings › Activity**, where **Undo** restores the 
 Restart the tool if it is open. Only resources in your home folder can be turned off,
 because a project's files are shared.
 
+## Skill updates
+
+_Coming in the next desktop release. It is not in 0.21.1._
+
+**Check for updates** compares your installed skills with the newest versions in the
+Harness Kit marketplace. It covers skills whose source is on record: those added with
+`harness-kit add`, and those installed from GitHub with `npx skills add --global`. A row
+with a newer version says **Update available**.
+
+In the drawer:
+
+- **Show changes** compares your copy with a version, file by file. The app downloads
+  that version from GitHub and checks it against the marketplace's signed record and
+  blocklist before it shows anything.
+- **Copy command for this version** gives the command that installs it. The app does not
+  update the skill itself. Skills added with `harness-kit add` can also go back to an
+  older version.
+- **Pin installed version** keeps the version you have and stops showing updates for it.
+  Pins are in `~/.harness/skill-pins.json`.
+
+Nothing goes over the network until you select **Check for updates**. The check sends
+each skill's source, such as `gh:owner/repo/path`, to the marketplace. That includes the
+name of a private repository if a skill came from one. After that, each rescan checks
+again until you leave the page.
+
 ## Copying a resource
 
 Click a row to open the drawer. Click a cell and the drawer opens with that cell's tool

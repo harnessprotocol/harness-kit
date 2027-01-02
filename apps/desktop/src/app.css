@@ -505,6 +505,8 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 }
 .hk-row-finding[data-severity="critical"] { color: var(--danger-text); }
 .hk-row-finding-name { overflow: hidden; text-overflow: ellipsis; }
+.hk-row-update { display: block; margin-top: 2px; font-size: 10.5px; color: var(--accent-text); }
+.hk-row-link { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .hk-drawer-heading {
   margin: 0 0 6px;
   font-size: 10px;

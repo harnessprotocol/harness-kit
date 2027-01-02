@@ -27,6 +27,8 @@ import {
 import { MACHINE_VIEW_PANEL_ID, MachineViewToggle, machineViewTabId } from "./MachineViewToggle";
 import { useMachineView } from "./useMachineView";
 import { RowDrawer } from "./RowDrawer";
+import { UpdatesStatus } from "./SkillUpdates";
+import { useSkillUpdates } from "./useSkillUpdates";
 import { FirstHarnessStep } from "./FirstHarnessStep";
 import DriftPage from "../drift/DriftPage";
 
@@ -134,6 +136,8 @@ export default function MachinePage() {
     baselineView?.cells.get(selectedRow.key) === "missing-here" &&
     !(inventory?.rows.some((row) => row.key === selectedRow.key) ?? false);
   const scan = useInstalledScan(items);
+  const updates = useSkillUpdates(items, projectDir);
+  const updateRows = useMemo(() => new Set(updates.available.map((copy) => copy.row)), [updates.available]);
   const findings = useMemo(() => findingsByRow(scan.byRow), [scan.byRow]);
   const scanComplete = scan.done === scan.total;
   const scanStatus = scanStatusText(scan.byRow, scan.done, scan.total);
@@ -173,6 +177,14 @@ export default function MachinePage() {
         keywords: ["refresh", "scan"],
         disabled: loading,
         run: () => load(projectDir),
+      },
+      {
+        id: "machine.check-updates",
+        title: "Check skills for updates",
+        group: "Machine",
+        keywords: ["version", "upgrade", "marketplace"],
+        disabled: !updates.copies || updates.checking,
+        run: updates.check,
       },
       {
         id: "machine.view.grid",
@@ -226,7 +238,7 @@ export default function MachinePage() {
           ]
         : []),
     ],
-    [loading, view, filterCounts, shownFilter],
+    [loading, view, filterCounts, shownFilter, updates.copies, updates.checking],
   );
 
   // Baseline-only rows are not gaps or differs, so a filter hides them.
@@ -257,16 +269,26 @@ export default function MachinePage() {
             Every AI-harness resource on this machine, across all supported surfaces.
           </p>
         </div>
-        {/* A rescan is routine, not the page's main action, so it stays quiet. */}
-        <Button
-          variant="ghost"
-          onClick={() => load(projectDir)}
-          disabled={loading}
-          style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-        >
-          <RotateCw size={13} strokeWidth={1.8} aria-hidden="true" />
-          {loading ? "Scanning…" : "Rescan"}
-        </Button>
+        <div style={{ display: "flex", gap: 6 }}>
+          <Button
+            variant="ghost"
+            onClick={updates.check}
+            disabled={!updates.copies || updates.checking}
+            title="Sends each skill's source, such as owner/repo, to the Harness Kit marketplace"
+          >
+            {updates.checking ? "Checking…" : "Check for updates"}
+          </Button>
+          {/* A rescan is routine, not the page's main action, so it stays quiet. */}
+          <Button
+            variant="ghost"
+            onClick={() => load(projectDir)}
+            disabled={loading}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <RotateCw size={13} strokeWidth={1.8} aria-hidden="true" />
+            {loading ? "Scanning…" : "Rescan"}
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -374,6 +396,12 @@ export default function MachinePage() {
                   {scanStatus}
                 </p>
               )}
+              {inventory && (
+                <UpdatesStatus
+                  updates={updates}
+                  onOpen={(key) => setSelectedRow(inventory.rows.find((row) => row.key === key) ?? null)}
+                />
+              )}
               {loading && !inventory && (
                 <div style={{ padding: "40px 0", textAlign: "center", color: "var(--fg-subtle)", fontSize: 12.5 }}>
                   Scanning this machine…
@@ -397,6 +425,7 @@ export default function MachinePage() {
                         baselineCells={baselineView?.cells}
                         variants={variants}
                         findings={findings}
+                        updates={updateRows}
                         selectedRowKey={selectedRow?.key ?? null}
                         onRowClick={(row, surface) => {
                           setSelectedRow(row);
@@ -500,6 +529,7 @@ export default function MachinePage() {
           detected={inventory?.surfaces.filter((surface) => surface.detected).map((surface) => surface.id)}
           initialTarget={clickedSurface ?? undefined}
           baselineMissing={selectedBaselineOnly && projectDir ? { projectDir } : undefined}
+          updates={updates}
           scans={scan.byRow.get(drawerRow.key)}
           scanPending={!scanComplete && (items?.some((item) => item.row === drawerRow.key) ?? false)}
           onClose={() => setSelectedRow(null)}
