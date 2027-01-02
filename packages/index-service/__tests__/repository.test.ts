@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { MARK_COPIES_SQL, SEARCH_WORDS_SQL } from "../src/postgres.js";
-import { cleanDeep } from "../src/text.js";
+import { cleanDeep, namePatterns } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
 import { VENDOR_NS } from "../src/crawl/curation.js";
@@ -368,6 +368,10 @@ for (const harness of harnesses) {
       // The shared io.github prefix is not a match for "github".
       expect((await found("github"))[0]).toBe("io.github.acme/github-tools");
       expect((await found("playwright"))[0]).toBe("io.github.acme/playwright-mcp");
+      // A whole registry name, as pasted from the registry.
+      await repo.upsertItem(item("mentions", 90_000, { description: "wraps io.github.acme/stripe and com.stripe/mcp" }));
+      expect((await found("io.github.acme/stripe"))[0]).toBe("io.github.acme/stripe");
+      expect((await found("com.stripe/mcp"))[0]).toBe("com.stripe/mcp");
       // Both are named stripe; the vendor's own server comes first.
       expect((await found("stripe")).slice(0, 2)).toEqual(["com.stripe/mcp", "io.github.acme/stripe"]);
     });
@@ -393,6 +397,8 @@ for (const harness of harnesses) {
     it("accepts a query with no words in it", async () => {
       await repo.upsertItem(item("pdf", 1));
       for (const sort of ["popular", "new", "recent"] as const) expect(await found("pdf", { sort })).toEqual(["pdf"]);
+      expect(namePatterns("pdf ".repeat(50))!.each).toHaveLength(1);
+      expect(namePatterns("a b c d e f g h i j k l")!.each).toHaveLength(8);
       await expect(found("++")).resolves.toBeInstanceOf(Array);
     });
 

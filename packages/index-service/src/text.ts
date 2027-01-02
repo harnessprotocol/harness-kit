@@ -46,14 +46,17 @@ export function words(text: string): string {
 /** The start of a registry name that says nothing: io.github., another top-level label, or all up to the slash. */
 const MCP_HEAD = "(io\\.github\\.|(?!io\\.github\\.)[^./]+\\.|[^/]*/)";
 
+/** Each word costs a pattern per matching item, and one search may hold 100 short words. */
+const MAX_RANKED_WORDS = 8;
+
 export interface NamePatterns {
-  /** The name is the query; `mcp` reads io.github.acme/pdf-mcp and com.pdf/mcp as named "pdf". */
+  /** The name is the query; `mcp` also reads io.github.acme/pdf-mcp and com.pdf/mcp as named "pdf". */
   exact: { name: string; mcp: string };
   /** The query's words stand together in the name. */
   phrase: { name: string; mcp: string };
   /** The repo's name, or owner and name, is the query. */
   repo: string;
-  /** One per query word, all found in the name. Empty for one word, which is a phrase. */
+  /** One per distinct query word (the first MAX_RANKED_WORDS), all found in the name. Empty for one word, which is a phrase. */
   each: Array<{ name: string; mcp: string }>;
 }
 
@@ -67,9 +70,9 @@ export function namePatterns(query: string): NamePatterns | null {
   const has = (q: string) => ({ name: `(^|${SEP})${q}(${SEP}|$)`, mcp: `^${MCP_HEAD}(.*${SEP})?${q}(${SEP}|$)` });
   const q = list.join(`${SEP}+`);
   return {
-    exact: { name: `^${SEP}*${q}${SEP}*$`, mcp: `^${MCP_HEAD}((mcp|server)${SEP}+)*${q}(${SEP}+(mcp|server))*$` },
+    exact: { name: `^${SEP}*${q}${SEP}*$`, mcp: `^(${q}|${MCP_HEAD}((mcp|server)${SEP}+)*${q}(${SEP}+(mcp|server))*)$` },
     phrase: has(q),
     repo: `^([^/]+/)?${q}$`,
-    each: list.length > 1 ? list.map(has) : [],
+    each: list.length > 1 ? [...new Set(list)].slice(0, MAX_RANKED_WORDS).map(has) : [],
   };
 }
