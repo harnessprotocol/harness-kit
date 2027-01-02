@@ -1,3 +1,6 @@
+apps
+# The admin console image copies its own source. The patterns below still apply to it.
+!apps/admin-console
 **/node_modules
 **/dist
 **/.turbo
@@ -13,7 +16,6 @@ gha-creds-*.json
 .superpowers
 .build
 docs
-apps
 website
 plugins
 evals

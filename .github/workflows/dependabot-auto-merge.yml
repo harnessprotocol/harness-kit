@@ -7,7 +7,7 @@ name: Dependabot Auto-Merge
 # Scope is gated on the Dependabot update type:
 #   • patch + minor → auto-merge (squash, delete branch)
 #   • major         → left open, labelled `needs-manual-review`, flagged for a human
-#   • docker        → left open for a human; CI does not build the images
+#   • docker        → left open for a human; CI builds only the index-service image
 #
 # Prerequisites (one-time):
 #   • Repo setting "Allow auto-merge" (allow_auto_merge) must be enabled.

@@ -47,7 +47,8 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          # The same major version as packages/index-service/Dockerfile.
+          node-version: 26
           cache: pnpm
 
       - name: Install dependencies
@@ -73,6 +74,12 @@ jobs:
 
       - name: No credential-shaped strings in tracked files
         run: node scripts/check-token-literals.mjs
+
+      # The deploy job builds the image on main. Build it here too, so a base image
+      # that breaks the Dockerfile fails the pull request and not the deploy.
+      - name: Build the image
+        if: github.event_name == 'pull_request'
+        run: docker build -f packages/index-service/Dockerfile .
 
   deploy:
     needs: test
