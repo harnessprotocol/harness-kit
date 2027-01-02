@@ -230,7 +230,7 @@ export class PostgresIndexRepository implements IndexRepository {
       AND ($3::text IS NULL OR id = $3 OR starts_with(id, $3 || '/'))
       AND ($4::text IS NULL OR tags @> ARRAY[$4::text])
       AND ($3::text IS NOT NULL OR copy_of IS NULL)
-      AND ($1 = '' OR ${SEARCH_WORDS_SQL} @@ plainto_tsquery('simple', $6))
+      AND ($1 = '' OR search_words @@ plainto_tsquery('simple', $6))
       AND ($5::text IS NULL OR (kind = 'plugin' AND ${holds(CURRENT_CONTENTS_SQL, "$5")}))`;
     // Name points, for a query in the popular order only: see IndexRepository.searchItems.
     const byPopular = q.sort !== "new" && q.sort !== "recent";
