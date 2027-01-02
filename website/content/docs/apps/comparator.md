@@ -4,18 +4,11 @@ title: Comparator
 
 # Comparator
 
-The Comparator is a four-phase evaluation workbench for comparing AI harnesses
-side-by-side on the same task.
+The Comparator is an unfinished experiment for comparing AI harnesses on the same task.
+In this build it cannot run a harness, and its judge scores are simulated.
 
 > Comparator lives behind **Settings › Labs** and is off by default. Enable it
 > there to add it to the sidebar and the `Cmd+K` command palette.
-
-## When to Use It
-
-Use the comparator when you want data-driven answers to: "Does Claude Code with my
-current harness configuration perform better on this kind of task than an alternative
-setup?" Run the same prompt against multiple harnesses and compare the approaches,
-outputs, and outcomes.
 
 ## Phases
 
@@ -28,28 +21,19 @@ execution rather than raw terminal output.
 
 ### 2. Execution
 
-Live in-app execution is not available in this build. The Comparator cannot start
-runs. Run each harness yourself, then record the results here for review and scoring.
+Live in-app execution is not available in this build, so the Comparator cannot start
+runs. Comparisons saved by an older version can still be opened.
 
 ### 3. Results
 
-Review file diffs side by side. See which harness produced which changes and compare
-the approaches taken. Panel headers show duration, exit code, and protocol mode.
+Shows the file changes of a saved comparison side by side. Panel headers show duration,
+exit code and protocol mode.
 
 ### 4. Judge
 
-Score each harness across evaluation dimensions. Default dimensions:
-
-- Code quality
-- Correctness
-- Completeness
-- Performance
-- Readability
-- Error handling
-
-Add custom dimensions for your specific evaluation needs. Scores are recorded and used
-to build per-harness win rates over time — the comparator will recommend harnesses based
-on historical performance for each task type.
+Pick dimensions such as correctness or readability, or add your own. **The scores are
+simulated.** No model reads the submissions, and nothing is saved, so do not use them to
+choose a harness.
 
 ## ACP Compatibility
 
