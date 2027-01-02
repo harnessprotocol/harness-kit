@@ -21,8 +21,6 @@ import {
   initPreferences,
   getConfigFilesDetailLevel,
   setConfigFilesDetailLevel,
-  getLabs,
-  setLab,
   getHarnessPermissionOverrides,
   setHarnessPermissionOverrides,
 } from "../preferences";
@@ -110,8 +108,10 @@ describe("getDefaultSection / setDefaultSection", () => {
   });
 
   it("falls back to /machine when the stored default section is not a nav path", () => {
-    localStorage.setItem("harness-kit-default-section", "/fleet");
-    expect(getDefaultSection()).toBe("/machine");
+    for (const removed of ["/fleet", "/comparator"]) {
+      localStorage.setItem("harness-kit-default-section", removed);
+      expect(getDefaultSection()).toBe("/machine");
+    }
   });
 });
 
@@ -229,16 +229,6 @@ describe("configFilesDetailLevel", () => {
   it("falls back to 'text-files' for unknown stored values", () => {
     localStorage.setItem("harness-kit-config-files-detail", "garbage");
     expect(getConfigFilesDetailLevel()).toBe("text-files");
-  });
-});
-
-// ── labs flags ───────────────────────────────────────────────
-
-describe("labs flags", () => {
-  it("defaults every lab to off and persists a change", () => {
-    expect(getLabs()).toEqual({ comparator: false });
-    setLab("comparator", true);
-    expect(getLabs().comparator).toBe(true);
   });
 });
 

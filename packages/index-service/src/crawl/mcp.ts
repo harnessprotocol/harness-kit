@@ -15,8 +15,11 @@ export const MCP_SOURCE = "mcp-registry";
 export const MAX_MCP_PAGES = 1500;
 /** A full walk, deleted entries included, at least this often. Between them, only changed entries are read. */
 export const MCP_FULL_WALK_MS = 7 * 86_400_000;
-/** How far before the last incremental walk's start the next one reaches, for clock skew. */
-export const MCP_SINCE_OVERLAP_MS = 10 * 60_000;
+/**
+ * How far before the last incremental walk's start the next one reaches: more than the 6 hours between
+ * runs, so a changed entry is read again after the run that first saw it has checked its repo.
+ */
+export const MCP_SINCE_OVERLAP_MS = 7 * 3600_000;
 const IDS_KEY = "mcp:ids";
 /** The reason an entry whose package OSV lists as malware is unlisted with. Never revives. */
 export const MALWARE = "malware";

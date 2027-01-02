@@ -64,6 +64,21 @@ test.describe("Navigation smoke tests", () => {
     expect(appPage.url()).toContain("/machine");
   });
 
+  test("a saved Comparator start page opens Machine, and /comparator redirects there", async ({ appPage }) => {
+    await appPage.addInitScript(() => {
+      localStorage.setItem("harness-kit-labs-comparator", "true");
+      localStorage.setItem("harness-kit-default-section", "/comparator");
+    });
+    for (const path of ["/", "/comparator"]) {
+      await appPage.goto(path);
+      await appPage.waitForURL("**/machine");
+    }
+    await appPage.keyboard.press("Meta+k");
+    const palette = appPage.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await expect(palette.getByText("Comparator")).toHaveCount(0);
+  });
+
   test("/security/permissions lands under Claude Code", async ({ appPage }) => {
     await appPage.goto("/security/permissions");
     await appPage.waitForLoadState("networkidle");

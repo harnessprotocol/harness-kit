@@ -72,7 +72,7 @@ export const BUILTIN_HARNESSES: HarnessDefinition[] = [
   {
     // The Grok Build CLI (`grok` TUI), surface id `grok-cli`. The Grok Build
     // desktop app (surface `grok-build`) has no headless binary, so it is not
-    // a comparator harness. Never the generic `agent` name: other tools use it.
+    // listed here. Never the generic `agent` name: other tools use it.
     id: "grok-cli",
     name: "Grok Build CLI",
     command: "grok",
@@ -176,8 +176,7 @@ const harnessMap = new Map(BUILTIN_HARNESSES.map((h) => [h.id, h]));
 /**
  * Harness ids that were renamed. Staged agents and per-harness permission
  * overrides may still carry an old id; their readers resolve it here (the
- * stored value is left as is). Comparator history in SQLite keeps the raw id,
- * so its stats show old and new ids apart.
+ * stored value is left as is).
  */
 export const LEGACY_HARNESS_IDS: Readonly<Record<string, string>> = {
   "cursor-agent": "grok-cli",

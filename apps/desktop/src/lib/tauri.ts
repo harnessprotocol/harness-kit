@@ -4,10 +4,8 @@ import type {
   InstalledPlugin, KnownMarketplace, PluginUpdateInfo, HooksConfig, StatsCache,
   SessionSummary, SessionFacet, ActiveSession, LiveDailyActivity,
   LiveStats, SessionTranscript,
-  HarnessInfo,
   PermissionsState, SecurityPreset, KeychainSecretInfo,
   EnvConfigEntry, AuditEntry, FileTreeNode,
-  ComparisonSummary, ComparisonDetail, FileDiffInput, FileDiffRow,
 } from "@harness-kit/shared";
 
 export const DESKTOP_RUNTIME_UNAVAILABLE_MESSAGE =
@@ -229,11 +227,7 @@ export async function readSessionTranscript(sessionId: string, project: string):
   return invoke<SessionTranscript>("read_session_transcript", { sessionId, project });
 }
 
-// ── Harness detection (used by Parity) ───────────────────────
-
-export async function detectHarnesses(): Promise<HarnessInfo[]> {
-  return invoke<HarnessInfo[]>("detect_harnesses");
-}
+// ── Project folder access ─────────────────────────────────────
 
 /**
  * Extend the Tauri FS plugin's runtime scope to cover a user-chosen project
@@ -484,82 +478,6 @@ export async function unacknowledgeDriftItem(key: {
 
 export async function getAcknowledgedDriftItems(): Promise<DriftAcknowledgement[]> {
   return invoke<DriftAcknowledgement[]>("list_drift_acknowledgements");
-}
-
-// ── Comparator session commands ─────────────────────────────
-
-export async function saveComparison(
-  id: string,
-  title: string | null,
-  prompt: string,
-  workingDir: string,
-  pinnedCommit: string | null,
-): Promise<void> {
-  return invoke<void>("save_comparison", { id, title, prompt, workingDir, pinnedCommit });
-}
-
-export async function updateComparisonTitle(id: string, title: string): Promise<void> {
-  return invoke<void>("update_comparison_title", { id, title });
-}
-
-export async function updateComparisonStatus(id: string, status: string): Promise<void> {
-  return invoke<void>("update_comparison_status", { id, status });
-}
-
-export async function listComparisons(
-  limit?: number,
-  offset?: number,
-): Promise<ComparisonSummary[]> {
-  return invoke<ComparisonSummary[]>("list_comparisons", { limit: limit ?? 50, offset: offset ?? 0 });
-}
-
-export async function getComparison(id: string): Promise<ComparisonDetail | null> {
-  return invoke<ComparisonDetail | null>("get_comparison", { id });
-}
-
-export async function deleteComparison(id: string): Promise<void> {
-  return invoke<void>("delete_comparison", { id });
-}
-
-// ── Comparator panel commands ───────────────────────────────
-
-export async function savePanel(
-  id: string,
-  comparisonId: string,
-  harnessId: string,
-  harnessName: string,
-  model: string | null,
-): Promise<void> {
-  return invoke<void>("save_panel", { id, comparisonId, harnessId, harnessName, model });
-}
-
-export async function updatePanelResult(
-  comparisonId: string,
-  panelId: string,
-  exitCode: number,
-  durationMs: number,
-  status: string,
-): Promise<void> {
-  return invoke<void>("update_panel_result", { comparisonId, panelId, exitCode, durationMs, status });
-}
-
-export async function saveFileDiffs(
-  comparisonId: string,
-  panelId: string,
-  diffs: FileDiffInput[],
-): Promise<void> {
-  return invoke<void>("save_file_diffs", { comparisonId, panelId, diffs });
-}
-
-export async function getComparisonDiffs(comparisonId: string): Promise<FileDiffRow[]> {
-  return invoke<FileDiffRow[]>("get_comparison_diffs", { comparisonId });
-}
-
-export async function getPanelDiffs(
-  comparisonId: string,
-  panelId: string,
-): Promise<FileDiffRow[]> {
-  return invoke<FileDiffRow[]>("get_panel_diffs", { comparisonId, panelId });
 }
 
 // ── Feedback commands ─────────────────────────────────────────

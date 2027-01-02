@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/menu", () => ({
 }));
 
 import { buildAppMenu, installAppMenu, installAppMenuOnMac, resetAppMenuForTests, DOCS_URL } from "../app-menu";
-import { SHORTCUTS, toAccelerator, visibleShortcuts } from "../../shortcuts";
+import { SHORTCUTS, toAccelerator } from "../../shortcuts";
 // @ts-expect-error monaco ships no types for its internal ESM modules
 import { StandardKeyboardEvent } from "../../../node_modules/monaco-editor/esm/vs/base/browser/keyboardEvent.js";
 
@@ -72,23 +72,12 @@ describe("app menu", () => {
     );
   });
 
-  it("View holds one item per visible shortcut with its accelerator, in order", async () => {
+  it("View holds one item per shortcut with its accelerator, in order", async () => {
     const { sub } = await build();
     const items = sub("View").items!;
     expect(items.map((i) => [i.text, i.accelerator])).toEqual(
-      visibleShortcuts({ comparator: false }).map((s) => [s.label, toAccelerator(s)]),
+      SHORTCUTS.map((s) => [s.label, toAccelerator(s)]),
     );
-  });
-
-  it("View omits the Comparator shortcut while the comparator lab is off", async () => {
-    const { sub } = await build();
-    expect(sub("View").items!.map((i) => i.text)).not.toContain("Start comparison (Comparator)");
-  });
-
-  it("View lists the Comparator shortcut while the comparator lab is on", async () => {
-    localStorage.setItem("harness-kit-labs-comparator", "true");
-    const { sub } = await build();
-    expect(sub("View").items!.map((i) => i.text)).toEqual(SHORTCUTS.map((s) => s.label));
   });
 
   it("Help holds the docs link that opens the docs URL", async () => {

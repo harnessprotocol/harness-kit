@@ -206,7 +206,7 @@ describe("buildInvokeCommand — other harnesses", () => {
     expect(buildInvokeCommand("grok-build", "test")).toBe("grok test");
   });
 
-  it("has no comparator harness for the Grok Build desktop app (no headless binary)", () => {
+  it("has no harness for the Grok Build desktop app (no headless binary)", () => {
     expect(getAllHarnesses().some((h) => h.command === "agent" || h.id === "grok-build")).toBe(false);
   });
 

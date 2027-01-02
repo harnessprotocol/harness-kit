@@ -30,6 +30,7 @@ import {
   buildReconciliationContext,
   ownedBlock,
   currentPlatform,
+  describeBlockedPlan,
   configWithResolvedLocalSources,
   parseResolutions,
   readOptional,
@@ -61,17 +62,21 @@ export interface ApplyOutcome {
   files: string[];
 }
 
-function localEnvironmentWarnings(resources: HarnessResource[]): string[] {
+/** `hidden` variables replace a literal a tool uses now, so an unset one would break that tool. */
+function localEnvironmentWarnings(resources: HarnessResource[], hidden: string[]): string[] {
   const warnings: string[] = [];
   const missing: string[] = [];
   for (const resource of resources.filter((entry) => entry.identity.kind === "env")) {
     const declaration = resource.value as { name?: string; required?: boolean; default?: string };
     if (!declaration.name || process.env[declaration.name] !== undefined || declaration.default !== undefined) continue;
-    if (declaration.required) missing.push(declaration.name);
+    if (declaration.required || hidden.includes(declaration.name)) missing.push(declaration.name);
     else warnings.push(`optional local environment variable ${declaration.name} is not set`);
   }
   if (missing.length > 0) {
-    throw new Error(`required local environment variable(s) are not set: ${missing.join(", ")}; secret values remain outside Harness Kit`);
+    throw new Error(
+      `required local environment variable(s) are not set: ${missing.join(", ")}; secret values remain outside Harness Kit. ` +
+      "Set them in your shell, then run the command again.",
+    );
   }
   return warnings;
 }
@@ -313,10 +318,7 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
   const desired = options.resourceKind
     ? context.desired.filter((resource) => resource.identity.kind === options.resourceKind)
     : context.desired;
-  if (plan.blocked) {
-    const unresolved = plan.conflicts.map((conflict) => conflict.id).join(", ");
-    throw new Error(`apply is blocked${unresolved ? ` by unresolved conflicts: ${unresolved}` : " by unsupported losses"}`);
-  }
+  if (plan.blocked) throw new Error(describeBlockedPlan(plan));
 
   const resources = selectFinalResources(
     desired,
@@ -324,7 +326,7 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     initialConflicts,
     resolutions,
   );
-  const environmentWarnings = localEnvironmentWarnings(resources);
+  const environmentWarnings = localEnvironmentWarnings(resources, context.hiddenVariables);
   const native = await planNativeFiles(
     context.root,
     context.targets,

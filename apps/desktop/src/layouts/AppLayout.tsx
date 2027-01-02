@@ -10,14 +10,14 @@ import { useSidebarResize } from "../hooks/useSidebarResize";
 import { installAppMenuOnMac } from "../lib/app-menu";
 import { initTheme } from "../lib/theme";
 import { useHasProfileDraft } from "../lib/profile-draft";
-import { initPreferences, getLabs } from "../lib/preferences";
+import { initPreferences } from "../lib/preferences";
 import { CommandPalette } from "../components/CommandPalette";
 import { useClaudeFileList } from "../hooks/useClaudeFileList";
 import { PageBoundary, pageBoundaryKey } from "../components/PageBoundary";
 import { ToastProvider } from "../components/ToastProvider";
 import { TelemetryBanner } from "../components/TelemetryBanner";
 import { ProjectSelector } from "../components/ProjectSelector";
-import { NAV, SETTINGS, visibleNav, type NavEntry } from "../nav";
+import { NAV, SETTINGS, type NavEntry } from "../nav";
 
 // Files with dedicated nav items — excluded from the Config Files tree
 const DEDICATED_NAV_FILES = new Set(["harness.yaml", "CLAUDE.md"]);
@@ -215,7 +215,6 @@ function AppShell() {
   const { onMouseDown: onResizeMouseDown } = useSidebarResize();
   const { files: configFiles } = useClaudeFileList();
 
-  const [labs, setLabs] = useState(getLabs);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
@@ -223,20 +222,11 @@ function AppShell() {
     initPreferences();
   }, []);
 
-  useEffect(() => {
-    function onPrefsChanged() {
-      setLabs(getLabs());
-    }
-    window.addEventListener("harness-kit-prefs-changed", onPrefsChanged);
-    return () => window.removeEventListener("harness-kit-prefs-changed", onPrefsChanged);
-  }, []);
-
   // Native menu bar (AC-40): macOS desktop runtime only, installed once.
   useEffect(() => {
     installAppMenuOnMac().catch((err) => console.error("[menu] install failed:", err));
   }, []);
 
-  const entries = visibleNav(labs);
   const hasProfileDraft = useHasProfileDraft();
 
   const prefsActive = location.pathname.startsWith(SETTINGS.path);
@@ -387,7 +377,7 @@ function AppShell() {
 
             {/* Nav — one flat list, no group header (spec AC-4: single navigation declaration) */}
             <nav className="flex-1 py-2 px-2">
-              {entries.map((entry) => {
+              {NAV.map((entry) => {
                 const active = isActive(entry);
                 const Icon = entry.icon;
                 return (
@@ -507,7 +497,7 @@ function AppShell() {
         </main>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} sections={entries} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} sections={NAV} />
     </div>
   );
 }

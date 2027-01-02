@@ -770,10 +770,10 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.getItem("mcp:io.x/y")).toMatchObject({ kind: "mcp-server" });
   });
 
-  it("MCP-SHARE: a walk that uses its share of the run still leaves time for the MCP registry", async () => {
+  it("MCP-SHARE: the MCP registry is read in a run whose walk uses all its share", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } } });
-    // One archive takes 800 s of a 1,000 s run: the walk's share is over, the run is not.
-    gh.onArchive = () => (clock += 800_000);
+    // One archive takes 950 s of a 1,000 s run: the walk's share is over, the run is not.
+    gh.onArchive = () => (clock += 950_000);
     const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
     const report = await crawl(deps(gh, { deadlineMs: 1_000_000, fetch }));
     expect(report.stoppedEarly).toBe("deadline");
@@ -781,27 +781,46 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.getItem("mcp:io.a/one")).not.toBeNull();
   });
 
-  it("MCP-SHARE: a run that is over does not start the MCP registry", async () => {
+  it("MCP-SHARE: a failed registry step fails the run after its repos are walked", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
-    gh.onArchive = () => (clock += 1_600_000);
-    const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
-    const report = await crawl(deps(gh, { deadlineMs: 1_000_000, fetch }));
-    expect(report.stoppedEarly).toBe("deadline");
-    expect(await repo.getItem("mcp:io.a/one")).toBeNull();
+    const failing = new Proxy(crawlRepo, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop);
+        if (prop === "putCrawlState") return async (s: { key: string }) => { if (s.key === "mcp:ids") throw new Error("registry write"); return (value as Function).call(target, s); };
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await expect(crawl(deps(gh, { repo: failing }))).rejects.toThrow("registry write");
+    expect(gh.calls).toContain("archive o/a");
+    expect((await repo.getCrawlState("repo:o/a"))?.etag).toBeDefined();
   });
 
-  it("MCP-SHARE: the MCP registry stops at the deadline between entries and marks nothing missing", async () => {
+  it("MCP-SHARE: the MCP registry is read while the sweep waits for a search", async () => {
+    const gh = new FakeGitHub({});
+    const search = gh.search.bind(gh);
+    let waited = 0;
+    gh.search = async (...a) => {
+      for (; !(await repo.getItem("mcp:io.a/one")) && waited < 500; waited++) await new Promise((r) => setTimeout(r, 1));
+      return search(...a);
+    };
+    const fetch = mcpFetch([{ servers: [{ server: { name: "io.a/one", description: "1" } }] }]);
+    await crawl(deps(gh, { fetch, sweepQueries: [{ kind: "repo", q: "topic:x" }] }));
+    expect(waited).toBeLessThan(500);
+    expect(gh.calls.some((c) => c.startsWith("search "))).toBe(true);
+  });
+
+  it("MCP-SHARE: the MCP registry stops at the end of its share between entries and marks nothing missing", async () => {
     const entries = (names: string[], tag = "") => names.map((n) => ({ server: { name: `io.a/${n}`, description: `${n}${tag}` } }));
     await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: entries(["one", "two", "three", "gone"]) }]) }));
     expect(await repo.getItem("mcp:io.a/gone")).toMatchObject({ status: "active" });
-    // Second run: every stored entry moves the clock 700 s of a 1,000 s run, and "gone" left the registry.
+    // Second run: every stored entry moves the clock 150 s of its 250 s, and "gone" left the registry.
     const ticking = new Proxy(crawlRepo, {
       get(target, prop, receiver) {
         const value = Reflect.get(target, prop, receiver);
         if (prop === "upsertItem") {
           return async (item: unknown) => {
             const out = await (value as Function).call(target, item);
-            clock += 700_000;
+            clock += 150_000;
             return out;
           };
         }
@@ -812,7 +831,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     const report = await crawl(deps(new FakeGitHub({}), { repo: ticking, fetch, deadlineMs: 1_000_000 }));
     expect(report.stoppedEarly).toBe("deadline");
     expect((await repo.getItem("mcp:io.a/two"))!.description).toBe("two changed");
-    // The run stopped before "three", and a stopped run marks no entry missing, "gone" included.
+    // The step stopped before "three", and a stopped one marks no entry missing, "gone" included.
     expect((await repo.getItem("mcp:io.a/three"))!.description).toBe("three");
     expect(await repo.getItem("mcp:io.a/gone")).toMatchObject({ status: "active" });
   });
@@ -1182,6 +1201,18 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.latestVersion("gh:o/a/skills/pdf")).toBeNull();
   });
 
+  it("walks repos with a plugin skipped for size in turn with the other repos", async () => {
+    const plugin = (name: string) => ({ ".claude-plugin/plugin.json": JSON.stringify({ name, description: "d" }), "a.md": "a", "b.md": "b" });
+    const big = ["big/a", "big/b", "big/c"];
+    const gh = new FakeGitHub(Object.fromEntries(big.map((n) => [n, { commit: "c1", files: plugin(n.slice(4)) }])));
+    await crawl(deps(gh, { seeds: big, caps: { ...DEFAULT_CAPS, maxFiles: 2 } }));
+    for (const n of ["new/a", "new/b"]) gh.repos[n] = { commit: "n1", files: plugin(n.slice(4)) };
+    gh.calls.length = 0;
+    await crawl(deps(gh, { seeds: [...big, "new/a", "new/b"] }));
+    const walked = gh.calls.filter((c) => c.startsWith("archive ")).map((c) => c.split(" ")[1]!.split("@")[0]);
+    expect(walked).toEqual(["big/a", "new/a", "big/b", "new/b", "big/c"]);
+  });
+
   it("reads a plugin skipped for size again once the caps change, though its head has not moved", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ".claude-plugin/plugin.json": JSON.stringify({ name: "a" }) } } });
     const small = { ...INDEX_CAPS, maxTotalBytes: 1 };
@@ -1314,8 +1345,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q], deadlineMs: 1000, searchShareMs: 400 }));
       // Waits end by the sweep's share while sweeping, then by the run's end.
       expect(gh.waitLimits[0]).toBe(start + 400);
-      // The walk's waits end where the MCP registry's share of the run begins: a quarter of 1,000 ms before the tenth kept for npm packages.
-      expect(gh.waitLimits).toContain(start + 650);
+      // The walk's waits end where the time kept for npm packages begins: the last tenth of 1,000 ms.
+      expect(gh.waitLimits).toContain(start + 900);
       expect(gh.calls[0]).toMatch(/^search /);
       expect(report.stoppedEarly).toBeUndefined();
       expect(await repo.getItem("gh:s/t")).not.toBeNull();
@@ -2161,6 +2192,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     it("IQ-9: lists an MCP entry with no GitHub repo; one with a repo follows the bar", async () => {
       await checkedRepo("good/srv", 10);
       await checkedRepo("weak/srv", 1, { pushedAt: OLD_PUSH });
+      // As the run that checked them did; the registry is read before this run's own check.
+      await repo.judgeCandidates(iso(clock), false);
       const fetch = mcpFetch([
         {
           servers: [
@@ -2471,11 +2504,11 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     it("WALK: a full walk resumes from its cursor in the next run and reads to the end", async () => {
       const pages = [0, 1, 2].map((i) => ({ servers: [server(`io.github.a/p${i}`)], ...(i < 2 ? { next: String(i + 1) } : {}) }));
       for (let i = 0; i < 3; i++) await checkedRepo(`a/p${i}`, 10);
-      // Each stored entry moves the clock 600 s of a 1,000 s run: the run ends after page two.
+      // Each stored entry moves the clock 150 s of the step's 250 s: it ends after page two.
       const ticking = new Proxy(crawlRepo, {
         get(target, prop, receiver) {
           const value = Reflect.get(target, prop, receiver);
-          if (prop === "upsertItem") return async (item: unknown) => { const out = await (value as Function).call(target, item); clock += 600_000; return out; };
+          if (prop === "upsertItem") return async (item: unknown) => { const out = await (value as Function).call(target, item); clock += 150_000; return out; };
           return typeof value === "function" ? value.bind(target) : value;
         },
       });
@@ -2513,8 +2546,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       urls.length = 0;
       await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }], { urls }) }));
       expect(urls).toHaveLength(1);
-      // Ten minutes before the last run began, for clock skew.
-      expect(new URL(urls[0]!).searchParams.get("updated_since")).toBe(new Date(firstRun - 10 * 60_000).toISOString());
+      // Seven hours before the last run began: entries the run before first saw are read again.
+      expect(new URL(urls[0]!).searchParams.get("updated_since")).toBe(new Date(firstRun - 7 * 3_600_000).toISOString());
     });
 
     it("SR-20: an entry the registry deleted is unlisted as missing and not blocked", async () => {
