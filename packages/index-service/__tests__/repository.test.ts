@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { MARK_COPIES_SQL, SEARCH_WORDS_SQL } from "../src/postgres.js";
+import { SEARCH_WORDS_SQL } from "../src/postgres.js";
 import { cleanDeep, namePatterns } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";

@@ -121,6 +121,8 @@ docker stop idx-pg-test
 
 All responses are JSON, `GET`/`HEAD` only, CORS open. Errors are `{ "error": "<code>" }` with `Cache-Control: no-store`.
 
+Listings, `tags`, `contents` and `stats` read most of the table, so each API instance shares one answer per query and runs few of them at once (`src/http/shared-reads.ts`): an answer is fresh for a minute, and up to 5 minutes old it is still given while a new one is read. Listings, searches (`q`) and pages from offset 1,000 wait in separate lines. A read that cannot start within 8 seconds answers `503` `busy` with `Retry-After`. Only which items a page holds is shared: scan labels, `kit` records, the first-party flag, item pages, `verify` and the blocklist are read every time. A delisted item can stay in listings for up to 5 minutes.
+
 - `GET /health`
 - `GET /api/v1/items?q=&kind=&tag=&sort=&limit=&offset=` and `GET /api/v1/plugins`: active items with a scan label and topic `tags`. `tag` is one topic from `src/topics.ts`; `sort` is `popular` (default: see below), `new` (first seen) or `recent` (last activity). `limit` max 100, default 24. An item lists at most 100 `sources`; `sourcesTotal` gives the full count when there are more.
   - `popular` puts an item whose name is the query first, however the name joins its words (`code review` finds `code-review`), then names holding the query as a phrase, items of a repo with that name, names holding every word, and the rest. Within each: stars (half weight when the item only shares its repo's), a push in the last 90 days, and for a listed vendor's own MCP server a fixed weight (`VENDOR_WEIGHT`). An MCP server's stars are those of the GitHub repo its registry name proves.

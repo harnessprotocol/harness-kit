@@ -3,12 +3,13 @@
 // logged (they can hold user search text); the log line is method, route pattern and status.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IndexRepository } from "./repository.js";
-import { type ItemKind, type SearchSort, type ContentFilter, CONTENT_FILTERS } from "./types.js";
+import { type ItemKind, type SearchQuery, type SearchSort, type ContentFilter, CONTENT_FILTERS } from "./types.js";
 import { TOPIC_TAGS } from "./topics.js";
 import { readInstall } from "./install.js";
 import { isValidItemId, MAX_ID_LENGTH } from "./ids.js";
 import { currentView, factsView, scanView, skipView, summarize } from "./http/views.js";
 import type { ItemSummary } from "./http/views.js";
+import { Busy, SharedReads } from "./http/shared-reads.js";
 
 const MAX_ALIASES = 50;
 export const FIRST_PARTY_PREFIX = "gh:harnessprotocol/harness-kit";
@@ -18,6 +19,8 @@ const SORTS: readonly string[] = ["popular", "new", "recent"];
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_Q = 200;
 const MAX_OFFSET = 10_000;
+/** From here on a page waits in the deep lane. The site's own pager rarely gets this far. */
+const DEEP_OFFSET = 1_000;
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 24;
 const MAX_VERSIONS = 100;
@@ -37,6 +40,8 @@ export interface IndexHttpOptions {
   /** The signing key id whose envelopes are served. Never empty. */
   keyId: string;
   log?: (entry: IndexLogEntry) => void;
+  /** Test seam: the clock shared answers age by. */
+  now?: () => number;
 }
 
 class HttpError extends Error {
@@ -99,6 +104,8 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
   const { repo, keyId } = options;
   if (!keyId) throw new Error("keyId is required");
 
+  const reads = new SharedReads(options.now);
+
   const visible = (item: { id: string; status: string }, firstPartyOnly: boolean): boolean =>
     item.status === "active" &&
     (!firstPartyOnly || item.id === FIRST_PARTY_PREFIX || item.id.startsWith(`${FIRST_PARTY_PREFIX}/`));
@@ -117,7 +124,7 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const limit = intParam(params, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
     const offset = intParam(params, "offset", 0, 0, MAX_OFFSET);
     const { firstPartyOnly } = await repo.getFlags();
-    const { items, total } = await repo.searchItems({
+    const query: SearchQuery = {
       ...(q !== undefined ? { q } : {}),
       ...(kind !== undefined ? { kind } : {}),
       ...(tag !== undefined ? { tag } : {}),
@@ -126,16 +133,21 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
       ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
       limit,
       offset,
-    });
-    const scans = new Map((await repo.currentScanSummaries(items.map((i) => i.id))).map((s) => [s.itemId, s]));
-    // Kit eligibility needs the current signed record, without a detail
-    // request per card. Older clients retain the original response shape.
-    const versions = params.get("kit") === "1"
-      ? await repo.kitVersions(items.filter(i => i.kind === "skill").map(i => i.id), keyId)
-      : null;
+    };
+    const { items, total } = await reads.get(offset >= DEEP_OFFSET ? "deep" : q !== undefined ? "search" : "page", JSON.stringify(["items", query]), () => repo.searchItems(query));
+    // Which items a page holds is shared; the flag above, scans and blocks are read each time, so
+    // they count at once and a label never describes another version than the kit record beside it.
+    // Kit eligibility needs the current signed record, without a detail request per card. Older
+    // clients retain the original response shape.
+    const kit = params.get("kit") === "1";
+    const [scans, versions] = await Promise.all([
+      repo.currentScanSummaries(items.map((i) => i.id)),
+      kit ? repo.kitVersions(items.filter((i) => i.kind === "skill").map((i) => i.id), keyId) : null,
+    ]);
+    const scanOf = new Map(scans.map((s) => [s.itemId, s]));
     return ok({
-      items: items.map(i => ({
-        ...summarize(i, scans.get(i.id)),
+      items: items.map((i) => ({
+        ...summarize(i, scanOf.get(i.id)),
         ...(versions?.has(i.id) ? { kit: versions.get(i.id) } : {}),
       })),
       total,
@@ -147,25 +159,26 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     const kindParam = textParam(params, "kind", 50);
     if (kindParam !== undefined && !KINDS.includes(kindParam)) throw new HttpError(400, "invalid-kind");
     const { firstPartyOnly } = await repo.getFlags();
-    const counts = await repo.tagCounts({
-      ...(kindParam !== undefined ? { kind: kindParam as ItemKind } : {}),
-      ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
-    });
+    const counts = await reads.get("page", JSON.stringify(["tags", kindParam, firstPartyOnly]), () =>
+      repo.tagCounts({
+        ...(kindParam !== undefined ? { kind: kindParam as ItemKind } : {}),
+        ...(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
+      }),
+    );
     return ok({ tags: counts.filter((c) => TOPIC_TAGS.has(c.tag)) }, 300);
   }
 
   async function contents(): Promise<Result> {
     const { firstPartyOnly } = await repo.getFlags();
-    return ok(await repo.contentCounts(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}), 300);
+    return ok(await reads.get("page", `contents ${firstPartyOnly}`, () => repo.contentCounts(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {})), 300);
   }
 
   /** Per-kind totals and the index's last change, for a browser's tabs and its "updated" line. */
   async function stats(): Promise<Result> {
     const { firstPartyOnly } = await repo.getFlags();
-    const [kinds, updatedAt] = await Promise.all([
-      repo.kindCounts(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}),
-      repo.lastEventAt(),
-    ]);
+    const [kinds, updatedAt] = await reads.get("page", `stats ${firstPartyOnly}`, () =>
+      Promise.all([repo.kindCounts(firstPartyOnly ? { idScope: FIRST_PARTY_PREFIX } : {}), repo.lastEventAt()]),
+    );
     const total = Object.values(kinds).reduce((sum, n) => sum + (n ?? 0), 0);
     return ok({ total, kinds, updatedAt }, 300);
   }
@@ -354,6 +367,8 @@ export function createIndexHttpHandler(options: IndexHttpOptions) {
     } catch (error) {
       if (error instanceof HttpError) {
         status = send(request, response, error.status, { error: error.code }, "no-store");
+      } else if (error instanceof Busy) {
+        status = send(request, response, 503, { error: "busy" }, "no-store", { "Retry-After": "5" });
       } else {
         status = send(request, response, 500, { error: "internal" }, "no-store");
         failure = describeFailure(error);
