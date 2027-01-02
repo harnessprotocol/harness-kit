@@ -12,7 +12,7 @@ Capture information from the current conversation into a staging file for the da
 
 **Core principles:**
 1. **Token-conscious** — 3-8 bullets, max 20 words each
-2. **Complementary to Stop hook** — captures nuance and specificity the auto-summary misses
+2. **Complementary to automatic capture** — captures nuance and specificity the auto-summary misses
 3. **Append-only** — never modify existing entries in the staging file
 4. **Confirm what was staged** — always show the user exactly what was written
 
@@ -80,7 +80,7 @@ Use **Bash** with `>>` to append — do NOT use Write (overwrites the whole file
 } >> /path/to/staging-file.md
 ```
 
-The `<!-- source: manual -->` marker tells the Stop hook that manual staging already happened today, enabling deduplication.
+The `<!-- source: manual -->` marker tells whoever reviews the file that the user staged this entry by hand.
 
 ### Step 5: Confirm
 
@@ -99,6 +99,6 @@ Display what was staged to the user. Show the exact bullets that were written. K
 |---------|-----|
 | Using Write or Edit to append | Write overwrites. Edit is find-replace, not append. Use Bash `>>`. |
 | Exceeding 8 bullets | Pick the most important facts. Cut the rest. |
-| Omitting `<!-- source: manual -->` | The Stop hook uses this marker for deduplication. Always include it. |
+| Omitting `<!-- source: manual -->` | The marker separates entries staged by hand from automatic ones. Always include it. |
 | Writing summaries instead of bullet facts | "Decided to use SQLite for storage" not "We had a productive discussion about databases." |
 | Staging vague observations | "SQLite chosen over Postgres for local-first storage" not "database discussion happened." |

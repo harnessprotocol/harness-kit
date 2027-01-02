@@ -336,7 +336,7 @@ The step exits 1 on drift and writes a table of the drifted files to the job sum
 - **Local by default.** harness-kit does not upload your files. An enrolled organization may receive a redacted inventory of assignments, digests, target state and drift. Raw files, prompts, skill bodies, secret values and environment contents stay on the device.
 - **Local state stays local.** Reconciliation bases, ownership fingerprints, backups and rollback manifests live in a self-ignoring `.harness/` directory.
 - **Secrets stay out of config.** Plugins declare the environment variables they need (`requires.env` in `plugin.json`). Values live in your shell profile, direnv or a secrets manager. harness-kit does not store, send or log secret values.
-- **Plain text.** Plugins are markdown and JSON, with no binaries, background processes or network calls on install. Scripts and hooks run only when you invoke a skill.
+- **Plain text.** Plugins are markdown and JSON, with no binaries, background processes or network calls on install. Scripts run when you invoke a skill. Two plugins, `capture` and `iterm-notify`, also add hooks that run on their own; their READMEs say what they do.
 - **Previews before writes.** Copies, compiles and drift fixes show what will change first. The desktop app has no shell access.
 - **Permissions you control.** Tool-level allow, deny and ask, path-level write limits and network host allowlists, per project. Security presets list any deny rule they would remove.
 - **Audit log.** Permission changes, secret access and preset applications are logged with timestamps.

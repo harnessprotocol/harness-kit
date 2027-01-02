@@ -137,6 +137,28 @@ def load_history(claude_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
 # JSONL scanning
 # ---------------------------------------------------------------------------
 
+NOT_TYPED = ("<local-command-", "<bash-std", "<task-notification>", "[Request interrupted")
+
+
+def is_prompt(entry: dict) -> bool:
+    """True for what a person typed.
+
+    Tool results, injected context and the output of slash commands are also "user" entries. Recent
+    versions of Claude Code mark the source in origin.kind. Older ones need the text checked.
+    """
+    origin = entry.get("origin")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    if entry.get("isMeta") or kind not in (None, "human"):
+        return False
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = " ".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    if not isinstance(content, str) or not content or content.startswith(NOT_TYPED):
+        return False
+    return kind is not None or not content.startswith("<command-name>")
+
+
 def scan_jsonl_files(
     claude_dir: Path,
     start_date: date,
@@ -218,8 +240,8 @@ def scan_jsonl_files(
                 for line in f:
                     # Quick pre-filter before JSON parsing
                     is_assistant = '"type":"assistant"' in line or '"type": "assistant"' in line
-                    is_human = '"type":"human"' in line or '"type": "human"' in line
-                    if not is_assistant and not is_human:
+                    is_user = '"type":"user"' in line or '"type": "user"' in line
+                    if not is_assistant and not is_user:
                         continue
 
                     try:
@@ -229,7 +251,9 @@ def scan_jsonl_files(
                         continue
 
                     entry_type = entry.get("type")
-                    if entry_type not in ("assistant", "human"):
+                    if entry_type not in ("assistant", "user"):
+                        continue
+                    if entry_type == "user" and not is_prompt(entry):
                         continue
 
                     ts_str = entry.get("timestamp", "")

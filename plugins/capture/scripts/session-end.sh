@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # session-end.sh — Automatic session capture hook for Claude Code
 #
-# Fires at session end. Reads transcript, runs a reflection prompt via Claude,
+# Runs from hooks/hooks.json when a session ends, only if HARNESS_CAPTURE_AUTO=1. Reads transcript, runs a reflection prompt via Claude,
 # and writes a staging file to HARNESS_CAPTURE_DIR/staging/ for later review.
 #
 # Safety features:
@@ -12,6 +12,7 @@
 #   5. Background processing: hook returns immediately, work runs async
 #
 # Environment variables:
+#   HARNESS_CAPTURE_AUTO           Set to 1 to turn automatic capture on (default: off)
 #   HARNESS_CAPTURE_DIR            Capture output directory (default: $HOME/.claude/capture)
 #                                  Staging files written to $HARNESS_CAPTURE_DIR/staging/
 #   HARNESS_CAPTURE_CWD_FILTER     Only process sessions where CWD contains this string
@@ -20,6 +21,11 @@
 #                                  (default: same directory as this script / session-reflection-prompt.md)
 #   HARNESS_CAPTURE_MAX_PER_HOUR   Max captures per hour (default: 3)
 #   HARNESS_CAPTURE_MAX_PER_DAY    Max captures per day (default: 10)
+
+# ── 0. Opt-in ───────────────────────────────────────────────────────────────
+if [ "${HARNESS_CAPTURE_AUTO:-}" != "1" ]; then
+    exit 0
+fi
 
 # ── 1. Anti-recursion guard ─────────────────────────────────────────────────
 if [ -n "$CLAUDE_HOOK_PROCESSING" ]; then
@@ -55,7 +61,15 @@ if [ -z "$TRANSCRIPT" ] || [ ! -s "$TRANSCRIPT" ]; then
 fi
 
 # Skip trivial sessions (< 3 user messages)
-MSG_COUNT=$(jq -r 'select(.type == "human") | 1' "$TRANSCRIPT" 2>/dev/null | wc -l | tr -d ' ')
+# Tool results, injected context and the output of slash commands are also "user" entries.
+# Recent versions mark the source in origin.kind. Older ones need the text checked.
+JQ_TEXT='def text: .message.content? | if type == "array" then map(select(.type == "text") | .text) | join(" ")
+        elif type == "string" then . else "" end;
+    def typed: .type == "user" and ((.origin.kind? // "human") == "human")
+        and (text | test("^(<local-command-|<bash-std|<task-notification>|\\[Request interrupted)") | not)
+        and (.origin.kind? != null or (text | startswith("<command-name>") | not));
+    select((.isMeta | not) and (.isSidechain | not) and text != "")'
+MSG_COUNT=$(jq -r "$JQ_TEXT"' | select(typed) | 1' "$TRANSCRIPT" 2>/dev/null | wc -l | tr -d ' ')
 if [ "${MSG_COUNT:-0}" -lt 3 ]; then
     mkdir -p "$CAPTURE_DIR"
     echo "[$(date)] Skip: trivial session $SESSION_ID (${MSG_COUNT} user msgs)" >> "$LOG_FILE" 2>/dev/null || true
@@ -104,23 +118,14 @@ printf '{"hourSessions":%d,"hourEpoch":%d,"daySessions":%d,"lastDay":"%s"}\n' \
 echo "[$(date)] Queuing session $SESSION_ID (h:$NEW_HOUR/$MAX_PER_HOUR d:$NEW_DAY/$MAX_PER_DAY)" >> "$LOG_FILE" 2>/dev/null || true
 
 # ── 7. Background processing ────────────────────────────────────────────────
-# Capture vars now; the subshell runs after this script exits.
+# Values go in as environment variables, so that nothing in a path is run as code.
 # CLAUDE_HOOK_PROCESSING=1 prevents recursion if the spawned claude process
-# triggers another Stop hook.
+# triggers this hook again.
 
-TRANSCRIPT_PATH="$TRANSCRIPT"
-LOG_PATH="$LOG_FILE"
-PROMPT_PATH="$PROMPT_FILE"
-STAGING_PATH="$STAGING_DIR"
-SID="$SESSION_ID"
+export TRANSCRIPT LOG_FILE PROMPT_FILE STAGING_DIR SESSION_ID
+export JQ_CONVERSATION="$JQ_TEXT"' | select(.type == "assistant" or typed) | "[" + (.type | ascii_upcase) + "] " + text'
 
 nohup bash -c '
-    TRANSCRIPT="'"$TRANSCRIPT_PATH"'"
-    LOG_FILE="'"$LOG_PATH"'"
-    PROMPT_FILE="'"$PROMPT_PATH"'"
-    STAGING_DIR="'"$STAGING_PATH"'"
-    SESSION_ID="'"$SID"'"
-
     # Unset CLAUDECODE so the child claude process is not blocked by the
     # "running inside Claude Code" check that the CLI enforces.
     unset CLAUDECODE
@@ -137,8 +142,8 @@ nohup bash -c '
         exit 0
     fi
 
-    # Extract conversation text (human + assistant messages, max 30k chars)
-    CONVERSATION=$(jq -r "select(.type == \"human\" or .type == \"assistant\") | \"[\" + (.type | ascii_upcase) + \"] \" + ((.message.content // .message // \"[no content]\") | if type == \"array\" then map(select(.type == \"text\") | .text) | join(\" \") elif type == \"string\" then . else \"[non-text]\" end)" "$TRANSCRIPT" 2>/dev/null | head -c 30000)
+    # Extract conversation text (user + assistant messages, max 30k chars)
+    CONVERSATION=$(jq -r "$JQ_CONVERSATION" "$TRANSCRIPT" 2>/dev/null | head -c 30000)
 
     if [ -z "$CONVERSATION" ]; then
         echo "[$(date)] No conversation content in $SESSION_ID" >> "$LOG_FILE"
@@ -150,15 +155,11 @@ nohup bash -c '
     mkdir -p "$STAGING_DIR"
     STAGING_FILE="$STAGING_DIR/${SESSION_ID}.md"
 
+    # A resumed session ends again under the same ID. Keep its last good summary if this run fails.
     TEMP_ERR=$(mktemp)
-    trap "rm -f $TEMP_ERR" EXIT
+    TEMP_OUT=$(mktemp "$STAGING_DIR/.tmp.XXXXXX")
+    trap "rm -f \"\$TEMP_ERR\" \"\$TEMP_OUT\"" EXIT
 
-    # claude-haiku-4-5-20251001 below is still the current small model as of
-    # 2026-07 -- dated IDs like this are a maintenance hazard once Anthropic
-    # ships the next Haiku generation; revisit then (an alias such as "haiku"
-    # may exist for the latest small model, matching the confirmed
-    # "fable", "opus", and "sonnet" aliases, but was not independently
-    # verified for this pin).
     EXIT_CODE=0
     {
         echo "Today'\''s date: $CURRENT_DATE"
@@ -172,17 +173,16 @@ nohup bash -c '
         echo ""
         cat "$PROMPT_FILE"
     } | CLAUDE_HOOK_PROCESSING=1 "$CLAUDE_BIN" -p \
-        --model claude-haiku-4-5-20251001 \
+        --model haiku \
         --max-turns 1 \
         --output-format text \
-        > "$STAGING_FILE" 2>"$TEMP_ERR" || EXIT_CODE=$?
+        > "$TEMP_OUT" 2>"$TEMP_ERR" || EXIT_CODE=$?
 
-    if [ "$EXIT_CODE" -eq 0 ] && [ -s "$STAGING_FILE" ]; then
+    if [ "$EXIT_CODE" -eq 0 ] && [ -s "$TEMP_OUT" ] && mv "$TEMP_OUT" "$STAGING_FILE"; then
         echo "[$(date)] Done $SESSION_ID: wrote $STAGING_FILE" >> "$LOG_FILE"
     else
         echo "[$(date)] Done $SESSION_ID: exit=$EXIT_CODE" >> "$LOG_FILE"
         head -3 "$TEMP_ERR" >> "$LOG_FILE" 2>/dev/null || true
-        [ -f "$STAGING_FILE" ] && rm -f "$STAGING_FILE"
     fi
 ' > /dev/null 2>&1 &
 
