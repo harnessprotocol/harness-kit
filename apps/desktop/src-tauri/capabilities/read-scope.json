@@ -14,6 +14,9 @@
           "identifier": "fs:allow-read-text-file",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -138,6 +141,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -280,6 +286,9 @@
           "identifier": "fs:allow-read-dir",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -404,6 +413,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -546,6 +558,9 @@
           "identifier": "fs:allow-exists",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -670,6 +685,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -812,6 +830,9 @@
           "identifier": "fs:allow-lstat",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -936,6 +957,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1090,6 +1114,9 @@
           "identifier": "fs:allow-read-text-file",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -1220,6 +1247,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1356,6 +1386,9 @@
           "identifier": "fs:allow-read-dir",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -1486,6 +1519,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1622,6 +1658,9 @@
           "identifier": "fs:allow-exists",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -1752,6 +1791,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1888,6 +1930,9 @@
           "identifier": "fs:allow-lstat",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -2018,6 +2063,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2166,6 +2214,9 @@
           "identifier": "fs:allow-read-text-file",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -2281,6 +2332,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2429,6 +2483,9 @@
           "identifier": "fs:allow-read-dir",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -2544,6 +2601,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2692,6 +2752,9 @@
           "identifier": "fs:allow-exists",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -2807,6 +2870,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2955,6 +3021,9 @@
           "identifier": "fs:allow-lstat",
           "allow": [
             {
+              "path": "$HOME/.agents/.skill-lock.json"
+            },
+            {
               "path": "$HOME/.claude"
             },
             {
@@ -3070,6 +3139,9 @@
             },
             {
               "path": "$HOME/.harness/off/servers.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-pins.json"
             },
             {
               "path": "$HOME/.junie"

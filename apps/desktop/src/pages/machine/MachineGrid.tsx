@@ -151,6 +151,8 @@ export interface MachineGridProps {
   baselineCells?: Map<string, BaselineCellState>;
   /** Named security findings by row key, shown under the row's name. */
   findings?: ReadonlyMap<string, RowFinding[]>;
+  /** Rows with a newer version of an installed skill. */
+  updates?: ReadonlySet<string>;
 }
 
 export function MachineGrid({
@@ -160,6 +162,7 @@ export function MachineGrid({
   variants: variantsByRow,
   baselineCells,
   findings,
+  updates,
 }: MachineGridProps) {
   const withBaseline = baselineCells !== undefined;
   const baselineWidth = withBaseline ? BASELINE_COL_WIDTH : 0;
@@ -405,7 +408,7 @@ export function MachineGrid({
                     tabIndex={0}
                     aria-label={`${row.name} details${
                       rowFindings ? `, security findings: ${rowFindings.map((f) => f.name).join(", ")}` : ""
-                    }`}
+                    }${updates?.has(row.key) ? ", update available" : ""}`}
                     onClick={() => onRowClick(row)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
@@ -432,6 +435,7 @@ export function MachineGrid({
                     >
                       {row.name}
                       {rowFindings && <RowFindingLine findings={rowFindings} />}
+                      {updates?.has(row.key) && <span className="hk-row-update">Update available</span>}
                     </td>
                     {withBaseline && (
                       <td

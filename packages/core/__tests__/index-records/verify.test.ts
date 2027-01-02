@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { signedBytes } from "../../src/index-records/records.js";
 import type { BlocklistPayload, SignedKind, SignedVersionRecord } from "../../src/index-records/records.js";
 import { checkIndexedVersion } from "../../src/index-records/verify.js";
+import { checkIndexedVersionWeb } from "../../src/index-records/verify-web.js";
 import live from "./live-records.json";
 
 const ITEM = "gh:acme/skills/pdf";
@@ -88,5 +89,38 @@ describe("checkIndexedVersion (K-10)", () => {
       now: Date.parse(blocklist.record.signedAt),
     });
     expect(result).toEqual({ ok: true, record: version.record });
+  });
+});
+
+describe("checkIndexedVersionWeb", () => {
+  it("gives node's verdict on every case, with WebCrypto", async () => {
+    const signed = sign("version", record());
+    const cases: Array<Parameters<typeof check>[0]> = [
+      {},
+      { digest: "x" },
+      { version: null },
+      { version: { ...signed, record: record({ repo: "evil/repo" }) } },
+      { version: { ...signed, keyId: "__proto__" } },
+      { version: { ...signed, signature: "AAAA" } },
+      { version: { ...signed, signature: "not base64!" } },
+      { version: sign("blocklist", record()) },
+      { version: sign("version", record({ itemId: "gh:other/x" })) },
+      { version: sign("version", record({ digest: "cd".repeat(32) })) },
+      { blocklist: sign("version", { ...list(), kind: "skill" }) },
+      { blocklist: sign("blocklist", list({ expiresAt: "2026-12-01T00:00:00.000Z" })) },
+      { blocklist: sign("blocklist", list({ entries: [{ itemId: ITEM, reason: "bad", at: "2026-12-01T00:00:00.000Z" }] })) },
+    ];
+    for (const over of cases) {
+      const request = { itemId: ITEM, digest: DIGEST.slice(0, 12), version: signed, blocklist: sign("blocklist", list()), now: NOW, keys, ...over };
+      expect(await checkIndexedVersionWeb(request), JSON.stringify(over)).toEqual(checkIndexedVersion(request));
+    }
+  });
+
+  it("reads signatures whose numbers are short or start with a zero byte", async () => {
+    const blocklist = sign("blocklist", list());
+    for (let n = 0; n < 300; n += 1) {
+      const version = sign("version", record({ scannedFiles: n }));
+      expect((await checkIndexedVersionWeb({ itemId: ITEM, digest: DIGEST, version, blocklist, now: NOW, keys })).ok).toBe(true);
+    }
   });
 });

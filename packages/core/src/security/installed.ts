@@ -193,6 +193,12 @@ export class InstalledFolderFs extends ArchiveFs {
   }
 }
 
+/** The folder with a switched-off skill's text under the SKILL.md name it turns back into. */
+export function asSwitchedOn(folder: InstalledFolder): InstalledFolder {
+  if (folder.files.some((file) => file.path === "SKILL.md")) return folder;
+  return { ...folder, files: folder.files.map((file) => (file.path === OFF_SKILL_FILE ? { ...file, path: "SKILL.md" } : file)) };
+}
+
 /**
  * Run the scanner over one installed folder. A folder without Claude Code's
  * plugin manifest (a skill, or a plugin in another tool's format) is scanned
@@ -202,12 +208,7 @@ export async function scanInstalledFolder(
   installed: InstalledFolder,
   options: { maxTextBytes: number; beforeFile?: () => Promise<void> },
 ): Promise<SecurityReport> {
-  // A switched-off skill's text is scanned as the SKILL.md it turns back into.
-  const off = !installed.files.some((file) => file.path === "SKILL.md");
-  const folder = {
-    ...installed,
-    files: installed.files.map((file) => (off && file.path === OFF_SKILL_FILE ? { ...file, path: "SKILL.md" } : file)),
-  };
+  const folder = asSwitchedOn(installed);
   const fs = new InstalledFolderFs(folder);
   const report = await scanDirectory({
     dir: fs.root,

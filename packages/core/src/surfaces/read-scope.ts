@@ -2,6 +2,8 @@ import { SURFACES } from "./registry.js";
 import { storeAppliesOn } from "./types.js";
 import type { ConfigStore, PlatformPathOverrides, SurfaceDescriptor } from "./types.js";
 import { OFF_SERVERS_FILE, SETTINGS_KEYS } from "./off-switch.js";
+import { SKILL_PINS_FILE } from "../updates/pins.js";
+import { SKILLS_CLI_LOCK } from "../updates/tracked.js";
 import { isWritableHomePath } from "./write-scope.js";
 import type { HomeWriteScope } from "./write-scope.js";
 
@@ -23,6 +25,7 @@ type Platform = keyof PlatformPathOverrides;
  * - marketplace stores;
  * - `enablement` files (Claude Code's enabledPlugins settings);
  * - where switched-off resources are recorded (surfaces/off-switch.ts);
+ * - skill pins, and the `skills` CLI's record of where skills came from (updates/);
  * - `writeWhen` condition files (VS Code's user settings.json).
  *
  * `files` are exact paths (a probe may name a directory; an exact grant still
@@ -57,7 +60,7 @@ export function homeReadScope(
   platform: Platform,
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): HomeReadScope {
-  const files = new Set<string>([OFF_SERVERS_FILE, ...Object.keys(SETTINGS_KEYS)]);
+  const files = new Set<string>([OFF_SERVERS_FILE, SKILL_PINS_FILE, SKILLS_CLI_LOCK, ...Object.keys(SETTINGS_KEYS)]);
   const directories = new Set<string>();
   const addFile = (path: string) => {
     const p = normalize(path);

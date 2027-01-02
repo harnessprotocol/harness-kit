@@ -5,6 +5,7 @@ import { ArchiveFs } from "../index-records/archive-fs.js";
 import { DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, extractRepoArchive, type ExtractedFile, type RepoExtract, type RepoExtractResult } from "../index-records/archive.js";
 import { itemFacts, type ItemFacts } from "../index-records/facts.js";
 import type { SignedVersionRecord } from "../index-records/records.js";
+import { DEFAULT_INDEX_URL } from "../index-records/trust.js";
 import { checkIndexedVersion, type TrustFailure } from "../index-records/verify.js";
 import { fileDigest, skillDirectoryDigest } from "../import/read-skills.js";
 import type { DirectSkillFile } from "../compile/skills.js";
@@ -12,7 +13,7 @@ import { validateSkillName } from "../schema/validate.js";
 import { scanDirectory } from "../security/scanner.js";
 import type { KitRef } from "./ref.js";
 
-export const DEFAULT_INDEX_URL = "https://index-api-4w223y4jzq-uc.a.run.app";
+export { DEFAULT_INDEX_URL };
 
 /** Compressed repo download limit; the crawler's limits apply after unpacking. */
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;

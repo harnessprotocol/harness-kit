@@ -103,6 +103,10 @@ vi.mock("@harness-kit/core", async () => {
   };
 });
 
+// Skill updates have their own tests (SkillUpdates.test.tsx).
+vi.mock("../skill-updates", () => ({ findSkillCopies: async () => [], readPins: async () => [] }));
+vi.mock("../SkillUpdates", () => ({ UpdatesStatus: () => null, UpdatesSection: () => null }));
+
 const mockReadHarnessSource = vi.fn();
 vi.mock("../../../lib/harness-source", () => ({
   readHarnessSource: (...args: unknown[]) => mockReadHarnessSource(...args),

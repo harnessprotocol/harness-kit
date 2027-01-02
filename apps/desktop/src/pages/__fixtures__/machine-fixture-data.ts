@@ -1,3 +1,5 @@
+import type { SkillCopy } from "../machine/skill-updates";
+import type { SkillUpdatesState } from "../machine/useSkillUpdates";
 import type { MachineInventory } from "@harness-kit/core";
 import type { SecurityReport } from "@harness-kit/shared";
 import type { ItemScan } from "../machine/installed-scan";
@@ -376,3 +378,29 @@ export const MACHINE_FIXTURE_SCANS: ReadonlyMap<string, ItemScan[]> = new Map(
     ],
   ]),
 );
+
+const FIXTURE_VERSIONS = [
+  { digest: "c".repeat(64), commit: "4f1c2aa".padEnd(40, "0"), indexedAt: "2026-12-28T09:00:00Z", blocked: false },
+  { digest: "b".repeat(64), commit: "90ab7de".padEnd(40, "0"), indexedAt: "2026-12-02T09:00:00Z", blocked: false },
+];
+const FIXTURE_COPY: SkillCopy = {
+  row: "skill:code-review",
+  dir: "~/.claude/skills/code-review",
+  scope: "user",
+  surfaces: ["claude-code"],
+  skill: { name: "code-review", itemId: "gh:acme/skills/skills/code-review", from: "harness" },
+};
+
+/** One skill with a newer version, as if the user had checked. */
+export const MACHINE_FIXTURE_UPDATES: SkillUpdatesState = {
+  copies: [FIXTURE_COPY],
+  checks: new Map([
+    [FIXTURE_COPY.dir, { update: { state: "update", versions: FIXTURE_VERSIONS, latest: FIXTURE_VERSIONS[0]!, installed: FIXTURE_VERSIONS[1]! } }],
+  ]),
+  checking: false,
+  checked: true,
+  check: () => {},
+  isPinned: () => false,
+  setPinned: async () => {},
+  available: [FIXTURE_COPY],
+};
