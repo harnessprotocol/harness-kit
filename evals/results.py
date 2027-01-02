@@ -27,10 +27,12 @@ def compute_metrics(trials: list[dict]) -> dict:
     }
 
 
-def write_results(task_results: list[dict], output_path: Path) -> None:
+def write_results(task_results: list[dict], output_path: Path, offline: bool = False) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "run_at": datetime.now(timezone.utc).isoformat(),
+        # Offline runs grade committed golden responses, not a model.
+        "offline": offline,
         "task_results": task_results,
     }
     with open(output_path, "w") as f:

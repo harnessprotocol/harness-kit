@@ -107,11 +107,11 @@ python render_results.py
 
 ## CI Integration
 
-The `.github/workflows/evals.yml` workflow runs automatically on releases:
+The `.github/workflows/evals.yml` workflow runs when started by hand from the Actions tab:
 - Installs Python 3.11 and dependencies
-- Runs offline tests if no API key
+- Runs offline tests if no API key, and publishes nothing
 - Runs full evals if API key available
-- Opens PR with updated results
+- Opens PR with updated results, if it called a model
 
 ## Directory structure
 
