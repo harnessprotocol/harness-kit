@@ -65,6 +65,8 @@ export interface ObservedResource {
    * copied into the inventory: it carries the machine owner's username.
    */
   installPath?: string;
+  /** Installed as a symbolic link to a folder elsewhere. */
+  linked?: true;
   /** Switched off for this surface: it is installed, and the tool does not load it. */
   off?: true;
 }
@@ -197,6 +199,7 @@ export async function observeSurface(
         provenance: entry.provenance,
         ...(store.needsConfirmation ? { needsConfirmation: true as const } : {}),
         ...(entry.installPath !== undefined ? { installPath: entry.installPath } : {}),
+        ...(entry.linked ? { linked: true as const } : {}),
       });
     }
     skipped.push(...result.skipped);

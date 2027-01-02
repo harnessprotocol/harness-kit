@@ -108,7 +108,9 @@ function CopyUpdate({
       setBusy(false);
     }
   };
-  const command = version && updateCommand(copy.skill, version.digest, copy.scope);
+  // harness-kit add refuses to write through a link.
+  const noCommand = copy.linked === true && copy.skill.from === "harness";
+  const command = version && !noCommand && updateCommand(copy.skill, version.digest, copy.scope);
 
   return (
     <div className="hk-scan-group">
@@ -116,7 +118,10 @@ function CopyUpdate({
         {copy.surfaces.map((id) => surfaceLabel(id)).join(", ")}
       </div>
       <div className="hk-finding-code">{copy.dir}</div>
-      <p className="hk-scan-note">From {copy.skill.itemId.slice(3)}</p>
+      <p className="hk-scan-note">
+        From {copy.skill.itemId.slice(3)}
+        {noCommand && ". This folder is a link, so update the folder it leads to."}
+      </p>
       {check && <p className="hk-scan-note">{"failed" in check ? `Not checked. ${check.failed}` : stateText(check.update, pinned)}</p>}
       {version && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>

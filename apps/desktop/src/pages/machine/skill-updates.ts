@@ -36,6 +36,8 @@ export interface SkillCopy {
   scope: "user" | "project";
   surfaces: SurfaceId[];
   skill: TrackedSkill;
+  /** The folder is a link, so its files are updated where they really are. */
+  linked?: true;
 }
 
 export type CopyCheck = { update: SkillUpdate } | { failed: string };
@@ -56,7 +58,10 @@ export async function findSkillCopies(items: readonly InstalledItem[], projectDi
     attempt(async () => skillsCliSkills(await fs.readFile(fs.joinPath(await homeDir(), SKILLS_CLI_LOCK)))),
   ]);
   const copies = new Map<string, SkillCopy>();
-  for (const { kind, source, scope, row, surface } of items) {
+  // The `skills` CLI links each tool's folder to one real copy. Real copies go
+  // first, so a link to one joins it instead of showing the same update twice.
+  const ordered = [...items.filter((item) => !item.linked), ...items.filter((item) => item.linked)];
+  for (const { kind, source, scope, row, surface, linked } of ordered) {
     if (kind !== "skill" || source.type !== "folder") continue;
     const known = copies.get(source.dir);
     if (known) {
@@ -65,7 +70,23 @@ export async function findSkillCopies(items: readonly InstalledItem[], projectDi
     }
     const name = source.dir.split(/[\\/]/).at(-1);
     const skill = (scope === "project" ? project : [...personal, ...cli]).find((entry) => entry.name === name);
-    if (skill) copies.set(source.dir, { row, dir: source.dir, scope: scope === "project" ? "project" : "user", surfaces: [surface], skill });
+    if (!skill) continue;
+    const real =
+      linked && skill.from === "skills-cli"
+        ? [...copies.values()].find((copy) => !copy.linked && copy.row === row && copy.skill === skill)
+        : undefined;
+    if (real) {
+      if (!real.surfaces.includes(surface)) real.surfaces.push(surface);
+      continue;
+    }
+    copies.set(source.dir, {
+      row,
+      dir: source.dir,
+      scope: scope === "project" ? "project" : "user",
+      surfaces: [surface],
+      skill,
+      ...(linked ? { linked: true as const } : {}),
+    });
   }
   return [...copies.values()];
 }

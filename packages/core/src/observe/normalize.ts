@@ -52,6 +52,8 @@ export interface NormalizedResource {
   digest: string;
   provenance: { file: string; formatId: StoreFormatId };
   needsConfirmation?: true;
+  /** See `ObservedResource.linked`. */
+  linked?: true;
   /** See `ObservedResource.off`. Not part of the canonical form: off is not different content. */
   off?: true;
 }
@@ -311,6 +313,7 @@ export function normalizeResource(resource: ObservedResource): NormalizedResourc
     digest: digestValue(canonicalForm),
     provenance: { ...resource.provenance },
     ...(resource.needsConfirmation ? { needsConfirmation: true as const } : {}),
+    ...(resource.linked ? { linked: true as const } : {}),
     ...(resource.off ? { off: true as const } : {}),
   };
 }

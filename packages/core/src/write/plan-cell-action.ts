@@ -3,6 +3,7 @@ import type { ObserveOptions } from "../observe/observe-surface.js";
 import { readStore } from "../observe/read-store.js";
 import type { StoreEntry } from "../observe/read-store.js";
 import type { HarnessResourceKind } from "../portability/types.js";
+import { linkOnPath } from "../portability/transaction.js";
 import { buildCapabilityMatrix, buildLossReport } from "../portability/capabilities.js";
 import type { HarnessResource, LossReport } from "../portability/types.js";
 import { looksLikeSecret } from "../portability/secrets.js";
@@ -17,6 +18,7 @@ import type {
   SurfaceScope,
 } from "../surfaces/types.js";
 import { isRecord } from "../utils/is-record.js";
+import { relativeTo } from "../utils/relative-to.js";
 import { findAnySyncBlock, textOutsideSyncBlock } from "../compile/markers.js";
 import { planStoreWrite, resolveWriteStore, unsupportedKindReason } from "./write-store.js";
 import { diffCanonicalForms } from "../observe/machine-inventory.js";
@@ -357,6 +359,20 @@ export async function planCellAction(
 
   // A change whose after equals its before is not a change.
   const changes = written.changes.filter((change) => change.after !== change.before);
+
+  // The engine refuses to write through a link; say so before Apply does.
+  const root = targetStore.scope === "user" ? opts.homeRoot : opts.projectRoot!;
+  for (const change of changes) {
+    const link = await linkOnPath(fs, root, relativeTo(root, change.path));
+    if (link !== null) {
+      return {
+        ...refuse(`${targetStore.scope === "user" ? "~/" : ""}${link} is a link to somewhere else, and Harness Kit does not write through links.`, loss),
+        value: found.entry.value,
+        source,
+        target,
+      };
+    }
+  }
 
   // AC-11's diff case. The target already holds this resource with DIFFERENT
   // content, so this is not a copy into empty space — it replaces the

@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.
 - **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. If you copied a server to Codex with an earlier version, replace `env = { NAME = "${NAME}" }` in `~/.codex/config.toml` with `env_vars = ["NAME"]`.
 - **`Authorization: Bearer ${NAME}` keeps its variable name** when your setup is read into `harness.yaml`. It was replaced by a made-up `HARNESS_…` variable.
 - **`harness-kit sync --yes` copies every resource in one run.** Copying two or more MCP servers into the same config file wrote the first and failed the rest with `user-modified-outside`.

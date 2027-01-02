@@ -26,7 +26,7 @@ vi.mock("@harness-kit/core", async (importOriginal) => ({ ...(await importOrigin
 const { useSkillUpdates } = await import("../useSkillUpdates");
 const { UpdatesSection, UpdatesStatus } = await import("../SkillUpdates");
 const { ToastProvider } = await import("../../../components/ToastProvider");
-const { diffFolder } = await import("../skill-updates");
+const { diffFolder, findSkillCopies } = await import("../skill-updates");
 
 const DIR = "/home/user/.claude/skills/pdf";
 const ID = "gh:acme/tools/skills/pdf";
@@ -124,6 +124,30 @@ describe("skill updates", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
     expect(await screen.findByText(/Not checked\. .*Could not reach/)).toBeInTheDocument();
     expect(screen.getByTestId("updates-status")).toHaveTextContent("1 could not be checked");
+  });
+});
+
+describe("linked skill folders", () => {
+  const REAL = "/home/user/.agents/skills/pdf";
+  const real: InstalledItem = { ...ITEMS[0]!, surface: "codex", source: { type: "folder", dir: REAL } };
+  const linked: InstalledItem = { ...ITEMS[0]!, linked: true };
+
+  it("join the real copy the skills CLI links them to", async () => {
+    invoke.mockImplementation(async (command: string) => (command === "read_harness_file" ? { found: false, content: null, path: "" } : undefined));
+    files.set(
+      "/home/user/.agents/.skill-lock.json",
+      JSON.stringify({ skills: { pdf: { sourceType: "github", source: "acme/tools", skillPath: "skills/pdf/SKILL.md" } } }),
+    );
+    const copies = await findSkillCopies([linked, real], null);
+    expect(copies).toEqual([expect.objectContaining({ dir: REAL, surfaces: ["codex", "claude-code"] })]);
+  });
+
+  it("get no harness-kit command, which would refuse to write through the link", async () => {
+    page([linked]);
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    await screen.findByRole("button", { name: "Show changes" });
+    expect(screen.queryByRole("button", { name: "Copy command for this version" })).toBeNull();
+    expect(screen.getByText(/This folder is a link/)).toBeInTheDocument();
   });
 });
 
