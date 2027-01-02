@@ -56,7 +56,7 @@ const CHANGE_LABEL: Record<FileDiff["change"], string> = { added: "new file", re
 function Comparison({ files }: { files: FileDiff[] }) {
   if (files.length === 0) return <p className="hk-scan-note">No differences: your copy is this version.</p>;
   return (
-    <div style={{ display: "grid", gap: 8, marginTop: 8 }} data-testid="skill-diff">
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, marginTop: 8 }} data-testid="skill-diff">
       {files.map((file) => (
         <details key={file.path} open={files.length <= 3}>
           <summary className="hk-finding-code" style={{ cursor: "pointer" }}>
@@ -197,7 +197,7 @@ export function UpdatesSection({ row, updates }: { row: string; updates: SkillUp
   return (
     <section style={{ padding: "0 18px 14px" }} data-testid="machine-updates" aria-label="Updates">
       <h3 className="hk-drawer-heading">Updates</h3>
-      <div style={{ display: "grid", gap: 6 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
         {copies.map((copy) => (
           <CopyUpdate
             key={copy.dir}
