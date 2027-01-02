@@ -12,6 +12,8 @@ import {
   type CellVariant,
 } from "./cell-state";
 import type { BaselineCellState } from "./team-baseline";
+import { RowFindingLine } from "./ScanFindings";
+import type { RowFinding } from "./scan-view";
 
 /**
  * The cross-surface Machine grid: 11 surface columns grouped by product
@@ -146,6 +148,8 @@ export interface MachineGridProps {
    * "required" or "missing here"; a row not in the map shows an empty cell.
    */
   baselineCells?: Map<string, BaselineCellState>;
+  /** Named security findings by row key, shown under the row's name. */
+  findings?: ReadonlyMap<string, RowFinding[]>;
 }
 
 export function MachineGrid({
@@ -154,6 +158,7 @@ export function MachineGrid({
   onRowClick,
   variants: variantsByRow,
   baselineCells,
+  findings,
 }: MachineGridProps) {
   const withBaseline = baselineCells !== undefined;
   const baselineWidth = withBaseline ? BASELINE_COL_WIDTH : 0;
@@ -371,6 +376,7 @@ export function MachineGrid({
                   inventory.gaps,
                   inventory.surfaces.map((surface) => surface.id),
                 );
+              const rowFindings = findings?.get(row.key);
               const baselineState = baselineCells?.get(row.key);
               const baselineVariant = baselineState ? BASELINE_VARIANT[baselineState] : undefined;
               return (
@@ -396,7 +402,9 @@ export function MachineGrid({
                     data-testid={`machine-row-${row.key}`}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${row.name} details`}
+                    aria-label={`${row.name} details${
+                      rowFindings ? `, security findings: ${rowFindings.map((f) => f.name).join(", ")}` : ""
+                    }`}
                     onClick={() => onRowClick(row)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
@@ -422,6 +430,7 @@ export function MachineGrid({
                       }}
                     >
                       {row.name}
+                      {rowFindings && <RowFindingLine findings={rowFindings} />}
                     </td>
                     {withBaseline && (
                       <td

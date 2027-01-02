@@ -485,6 +485,50 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
   box-shadow: inset 0 -2px 0 var(--accent);
   cursor: default;
 }
+/* Security findings: a named line under a row's name, and the drawer's list. */
+.hk-row-finding {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--warning-text);
+}
+.hk-row-finding::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.hk-row-finding[data-severity="critical"] { color: var(--danger-text); }
+.hk-row-finding-name { overflow: hidden; text-overflow: ellipsis; }
+.hk-drawer-heading {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+.hk-scan-group { padding: 8px 10px; border-radius: 8px; background: var(--bg-elevated); }
+.hk-scan-note { margin: 4px 0 0; font-size: 11px; color: var(--fg-muted); }
+.hk-scan-more { margin-top: 8px; font-size: 11px; color: var(--fg-muted); cursor: pointer; }
+.hk-finding-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.hk-finding { font-size: 11.5px; line-height: 1.45; color: var(--fg-muted); overflow-wrap: anywhere; }
+.hk-finding-name { font-weight: 600; color: var(--fg-base); }
+.hk-finding-severity { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--fg-muted); }
+.hk-finding[data-severity="warning"] .hk-finding-severity { color: var(--warning-text); }
+.hk-finding[data-severity="critical"] .hk-finding-severity { color: var(--danger-text); }
+.hk-finding-code {
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.hk-finding-advice { margin-top: 2px; }
+
 /* One line under the summary strip while a Gaps/Differs filter is on. */
 .hk-machine-filter-status {
   display: flex;

@@ -57,8 +57,21 @@ vi.mock("../../../lib/definitions.js", () => ({
   })),
 }));
 
-vi.mock("@harness-kit/core", async () => ({
-  buildMachineInventory: vi.fn(),
+const installed = vi.hoisted(() => ({ items: [] as unknown[] }));
+vi.mock("@harness-kit/core", async () => {
+  // The page calls observeMachine; the tests set only the grid it returns.
+  const buildMachineInventory = vi.fn();
+  return {
+  buildMachineInventory,
+  observeMachine: async (...args: unknown[]) => ({ inventory: await buildMachineInventory(...args), observations: [] }),
+  installedItems: async () => installed.items,
+  findingName: (finding: { message: string }) => finding.message,
+  scanLabel: () => "1 warning · 2 of 2 files scanned",
+  scanInstalledServer: async () => ({
+    scan_status: "warnings",
+    findings: [{ id: "1", severity: "warning", category: "auto_run", message: "Runs on install" }],
+  }),
+  scanInstalledFolder: vi.fn(),
   resolveRenamedSurfaceId: (id: string) => ({ cursor: "grok-build", windsurf: "devin" })[id] ?? id,
   // The Team baseline column (AC-26): tests set what the baseline parses to
   // and which entries core reports as covered.
@@ -87,7 +100,8 @@ vi.mock("@harness-kit/core", async () => ({
   // TauriFsProvider (lib/harness-fs) pulls these from core
   posixJoin: vi.fn((...args: string[]) => args.join("/")),
   posixDirname: vi.fn((p: string) => p.split("/").slice(0, -1).join("/")),
-}));
+  };
+});
 
 const mockReadHarnessSource = vi.fn();
 vi.mock("../../../lib/harness-source", () => ({
@@ -464,6 +478,45 @@ describe("MachinePage", () => {
     fireEvent.click(screen.getByTestId("cell-mcp-server:postgres-grok-build"));
     const drawer = await screen.findByTestId("machine-row-drawer");
     expect((within(drawer).getByLabelText("To") as HTMLSelectElement).value).toBe("grok-build");
+  });
+
+  it("names security findings in the grid, filters by them and lists them in the drawer", async () => {
+    installed.items = [
+      {
+        row: "mcp-server:postgres",
+        kind: "mcp-server",
+        surface: "claude-code",
+        scope: "user",
+        file: "/home/user/.claude.json",
+        source: { type: "server", resource: {} },
+      },
+      {
+        row: "plugin:board@harness-kit",
+        kind: "plugin",
+        surface: "codex",
+        scope: "user",
+        file: "/home/user/.codex/config.toml",
+        source: { type: "none", reason: "No files found." },
+      },
+    ];
+    try {
+      renderPage();
+      const row = await screen.findByRole("button", { name: /postgres details, security findings: Runs on install/ });
+      expect(within(row).getByTestId("row-finding")).toHaveTextContent("Runs on install");
+      await waitFor(() => expect(screen.getByTestId("machine-scan-status")).toHaveTextContent("Scanned 1 of 2 installed items"));
+      fireEvent.click(screen.getByRole("button", { name: "Findings 1" }));
+      expect(screen.queryByTestId("machine-row-plugin:board@harness-kit")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("machine-row-mcp-server:postgres"));
+      const section = within(await screen.findByTestId("machine-scan"));
+      expect(section.getByText("/home/user/.claude.json")).toBeInTheDocument();
+      expect(section.getAllByText("Runs on install").length).toBeGreaterThan(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+      fireEvent.click(screen.getByTestId("machine-row-plugin:board@harness-kit"));
+      expect(await screen.findByText("Not scanned. No files found.")).toBeInTheDocument();
+    } finally {
+      installed.items = [];
+    }
   });
 
   it("badges a surface's registered plugin marketplaces, naming them in the title (AC-4)", async () => {

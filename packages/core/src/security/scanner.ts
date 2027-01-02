@@ -132,11 +132,18 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
     // A symlink may point outside the folder; count it, never read through it.
     if (symlinks.has(filePath) || unreadable.has(filePath)) continue;
     await options.beforeFile?.();
-    if (fs.readBytes) {
+    if (fs.readHead || fs.readBytes) {
       try {
-        const bytes = await fs.readBytes(fs.joinPath(dir, filePath));
-        add(filePath, detectBinary(filePath, bytes));
-        if (options.maxTextBytes !== undefined && bytes.byteLength > options.maxTextBytes) {
+        const path = fs.joinPath(dir, filePath);
+        let bytes: Uint8Array;
+        let size: number;
+        if (fs.readHead) ({ head: bytes, size } = await fs.readHead(path));
+        else {
+          bytes = await fs.readBytes!(path);
+          size = bytes.byteLength;
+        }
+        add(filePath, detectBinary(filePath, bytes, size));
+        if (options.maxTextBytes !== undefined && size > options.maxTextBytes) {
           tooLarge.add(filePath);
           const unread = unreadFinding(filePath, bytes, options.maxTextBytes);
           if (unread) keep(findings, [unread]);

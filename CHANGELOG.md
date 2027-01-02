@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Security findings in the desktop app's Machine grid.** Every installed skill, plugin and MCP server is scanned on your machine. Findings are named in the grid, with the file, line and matched text in the drawer.
+
 ### Changed
 
 - **The marketplace index scans larger plugins**, and item pages say why a plugin was not scanned.

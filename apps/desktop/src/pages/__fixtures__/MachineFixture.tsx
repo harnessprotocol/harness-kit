@@ -13,7 +13,11 @@ import { RowDrawer } from "../machine/RowDrawer";
 import { DriftView } from "../drift/DriftView";
 import { summarizeDrift } from "../drift/drift-data";
 import { DRIFT_FIXTURE_ENTRIES } from "./drift-fixture-data";
-import { MACHINE_FIXTURE_INVENTORY } from "./machine-fixture-data";
+import { MACHINE_FIXTURE_INVENTORY, MACHINE_FIXTURE_SCANS } from "./machine-fixture-data";
+import { findingsByRow, scanStatusText } from "../machine/scan-view";
+
+const FIXTURE_FINDINGS = findingsByRow(MACHINE_FIXTURE_SCANS);
+const FIXTURE_SCANNED = [...MACHINE_FIXTURE_SCANS.values()].flat().length;
 
 /** The Drift fixture's entries, summarised as if Drift had scanned them. */
 const DRIFT_FIXTURE_SUMMARY = summarizeDrift(DRIFT_FIXTURE_ENTRIES, new Set());
@@ -44,6 +48,7 @@ export default function MachineFixture() {
     inventory,
     selectedRow?.key ?? null,
     clearSelection,
+    FIXTURE_FINDINGS,
   );
   const shownFilter = view === "grid" ? filter : "all";
   const { stripRef, changeFilter } = useFilterFocusHandoff(shownFilter, setFilter);
@@ -68,6 +73,7 @@ export default function MachineFixture() {
         onFilterChange={changeFilter}
         stripRef={stripRef}
         drift={drift}
+        scan={{ findings: FIXTURE_FINDINGS, complete: true }}
       />
       <div ref={regionRef} data-testid="machine-view-region">
         <MachineViewToggle view={view} onChange={setView} />
@@ -93,6 +99,9 @@ export default function MachineFixture() {
             </div>
           ) : (
             <>
+              <p className="hk-machine-filter-status" style={{ margin: 0 }}>
+                {scanStatusText(MACHINE_FIXTURE_SCANS, FIXTURE_SCANNED, FIXTURE_SCANNED)}
+              </p>
               <MachineFilterStatus
                 filter={shownFilter}
                 shownCount={shownRows.length}
@@ -103,6 +112,7 @@ export default function MachineFixture() {
                 <MachineGrid
                   inventory={{ ...inventory, rows: shownRows }}
                   variants={variants}
+                  findings={FIXTURE_FINDINGS}
                   selectedRowKey={selectedRow?.key ?? null}
                   onRowClick={(row, surface) => {
                     setSelectedRow(row);
@@ -121,6 +131,7 @@ export default function MachineFixture() {
           gaps={inventory.gaps}
           surfaceOrder={inventory.surfaces.map((surface) => surface.id)}
           initialTarget={clickedSurface ?? undefined}
+          scans={MACHINE_FIXTURE_SCANS.get(drawerRow.key)}
           onClose={() => setSelectedRow(null)}
         />
       )}

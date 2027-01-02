@@ -177,7 +177,7 @@ Cursor and VS Code get `${env:NAME}`; harness.yaml and every other target keep `
 
 ## Desktop generated registry data
 
-`apps/desktop/src-tauri/generated/` (write scope, detection targets, `surfaces.json`) and `capabilities/read-scope.json` come from the surface registry. After editing `packages/core/src/surfaces/`, run `pnpm --filter harness-kit-desktop generate:registry` and commit the output; the desktop vitest suite fails on a stale file. Rust reads surface ids and renamed ids from `surfaces.json` (`src/surfaces.rs`); never list them by hand there.
+`apps/desktop/src-tauri/generated/` (write scope, scan roots, detection targets, `surfaces.json`) and `capabilities/read-scope.json` come from the surface registry. After editing `packages/core/src/surfaces/`, run `pnpm --filter harness-kit-desktop generate:registry` and commit the output; the desktop vitest suite fails on a stale file. Rust reads surface ids and renamed ids from `surfaces.json` (`src/surfaces.rs`); never list them by hand there.
 
 ## Desktop process bridge
 
