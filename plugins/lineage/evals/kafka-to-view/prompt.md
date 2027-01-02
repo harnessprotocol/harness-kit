@@ -9,4 +9,4 @@ tags: [lineage, kafka, sql]
 
 Where does the `revenue` column in `reporting.daily_revenue` come from, and what depends on it?
 
-The code is in the `repo` directory you have been given access to. Answer here with a text diagram. Do not write any files.
+The project is in the current directory. Answer here with a text diagram. Do not write any files.

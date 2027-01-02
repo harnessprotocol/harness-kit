@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '^\+\s*## Installation'
+pattern: '^\s*\+\s*## Installation'
 flags: m
 target: last_message
 ---

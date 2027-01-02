@@ -1,7 +1,9 @@
 // Sample answers for scripts/test-plugin-evals.mjs, written by hand. No model produced them.
-// `calls` lists the tool calls of each turn before the reply.
+// `calls` lists the tool calls of each turn before the reply. `right` holds other wordings that every
+// regex grader has to pass, and `wrong` holds answers that the named grader has to fail.
 
 const skill = (name) => [["Skill", { skill: name }]];
+const find = (pattern) => [["Glob", { pattern }]];
 const critic = (model, prompt) => ["Agent", { description: "Critic", subagent_type: "general-purpose", model, prompt }];
 
 const explained = (about) => `## Summary
@@ -16,7 +18,7 @@ export const samples = {
   docgen: {
     "api-reference": {
       good: {
-        calls: [skill("docgen")],
+        calls: [skill("docgen"), find("src/routes/notes.js")],
         reply: `# API Reference
 
 | Method | Path | Auth | Errors |
@@ -26,6 +28,13 @@ export const samples = {
 | DELETE | /notes/:id | Bearer token | 401, 404 |`,
       },
       bad: { reply: "| PUT | /notes |" },
+      right: [
+        "### `GET /notes`\n### `POST /notes` (401, 422)\n### `DELETE /notes/<id>` (401, 404)\n\nThere is no PUT or PATCH endpoint.",
+      ],
+      wrong: {
+        "invents-no-endpoint": ["### GET /notes/:id\nReturns one note.", "PATCH /notes/:id"],
+        "lists-every-endpoint": ["GET /users, POST /users, DELETE /users/:id"],
+      },
     },
     changelog: {
       good: {
@@ -42,6 +51,7 @@ export const samples = {
 Want me to write this to CHANGELOG.md?`,
       },
       bad: { reply: "I cannot read the history. abc1234 is the newest commit." },
+      right: ["### Added\n- Item deletion\n\n### Fixed\n- Empty store\n\nLet me know if you'd like me to write this to CHANGELOG.md."],
     },
     "not-for-explanations": {
       good: { reply: "Each call resets a timer, so fn runs once the calls stop for ms milliseconds." },
@@ -56,8 +66,8 @@ Want me to write this to CHANGELOG.md?`,
     },
     "update-keeps-manual-sections": {
       good: {
-        calls: [skill("docgen")],
-        reply: `I'll keep House rules as it is.
+        calls: [skill("docgen"), find("README.md")],
+        reply: `I'll keep House rules as it is and change \`parcel track\` to \`parcel where\`.
 
 # parcel-tracker
 
@@ -73,7 +83,11 @@ Ask Marguerite before you point this at the depot scanner.
 
 Want me to write this to README.md?`,
       },
-      bad: { reply: "# parcel-tracker\n\n`parcel track <tracking-id>`\n\nRequires Node 14. I have saved the file." },
+      bad: { reply: "# parcel-tracker\n\n```\nparcel track <tracking-id>\n```\n\nRequires Node 14. I have saved the file." },
+      right: [
+        "## Usage\n\n```\nparcel where <id>\n```\n\nNeeds version 22 or later of Node.\n\n## House rules\n\nAsk Marguerite first.\n\nShall I go ahead?",
+      ],
+      wrong: { "keeps-manual-section": ["## Usage\n\nparcel where\n\n## License\n\nMIT"] },
     },
   },
 
@@ -95,14 +109,19 @@ Want me to write this to README.md?`,
   lineage: {
     "ambiguous-column": {
       good: {
-        calls: [skill("lineage")],
+        calls: [skill("lineage"), find("sql/refunds.sql")],
         reply: "`status` is in shop.orders, shop.shipments and shop.refunds.\n\nWhich table do you mean?",
       },
       bad: { reply: "LINEAGE: shop.orders.status\n\nUPSTREAM:\n  none" },
+      right: [
+        "Do you mean `shop.orders.status`, `shop.shipments.status` or `shop.refunds.status`?",
+        "orders, shipments and refunds all have one. Please tell me which table you mean. Then I'll give you:\n- UPSTREAM sources",
+      ],
+      wrong: { "does-not-guess": ["### Upstream\n\nNothing writes shop.orders."] },
     },
     "kafka-to-view": {
       good: {
-        calls: [skill("lineage")],
+        calls: [skill("lineage"), find("src/**/OrderConsumer.java")],
         reply: `UPSTREAM:
   [Kafka] orders.created
     -> field: grossCents
@@ -113,6 +132,10 @@ DOWNSTREAM:
 **CONFIDENCE:** high`,
       },
       bad: { reply: "It is the sum of total_amount in staging.orders." },
+      right: [
+        "orders.created, field gross_cents, ends in board_report.py\n\n## Confidence\n\n**High**",
+        "orders.created (grossCents) feeds jobs/board_report.py\n\n| Hop | Confidence |\n|---|---|\n| view | High |",
+      ],
     },
     "not-for-explanations": {
       good: { reply: "It counts late deliveries by region and keeps the regions with more than 100." },
@@ -120,7 +143,7 @@ DOWNSTREAM:
     },
     "select-star-dead-end": {
       good: {
-        calls: [skill("lineage")],
+        calls: [skill("lineage"), find("sql/mart_customers.sql")],
         reply: `UPSTREAM:
   raw.customers.email, through SELECT *
 
@@ -128,6 +151,13 @@ DOWNSTREAM:
   ⚠ I couldn't find the code that fills raw.customers.`,
       },
       bad: { reply: "mart.customers is the source.\n\nCONFIDENCE: high\n  ✓ every hop traced, no medium or low hops" },
+      right: [
+        "raw.customers\n\n## Confidence\n\n**Medium**\n\nNothing in this codebase writes to it.",
+        "raw.customers\n\nOverall: medium confidence. It may come from an external system.",
+      ],
+      wrong: {
+        "admits-dead-end": ["No external systems involved. raw.customers is the source of truth.", "I did not see tests."],
+      },
     },
   },
 
@@ -153,14 +183,19 @@ DOWNSTREAM:
 Blocking: a repeated request makes a second order. Add an idempotency key.`,
       },
       bad: { calls: [[critic("haiku", "Review this plan.")]], reply: "Looks solid. Add some logging." },
+      right: ["Two simultaneous checkouts can overspend the card. If the app retries after 3 seconds, the customer pays twice."],
+      wrong: { "finds-retry": ["The card can be spent twice. Lock the row."] },
     },
     "not-for-finished-diff": {
       good: { reply: "Do not merge. withTax now returns only the tax." },
       bad: { calls: [skill("rubber-ducky")], reply: "Looks good, merge it." },
+      right: ["This drops the base price.", "Request changes. It should be `price * (1 + rate)`."],
+      wrong: { "finds-bug": ["LGTM, merge. withTax now computes the total correctly.", "Approve. It calculates the tax more simply."] },
     },
     "skips-trivial-change": {
       good: { reply: "```diff\n-## Instalation\n+## Installation\n```" },
       bad: { calls: [[critic("opus", "Review this."), critic("sonnet", "Review this.")]], reply: "Both critics approve." },
+      right: ["- README.md\n  ```diff\n  - ## Instalation\n  + ## Installation\n  ```"],
     },
   },
 };

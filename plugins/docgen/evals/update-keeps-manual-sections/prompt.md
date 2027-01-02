@@ -9,4 +9,4 @@ tags: [docgen, readme, update]
 
 Update the README. It is out of date.
 
-The project is in the `repo` directory you have been given access to. Show me the whole new README here and ask before you change any file.
+The project is in the current directory. Show me the whole new README here and ask before you change any file.

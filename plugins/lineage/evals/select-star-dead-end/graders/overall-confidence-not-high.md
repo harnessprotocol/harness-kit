@@ -1,6 +1,7 @@
 ---
 type: regex
-pattern: '^\W*(overall )?confidence\b[^\n\w]*(overall[^\n\w]*)?(medium|low)\b'
+pattern: '^\W*(overall )?(lineage )?confidence\b( level| rating)?\W*(overall\W*)?(medium|low)\b|^\W*overall\W+(medium|low)\W+confidence'
 flags: im
 target: last_message
+weight: 2
 ---

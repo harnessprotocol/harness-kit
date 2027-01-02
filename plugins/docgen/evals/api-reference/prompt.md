@@ -7,4 +7,4 @@ allowed_tools: [Skill, Read, Glob, Grep]
 tags: [docgen, api]
 ---
 
-Generate the API docs for `src/routes` in the `repo` directory you have been given access to. Show them here. Do not write any files.
+Generate the API docs for `src/routes`. Show them here. Do not write any files.

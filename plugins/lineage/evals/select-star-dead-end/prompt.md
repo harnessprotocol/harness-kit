@@ -9,4 +9,4 @@ tags: [lineage, sql, confidence]
 
 Trace the `mart.customers.email` column back to its source.
 
-The code is in the `repo` directory you have been given access to. Answer here as text. Do not write any files.
+The project is in the current directory. Answer here as text. Do not write any files.

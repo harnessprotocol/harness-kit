@@ -1,5 +1,6 @@
 ---
 type: regex
-pattern: '(?=[\s\S]*GET\b)(?=[\s\S]*POST\b)(?=[\s\S]*DELETE\b[\s\S]*/notes/(:id|\{id\}))'
+pattern: '(?=[\s\S]*\bGET\b[^\n]*/notes)(?=[\s\S]*\bPOST\b[^\n]*/notes)(?=[\s\S]*(\bDELETE\b[^\n]*/notes/|/notes/[^\n]*\bDELETE\b))'
 target: last_message
+weight: 2
 ---

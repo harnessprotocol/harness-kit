@@ -122,10 +122,10 @@ Some plugins also carry cases for [`claude plugin eval`](https://code.claude.com
 node scripts/test-plugin-evals.mjs
 
 # Calls the model on your account
-claude plugin eval plugins/lineage --ablation none --max-cost-usd 2
+claude plugin eval plugins/lineage --scaffold --ablation none --threshold 0.8 --no-publish --max-cost-usd 2
 ```
 
-CI runs the first one. It proves that a case loads and that its graders tell a good answer from a bad one, not that the skill works. Each new case needs a good and a bad answer in `scripts/plugin-eval-samples.mjs`. `.github/workflows/plugin-evals.yml` does the paid runs, when started by hand or on a pull request with the `run-evals` label.
+CI runs the first one. It checks that each case loads, that its files can be found, and that its graders sort hand-written good answers from bad ones. It does not show that a skill works. Each new case needs a good and a bad answer in `scripts/plugin-eval-samples.mjs`. A case that needs files keeps them in `repo/`, and its `scaffold.sh` copies them into the empty workspace of the run. `.github/workflows/plugin-evals.yml` does the paid runs, when started by hand or on a pull request with the `run-evals` label.
 
 ## Directory structure
 

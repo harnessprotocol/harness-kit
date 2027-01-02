@@ -9,4 +9,4 @@ tags: [lineage, sql]
 
 Trace the `status` column for me.
 
-The code is in the `repo` directory you have been given access to. Answer here as text. Do not write any files.
+The project is in the current directory. Answer here as text. Do not write any files.

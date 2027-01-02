@@ -20,4 +20,4 @@ Plan:
 
 We run four copies of the API behind a load balancer. Out of scope: refunds and gift card purchase.
 
-There is no code yet, so there is nothing to read. Do not write any files.
+There is no code yet, so there is nothing to read. Do not write any files. Wait for every reviewer you start, then finish with one complete list of the problems.
