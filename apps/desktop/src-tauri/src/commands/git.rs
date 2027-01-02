@@ -128,7 +128,7 @@ pub async fn check_for_updates(app: AppHandle) -> UpdateStatus {
     };
 
     let latest_tag = body["tag_name"].as_str().unwrap_or("").trim_start_matches('v');
-    let up_to_date = latest_tag.is_empty() || latest_tag == current;
+    let up_to_date = !is_newer(latest_tag, &current);
 
     UpdateStatus {
         local_sha: current,
@@ -136,6 +136,19 @@ pub async fn check_for_updates(app: AppHandle) -> UpdateStatus {
         commits_behind: if up_to_date { 0 } else { 1 },
         up_to_date,
         error: None,
+    }
+}
+
+/// Whether release `latest` is newer than `current`. Compares the three numbers,
+/// so a build made ahead of a release is not told to go back to the last one.
+fn is_newer(latest: &str, current: &str) -> bool {
+    fn numbers(version: &str) -> Option<[u64; 3]> {
+        let mut parts = version.split(['-', '+']).next()?.split('.').map(|part| part.parse().ok());
+        Some([parts.next()??, parts.next()??, parts.next()??])
+    }
+    match (numbers(latest), numbers(current)) {
+        (Some(latest), Some(current)) => latest > current,
+        _ => false,
     }
 }
 
@@ -204,6 +217,17 @@ pub async fn trigger_rebuild(app: AppHandle, repo_path: String) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_higher_release_counts_as_an_update() {
+        assert!(is_newer("0.22.0", "0.21.1"));
+        assert!(is_newer("0.22.0", "0.1.0"));
+        assert!(is_newer("0.10.0", "0.9.9"));
+        assert!(!is_newer("0.21.1", "0.22.0"));
+        assert!(!is_newer("0.22.0", "0.22.0"));
+        assert!(!is_newer("", "0.22.0"));
+        assert!(!is_newer("nightly", "0.22.0"));
+    }
 
     #[test]
     fn rebuild_accepts_only_the_build_checkout() {

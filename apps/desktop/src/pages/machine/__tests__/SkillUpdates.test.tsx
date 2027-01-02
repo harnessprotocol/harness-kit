@@ -103,7 +103,7 @@ describe("skill updates", () => {
     page();
     await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
     await userEvent.click(await screen.findByRole("button", { name: "Pin installed version" }));
-    await waitFor(() => expect(screen.getByTestId("updates-status")).toHaveTextContent("No updates"));
+    await waitFor(() => expect(screen.getByTestId("updates-status")).toHaveTextContent("1 skill is pinned and has a newer version."));
     expect(JSON.parse(files.get(`/home/user/${SKILL_PINS_FILE}`)!).pins).toMatchObject([{ itemId: ID, name: "pdf", scope: "user" }]);
     await userEvent.click(screen.getByRole("button", { name: "Unpin" }));
     await waitFor(() => expect(screen.getByTestId("updates-status")).toHaveTextContent("Updates available: pdf"));
@@ -123,7 +123,38 @@ describe("skill updates", () => {
     page();
     await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
     expect(await screen.findByText(/Not checked\. .*Could not reach/)).toBeInTheDocument();
-    expect(screen.getByTestId("updates-status")).toHaveTextContent("1 could not be checked");
+    expect(screen.getByTestId("updates-status")).toHaveTextContent("1 skill could not be checked.");
+    expect(screen.getByTestId("updates-status")).not.toHaveTextContent("No updates");
+  });
+
+  it("does not say a skill has no updates when the marketplace does not list it", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ versions: [] }));
+    page();
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("updates-status")).toHaveTextContent(
+        /^1 skill can't be checked because its source is not in the Harness Kit marketplace\.$/,
+      ),
+    );
+  });
+
+  it("does not say a copy it cannot place has no updates", async () => {
+    folders.set(DIR, folder("edited\n"));
+    invoke.mockImplementation(async (command: string, args: { path: string }) =>
+      command === "read_harness_file" ? { found: false, content: null, path: "" } : command === "read_installed_item" ? folders.get(args.path) : undefined);
+    files.set("/home/user/.agents/.skill-lock.json", JSON.stringify({ skills: { pdf: { sourceType: "github", source: "acme/tools", skillPath: "skills/pdf/SKILL.md" } } }));
+    page();
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(screen.getByTestId("updates-status")).toHaveTextContent(/^1 skill matches no version on record\.$/));
+  });
+
+  it("says no updates when every skill was compared and is current", async () => {
+    folders.set(DIR, folder("new\n"));
+    page();
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("updates-status")).toHaveTextContent(/^No updates for the 1 skill with a source on record\.$/),
+    );
   });
 });
 

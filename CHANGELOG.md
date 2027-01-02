@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- **Settings no longer offers an update to an older release.** A build newer than the latest release said it was behind.
+- **Undoing a copied skill removes its folder**, unless you added other files to it.
 - **`harness-kit apply` no longer copies a secret from a tool's file into `harness.yaml`.** When `.mcp.json` held a password or token as plain text, apply could write it to `harness.yaml`, Kit's local state and other tools' files. It now writes a variable name, as `capture` does, and keeps the name `harness.yaml` already uses. If you ran apply with such a file, check `harness.yaml` and the other tools' files for the value. Replace the secret if you committed one.
 - **Secrets stay out of `harness.yaml` in more places.** `capture`, `import`, `start`, `apply` and the desktop app's first scan could copy a password or key when it was part of a longer argument (`--github-token …`, `-e DB_PASSWORD=…`, `--header "X-Api-Key: …"`), had a name like `DB_PWD`, or sat in a web address, a saved permission rule or an instruction file.
   - In a server's command, arguments and environment, the value becomes a variable name.

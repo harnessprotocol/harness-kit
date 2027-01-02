@@ -11,11 +11,37 @@ import type { SkillUpdatesState } from "./useSkillUpdates";
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 const versionName = (version: SkillVersion) => `${day(version.indexedAt)} (${version.commit.slice(0, 7)})`;
 
+/**
+ * What the check found, without calling a skill up to date unless it was
+ * compared: most skills on GitHub are not in the marketplace.
+ */
+function summarize({ copies, checks, isPinned }: SkillUpdatesState): string[] {
+  const count = { current: 0, pinned: 0, blocked: 0, different: 0, unlisted: 0, failed: 0 };
+  for (const copy of copies ?? []) {
+    const check = checks.get(copy.dir);
+    if (!check || "failed" in check) count.failed++;
+    else if (check.update.state === "unlisted" || !check.update.latest) count.unlisted++;
+    else if (check.update.latest.blocked) count.blocked++;
+    else if (check.update.state !== "update") count[check.update.state]++;
+    else if (isPinned(copy)) count.pinned++;
+  }
+  const total = copies?.length ?? 0;
+  if (count.current === total) return [`No updates for the ${total} ${total === 1 ? "skill" : "skills"} with a source on record.`];
+  const say = (n: number, one: string, many: string) => (n === 0 ? [] : [`${n} ${n === 1 ? `skill ${one}` : `skills ${many}`}.`]);
+  return [
+    ...say(count.current, "is up to date", "are up to date"),
+    ...say(count.pinned, "is pinned and has a newer version", "are pinned and have a newer version"),
+    ...say(count.different, "matches no version on record", "match no version on record"),
+    ...say(count.blocked, "has a newest version the marketplace blocked", "have a newest version the marketplace blocked"),
+    ...say(count.unlisted, "can't be checked because its source is not in the Harness Kit marketplace", "can't be checked because their sources are not in the Harness Kit marketplace"),
+    ...say(count.failed, "could not be checked", "could not be checked"),
+  ];
+}
+
 /** One line above the grid once a check was asked for. */
 export function UpdatesStatus({ updates, onOpen }: { updates: SkillUpdatesState; onOpen: (row: string) => void }) {
   const { copies, checks, checked, checking, available } = updates;
   if (!checked || !copies) return null;
-  const failed = [...checks.values()].filter((check) => "failed" in check).length;
   const rows = [...new Map(available.map((copy) => [copy.row, copy.skill.name]))];
   return (
     <p className="hk-machine-filter-status" role="status" data-testid="updates-status" style={{ margin: 0, flexWrap: "wrap", gap: 4 }}>
@@ -23,19 +49,17 @@ export function UpdatesStatus({ updates, onOpen }: { updates: SkillUpdatesState;
         ? "No skill here has its source on record, so there is nothing to check. Skills added with harness-kit add or npx skills do."
         : checking
           ? `Checking skills for updates: ${checks.size} of ${copies.length}`
-          : rows.length === 0
-            ? `No updates for the ${copies.length} ${copies.length === 1 ? "skill" : "skills"} with a source on record.`
-            : "Updates available: "}
+          : rows.length > 0 && "Updates available: "}
       {!checking &&
         rows.map(([row, name], index) => (
           <span key={row}>
-            {index > 0 && ", "}
             <button type="button" className="hk-reset-btn hk-row-link" onClick={() => onOpen(row)}>
               {name}
             </button>
+            {index < rows.length - 1 ? "," : "."}
           </span>
         ))}
-      {!checking && failed > 0 && ` ${failed} could not be checked.`}
+      {!checking && copies.length > 0 && <span>{summarize(updates).join(" ")}</span>}
     </p>
   );
 }

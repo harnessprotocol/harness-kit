@@ -129,7 +129,8 @@ _Coming in the next desktop release. It is not in 0.21.1._
 **Check for updates** compares your installed skills with the newest versions in the
 Harness Kit marketplace. It covers skills whose source is on record: those added with
 `harness-kit add`, and those installed from GitHub with `npx skills add --global`. A row
-with a newer version says **Update available**.
+with a newer version says **Update available**. Many skills on GitHub are not in the
+marketplace. Those can't be checked, and the line above the grid says how many.
 
 In the drawer:
 
