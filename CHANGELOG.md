@@ -13,9 +13,10 @@
 ### Changed
 
 - **The marketplace index scans larger plugins**, and item pages say why a plugin was not scanned.
-
 - **Copilot in VS Code gets its MCP servers in `.mcp.json`**, and in `~/.copilot/mcp-config.json` for your user, which Copilot CLI reads too. VS Code removes `.vscode/mcp.json` and the profile `mcp.json` in February 2027, so harness-kit still reads them but no longer writes them. `compile` names any server that is still in `.vscode/mcp.json` as well, so you can remove it there. If Copilot is the only tool a project compiles for that reads `.mcp.json`, `check` reports its servers as missing until you run `compile` and commit the new file.
 - **harness-share 0.5.3:** the compile, import and sync skills use the same Copilot files.
+- **capture 0.5.0:** the plugin ships its session-end hook, which stays off until you set `HARNESS_CAPTURE_AUTO=1`. If you wired `session-end.sh` by hand, remove that hook first, or sessions are captured twice.
+- **iterm-notify 0.2.0:** the plugin ships its hooks, so there is nothing to wire. If you added `notify.sh` to `~/.claude/settings.json`, remove it, or you get each notification twice.
 - **Clearer first steps in the app.** After you create `harness.yaml`, Machine points at what each tool is missing. With no AI coding tool installed, it says so instead of offering an empty file.
 - **Clearer first steps in the CLI.** `--help` starts from the five commands most people need, a missing `harness.yaml` says how to make one, and `harness-kit start` points at `sync` when a tool is missing something.
 
@@ -29,6 +30,7 @@
 - **`harness-kit init` without a terminal** says so and points at `import`. It printed a prompt-library error.
 - **Exporting a plugin as a zip leaves out symlinks**, as folder export already did. A link could put a file from outside the plugin into the zip, and a broken link stopped the export.
 - **The GitHub Action runs the current CLI.** From v0.14.0 to v0.21.1 it ran CLI 0.13.1 unless you set `cli-version`.
+- **stats 0.2.2:** typed prompts are counted. They always showed as zero.
 - **harness-share 0.5.2:** `/harness-import` takes a marketplace's name from its `marketplace.json` and no longer assumes the repository name.
 
 ## 0.21.1 — 2026-12-28

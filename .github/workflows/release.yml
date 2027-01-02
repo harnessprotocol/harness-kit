@@ -53,6 +53,11 @@ jobs:
             echo "::error::Add a '## $VERSION — <date>' section to CHANGELOG.md before tagging."
             exit 1
           fi
+          # The docs go live with the release, so none may call its features upcoming.
+          if [[ "$GITHUB_EVENT_NAME" == push && $VERSION != *-* ]] && grep -rni "next desktop release" website/content/docs; then
+            echo "::error::Remove the 'next desktop release' notes above before tagging."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Building v$VERSION"
 
