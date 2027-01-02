@@ -16,7 +16,11 @@ export interface ListedFreshness {
 export interface IndexRepository {
   upsertItem(item: Item): Promise<void>;
   getItem(id: string): Promise<Item | null>;
-  /** Active items only. Exact name match first, then text rank plus ln(1 + stars). */
+  /**
+   * Active items only. Popular order: exact name, then the query as whole words in the name, then
+   * the item's repo, then every query word somewhere in the name; within each, stars, a listed
+   * vendor's own MCP server and recent activity.
+   */
   searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }>;
   /** Active items per topic tag, tags with none left out. */
   tagCounts(q: TagCountQuery): Promise<Array<{ tag: string; count: number }>>;
@@ -39,6 +43,11 @@ export interface IndexRepository {
    * event, the most recent version by insertion. Null when the item has neither.
    */
   currentDigest(itemId: string): Promise<string | null>;
+  /**
+   * Gives each MCP server the stars and last push its GitHub repo had at the last check. Only a
+   * server whose registry name proves the repo's owner has a repo. Returns how many changed.
+   */
+  copyRepoFacts(): Promise<number>;
   /**
    * Recomputes which item of each set of identical installed files is listed. Searches and counts
    * with no idScope leave the others out. Returns how many items changed.

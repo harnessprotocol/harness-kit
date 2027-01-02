@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { MARK_COPIES_SQL } from "../src/postgres.js";
+import { MARK_COPIES_SQL, SEARCH_WORDS_SQL } from "../src/postgres.js";
 import { cleanDeep } from "../src/text.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryIndexRepository, PostgresIndexRepository, applyMigrations } from "../src/index.js";
+import { VENDOR_NS } from "../src/crawl/curation.js";
 import { topicTags } from "../src/topics.js";
 import type { IndexRepository, Item, Version } from "../src/index.js";
 
@@ -338,6 +339,61 @@ for (const harness of harnesses) {
       await repo.upsertItem(item("child", 100, { path: "skills/child" }));
       await repo.upsertItem(item("root", 20));
       expect((await repo.searchItems({ limit: 10, offset: 0 })).items.map((i) => i.name)).toEqual(["root", "child"]);
+    });
+
+    const found = async (q: string, extra = {}) => (await repo.searchItems({ q, limit: 20, offset: 0, ...extra })).items.map((i) => i.name);
+    const mcp = (name: string, extra: Partial<Item> = {}): Item => {
+      const { stars: _stars, ...rest } = item(name, 0, { id: `mcp:${name}`, kind: "mcp-server", description: "github playwright stripe", ...extra });
+      return rest;
+    };
+
+    it("ranks a name the same however its words are joined, then phrase, repo and scattered words", async () => {
+      await repo.upsertItem(item("described", 100_000, { description: "does code review" }));
+      await repo.upsertItem(item("review-my-code", 9_000, { description: "code review" }));
+      await repo.upsertItem(item("by-repo", 50, { description: "code review", repo: "acme/code-review" }));
+      await repo.upsertItem(item("github-code-review", 20, { description: "code review" }));
+      await repo.upsertItem(item("code-review", 1));
+      const order = ["code-review", "github-code-review", "by-repo", "review-my-code", "described"];
+      expect(await found("code review")).toEqual(order);
+      expect(await found("Code  Review")).toEqual(order);
+      expect((await found("code-review"))[0]).toBe("code-review");
+    });
+
+    it("reads an MCP server's name without the labels every publisher shares", async () => {
+      await repo.upsertItem(mcp("io.github.acme/other"));
+      await repo.upsertItem(mcp("io.github.acme/github-tools"));
+      await repo.upsertItem(mcp("io.github.acme/playwright-mcp"));
+      await repo.upsertItem(mcp("io.github.acme/stripe"));
+      await repo.upsertItem(mcp("com.stripe/mcp"));
+      // The shared io.github prefix is not a match for "github".
+      expect((await found("github"))[0]).toBe("io.github.acme/github-tools");
+      expect((await found("playwright"))[0]).toBe("io.github.acme/playwright-mcp");
+      // Both are named stripe; the vendor's own server comes first.
+      expect((await found("stripe")).slice(0, 2)).toEqual(["com.stripe/mcp", "io.github.acme/stripe"]);
+    });
+
+    it("orders MCP servers by their repo's stars, taken from the last check", async () => {
+      const at = "2026-12-20T00:00:00.000Z";
+      await repo.upsertItem(mcp("io.github.a/none"));
+      await repo.upsertItem(mcp("io.github.b/few", { repo: "B/few" }));
+      await repo.upsertItem(mcp("io.github.c/many", { repo: "c/many" }));
+      await repo.upsertItem(mcp("com.notion/mcp"));
+      await repo.addCandidates(["b/few", "c/many"], "mcp", at);
+      // Not checked yet: nothing to copy.
+      expect(await repo.copyRepoFacts()).toBe(0);
+      const head = { head: "h", pushedAt: "2020-01-01T00:00:00.000Z", archived: false };
+      await repo.recordRefresh(new Map([["b/few", { ...head, stars: 5 }], ["c/many", { ...head, stars: 900 }]]) as never, at);
+      expect(await repo.copyRepoFacts()).toBe(2);
+      expect(await repo.copyRepoFacts()).toBe(0);
+      expect(await repo.getItem("mcp:io.github.b/few")).toMatchObject({ stars: 5, lastActivity: head.pushedAt });
+      const { items } = await repo.searchItems({ kind: "mcp-server", limit: 10, offset: 0 });
+      expect(items.map((i) => i.name)).toEqual(["com.notion/mcp", "io.github.c/many", "io.github.b/few", "io.github.a/none"]);
+    });
+
+    it("accepts a query with no words in it", async () => {
+      await repo.upsertItem(item("pdf", 1));
+      for (const sort of ["popular", "new", "recent"] as const) expect(await found("pdf", { sort })).toEqual(["pdf"]);
+      await expect(found("++")).resolves.toBeInstanceOf(Array);
     });
 
     it("search ranks exact name first, then stars", async () => {
@@ -908,5 +964,16 @@ describe("migrate", () => {
     } finally {
       await repo.pool.end();
     }
+  });
+});
+
+describe("search words", () => {
+  it("migration 023 indexes exactly the expression in the code", () => {
+    const sql = readFileSync(new URL("../migrations/023_search_words.sql", import.meta.url), "utf8");
+    expect(sql).toContain(`  ${SEARCH_WORDS_SQL}\n);`);
+  });
+
+  it("every vendor namespace has the two labels the search order compares", () => {
+    for (const ns of VENDOR_NS) expect(ns.split(".")).toHaveLength(2);
   });
 });

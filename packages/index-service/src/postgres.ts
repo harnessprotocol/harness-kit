@@ -2,8 +2,9 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
 import { readInstall } from "./install.js";
+import { namePatterns } from "./text.js";
 import { BAR } from "./crawl/bar.js";
-import { HIDDEN_KEYS, OFFICIAL_KEYS } from "./crawl/curation.js";
+import { HIDDEN_KEYS, OFFICIAL_KEYS, VENDOR_NS, VENDOR_WEIGHT } from "./crawl/curation.js";
 import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, ITEM_SIZE_SKIPS, SIZE_SKIPS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
@@ -118,6 +119,13 @@ const CURRENT_DIGEST_SQL = `coalesce(
   (SELECT digest FROM events WHERE item_id = $1 AND type IN ('new-item', 'new-version') AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
   (SELECT digest FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1))`;
 
+/**
+ * What a search looks through: an item's name, repo and description as words(), so "code review"
+ * finds code-review and an MCP server's name counts word by word. Migration 023 indexes exactly
+ * this expression; a test holds the two together.
+ */
+export const SEARCH_WORDS_SQL = `to_tsvector('simple', regexp_replace(lower(CASE WHEN kind = 'mcp-server' THEN regexp_replace(name, '^(io\\.github|[^./]+)\\.', '', 'i') ELSE name END || ' ' || coalesce(repo, '') || ' ' || description), '[[:space:]!-/:-@[-\`{-~]+', ' ', 'g'))`;
+
 /** The contents recorded by the scan of an item's current version, in a query over `items`. */
 const CURRENT_CONTENTS_SQL = `(SELECT s.report->'facts'->'contents' FROM scans s
   WHERE s.item_id = items.id AND s.digest = ${CURRENT_DIGEST_SQL.replaceAll("$1", "items.id")})`;
@@ -153,9 +161,9 @@ grouped AS (
   FROM items LEFT JOIN installed ON installed.item_id = items.id LEFT JOIN remote ON remote.id = items.id
   WHERE items.status = 'active'
   WINDOW copies AS (PARTITION BY items.kind, coalesce(installed.digest, remote.key, items.id)),
-    listing AS (copies ORDER BY coalesce(items.stars, -1) DESC,
-      -- The publisher whose domain serves the URL first, so another cannot take its place by naming it.
-      coalesce(lower(remote.host) = lower(remote.domain) OR right(lower(remote.host), length(remote.domain) + 1) = '.' || lower(remote.domain), false) DESC, items.first_seen, items.id COLLATE "C")),
+    -- The publisher whose domain serves the URL first, so another cannot take its place by naming it. False for other kinds.
+    listing AS (copies ORDER BY coalesce(lower(remote.host) = lower(remote.domain) OR right(lower(remote.host), length(remote.domain) + 1) = '.' || lower(remote.domain), false) DESC,
+      coalesce(items.stars, -1) DESC, items.first_seen, items.id COLLATE "C")),
 marked AS (
   SELECT id, nullif(shown, id) AS copy_of, CASE WHEN shown = id THEN n::integer ELSE 1 END AS copies FROM grouped)
 UPDATE items SET copy_of = marked.copy_of, copies = marked.copies FROM marked
@@ -217,23 +225,50 @@ export class PostgresIndexRepository implements IndexRepository {
       AND ($3::text IS NOT NULL OR copy_of IS NULL)
       AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))
       AND ($5::text IS NULL OR (kind = 'plugin' AND ${holds(CURRENT_CONTENTS_SQL, "$5")}))`;
-    const popular = `(CASE WHEN $1 <> '' AND lower(name) = lower($1) THEN 1000 ELSE 0 END
-               + CASE WHEN $1 <> '' AND position(lower($1) in lower(name)) > 0 THEN 100 ELSE 0 END
-               -- an item below its repo root only shares the repo's stars
-               + ln(1 + coalesce(stars, 0)) * (CASE WHEN path IS NULL THEN 1 ELSE 0.5 END)
+    // Name points, for a query in the popular order only: see IndexRepository.searchItems.
+    const byPopular = q.sort !== "new" && q.sort !== "recent";
+    const patterns = byPopular ? namePatterns(text) : null;
+    const ranking: unknown[] = [];
+    const arg = (value: unknown, type: string): string => `$${params.length + ranking.push(value)}::${type}`;
+    const matches = (p: { name: string; mcp: string }): string =>
+      `CASE WHEN kind = 'mcp-server' THEN name ~* ${arg(p.mcp, "text")} ELSE name ~* ${arg(p.name, "text")} END`;
+    const named = patterns
+      ? `CASE WHEN ${matches(patterns.exact)} THEN 1000
+           WHEN ${matches(patterns.phrase)} THEN 100
+           WHEN repo ~* ${arg(patterns.repo, "text")} THEN 60
+           ${patterns.each.length > 0 ? `WHEN ${patterns.each.map(matches).join(" AND ")} THEN 40` : ""}
+           ELSE 0 END`
+      : "0";
+    const vendors = byPopular ? arg(VENDOR_NS, "text[]") : "";
+    const popular = `(${named}
+               -- an item below its repo root, and an MCP server, only shares the repo's stars
+               + ln(1 + coalesce(stars, 0)) * (CASE WHEN path IS NULL AND kind <> 'mcp-server' THEN 1 ELSE 0.5 END)
+               + CASE WHEN kind = 'mcp-server' AND split_part(split_part(lower(name), '/', 1), '.', 1) || '.' || split_part(split_part(lower(name), '/', 1), '.', 2) = ANY(${vendors}) THEN ${VENDOR_WEIGHT} ELSE 0 END
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC`;
     const order = q.sort === "new" ? "first_seen DESC" : q.sort === "recent" ? "last_activity DESC NULLS LAST" : popular;
+    const limit = arg(q.limit, "bigint");
+    const offset = arg(q.offset, "bigint");
     // Two pool connections at once: the count and the page do not wait on each other.
     const [total, rows] = await Promise.all([
       this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params),
       this.db.query<ItemRow>(
         `SELECT ${SELECT_COLUMNS} FROM items WHERE ${where}
        ORDER BY ${order}, id COLLATE "C"
-       LIMIT $6 OFFSET $7`,
-        [...params, q.limit, q.offset],
+       LIMIT ${limit} OFFSET ${offset}`,
+        [...params, ...ranking],
       ),
     ]);
     return { items: rows.rows.map(itemFromRow), total: Number(total.rows[0]?.n ?? 0) };
+  }
+
+  async copyRepoFacts(): Promise<number> {
+    const result = await this.db.query(
+      `UPDATE items SET stars = c.stars, last_activity = c.pushed_at FROM candidates c
+       WHERE items.kind = 'mcp-server' AND items.repo IS NOT NULL AND c.key = lower(items.repo)
+         AND c.checked_at IS NOT NULL AND NOT c.gone
+         AND (items.stars, items.last_activity) IS DISTINCT FROM (c.stars, c.pushed_at)`,
+    );
+    return result.rowCount ?? 0;
   }
 
   async markCopies(): Promise<number> {

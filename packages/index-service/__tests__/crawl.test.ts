@@ -2359,6 +2359,17 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(urls.filter((u) => u.includes("include_deleted=true")).map((u) => new URL(u).searchParams.get("cursor"))).toEqual(["2"]);
     });
 
+    it("gives a server its repo's stars, and keeps them when the registry entry is read again", async () => {
+      await checkedRepo("a/one", 40);
+      const pages = [{ servers: [server("io.github.a/one")] }];
+      await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch(pages) }));
+      expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ stars: 40, lastActivity: DEFAULT_PUSHED });
+      // The second read stores the entry before the stars are copied again, so a crawl cut short does not lose them.
+      const spied = new Proxy(crawlRepo, { get: (t, k, r) => (k === "copyRepoFacts" ? async () => 0 : typeof Reflect.get(t, k, r) === "function" ? (Reflect.get(t, k, r) as Function).bind(t) : Reflect.get(t, k, r)) });
+      await crawl(deps(new FakeGitHub({}), { repo: spied, fetch: mcpFetch(pages) }));
+      expect(await repo.getItem("mcp:io.github.a/one")).toMatchObject({ stars: 40 });
+    });
+
     it("WALK: between full walks, a run reads only entries changed since the last one", async () => {
       const urls: string[] = [];
       await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }], { urls }) }));

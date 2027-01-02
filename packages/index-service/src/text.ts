@@ -33,3 +33,43 @@ export function cleanDeep<T>(value: T): T {
   }
   return value;
 }
+
+/** ASCII punctuation or space, in a form JavaScript and Postgres regular expressions share. */
+const SEP = "[\\s!-/:-@\\[-`{-~]";
+const SEPS = new RegExp(`${SEP}+`, "g");
+
+/** Lowercase words: runs of ASCII punctuation and spaces become one space. */
+export function words(text: string): string {
+  return text.toLowerCase().replace(SEPS, " ").trim();
+}
+
+/** The start of a registry name that says nothing: io.github., another top-level label, or all up to the slash. */
+const MCP_HEAD = "(io\\.github\\.|(?!io\\.github\\.)[^./]+\\.|[^/]*/)";
+
+export interface NamePatterns {
+  /** The name is the query; `mcp` reads io.github.acme/pdf-mcp and com.pdf/mcp as named "pdf". */
+  exact: { name: string; mcp: string };
+  /** The query's words stand together in the name. */
+  phrase: { name: string; mcp: string };
+  /** The repo's name, or owner and name, is the query. */
+  repo: string;
+  /** One per query word, all found in the name. Empty for one word, which is a phrase. */
+  each: Array<{ name: string; mcp: string }>;
+}
+
+/**
+ * Case-insensitive patterns for how well a name matches a query, run by both repositories so they
+ * rank alike. Null when the query has no words. words() leaves nothing a pattern reads as syntax.
+ */
+export function namePatterns(query: string): NamePatterns | null {
+  const list = words(query).split(" ").filter(Boolean);
+  if (list.length === 0) return null;
+  const has = (q: string) => ({ name: `(^|${SEP})${q}(${SEP}|$)`, mcp: `^${MCP_HEAD}(.*${SEP})?${q}(${SEP}|$)` });
+  const q = list.join(`${SEP}+`);
+  return {
+    exact: { name: `^${SEP}*${q}${SEP}*$`, mcp: `^${MCP_HEAD}((mcp|server)${SEP}+)*${q}(${SEP}+(mcp|server))*$` },
+    phrase: has(q),
+    repo: `^([^/]+/)?${q}$`,
+    each: list.length > 1 ? list.map(has) : [],
+  };
+}

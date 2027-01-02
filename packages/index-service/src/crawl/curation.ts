@@ -65,7 +65,13 @@ const FREE_HOST_DOMAINS = (
 ).split(" ");
 
 const reversed = (domain: string) => domain.split(".").reverse().join(".");
-const VENDOR_NS = VENDOR_DOMAINS.map(reversed);
+/** Every one is two labels (com.stripe), which the search order in src/postgres.ts relies on. */
+export const VENDOR_NS: readonly string[] = VENDOR_DOMAINS.map(reversed);
+/**
+ * Search weight of a listed vendor's own MCP server, which often names no repo to count stars of:
+ * about that of a server whose repo has 60,000 stars.
+ */
+export const VENDOR_WEIGHT = 5.5;
 const FREE_HOST_NS = FREE_HOST_DOMAINS.map(reversed);
 const under = (ns: string, bases: readonly string[]) => bases.some((b) => ns === b || ns.startsWith(`${b}.`));
 
