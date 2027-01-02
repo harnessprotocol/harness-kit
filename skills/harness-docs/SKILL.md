@@ -32,7 +32,7 @@ Load with: `Read ${CLAUDE_SKILL_DIR}/references/<filename>.md`
 | research | `/research` | Process any source (URL, GitHub, YouTube, PDF) into a structured knowledge base |
 | orient | `/orient` | Topic-focused session orientation across knowledge graph and research |
 | capture | `/capture` | Capture session info into a staging file for later reflection |
-| review | `/review` | Structured code review for branches, PRs, or file paths with severity labels |
+| review | `/review:review` | Structured code review for branches, PRs, or file paths with severity labels |
 | rubber-ducky | `/rubber-ducky` | Second opinion on a plan, design, or diff — independent critics on different Claude models |
 | explain | `/explain` | Layered explanations of files, functions, directories, or concepts |
 | lineage | `/lineage` | Column-level lineage tracing through SQL, Kafka, Spark, JDBC |
@@ -42,10 +42,10 @@ Load with: `Read ${CLAUDE_SKILL_DIR}/references/<filename>.md`
 | pr-sweep | `/pr-sweep` | Cross-repo PR sweep: triage, review, merge, fix CI |
 | dependabot-sweep | `/dependabot-sweep` | End-to-end Dependabot remediation: fetch alerts, fix per ecosystem, verify, open/merge a PR |
 | harness-share | `/harness-setup`, `/harness-export`, `/harness-import` | Compile, export, import, and sync harness configs across 8 AI coding tools |
-| stats | `/stats` | Interactive HTML dashboard for Claude Code token and session usage |
+| stats | `/stats:stats` | Interactive HTML dashboard for Claude Code token and session usage |
 | iterm-notify | — | macOS desktop notifications and iTerm2 badge management for Claude Code events |
 | frontend-design | `/frontend-design` | Production-grade frontend design rules: OKLCH color, typography, motion, accessibility |
-| membrain | `/memory` | Graph-based agent memory — search, trace, and manage a persistent knowledge graph |
+| membrain | `/membrain:memory` | Graph-based agent memory — search, trace, and manage a persistent knowledge graph |
 
 ## Key Concepts
 

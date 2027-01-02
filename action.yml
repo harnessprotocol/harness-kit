@@ -23,7 +23,7 @@ inputs:
     # release. Users can override it with an npm version or dist-tag such as latest.
     description: "Version or dist-tag of the @harnessprotocol/cli npm package to run."
     required: false
-    default: "0.13.1"
+    default: "0.21.1"
 
 outputs:
   exit-code:

@@ -25,19 +25,19 @@ extends:
 plugins:
   - name: rubber-ducky
     source: harnessprotocol/harness-kit
-    version: 0.1.0
+    version: 0.2.0
     description: Independent second opinion on plans and diffs before building
   - name: research
     source: harnessprotocol/harness-kit
-    version: 0.5.0
+    version: 0.5.3
     description: Process any source into a compounding knowledge base
   - name: dependabot-sweep
     source: harnessprotocol/harness-kit
-    version: 0.1.0
+    version: 0.2.0
     description: End-to-end Dependabot alert remediation
   - name: stats
     source: harnessprotocol/harness-kit
-    version: 0.2.0
+    version: 0.2.1
     description: Interactive dashboard for Claude Code usage
 
 # GitHub access for PR/issue workflows (review, open-pr, merge-pr, pr-sweep).

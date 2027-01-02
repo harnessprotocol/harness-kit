@@ -11,8 +11,8 @@ harness-kit ships 17 plugins across 7 categories.
 | research | Research & Knowledge | `/research` | `gh` CLI (GitHub only), Python 3.10+ |
 | orient | Research & Knowledge | `/orient` | None (optional: MCP Memory Server) |
 | capture | Research & Knowledge | `/capture` | None |
-| membrain | Research & Knowledge | `/memory` | Go 1.25+, membrain MCP server |
-| review | Code Quality | `/review` | `gh` CLI (PR review only) |
+| membrain | Research & Knowledge | `/membrain:memory` | Go 1.25+, membrain MCP server |
+| review | Code Quality | `/review:review` | `gh` CLI (PR review only) |
 | rubber-ducky | Code Quality | `/rubber-ducky` | None |
 | explain | Code Quality | `/explain` | None |
 | lineage | Data Engineering | `/lineage` | None |
@@ -22,7 +22,7 @@ harness-kit ships 17 plugins across 7 categories.
 | pr-sweep | DevOps | `/pr-sweep` | `gh` CLI, review plugin |
 | dependabot-sweep | DevOps | `/dependabot-sweep` | `gh` CLI, `GH_TOKEN` |
 | harness-share | Productivity | `/harness-setup`, `/harness-export`, `/harness-import` | None |
-| stats | Productivity | `/stats` | Python 3.10+ |
+| stats | Productivity | `/stats:stats` | Python 3.10+ |
 | iterm-notify | Productivity | — (hooks-based) | macOS, iTerm2, terminal-notifier, jq |
 | frontend-design | Design | `/frontend-design` | None |
 
@@ -38,13 +38,13 @@ Topic-focused session orientation. Searches across knowledge graph, journal entr
 Capture session information into a staging file for later reflection or knowledge-base integration. Useful for preserving decisions, findings, and context at the end of a working session.
 
 ### membrain
-Graph-based agent memory. Search, trace, and manage a persistent knowledge graph powered by the membrain MCP server. For teams building AI agents that need to retain context across sessions. Invoked with `/memory`.
+Graph-based agent memory. Search, trace, and manage a persistent knowledge graph powered by the membrain MCP server. For teams building AI agents that need to retain context across sessions. Invoked with `/membrain:memory`.
 
 ### review
 Structured code review for branches, PRs, or file paths. Applies severity labels (BLOCKER, WARNING, NIT) and produces a structured report. Works on local branches or GitHub PRs (requires `gh` CLI for PR review by number).
 
 ### rubber-ducky
-A constructive critic that gives a second opinion on your own plans, designs, code, and tests. Spawns independent read-only reviewers on different Claude models than the one driving the session, to pressure-test in-progress thinking before you commit to it. Distinct from `/review`, which audits a finished diff or PR.
+A constructive critic that gives a second opinion on your own plans, designs, code, and tests. Spawns independent read-only reviewers on different Claude models than the one driving the session, to pressure-test in-progress thinking before you commit to it. Distinct from `/review:review`, which audits a finished diff or PR.
 
 ### explain
 Layered explanations of code — files, directories, functions, classes, or cross-cutting concepts. Adaptive depth: a single function gets a deep-dive, a directory gets a map first. Project-aware: references `CLAUDE.md` architecture section to ground explanations in the project's own terminology.

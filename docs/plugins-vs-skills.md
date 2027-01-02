@@ -67,7 +67,7 @@ The plugin model isn't exclusive to this repo. Any marketplace-listed plugin can
 
 ```
 /plugin marketplace add obra/superpowers-marketplace
-/plugin install superpowers@obra
+/plugin install superpowers@superpowers-marketplace
 ```
 
 The same install pattern applies to any third-party marketplace. Community plugins are developed and maintained by their respective authors — check each repo for compatibility notes and update cadence.
