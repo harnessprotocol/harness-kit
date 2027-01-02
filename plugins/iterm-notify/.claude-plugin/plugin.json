@@ -2,6 +2,8 @@
   "name": "iterm-notify",
   "description": "macOS desktop notifications and iTerm2 badge management for Claude Code lifecycle events",
   "version": "0.1.1",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0",
   "category": "productivity",
   "tags": ["notifications", "macos", "iterm2", "hooks"]
 }

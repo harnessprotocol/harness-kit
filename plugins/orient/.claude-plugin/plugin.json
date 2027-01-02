@@ -2,6 +2,8 @@
   "name": "orient",
   "description": "Topic-focused session orientation — search graph, knowledge, journal, and research for a specific topic",
   "version": "0.3.0",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0",
   "category": "research-knowledge",
   "tags": ["orientation", "knowledge-graph", "session", "topic-search"]
 }

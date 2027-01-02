@@ -12,7 +12,9 @@ A step-by-step guide to creating a new harness-kit plugin.
 ```
 plugins/<plugin-name>/
 ├── .claude-plugin/
-│   └── plugin.json
+│   ├── plugin.json
+│   └── icon.png
+├── README.md
 ├── agents/               ← optional, for specialist subagents
 ├── scripts/              ← optional, for bundled utilities
 └── skills/
@@ -31,9 +33,16 @@ Create `plugins/<plugin-name>/.claude-plugin/plugin.json`:
 {
   "name": "<plugin-name>",
   "description": "One sentence describing what this plugin does.",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0"
 }
 ```
+
+`author.name` and `license` must match the plugin's `marketplace.json` entry. Two more files sit in the plugin folder, and CI checks for both:
+
+- `README.md`: at least 40 words, not counting code blocks. Say what the plugin reads, runs and changes. It becomes the description if the plugin is listed in Anthropic's directory.
+- `.claude-plugin/icon.png`: square, 512 px or larger. Add a glyph to `scripts/plugin-icons.mjs` and run `node scripts/plugin-icons.mjs <plugin-name>`.
 
 ## 2a. Declare Environment Requirements
 
@@ -237,7 +246,9 @@ If your plugin needs a specialist worker — for delegated analysis, parallel pr
 ```
 plugins/<plugin-name>/
 ├── .claude-plugin/
-│   └── plugin.json
+│   ├── plugin.json
+│   └── icon.png
+├── README.md
 ├── skills/
 │   └── <skill-name>/
 │       ├── SKILL.md

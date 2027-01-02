@@ -2,6 +2,8 @@
   "name": "merge-pr",
   "description": "PR merge workflow: verify CI and review status, sync with base branch, confirm, squash merge, and clean up",
   "version": "0.1.2",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0",
   "category": "devops",
   "tags": ["pull-request", "ci-cd", "merge", "workflow"],
   "requires": {

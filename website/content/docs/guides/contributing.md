@@ -92,5 +92,7 @@ Both must pass before merge.
 - [ ] `SKILL.md` has YAML frontmatter with `name:` and `description:`
 - [ ] `description:` starts with "Use when" and names the invocation trigger
 - [ ] `README.md` exists in `plugins/<name>/skills/<name>/`
+- [ ] `plugins/<name>/` has its own `README.md` (40+ words) and `.claude-plugin/icon.png`
+- [ ] `author` and `license` in `plugin.json` match `marketplace.json`
 - [ ] Plugin section added to root `README.md`
 - [ ] PR includes a test plan with at least one test per argument type
