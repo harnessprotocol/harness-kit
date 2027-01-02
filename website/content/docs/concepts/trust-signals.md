@@ -63,8 +63,13 @@ a plugin that introduces a critical finding cannot ship silently.
 ## The marketplace index
 
 The same scanner runs on every plugin and skill in the [marketplace](/marketplace) index,
-once for each new version, and the result is signed. MCP servers from the MCP Registry are
-not scanned: the index holds no code for them.
+once for each new version, and the result is signed.
+
+For an MCP server from the MCP Registry, it reads the npm package at the version the server's
+entry names, after checking the download against the hash npm publishes. The package is never
+installed or run, and the packages it depends on are not read. Servers are read a few at a
+time, most popular first. A server that runs remotely, or comes from another package registry,
+is not scanned.
 
 A finding is **critical** only for a pattern that is harmful on its own:
 

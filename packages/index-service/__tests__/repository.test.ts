@@ -635,6 +635,18 @@ for (const harness of harnesses) {
         expect(await repo.putSignature({ ...sig("blocklist", "k1"), kind: "blocklist" })).toBe(true);
       });
 
+      it("lists each MCP server on its own, though two name the same package", async () => {
+        const install = { kind: "mcp" as const, remotes: [], packages: [{ registryType: "npm" as const, identifier: "one", version: "1.0.0", env: [] }] };
+        for (const [name, stars] of [["io.github.a/one", 5], ["io.github.b/one", 9]] as const) {
+          await repo.upsertItem(item(name, stars, { id: `mcp:${name}`, kind: "mcp-server", install }));
+        }
+        expect((await repo.mcpPackagesToRead(10, "2026")).map((i) => i.id)).toEqual(["mcp:io.github.b/one", "mcp:io.github.a/one"]);
+        for (const id of ["mcp:io.github.a/one", "mcp:io.github.b/one"]) await repo.addVersion(version(id, DIGEST_A));
+        expect(await repo.mcpPackagesToRead(10, "2026")).toEqual([]);
+        await repo.markCopies();
+        expect((await repo.searchItems({ limit: 10, offset: 0 })).total).toBe(2);
+      });
+
       it("listUnsignedVersions returns scanned versions of non-delisted items lacking a signature for the key", async () => {
         const scanned = async (name: string, digest: string, label: string, status: Item["status"] = "active") => {
           await repo.upsertItem(item(name, 1, { status, license: "MIT", repo: `acme/${name}`, path: `skills/${name}` }));

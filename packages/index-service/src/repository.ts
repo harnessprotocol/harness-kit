@@ -40,7 +40,8 @@ export interface IndexRepository {
    * The digest of the item's current version: the digest of its newest new-item or new-version
    * event, since latestVersion is stale after a revert. new-item counts so that a repo
    * re-registered under a known name never keeps the old owner's version current. With no such
-   * event, the most recent version by insertion. Null when the item has neither.
+   * event, the most recent version by insertion. Null when the item has neither, and for an MCP
+   * server with a `lastSkip`: its stored versions are not the package version it names now.
    */
   currentDigest(itemId: string): Promise<string | null>;
   /**
@@ -116,6 +117,11 @@ export interface IndexRepository {
   getCandidate(name: string): Promise<CandidateInfo | null>;
   /** Active items with an id above `after` (code-unit order), at most `limit`. */
   activeItemsAfter(after: string, limit: number): Promise<Item[]>;
+  /**
+   * Listed MCP servers whose npm package at a fixed version is still to be read, most stars first:
+   * never read, renamed or updated since (`pkg:changed`), or failed (`pkg:error`) before `retryBefore`.
+   */
+  mcpPackagesToRead(limit: number, retryBefore: string): Promise<Item[]>;
   /** What each active item's signal is computed from, for ids above \`after\` as activeItemsAfter orders them. */
   signalInputsAfter(after: string, limit: number): Promise<SignalInput[]>;
   /** Replaces each item's signal, adding a history row where a tier or the remote flag changed. */
