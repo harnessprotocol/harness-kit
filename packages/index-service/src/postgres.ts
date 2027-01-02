@@ -243,7 +243,7 @@ export class PostgresIndexRepository implements IndexRepository {
     const popular = `(${named}
                -- an item below its repo root, and an MCP server, only shares the repo's stars
                + ln(1 + coalesce(stars, 0)) * (CASE WHEN path IS NULL AND kind <> 'mcp-server' THEN 1 ELSE 0.5 END)
-               + CASE WHEN kind = 'mcp-server' AND split_part(split_part(lower(name), '/', 1), '.', 1) || '.' || split_part(split_part(lower(name), '/', 1), '.', 2) = ANY(${vendors}) THEN ${VENDOR_WEIGHT} ELSE 0 END
+               + CASE WHEN kind = 'mcp-server' AND lower(split_part(name, '.', 1) || '.' || split_part(split_part(name, '.', 2), '/', 1)) = ANY(${vendors}) THEN ${VENDOR_WEIGHT} ELSE 0 END
                + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC`;
     const order = q.sort === "new" ? "first_seen DESC" : q.sort === "recent" ? "last_activity DESC NULLS LAST" : popular;
     const limit = arg(q.limit, "bigint");

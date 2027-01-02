@@ -62,11 +62,12 @@ export interface NamePatterns {
 
 /**
  * Case-insensitive patterns for how well a name matches a query, run by both repositories so they
- * rank alike. Null when the query has no words. words() leaves nothing a pattern reads as syntax.
+ * rank alike. Null when the query has no words, or only "mcp" and "server": most names hold those, so
+ * they order nothing, and matching them against every server is the slowest search there is. words() leaves nothing a pattern reads as syntax.
  */
 export function namePatterns(query: string): NamePatterns | null {
   const list = words(query).split(" ").filter(Boolean);
-  if (list.length === 0) return null;
+  if (list.every((w) => w === "mcp" || w === "server")) return null;
   const has = (q: string) => ({ name: `(^|${SEP})${q}(${SEP}|$)`, mcp: `^${MCP_HEAD}(.*${SEP})?${q}(${SEP}|$)` });
   const q = list.join(`${SEP}+`);
   return {

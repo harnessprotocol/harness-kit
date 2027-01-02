@@ -399,6 +399,7 @@ for (const harness of harnesses) {
       for (const sort of ["popular", "new", "recent"] as const) expect(await found("pdf", { sort })).toEqual(["pdf"]);
       expect(namePatterns("pdf ".repeat(50))!.each).toHaveLength(1);
       expect(namePatterns("a b c d e f g h i j k l")!.each).toHaveLength(8);
+      expect(namePatterns("MCP server")).toBeNull();
       await expect(found("++")).resolves.toBeInstanceOf(Array);
     });
 
