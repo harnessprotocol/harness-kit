@@ -148,12 +148,12 @@ def is_prompt(entry: dict) -> bool:
     """
     origin = entry.get("origin")
     kind = origin.get("kind") if isinstance(origin, dict) else None
-    if entry.get("isMeta") or kind not in (None, "human"):
+    if entry.get("isMeta") or entry.get("isSidechain") or kind not in (None, "human"):
         return False
     message = entry.get("message")
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list):
-        content = " ".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+        content = " ".join(c.get("text") or "" for c in content if isinstance(c, dict) and c.get("type") == "text")
     if not isinstance(content, str) or not content or content.startswith(NOT_TYPED):
         return False
     return kind is not None or not content.startswith("<command-name>")

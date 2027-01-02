@@ -99,6 +99,6 @@ Display what was staged to the user. Show the exact bullets that were written. K
 |---------|-----|
 | Using Write or Edit to append | Write overwrites. Edit is find-replace, not append. Use Bash `>>`. |
 | Exceeding 8 bullets | Pick the most important facts. Cut the rest. |
-| Omitting `<!-- source: manual -->` | The marker separates entries staged by hand from automatic ones. Always include it. |
+| Omitting `<!-- source: manual -->` | The marker shows that the user staged this entry by hand. Always include it. |
 | Writing summaries instead of bullet facts | "Decided to use SQLite for storage" not "We had a productive discussion about databases." |
 | Staging vague observations | "SQLite chosen over Postgres for local-first storage" not "database discussion happened." |
