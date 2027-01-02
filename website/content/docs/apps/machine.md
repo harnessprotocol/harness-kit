@@ -38,8 +38,6 @@ whatever each tool calls its file (`CLAUDE.md`, `AGENTS.md`).
 
 ### Skills installed as links
 
-_Coming in the next desktop release. It is not in 0.21.1._
-
 Some installers, such as `npx skills`, keep one copy of a skill and link each tool's
 folder to it. The grid lists those skills too, and the drawer marks them `link`.
 
@@ -49,8 +47,6 @@ refused, with the reason. A link that is broken, or leads outside the folders th
 may read, is listed in the diagnostics under the grid.
 
 ### Hooks and subagents
-
-_Coming in the next desktop release. It is not in 0.21.1._
 
 The grid also lists the hooks and subagents it finds for Claude Code, GitHub Copilot CLI,
 Codex, Grok Build, Grok Build CLI and Gemini CLI, and the subagents for OpenCode. They
@@ -82,8 +78,6 @@ tools. Select **Gaps** or **Differs** to filter the grid to those rows.
 
 ## Security findings
 
-_Coming in the next desktop release. It is not in 0.21.1._
-
 After each scan of your machine, the app runs the same scanner as `harness-kit scan`
 over every installed skill, plugin and MCP server. It runs on your machine, and nothing
 is uploaded or executed.
@@ -105,8 +99,6 @@ Three limits to know about:
 
 ## Turning a resource off for one tool
 
-_Coming in the next desktop release. It is not in 0.21.1._
-
 Click a skill or MCP server, then **Turn off** next to a tool. Nothing is deleted, and
 **Turn on** brings it back as it was. The drawer first shows which file changes and how,
 with secrets hidden. Nothing is written until you confirm. The grid then shows `off` in
@@ -123,8 +115,6 @@ Restart the tool if it is open. Only resources in your home folder can be turned
 because a project's files are shared.
 
 ## Skill updates
-
-_Coming in the next desktop release. It is not in 0.21.1._
 
 **Check for updates** compares your installed skills with the newest versions in the
 Harness Kit marketplace. It covers skills whose source is on record: those added with
@@ -171,8 +161,6 @@ can paste into the target tool's own agent. The app cannot write plugins. For a 
 the drawer shows the CLI command and the prompt, and the CLI installs it.
 
 ### Copying several at once
-
-Coming in the next desktop release.
 
 Select **Copy several…** above the grid, tick the rows you want, then choose the tool to
 copy from and the tools to copy to. The panel lists what happens to each resource in

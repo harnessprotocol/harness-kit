@@ -141,10 +141,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: harnessprotocol/harness-kit@v0.21.1
+      - uses: harnessprotocol/harness-kit@v0.22.0
         with:
           target: claude-code,grok-build,agents-md
-          cli-version: "0.21.1"
+          cli-version: "0.22.0"
 ```
 
 The step exits 1 on drift and writes a table of the drifted files to the job summary. Run `harness compile` locally and commit the result to fix it.
