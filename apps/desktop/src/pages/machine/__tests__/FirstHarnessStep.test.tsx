@@ -23,6 +23,8 @@ vi.mock("../../onboarding/OnboardingPage", () => ({
   },
 }));
 
+const onShowGaps = vi.fn();
+
 describe("FirstHarnessStep", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -31,27 +33,27 @@ describe("FirstHarnessStep", () => {
   });
 
   it("offers creating harness.yaml once the scan lands, with the tool count", async () => {
-    render(<FirstHarnessStep toolCount={4} />);
+    render(<FirstHarnessStep toolCount={4} hasGaps={false} onShowGaps={onShowGaps} />);
     expect(await screen.findByText(/from the 4 tools below/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create harness\.yaml/i })).toBeInTheDocument();
   });
 
   it("stays hidden until the first scan lands", async () => {
-    render(<FirstHarnessStep toolCount={null} />);
+    render(<FirstHarnessStep toolCount={null} hasGaps={false} onShowGaps={onShowGaps} />);
     await waitFor(() => expect(mockReadHarnessFile).toHaveBeenCalled());
     expect(screen.queryByTestId("first-harness-step")).toBeNull();
   });
 
   it("stays hidden when a harness.yaml exists, and marks setup done", async () => {
     mockReadHarnessFile.mockResolvedValue({ found: true, content: "x: 1\n", path: "~/.harness/harness.yaml" });
-    render(<FirstHarnessStep toolCount={4} />);
+    render(<FirstHarnessStep toolCount={4} hasGaps={false} onShowGaps={onShowGaps} />);
     await waitFor(() => expect(getWelcomeSeen()).toBe(true));
     expect(screen.queryByTestId("first-harness-step")).toBeNull();
   });
 
   it("stays hidden for someone who already went through setup", async () => {
     setWelcomeSeen();
-    render(<FirstHarnessStep toolCount={4} />);
+    render(<FirstHarnessStep toolCount={4} hasGaps={false} onShowGaps={onShowGaps} />);
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByTestId("first-harness-step")).toBeNull();
     expect(mockReadHarnessFile).not.toHaveBeenCalled();
@@ -59,14 +61,14 @@ describe("FirstHarnessStep", () => {
 
   it("stays hidden when the file cannot be read, rather than offer to write over it", async () => {
     mockReadHarnessFile.mockRejectedValue(new Error("denied"));
-    render(<FirstHarnessStep toolCount={4} />);
+    render(<FirstHarnessStep toolCount={4} hasGaps={false} onShowGaps={onShowGaps} />);
     await waitFor(() => expect(mockReadHarnessFile).toHaveBeenCalled());
     expect(screen.queryByTestId("first-harness-step")).toBeNull();
   });
 
   it("Not now hides it for good", async () => {
     const user = userEvent.setup();
-    render(<FirstHarnessStep toolCount={2} />);
+    render(<FirstHarnessStep toolCount={2} hasGaps={false} onShowGaps={onShowGaps} />);
     await user.click(await screen.findByRole("button", { name: /not now/i }));
     expect(screen.queryByTestId("first-harness-step")).toBeNull();
     expect(getWelcomeSeen()).toBe(true);
@@ -74,7 +76,7 @@ describe("FirstHarnessStep", () => {
 
   it("opens the setup flow at its preview, and hides once the file exists", async () => {
     const user = userEvent.setup();
-    render(<FirstHarnessStep toolCount={2} />);
+    render(<FirstHarnessStep toolCount={2} hasGaps={false} onShowGaps={onShowGaps} />);
     await user.click(await screen.findByRole("button", { name: /create harness\.yaml/i }));
     expect(await screen.findByRole("button", { name: /finish flow/i })).toBeInTheDocument();
     expect(onboardingProps).toHaveBeenCalledWith(expect.objectContaining({ startAt: "preview" }));
@@ -87,10 +89,35 @@ describe("FirstHarnessStep", () => {
 
   it("keeps the step when the flow closes without writing", async () => {
     const user = userEvent.setup();
-    render(<FirstHarnessStep toolCount={2} />);
+    render(<FirstHarnessStep toolCount={2} hasGaps={false} onShowGaps={onShowGaps} />);
     await user.click(await screen.findByRole("button", { name: /create harness\.yaml/i }));
     await user.click(await screen.findByRole("button", { name: /finish flow/i }));
     expect(await screen.findByTestId("first-harness-step")).toBeInTheDocument();
     expect(getWelcomeSeen()).toBe(false);
+  });
+
+  it("points at the gaps once the file is written, and filters the grid to them", async () => {
+    const user = userEvent.setup();
+    render(<FirstHarnessStep toolCount={2} hasGaps onShowGaps={onShowGaps} />);
+    await user.click(await screen.findByRole("button", { name: /create harness\.yaml/i }));
+    mockReadHarnessFile.mockResolvedValue({ found: true, content: "x: 1\n", path: "~/.harness/harness.yaml" });
+    await user.click(await screen.findByRole("button", { name: /finish flow/i }));
+    await user.click(await screen.findByRole("button", { name: /show gaps/i }));
+    expect(onShowGaps).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("first-harness-step")).toBeNull();
+  });
+
+  it("does not point at gaps for someone whose harness.yaml already existed", async () => {
+    mockReadHarnessFile.mockResolvedValue({ found: true, content: "x: 1\n", path: "~/.harness/harness.yaml" });
+    render(<FirstHarnessStep toolCount={2} hasGaps onShowGaps={onShowGaps} />);
+    await waitFor(() => expect(getWelcomeSeen()).toBe(true));
+    expect(screen.queryByTestId("first-harness-step")).toBeNull();
+  });
+
+  it("stays hidden when no tool was found, since there is nothing to build from", async () => {
+    render(<FirstHarnessStep toolCount={0} hasGaps={false} onShowGaps={onShowGaps} />);
+    await waitFor(() => expect(mockReadHarnessFile).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId("first-harness-step")).toBeNull();
   });
 });
