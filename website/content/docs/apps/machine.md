@@ -143,9 +143,30 @@ cannot express everything in the resource, or already holds a different version,
 confirm that first. A backup and a rollback point go to `~/.harness/backups/` for files
 in your home folder, and to the project's `.harness/backups/` for project files.
 
+A skill copy carries its `SKILL.md`. If the folder holds other files, such as scripts,
+the drawer names them, because they stay behind.
+
 The CLI command that does the same copy is shown in the drawer, along with a prompt you
 can paste into the target tool's own agent. The app cannot write plugins. For a plugin
 the drawer shows the CLI command and the prompt, and the CLI installs it.
+
+### Copying several at once
+
+Coming in the next desktop release.
+
+Select **Copy several…** above the grid, tick the rows you want, then choose the tool to
+copy from and the tools to copy to. The panel lists what happens to each resource in
+each tool, and the changed lines of every file with secret values hidden. Nothing is
+written until you select **Copy**.
+
+- A tool that has a different version is left alone unless you tick the box to replace it.
+- A resource with a security finding shows the finding's name, so you don't spread it
+  unseen.
+- All files are written together or not at all. If one changed since the preview, nothing
+  is copied and you preview again.
+- The whole copy is one entry in **Settings › Activity**, with one **Undo**.
+
+Plugins can't be part of it, since each tool installs them itself.
 
 ## Drift view
 

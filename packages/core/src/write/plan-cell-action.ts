@@ -1,7 +1,7 @@
 import type { FsProvider } from "../fs-provider.js";
 import type { ObserveOptions } from "../observe/observe-surface.js";
 import { readStore } from "../observe/read-store.js";
-import type { StoreEntry } from "../observe/read-store.js";
+import type { SkillStoreValue, StoreEntry } from "../observe/read-store.js";
 import type { HarnessResourceKind } from "../portability/types.js";
 import { linkOnPath } from "../portability/transaction.js";
 import { buildCapabilityMatrix, buildLossReport } from "../portability/capabilities.js";
@@ -97,6 +97,14 @@ export interface CellActionPlan {
    * whether the target has a block and/or text of its own outside one.
    */
   targetInstructions?: { hasBlock: boolean; hasOwnText: boolean };
+  /**
+   * True when the target already has this resource with the same content, maybe
+   * through a folder it shares with another tool rather than its own store. The
+   * grid shows no gap there, though `changes` may hold a second copy.
+   */
+  alreadyPresent?: boolean;
+  /** Skills only: what sits beside SKILL.md in the source folder. A copy writes SKILL.md alone. */
+  leavesOut?: string[];
   /**
    * Set for `plugin` cells only. A plugin is not installed by writing a
    * config store — it goes through the surface's own installer, or is
@@ -399,9 +407,13 @@ export async function planCellAction(
       : null;
 
   // The matrix answers for a project compile. A writer that reached this point
-  // has expressed the whole resource: instructions text is copied as is, and a
-  // server with a transport or reference the target cannot hold is refused.
-  const writesWhole = request.kind === "mcp-server" || request.kind === "instructions";
+  // has expressed the whole resource: instructions and SKILL.md are copied as
+  // is, and a server with a transport or reference the target cannot hold is
+  // refused.
+  const writesWhole =
+    request.kind === "mcp-server" || request.kind === "instructions" || request.kind === "skill";
+  const leavesOut =
+    request.kind === "skill" ? await besideSkillFile(fs, (found.entry.value as SkillStoreValue).skillPath) : [];
   const writeLoss = writesWhole && hasGenuineLoss(loss) ? null : loss;
 
   return {
@@ -413,10 +425,22 @@ export async function planCellAction(
     loss: writeLoss,
     ...(overwrites !== null ? { overwrites } : {}),
     ...(targetInstructions !== null ? { targetInstructions } : {}),
+    ...(existing !== null && overwrites === null ? { alreadyPresent: true } : {}),
+    ...(leavesOut.length > 0 ? { leavesOut } : {}),
     requiresConfirmation: hasGenuineLoss(writeLoss) || overwrites !== null,
     source,
     target,
   };
+}
+
+/** What a skill's folder holds besides SKILL.md. Empty when it cannot be listed. */
+async function besideSkillFile(fs: FsProvider, skillPath: string): Promise<string[]> {
+  try {
+    const names = await fs.readDir(fs.dirname(skillPath));
+    return names.filter((name) => name !== "SKILL.md" && name !== ".DS_Store").sort();
+  } catch {
+    return [];
+  }
 }
 
 /**

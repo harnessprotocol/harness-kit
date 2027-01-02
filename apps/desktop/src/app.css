@@ -547,6 +547,46 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 .hk-switch-lines [data-change="removed"] { color: var(--danger-text); }
 .hk-switch-lines [data-change="added"] { color: var(--success-text); }
 
+/* Machine's "Copy several" panel. Same place and width as the row drawer. */
+.hk-bulk-panel {
+  position: fixed;
+  top: var(--titlebar-height);
+  right: 0;
+  bottom: 0;
+  width: var(--hk-drawer-width);
+  z-index: 60;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  overflow-y: auto;
+}
+.hk-bulk-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.2px; color: var(--fg-base); }
+.hk-bulk-title:focus { outline: none; }
+.hk-bulk-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.hk-bulk-preview[aria-busy="true"] { opacity: 0.6; }
+.hk-bulk-preview details { min-width: 0; }
+.hk-bulk-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.hk-bulk-targets { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; font-size: 12px; color: var(--fg-base); }
+.hk-bulk-targets legend { margin-bottom: 6px; padding: 0; }
+.hk-bulk-targets label { display: flex; align-items: center; gap: 6px; }
+.hk-bulk-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hk-row-check { flex-shrink: 0; margin-right: 6px; vertical-align: -2px; color: var(--accent-text); }
+
 /* One line under the summary strip while a Gaps/Differs filter is on. */
 .hk-machine-filter-status {
   display: flex;

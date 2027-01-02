@@ -7,6 +7,7 @@
 - **Security findings in the desktop app's Machine grid.** Every installed skill, plugin and MCP server is scanned on your machine. Findings are named in the grid, with the file, line and matched text in the drawer.
 - **Turn a skill or MCP server off for one tool** from the Machine grid, and back on, without deleting it. You see the change before it is written and can undo it in Settings › Activity.
 - **Skill updates in the desktop app.** Check installed skills for newer marketplace versions, compare any version with your copy file by file, and pin the version you want to keep.
+- **Copy several resources to several tools at once** from the Machine grid. You see every file's changes first, and the whole copy is one change with one Undo.
 
 ### Changed
 
@@ -23,7 +24,7 @@
 - **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. If you copied a server to Codex with an earlier version, replace `env = { NAME = "${NAME}" }` in `~/.codex/config.toml` with `env_vars = ["NAME"]`.
 - **`Authorization: Bearer ${NAME}` keeps its variable name** when your setup is read into `harness.yaml`. It was replaced by a made-up `HARNESS_…` variable.
 - **`harness-kit sync --yes` copies every resource in one run.** Copying two or more MCP servers into the same config file wrote the first and failed the rest with `user-modified-outside`.
-- **Copies that lose nothing are no longer marked "lossy"** in `harness-kit sync`, and the app no longer asks you to confirm one.
+- **Copies that lose nothing are no longer marked "lossy"** in `harness-kit sync`, and the app no longer asks you to confirm one. A skill copy does leave out the other files in its folder, so the app now names them.
 - **`harness-kit init` without a terminal** says so and points at `import`. It printed a prompt-library error.
 - **Exporting a plugin as a zip leaves out symlinks**, as folder export already did. A link could put a file from outside the plugin into the zip, and a broken link stopped the export.
 - **The GitHub Action runs the current CLI.** From v0.14.0 to v0.21.1 it ran CLI 0.13.1 unless you set `cli-version`.

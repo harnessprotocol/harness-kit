@@ -409,6 +409,24 @@ describe("MachinePage", () => {
     vi.mocked(collectDrift).mockResolvedValue([]);
   });
 
+  it("ticks rows for a copy to several tools, and goes back to opening them", async () => {
+    renderPage();
+    await screen.findByTestId("machine-grid");
+    fireEvent.click(screen.getByRole("button", { name: "Copy several…" }));
+    const panel = screen.getByRole("complementary", { name: "Copy several resources" });
+    fireEvent.click(screen.getByRole("button", { name: "Select all shown" }));
+    expect(within(panel).getByRole("status")).toHaveTextContent(/^\d+ selected$/);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Select postgres/ }));
+    expect(within(panel).getByRole("status")).toHaveTextContent("1 selected");
+    expect(screen.queryByTestId("machine-row-drawer")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("bulk-copy-panel")).toBeNull();
+    fireEvent.click(screen.getByTestId("machine-row-mcp-server:postgres"));
+    expect(screen.getByTestId("machine-row-drawer")).toBeInTheDocument();
+  });
+
   it("hides undetected columns by default (AC-59)", async () => {
     renderPage();
     await screen.findByTestId("machine-grid");
