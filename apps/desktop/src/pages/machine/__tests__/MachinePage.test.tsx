@@ -155,10 +155,6 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   remove: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  open: vi.fn(),
-}));
-
 // ── Fixture ────────────────────────────────────────────────────
 
 type Cell = { status: string; entries: unknown[]; effectiveDigest?: string };

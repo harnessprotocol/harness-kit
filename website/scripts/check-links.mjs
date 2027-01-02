@@ -15,7 +15,13 @@ const walk = (dir, out = []) => {
   return out;
 };
 
-const valid = new Set(['/', '/docs', '/marketplace', '/explore', '/docs/changelog']);
+const valid = new Set(['/docs']);
+// App routes come from the files. Skip routes with parameters: their pages are added below.
+const appDir = join(root, 'app');
+for (const f of walk(appDir)) {
+  const route = '/' + relative(appDir, f);
+  if (route.endsWith('/page.tsx') && !route.includes('[')) valid.add(route.slice(0, -'/page.tsx'.length) || '/');
+}
 const docsDir = join(root, 'content', 'docs');
 for (const f of walk(docsDir)) {
   if (!/\.mdx?$/.test(f)) continue;

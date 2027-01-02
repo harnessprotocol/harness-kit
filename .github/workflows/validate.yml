@@ -357,3 +357,9 @@ jobs:
       - name: Check canonical links and sitemap
         working-directory: website
         run: node scripts/check-seo.mjs
+
+      - name: Check internal links and theme colors
+        working-directory: website
+        run: |
+          node scripts/check-links.mjs
+          node scripts/check-theme.mjs
