@@ -8,6 +8,7 @@ import {
   importProjectValidated,
   parseHarness,
   redactForDisplay,
+  describeRemovedSecrets,
   sanitizeCapturedSecrets,
   validateHarness,
 } from "@harness-kit/core";
@@ -122,6 +123,7 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
     adapters: redactForDisplay(captured.findings.adapters).filter((adapter) => adapter.detected || adapter.found.length > 0),
     conflicts: redactForDisplay(captured.provenance.conflicts),
     credentialReferencesCreated: sanitized.findings,
+    credentialsRemoved: sanitized.removed,
     changed: before !== yaml,
   };
   if (flags.json) console.log(JSON.stringify(preview, null, 2));
@@ -129,6 +131,7 @@ export async function captureCommand(flags: CaptureFlags): Promise<void> {
     if (omitted.length) console.log("Omitted from portable v1 output: " + omitted.join(", "));
     if (project) console.log("Exporting harness.yaml as Protocol v1.");
     else console.log(`Capture ${scope}: ${preview.adapters.length} harness adapter(s), ${sanitized.findings.length} credential value(s) externalized.`);
+    for (const line of describeRemovedSecrets(sanitized.removed)) console.log(line);
     console.log(`${flags.yes && !flags.dryRun ? "Output" : "Would write"}: ${output}`);
   }
   if (flags.dryRun || !flags.yes || before === yaml) return;

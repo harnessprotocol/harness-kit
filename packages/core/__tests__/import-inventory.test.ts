@@ -97,11 +97,33 @@ describe("importFromInventory (AC-56)", () => {
     // replaces the whole header value, so a "Bearer " prefix is not recoverable here.
     expect((servers.authed as { headers: Record<string, string> }).headers).toEqual({
       Authorization: "${AUTHED_AUTHORIZATION}",
-      "X-Region": "us",
+      // As in a capture, every header value becomes a variable.
+      "X-Region": "${HARNESS_MCP_SERVERS_AUTHED_HEADERS_X_REGION}",
     });
     expect(servers.remote).toMatchObject({ transport: "http", url: "https://example.com/mcp" });
     expect(harnessYaml).not.toContain("ghp_");
     expect(harnessYaml).not.toContain("<secret>");
+  });
+
+  it("leaves out secrets the inventory does not recognize", async () => {
+    const value = "opaque1value";
+    const files = new MockFsProvider({
+      [`${HOME}/.claude.json`]: JSON.stringify({ mcpServers: { db: { command: "npx", args: ["--github-token", value], env: { DB_PWD: value } },
+        query: { type: "http", url: `https://a.example/mcp?api_key=${value}` },
+        user: { type: "http", url: `https://me:${value}@a.example/mcp` },
+      } }),
+      [`${HOME}/.claude/settings.json`]: JSON.stringify({ permissions: { allow: ["Bash(ls:*)", `Bash(API_TOKEN=${value} curl:*)`] } }),
+    }, HOME, HOME);
+    const { harnessConfig, harnessYaml, removedSecrets } = await importFromInventory(files, OPTS);
+    expect(harnessYaml).not.toContain(value);
+    expect(harnessConfig.permissions).toEqual({ tools: { allow: ["Bash(ls:*)"] } });
+    expect(Object.keys(harnessConfig["mcp-servers"]!)).toEqual(["db"]);
+    expect(removedSecrets).toEqual([
+      { path: "mcp-servers.query.url", action: "omitted" },
+      { path: "mcp-servers.user.url", action: "omitted" },
+      { path: "permissions.tools.allow.1", action: "omitted" },
+    ]);
+    expect(validateHarness(harnessConfig).valid).toBe(true);
   });
 
   it("carries Claude Code permissions", async () => {

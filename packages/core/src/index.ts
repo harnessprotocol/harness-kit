@@ -132,6 +132,7 @@ export type {
 export {
   captureNativeExtensions,
   parseNativeExtensionBlock,
+  sameNativeExtension,
 } from "./portability/native-extensions.js";
 export {
   PERSONAL_PROFILE_PATH,
@@ -616,8 +617,9 @@ export { redactInventoryConfig, buildInventorySnapshot } from "./portability/inv
 export type {
   SecretSanitizationFinding,
   SecretSanitizationResult,
+  RemovedSecret,
 } from "./portability/secrets.js";
-export { referenceNativeSecrets, sanitizeCapturedSecrets, uniqueVariableName, variableNames, variableBase, MAX_VARIABLE_NAME_LENGTH } from "./portability/secrets.js";
+export { describeRemovedSecrets, maskProse, referenceNativeSecrets, sanitizeCapturedSecrets, uniqueVariableName, variableNames, variableBase, MAX_VARIABLE_NAME_LENGTH } from "./portability/secrets.js";
 export {
   REDACTED,
   redactText,

@@ -4,6 +4,7 @@ import {
   applyFileTransaction,
   buildLossReport,
   rollbackFileTransaction,
+  describeRemovedSecrets,
   sanitizeCapturedSecrets,
   uniqueVariableName,
   variableBase,
@@ -24,6 +25,7 @@ import {
   validateHarness,
 } from "../src/index.js";
 import type { HarnessConfig, HarnessResource } from "../src/index.js";
+import { fakeSecret } from "./helpers/fake-secret.js";
 import { MockFsProvider } from "./helpers/mock-fs.js";
 
 function profile(
@@ -537,6 +539,113 @@ describe("file transactions", () => {
 });
 
 describe("capture secret sanitization", () => {
+  it("finds a secret next to other text in a server, and leaves plain settings alone", () => {
+    const value = "opaque1value";
+    const secret: Record<string, { command: string; args?: string[]; env?: Record<string, string> }> = {
+      pwd: { command: "npx", env: { DB_PWD: value } },
+      pass: { command: "npx", env: { DB_PASS: value } },
+      provider: { command: "npx", args: [fakeSecret("npm_", `${value}${"a".repeat(24)}`)] },
+      flag: { command: "npx", args: ["--github-token", value] },
+      inline: { command: "npx", args: [`--db-password=${value}`] },
+      assign: { command: "docker", args: ["run", "-e", `DB_PASSWORD=${value}`, "image"] },
+      header: { command: "npx", args: ["--header", `X-Api-Key: ${value}`] },
+      bearer: { command: "npx", args: ["--header", `Authorization:Bearer ${value}`] },
+      shell: { command: "sh", args: ["-c", `TOKEN=${value} npx server`] },
+      shellFlag: { command: "sh", args: ["-c", `npx server --github-token ${value}`] },
+      command: { command: `env TOKEN=${value} npx server` },
+      webhook: { command: "npx", args: [`https://discord.com/api/webhooks/1/${value}`] },
+    };
+    for (const [name, server] of Object.entries(secret)) {
+      const { config, findings } = sanitizeCapturedSecrets({ version: "1", "mcp-servers": { [name]: { transport: "stdio", ...server } } });
+      expect(JSON.stringify(config), name).not.toContain(value);
+      expect(findings, name).toHaveLength(1);
+      expect(sanitizeCapturedSecrets(config).findings, name).toEqual([]);
+    }
+    const plain = {
+      version: "1" as const,
+      "mcp-servers": {
+        a: { transport: "stdio" as const, command: "npx", args: ["-y", "@scope/server@1.2.3", "--key-file", "/a/b1", "--no-auth", "serve1", "--token --verbose1", "--max-tokens", "4096", "postgres://localhost/db"], env: { PATH_A: "/usr/bin", LOG: "debug1" } },
+        b: { transport: "stdio" as const, command: "sh", args: ["-c", 'TOKEN="$TOKEN" KEY=$(cat file1) npx server'] },
+        c: { transport: "http" as const, url: "https://a.example/mcp?team=a1&keyspace=b2" },
+      },
+    };
+    expect(sanitizeCapturedSecrets(plain)).toEqual({ config: plain, findings: [], removed: [] });
+  });
+
+  it("gives two secrets in one argument the same two names on every capture", () => {
+    const raw = (env: HarnessConfig["env"] = []): HarnessConfig => ({
+      version: "1",
+      "mcp-servers": { db: { transport: "stdio", command: "sh", args: ["-c", "A_TOKEN=first1value A_TOKEN=second2value run"] } },
+      env,
+    });
+    const first = sanitizeCapturedSecrets(raw());
+    expect(new Set(first.findings.map((finding) => finding.variable)).size).toBe(2);
+    expect(sanitizeCapturedSecrets(raw(first.config.env)).config).toEqual(first.config);
+  });
+
+  it("keeps secrets in permission rules and instructions out of a capture", () => {
+    const token = fakeSecret("ghp_", "a1".repeat(18));
+    const { config, findings, removed } = sanitizeCapturedSecrets({
+      version: "1",
+      instructions: { operational: `Run tests first.\nexport API_KEY=abcd1234efgh5678\nDB: postgres://app:hunter2@db/x\nUse ${token}.\nSet API_KEY=your-key-goes-here1 and TOKEN=$TOKEN.` },
+      permissions: {
+        tools: {
+          allow: ["Bash(ls:*)", "Bash(API_TOKEN=opaque1 curl:*)", "Bash(curl -H 'X-Api-Key: opaque1':*)", `Bash(echo ${token})`, "Bash(gh auth token:*)", "Bash(TOKEN=$(cat f) npm test)", "Read(./secrets/**)", "WebFetch(domain:a.example)"],
+          deny: ["Bash(API_TOKEN=opaque1 curl:*)", "Read(.env)"],
+        },
+      },
+    });
+    expect(config.permissions).toEqual({
+      tools: {
+        allow: ["Bash(ls:*)", "Bash(gh auth token:*)", "Bash(TOKEN=$(cat f) npm test)", "Read(./secrets/**)", "WebFetch(domain:a.example)"],
+        // A wildcard in a deny rule only makes it stricter.
+        deny: ["Bash(API_TOKEN=* curl:*)", "Read(.env)"],
+      },
+    });
+    expect(config.instructions!.operational).toBe(
+      "Run tests first.\nexport API_KEY=<secret>\nDB: postgres://app:<secret>@db/x\nUse <secret>.\nSet API_KEY=your-key-goes-here1 and TOKEN=$TOKEN.",
+    );
+    expect(findings).toEqual([]);
+    expect(removed.map((entry) => `${entry.path} ${entry.action}`)).toEqual([
+      "instructions.operational masked",
+      "permissions.tools.allow.1 omitted",
+      "permissions.tools.allow.2 omitted",
+      "permissions.tools.allow.3 omitted",
+      "permissions.tools.deny.0 masked",
+    ]);
+    expect(describeRemovedSecrets(removed).join()).not.toContain("opaque1");
+  });
+
+  it("leaves out a server with a credential in its URL, and keeps the rest of an argument's URL", () => {
+    const query = "team=a%20b&api_key=plain-value-1&page=2";
+    const http = (url: string) => ({ transport: "http" as const, url });
+    const input: HarnessConfig = {
+      version: "1",
+      "mcp-servers": {
+        query: http(`https://api.example.com/mcp?${query}#top`),
+        user: http("https://me:plain-value-1@api.example.com/mcp"),
+        plain: http("https://api.example.com/mcp?team=a"),
+        bridge: { transport: "stdio", command: "npx", args: [`https://api.example.com/sse?${query}`, `--url=https://api.example.com/?${query}`] },
+      },
+      instructions: { operational: "Call https://api.example.com/?key=value first." },
+    };
+    const { config, findings, removed } = sanitizeCapturedSecrets(input);
+    expect(JSON.stringify(config)).not.toContain("plain-value-1");
+    expect(Object.keys(config["mcp-servers"]!)).toEqual(["plain", "bridge"]);
+    expect(removed).toEqual(["query", "user"].map((name) => ({ path: `mcp-servers.${name}.url`, action: "omitted" })));
+    expect(config["mcp-servers"]!.bridge).toMatchObject({
+      args: [
+        "https://api.example.com/sse?team=a%20b&api_key=${HARNESS_MCP_SERVERS_BRIDGE_ARGS_0_API_KEY}&page=2",
+        "--url=https://api.example.com/?team=a%20b&api_key=${HARNESS_MCP_SERVERS_BRIDGE_ARGS_1_API_KEY}&page=2",
+      ],
+    });
+    expect(config.env!.map((entry) => entry.name)).toEqual(findings.map((finding) => finding.variable));
+    expect(config.instructions).toEqual(input.instructions);
+    expect(validateHarness({ ...config, metadata: { name: "s", description: "Test" } }).errors).toEqual([]);
+    // A reference is not a secret, and a second capture changes nothing.
+    expect(sanitizeCapturedSecrets(config)).toEqual({ config, findings: [], removed: [] });
+  });
+
   it("leaves an auth header that only names a variable alone", () => {
     const headers = { Authorization: "Bearer ${GH_TOKEN}", "X-Key": "Bearer abc ${GH_TOKEN}" };
     const result = sanitizeCapturedSecrets({

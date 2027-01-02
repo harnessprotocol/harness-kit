@@ -1,9 +1,11 @@
+import { parse as parseToml } from "smol-toml";
 import type { FsProvider } from "../fs-provider.js";
 import { TARGETS } from "../adapters/target-metadata.js";
 import type { CompileSurfaceId, HarnessVendorConfig, SurfaceId } from "../types.js";
 import { computeFileHash } from "../compile/check.js";
 import { redactInventoryConfig } from "./inventory.js";
-import { digestValue } from "./resource-model.js";
+import { digestValue, stableSerialize } from "./resource-model.js";
+import { Scrubber, fileHoldsSecret } from "./secret-scrubber.js";
 import { SECRET_REFERENCE } from "./secrets.js";
 import type { ReleaseDigest } from "./types.js";
 
@@ -73,6 +75,46 @@ function containsCredential(content: string): boolean {
   return false;
 }
 
+/** Does a parsed config hold a credential, alone or inside a command? */
+function holdsSecret(value: unknown, path: string[] = []): boolean {
+  const scrubber = new Scrubber({ name: () => "HARNESS_SECRET", commands: true });
+  scrubber.walk(value, path);
+  // A lone value has lost the name it sits under, which may be what marks it.
+  if (path.length > 0) scrubber.walk({ [path.at(-1)!]: value });
+  return scrubber.findings.length > 0;
+}
+
+function fileContainsCredential(path: string, content: string): boolean {
+  if (containsCredential(content) || fileHoldsSecret(content)) return true;
+  if (!path.endsWith(".toml")) return false;
+  try {
+    return holdsSecret(parseToml(content));
+  } catch {
+    return false; // Not valid TOML: the text checks above have to do.
+  }
+}
+
+/**
+ * Leave out settings with a credential inside a longer value. An `env` entry or
+ * a hook event goes on its own; any other setting goes whole, because a command
+ * without one of its parts is broken.
+ */
+function dropSecretSettings(settings: Record<string, unknown>, dropped: string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(settings).flatMap(([key, value]) => {
+    if ((key === "env" || key === "hooks") && value && typeof value === "object" && !Array.isArray(value)) {
+      const kept = Object.entries(value).filter(([name, child]) => {
+        if (!holdsSecret(child, [key, name])) return true;
+        dropped.push(`${key}.${name}`);
+        return false;
+      });
+      return kept.length > 0 ? [[key, Object.fromEntries(kept)]] : [];
+    }
+    if (!holdsSecret(value, [key])) return [[key, value]];
+    dropped.push(key);
+    return [];
+  }));
+}
+
 function pruneRedacted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(pruneRedacted).filter((item) => item !== undefined);
   if (value && typeof value === "object") {
@@ -110,11 +152,43 @@ async function collectFiles(
     omitted!.push({ path: relative, reason: "file exceeds the 1 MiB native-extension limit" });
     return;
   }
-  if (containsCredential(content)) {
+  if (fileContainsCredential(relative, content)) {
     omitted!.push({ path: relative, reason: "credential-shaped content was excluded on-device" });
     return;
   }
   files.push({ path: relative, content, digest: `sha256:${computeFileHash(content)}` });
+}
+
+function cleanSettings(raw: Record<string, unknown>): { value: Record<string, unknown> | undefined; dropped: string[] } {
+  const dropped: string[] = [];
+  const { redacted, findings } = redactInventoryConfig(dropSecretSettings(raw, dropped));
+  return {
+    value: pruneRedacted(redacted) as Record<string, unknown> | undefined,
+    dropped: [...dropped, ...findings.map((finding) => finding.path)],
+  };
+}
+
+/**
+ * Is `known` the same native state as `captured`, apart from secrets that only
+ * the capture left out? A profile from before those rules can hold them, and
+ * nothing has changed in the tool's files.
+ */
+export function sameNativeExtension(captured: NativeExtensionBlock, known: NativeExtensionBlock): boolean {
+  const left = new Set((captured.omitted ?? []).map((entry) => entry.path));
+  const files = (known.files ?? []).filter((file) => {
+    if (!fileContainsCredential(file.path, file.content)) return true;
+    return !left.has(file.path);
+  });
+  const settings = (known.settings ?? []).flatMap((setting) => {
+    const { value, dropped } = cleanSettings(setting.value);
+    if (!dropped.every((path) => left.has(`${setting.path}:${path}`))) return [setting];
+    return value && Object.keys(value).length > 0 ? [{ ...setting, value }] : [];
+  });
+  const shape = (block: NativeExtensionBlock) => stableSerialize({
+    files: (block.files ?? []).map(({ path, content }) => ({ path, content })),
+    settings: (block.settings ?? []).map(({ path, value }) => ({ path, value })),
+  });
+  return shape({ files, settings }) === shape(captured);
 }
 
 function settingsFor(target: CompileSurfaceId): Array<{ path: string; omit: string[] }> {
@@ -143,10 +217,9 @@ export async function captureNativeExtensions(fs: FsProvider, root = fs.cwd()): 
       try {
         const parsed = JSON.parse(await fs.readFile(absolute)) as Record<string, unknown>;
         const unmatched = Object.fromEntries(Object.entries(parsed).filter(([key]) => !setting.omit.includes(key)));
-        const { redacted, findings } = redactInventoryConfig(unmatched);
-        const value = pruneRedacted(redacted) as Record<string, unknown> | undefined;
-        omitted.push(...findings.map((finding) => ({
-          path: `${setting.path}:${finding.path}`,
+        const { value, dropped } = cleanSettings(unmatched);
+        omitted.push(...dropped.map((path) => ({
+          path: `${setting.path}:${path}`,
           reason: "credential-shaped native setting was excluded on-device",
         })));
         if (value && Object.keys(value).length > 0) {

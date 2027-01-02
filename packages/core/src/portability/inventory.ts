@@ -162,7 +162,7 @@ export function buildInventorySnapshot(input: BuildInventorySnapshotInput): Inve
     scope: resource.scope,
     ...(resource.revision ? { revision: resource.revision } : {}),
   }));
-  const sanitized = sanitizeCapturedSecrets(input.effectiveConfig);
+  const sanitized = sanitizeCapturedSecrets(input.effectiveConfig, { keepSecretUrls: true });
   const { redacted, findings } = redactInventoryConfig({
     effectiveConfig: inventoryProjection(sanitized.config),
     assignments,
