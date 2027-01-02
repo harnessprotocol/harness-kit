@@ -65,6 +65,87 @@ describe.sequential("portability CLI workflows", () => {
     await expect(applyCommand("harness.yaml", { target: "codex" })).rejects.toThrow("divergent-change");
   });
 
+  it("says how to resolve a blocked apply, without printing values", async () => {
+    await writeFile("CLAUDE.md", "First.");
+    await captureCommand({ yes: true });
+    await writeFile("CLAUDE.md", "Changed privately.");
+    const message = await applyCommand("harness.yaml", { target: "codex" }).then(() => "", (error: Error) => error.message);
+    const id = /--resolve (\S+)=use-desired/.exec(message)?.[1];
+    expect(message).toContain("harness.yaml has one version and a tool's own file has another");
+    expect(message).toContain(`--resolve ${id}=use-current\n      keep the tool's version`);
+    expect(message).not.toContain("use-base");
+    expect(message).not.toContain("privately");
+    await applyCommand("harness.yaml", { target: "codex", resolve: [`${id}=use-desired`], yes: true });
+    expect(await readFile("AGENTS.md", "utf8")).toContain("First.");
+  });
+
+  describe("literal credentials in a tool's file", () => {
+    const secret = "plain-value-1";
+    const server = (password: string, name = "db") =>
+      JSON.stringify({ mcpServers: { [name]: { command: "npx", args: ["db"], env: { DB_PASSWORD: password } } } });
+    const files = ["harness.yaml", ".gemini/settings.json", ".harness/state.json", "harness.lock"];
+    const expectNoSecret = async () => {
+      for (const file of files) expect(await readFile(file, "utf8"), file).not.toContain(secret);
+    };
+    beforeEach(async () => {
+      const dir = join(root, "secrets");
+      await mkdir(dir);
+      process.chdir(dir);
+    });
+
+    it("applies right after a capture, and never copies the value", async () => {
+      await writeFile(".mcp.json", server(secret));
+      await captureCommand({ yes: true });
+      await expect(applyCommand("harness.yaml", { target: "gemini" })).rejects.toThrow("Set them in your shell");
+      vi.stubEnv("HARNESS_MCP_SERVERS_DB_ENV_DB_PASSWORD", "x");
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      await expectNoSecret();
+      expect(await readFile(".mcp.json", "utf8")).toBe(server(secret));
+      // Used to capture the literal into harness.yaml on the second run.
+      expect((await applyCommand("harness.yaml", { target: "gemini", yes: true })).files).toEqual([]);
+      await expectNoSecret();
+    });
+
+    it("keeps the variable name harness.yaml already uses", async () => {
+      const profile = `version: "1"\nmetadata: {name: s, description: Test}\nenv: [{name: MY_PW, description: Database password}]\nmcp-servers: {db: {transport: stdio, command: npx, args: [db], env: {DB_PASSWORD: "\${MY_PW}"}}}\n`;
+      await writeFile("harness.yaml", profile);
+      await writeFile(".mcp.json", server(secret));
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+      expect(await readFile(".gemini/settings.json", "utf8")).toContain("${MY_PW}");
+      await expectNoSecret();
+    });
+
+    it("captures a server harness.yaml does not have by variable name", async () => {
+      await writeFile("harness.yaml", 'version: "1"\nmetadata: {name: s, description: Test}\ninstructions: {operational: Hi}\n');
+      await writeFile(".mcp.json", server(secret));
+      vi.stubEnv("HARNESS_MCP_SERVERS_DB_ENV_DB_PASSWORD", "x");
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      await expectNoSecret();
+      expect(await readFile("harness.yaml", "utf8")).toContain("name: HARNESS_MCP_SERVERS_DB_ENV_DB_PASSWORD");
+    });
+
+    it("still reports a real difference, and use-current keeps the value out", async () => {
+      await writeFile(".mcp.json", server(secret));
+      await captureCommand({ yes: true });
+      await writeFile(".mcp.json", server(secret).replace('["db"]', '["db","--verbose"]'));
+      vi.stubEnv("HARNESS_MCP_SERVERS_DB_ENV_DB_PASSWORD", "x");
+      await expect(applyCommand("harness.yaml", { target: "gemini" })).rejects.toThrow("divergent-change:mcp-server:db");
+      await applyCommand("harness.yaml", { target: "gemini", resolve: ["divergent-change:mcp-server:db=use-current"], yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toContain("--verbose");
+      await expectNoSecret();
+    });
+
+    it("leaves a literal alone when harness.yaml holds the same one", async () => {
+      const profile = `version: "1"\nmetadata: {name: s, description: Test}\nmcp-servers: {db: {transport: stdio, command: npx, args: [db], env: {DB_PASSWORD: ${secret}}}}\n`;
+      await writeFile("harness.yaml", profile);
+      await writeFile(".mcp.json", server(secret));
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+    });
+  });
+
   it("suggests copilot-vscode when the legacy copilot target is requested", () => {
     expect(() => parseTargets("copilot")).toThrow("did you mean copilot-vscode?");
   });

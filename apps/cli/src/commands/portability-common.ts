@@ -28,6 +28,7 @@ import {
   validateHarness,
 } from "@harness-kit/core";
 import type {
+  EnvDeclaration,
   HarnessConfig,
   HarnessResource,
   HarnessScope,
@@ -410,19 +411,27 @@ export async function buildReconciliationContext(
   const layerResult = resolveProfileLayers(profiles, targets);
   const state = await readState(root);
   const fs = new NodeFsProvider(root);
-  const { importProjectValidated } = await import("@harness-kit/core");
+  const { importProjectValidated, referenceNativeSecrets } = await import("@harness-kit/core");
   const capture = await importProjectValidated({
     fs,
     name: inferredProfileName(root),
     description: "Current native harness peer state captured for reconciliation.",
   });
+  // A literal credential in a tool's file must not reach harness.yaml, and is
+  // not a second edit when harness.yaml names a variable in its place.
+  const known = [...state.lastApplied, ...layerResult.resources];
+  const nativeConfig = referenceNativeSecrets(capture.harnessConfig, {
+    servers: known.filter(resource => resource.identity.kind === "mcp-server")
+      .map(resource => ({ name: resource.alias, value: resource.value })),
+    env: known.filter(resource => resource.identity.kind === "env").map(resource => resource.value as EnvDeclaration),
+  });
   // Native MCP references tell us the name, never the declaration's original
   // description or sensitivity. Only import placeholders for newly seen names.
-  const declaredNames = new Set([...state.lastApplied, ...layerResult.resources]
+  const declaredNames = new Set(known
     .filter(resource => resource.identity.kind === "env")
     .map(resource => resource.alias));
   const capturedCurrent = normalizeCapturedIdentity(
-    profileToResources({ scope: "project", config: capture.harnessConfig, source: "native-peer" })
+    profileToResources({ scope: "project", config: nativeConfig, source: "native-peer" })
       .filter(resource => resource.identity.kind !== "env" || !declaredNames.has(resource.alias)),
     // On initial capture the same project value has a native-peer source.
     // Reuse its profile identity only for identical, locally sourced values.
@@ -477,6 +486,49 @@ export function relativeInside(root: string, path: string): string {
 
 export async function readOptional(path: string): Promise<string | null> {
   return (await exists(path)) ? readFile(path, "utf8") : null;
+}
+
+const RESOLUTION_HELP: Record<ReconciliationResolution["resolution"], string> = {
+  "use-current": "keep the tool's version and copy it to harness.yaml",
+  "use-desired": "keep the version in harness.yaml",
+  "use-base": "go back to the last applied version",
+  skip: "use the tool's version this time and leave harness.yaml as it is",
+};
+
+function shellQuote(value: string): string {
+  return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Why a plan is blocked and what unblocks it, for a person to read. Holds no resource values. */
+export function describeBlockedPlan(plan: ReconciliationPlan): string {
+  const lines: string[] = [];
+  if (plan.conflicts.length > 0) {
+    lines.push(`apply is blocked by unresolved conflicts: ${plan.conflicts.map((conflict) => conflict.id).join(", ")}`);
+    for (const conflict of plan.conflicts) {
+      const { kind } = conflict.identity;
+      const name = kind === conflict.alias ? kind : `${kind} '${conflict.alias}'`;
+      lines.push("", conflict.reason !== "divergent-change"
+        ? `${name}: ${conflict.detail}.`
+        : conflict.base
+          ? `${name}: both harness.yaml and a tool's own file changed since the last apply.`
+          : `${name}: harness.yaml has one version and a tool's own file has another.`);
+      lines.push(conflict.reason === "divergent-change"
+        ? "Make the two match, or run the command again with one of these:"
+        : "Fix it in the profile, or run the command again with:");
+      for (const choice of conflict.allowedResolutions) {
+        const help = conflict.reason === "divergent-change" ? `\n      ${RESOLUTION_HELP[choice]}` : "";
+        lines.push(`  --resolve ${shellQuote(`${conflict.id}=${choice}`)}${help}`);
+      }
+    }
+    return lines.join("\n");
+  }
+  lines.push("apply is blocked by unsupported losses");
+  for (const report of plan.losses.filter((entry) => !entry.portable)) {
+    for (const loss of report.losses.filter((entry) => !entry.recoverable)) {
+      lines.push(`  ${report.target}: ${loss.resource.kind} '${loss.resource.name}': ${loss.detail}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 export function summarizePlan(plan: ReconciliationPlan): Record<string, unknown> {

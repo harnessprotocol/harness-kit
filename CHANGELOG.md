@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- **`harness-kit apply` no longer copies a secret from a tool's file into `harness.yaml`.** When `.mcp.json` held a password or token as plain text, apply could write it to `harness.yaml`, Kit's local state and other tools' files. It now writes a variable name, as `capture` does, and keeps the name `harness.yaml` already uses. If you ran apply with such a file, check `harness.yaml` and the other tools' files for the value. Replace the secret if you committed one.
+- **A blocked `harness-kit apply` says what to do.** It names what differs and gives the `--resolve` option for each choice. Applying right after `capture` is no longer blocked by a secret in the tool's file.
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.
 - **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. A server an earlier version copied now shows as different from the original, and `harness-kit sync --from claude-code --to codex` (or the tool you copied from) previews the repair; add `--yes` to write it.
 - **`Authorization: Bearer ${NAME}` keeps its variable name** when your setup is read into `harness.yaml`. It was replaced by a made-up `HARNESS_…` variable.

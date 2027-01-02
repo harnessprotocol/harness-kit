@@ -617,7 +617,7 @@ export type {
   SecretSanitizationFinding,
   SecretSanitizationResult,
 } from "./portability/secrets.js";
-export { sanitizeCapturedSecrets, uniqueVariableName, variableBase, MAX_VARIABLE_NAME_LENGTH } from "./portability/secrets.js";
+export { referenceNativeSecrets, sanitizeCapturedSecrets, uniqueVariableName, variableBase, MAX_VARIABLE_NAME_LENGTH } from "./portability/secrets.js";
 export {
   REDACTED,
   redactText,

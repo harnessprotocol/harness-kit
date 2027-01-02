@@ -1,4 +1,5 @@
 import type { EnvDeclaration, HarnessConfig } from "../types.js";
+import { stableSerialize } from "./resource-model.js";
 
 export interface SecretSanitizationFinding {
   path: string;
@@ -219,6 +220,69 @@ export function sanitizeCapturedSecrets(config: HarnessConfig): SecretSanitizati
   }
   if (declarations.size > 0) sanitized.env = [...declarations.values()];
   return { config: sanitized, findings };
+}
+
+/** Where the sanitizer hid a literal, use the reference `known` has at the same place. */
+function adoptReferences(sanitized: unknown, raw: unknown, known: unknown): unknown {
+  if (typeof sanitized === "string") {
+    if (sanitized === raw || typeof known !== "string") return sanitized;
+    const flag = sanitized.match(INLINE_SENSITIVE_FLAG)?.[1];
+    const reference = flag === undefined ? known : known.startsWith(flag) ? known.slice(flag.length) : "";
+    return REFERENCE.test(reference) ? known : sanitized;
+  }
+  if (Array.isArray(sanitized)) {
+    return sanitized.map((item, index) => adoptReferences(
+      item,
+      (raw as unknown[])[index],
+      Array.isArray(known) ? known[index] : undefined,
+    ));
+  }
+  if (sanitized && typeof sanitized === "object") {
+    const other = (known && typeof known === "object" ? known : {}) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(sanitized).map(([key, child]) => [
+      key,
+      adoptReferences(child, (raw as Record<string, unknown>)[key], Object.hasOwn(other, key) ? other[key] : undefined),
+    ]));
+  }
+  return sanitized;
+}
+
+/**
+ * Replace literal credentials in MCP servers read from a tool's own files, so
+ * that reconciling them never copies a secret into harness.yaml or another
+ * tool. A literal where a known server has a reference becomes that reference:
+ * the two then count as the same server. A server that already equals a known
+ * one is left alone, literal included, because nothing is copied.
+ */
+export function referenceNativeSecrets(
+  native: HarnessConfig,
+  known: { servers: Array<{ name: string; value: unknown }>; env: EnvDeclaration[] },
+): HarnessConfig {
+  const servers = native["mcp-servers"];
+  if (!servers) return native;
+  const nativeEnv = native.env ?? [];
+  const declared = new Set([...known.env, ...nativeEnv].map((entry) => entry.name));
+  const sanitized = sanitizeCapturedSecrets({
+    version: native.version,
+    "mcp-servers": servers,
+    env: [...known.env, ...nativeEnv],
+  });
+  const chosen = Object.fromEntries(Object.entries(servers).map(([name, raw]) => {
+    const matches = known.servers.filter((server) => server.name === name).map((server) => server.value);
+    if (matches.some((value) => stableSerialize(value) === stableSerialize(raw))) return [name, raw];
+    const clean = sanitized.config["mcp-servers"]![name];
+    const adopted = matches.map((value) => ({ value, result: adoptReferences(clean, raw, value) }));
+    const same = adopted.find((entry) => stableSerialize(entry.value) === stableSerialize(entry.result));
+    return [name, (same ?? adopted.at(-1))?.result ?? clean];
+  })) as typeof servers;
+  const text = JSON.stringify(chosen);
+  const added = (sanitized.config.env ?? []).filter((entry) =>
+    !declared.has(entry.name) && text.includes(`\${${entry.name}}`));
+  return {
+    ...native,
+    "mcp-servers": chosen,
+    ...(nativeEnv.length + added.length > 0 ? { env: [...nativeEnv, ...added] } : {}),
+  };
 }
 
 // ── URL sanitization ────────────────────────────────────────────
