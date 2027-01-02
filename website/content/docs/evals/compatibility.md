@@ -4,7 +4,7 @@ title: Compatibility
 
 # Skill Compatibility Matrix
 
-> **Note:** This page is populated automatically by CI runs. No evaluation results have been published yet.
+> **Note:** The eval workflow fills this page in. No evaluation results have been published yet.
 
 Run evals locally to generate results:
 
@@ -25,4 +25,4 @@ python evals/runner.py
 python evals/render_results.py
 ```
 
-Or trigger the [eval workflow](https://github.com/harnessprotocol/harness-kit/actions/workflows/evals.yml) on a release.
+Or trigger the [eval workflow](https://github.com/harnessprotocol/harness-kit/actions/workflows/evals.yml) from the Actions tab.

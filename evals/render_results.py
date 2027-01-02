@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render eval results JSON to the Docusaurus compatibility page."""
+"""Render eval results JSON to the website's compatibility page."""
 
 import json
 import sys
@@ -9,7 +9,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent
 RESULTS_FILE = REPO_ROOT / "evals" / "results" / "latest.json"
-OUTPUT_DIR = REPO_ROOT / "website" / "docs" / "evals"
+OUTPUT_DIR = REPO_ROOT / "website" / "content" / "docs" / "evals"
 OUTPUT_FILE = OUTPUT_DIR / "compatibility.md"
 
 MODEL_ORDER = ["sonnet", "haiku", "opus"]
@@ -40,7 +40,7 @@ def render(data: dict) -> str:
 
     lines = [
         "---",
-        'sidebar_label: "Compatibility"',
+        "title: Compatibility",
         "---",
         "",
         "# Skill Compatibility Matrix",
@@ -109,6 +109,9 @@ def main() -> None:
         sys.exit(1)
 
     data = json.loads(RESULTS_FILE.read_text())
+    if data.get("offline"):
+        print("These results replay golden responses and say nothing about a model. Not rendering them.")
+        sys.exit(1)
     markdown = render(data)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_FILE.write_text(markdown)

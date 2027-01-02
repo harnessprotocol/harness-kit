@@ -279,7 +279,7 @@ def main() -> None:
             if result is not None:
                 all_results.append(result)
 
-    write_results(all_results, RESULTS_DIR / "latest.json")
+    write_results(all_results, RESULTS_DIR / "latest.json", offline=args.offline)
 
 
 if __name__ == "__main__":
