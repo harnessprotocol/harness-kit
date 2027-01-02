@@ -43,14 +43,20 @@ export function words(text: string): string {
   return text.toLowerCase().replace(SEPS, " ").trim();
 }
 
-/** A search as typed, or owner/repo for a pasted GitHub address. */
+/** A search as typed. A pasted web address loses its scheme, and a GitHub one all but owner/repo. */
 export function queryText(q: string | undefined): string {
-  return (q ?? "").trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "");
+  const text = (q ?? "").trim();
+  const repo = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)(?:\/([^/?#\s]+))?\S*$/i.exec(text);
+  if (repo) return repo[2] ? `${repo[1]}/${repo[2].replace(/\.git$/i, "")}` : repo[1]!;
+  return text.replace(/^https?:\/\//i, "");
 }
 
-/** The words every result must hold. A pasted registry name loses the labels an MCP server's words leave out. */
+/** The label that starts a registry name (com.stripe/mcp) or a bare namespace (io.github.acme). Without a slash only common ones count: next.js is no namespace. */
+const REGISTRY_LABEL = /^(?:(?:io\.github|[^./]+)\.(?=[^/]+\/)|(?:io\.github|com|org|net|io|ai|dev|app|co)\.(?=[^/]))/i;
+
+/** The words every result must hold. Registry names lose the label an MCP server's words leave out. */
 export function requiredWords(query: string): string {
-  return words(query.replace(/^(io\.github|[^./\s]+)\.(?=[^/\s]+\/\S+$)/i, ""));
+  return words(query.split(/\s+/).map((w) => w.replace(REGISTRY_LABEL, "")).join(" "));
 }
 
 /** The start of a registry name that says nothing: io.github., another top-level label, or all up to the slash. */

@@ -407,6 +407,12 @@ for (const harness of harnesses) {
       expect(await found("github")).toEqual([]);
       expect(await found("io.github.acme/pdf-reader")).toEqual(["io.github.acme/pdf-reader"]);
       expect(await found("https://github.com/harnessprotocol/harness-kit")).toEqual(["research"]);
+      for (const end of [".git", "/", "/tree/main/plugins/research", "?tab=readme", "#readme"]) {
+        expect(await found(`https://github.com/harnessprotocol/harness-kit${end}`), end).toEqual(["research"]);
+      }
+      await repo.upsertItem(mcp("com.stripe/mcp", { description: "Payments, see docs.stripe.com" }));
+      for (const q of ["com.stripe", "com.stripe/", "com.stripe/mcp payments", "https://docs.stripe.com"]) expect(await found(q), q).toEqual(["com.stripe/mcp"]);
+      for (const q of ["io.github.acme", "io.github.acme/", "io.github.acme files"]) expect(await found(q), q).toEqual(["io.github.acme/pdf-reader"]);
     });
 
     it("accepts a query with no words in it", async () => {
