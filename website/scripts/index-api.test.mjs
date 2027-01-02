@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  capabilitiesFrom,
+  reachFrom,
+  scannedPackage,
   serverKey,
   marketplaceNameFor,
   mcpSpec,
@@ -212,11 +213,17 @@ test('each skill command says where it lands', () => {
   assert.equal(code(signed, 'cline').some((c) => c.startsWith('npx skills')), false);
 });
 
-test('capabilities are plain words, deduplicated, never severities', () => {
-  assert.deepEqual(capabilitiesFrom(['filesystem_access', 'external_url', 'filesystem_access', 'network_access']), [
-    'Reads or writes files',
-    'Makes network calls',
-  ]);
+test('what an item reaches is plain words, deduplicated, never severities', () => {
+  const none = { shell: 'none-found', network: 'none-found', files: 'none-found', env: 'none-found' };
+  assert.deepEqual(reachFrom(['filesystem_access', 'external_url', 'filesystem_access', 'network_access'], none), {
+    caps: ['Reads or writes files', 'Makes network calls'],
+    note: null,
+  });
+  assert.match(reachFrom([], none).note, /^The scan found no file, shell or network access/);
+  // Access no scanner rule flags still shows, and nothing unread passes as "none".
+  assert.deepEqual(reachFrom([], { ...none, network: 'found' }), { caps: ['Makes network calls'], note: null });
+  assert.match(reachFrom([], { ...none, shell: 'unknown' }).note, /could not check everything/);
+  assert.match(reachFrom([], null).note, /could not check everything/);
 });
 
 test('install facts from the index give the same specs', () => {
@@ -290,4 +297,14 @@ test('another marketplace counts only when its entry installs this very folder',
   assert.equal(listing({ source: 'url', url: 'https://github.com/me/repo' }), null);
   assert.equal(listing({ source: 'git-subdir', url: 'me/repo', path: 'legacy/bar' }), null);
   assert.equal(listing(undefined), null);
+});
+
+test('the scanned package is the one the install command runs', () => {
+  const npm = (version) => ({ registryType: 'npm', identifier: '@a/one', ...(version ? { version } : { unpinned: true }), env: [] });
+  const scanned = (remotes, packages) => scannedPackage({ kind: 'mcp', remotes, packages }, 'mcp:io.github.a/one');
+  assert.equal(scanned([], [npm('1.0.0')]), '@a/one@1.0.0');
+  assert.equal(scanned([], [npm(), npm('1.0.0')]), null);
+  assert.equal(scanned([], [{ registryType: 'pypi', identifier: 'one', version: '1.0.0', env: [] }, npm('1.0.0')]), null);
+  assert.equal(scanned([{ type: 'sse', url: 'https://a.example.com/sse', headers: false }], [npm('1.0.0')]), null);
+  assert.equal(scannedPackage(null, 'mcp:io.github.a/one'), null);
 });
