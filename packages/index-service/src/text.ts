@@ -52,12 +52,25 @@ export function queryText(q: string | undefined): string {
   return repo ? `${owner}/${repo.replace(/\.git$/i, "")}` : owner!;
 }
 
-/** The label that starts a registry name (com.stripe/mcp) or a bare namespace (io.github.acme). Without a slash only common ones count: next.js is no namespace. */
-const REGISTRY_LABEL = /^(?:(?:io\.github|[^./]+)\.(?=[^/]+\/)|(?:io\.github|com|org|net|io|ai|dev|app|co)\.(?=[^/]))/i;
+/** What a search requires of an item. */
+export interface RequiredWords {
+  /** Every one of these words; "" when the query has none. */
+  all: string;
+  /**
+   * Or, when a word of the query has dots: an MCP server whose registry name starts with `name` and
+   * that holds every word of `words`. Its words leave out the label a registry name starts with.
+   */
+  registry: { name: string; words: string } | null;
+}
 
-/** The words every result must hold. Registry names lose the label an MCP server's words leave out. */
-export function requiredWords(query: string): string {
-  return words(query.split(/\s+/).map((w) => w.replace(REGISTRY_LABEL, "")).join(" "));
+export function requiredWords(query: string): RequiredWords {
+  const typed = query.split(/\s+/);
+  const at = typed.findIndex((w) => /^[a-z0-9-]+\.[a-z0-9]/i.test(w));
+  const all = words(query);
+  if (at < 0) return { all, registry: null };
+  const name = typed[at]!.toLowerCase();
+  const rest = typed.map((w, i) => (i === at ? name.replace(/^(io\.github|[^.]+)\./, "") : w));
+  return { all, registry: { name: name.endsWith("/") ? name.slice(0, -1) : name, words: words(rest.join(" ")) } };
 }
 
 /** The start of a registry name that says nothing: io.github., another top-level label, or all up to the slash. */

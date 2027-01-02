@@ -443,6 +443,11 @@ for (const harness of harnesses) {
       }
       await repo.upsertItem(mcp("com.stripe/mcp", { description: "Payments, see docs.stripe.com" }));
       for (const q of ["com.stripe", "com.stripe/", "com.stripe/mcp payments", "https://docs.stripe.com"]) expect(await found(q), q).toEqual(["com.stripe/mcp"]);
+      // An address or a dotted name asks for all its words: only a registry name loses its first label.
+      await repo.upsertItem(item("notes", 2, { description: "com docs to read" }));
+      expect(await found("https://stripe.com/docs")).toEqual(["com.stripe/mcp"]);
+      expect(await found("dev.to")).toEqual([]);
+      expect((await found("com.docs")).sort()).toEqual(["com.stripe/mcp", "notes"]);
       for (const q of ["io.github.acme", "io.github.acme/", "io.github.acme files"]) expect(await found(q), q).toEqual(["io.github.acme/pdf-reader"]);
     });
 

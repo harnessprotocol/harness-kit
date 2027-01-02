@@ -212,7 +212,7 @@ export class MemoryIndexRepository implements IndexRepository {
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
     const query = queryText(q.q);
-    const queryTokens = requiredWords(query).split(" ").filter(Boolean);
+    const required = requiredWords(query);
     const patterns = namePatterns(query);
     const recentCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const scored: Array<{ item: Item; score: number }> = [];
@@ -227,9 +227,10 @@ export class MemoryIndexRepository implements IndexRepository {
         if (!holds(contents, q.contains)) continue;
       }
       if (query !== "") {
-        if (queryTokens.length === 0) continue;
-        const all = new Set(searchWords(item).split(" "));
-        if (!queryTokens.every((t) => all.has(t))) continue;
+        const held = new Set(searchWords(item).split(" "));
+        const holdsAll = (wanted: string) => wanted !== "" && wanted.split(" ").every((w) => held.has(w));
+        const { all, registry } = required;
+        if (!holdsAll(all) && !(registry && item.kind === "mcp-server" && item.name.toLowerCase().startsWith(registry.name) && holdsAll(registry.words))) continue;
       }
       const mcp = item.kind === "mcp-server";
       const score =

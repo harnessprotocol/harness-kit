@@ -224,13 +224,15 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
     const text = queryText(q.q);
-    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null, q.tag ?? null, q.contains ?? null, requiredWords(text)];
+    const { all, registry } = requiredWords(text);
+    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null, q.tag ?? null, q.contains ?? null, all, registry?.name ?? null, registry?.words ?? null];
     const where = `status = 'active'
       AND ($2::text IS NULL OR kind = $2)
       AND ($3::text IS NULL OR id = $3 OR starts_with(id, $3 || '/'))
       AND ($4::text IS NULL OR tags @> ARRAY[$4::text])
       AND ($3::text IS NOT NULL OR copy_of IS NULL)
-      AND ($1 = '' OR search_words @@ plainto_tsquery('simple', $6))
+      AND ($1 = '' OR search_words @@ plainto_tsquery('simple', $6)
+        OR (kind = 'mcp-server' AND starts_with(lower(name), $7::text) AND search_words @@ plainto_tsquery('simple', $8)))
       AND ($5::text IS NULL OR (kind = 'plugin' AND ${holds(CURRENT_CONTENTS_SQL, "$5")}))`;
     // Name points, for a query in the popular order only: see IndexRepository.searchItems.
     const byPopular = q.sort !== "new" && q.sort !== "recent";
