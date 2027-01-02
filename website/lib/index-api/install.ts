@@ -214,17 +214,37 @@ export function specFromIndex(install: unknown, itemId: string): InstallSpec | n
   return null;
 }
 
+/** The npm package the index scans for an MCP server, as name@version: the one the install command runs. Null for any other. */
+export function scannedPackage(install: unknown, itemId: string): string | null {
+  const spec = specFromIndex(install, itemId);
+  return spec?.kind === 'mcp' && spec.transport === 'stdio' && spec.command === 'npx' && spec.pinned ? spec.args[1] ?? null : null;
+}
+
 /** Plain words for what an item's files do, from the scanner's finding categories. Never a severity. */
 const CAPABILITIES: Record<string, string> = {
   filesystem_access: 'Reads or writes files',
-  suspicious_script: 'Runs shell scripts',
+  suspicious_script: 'Runs shell commands',
   network_access: 'Makes network calls',
   env_var_exfiltration: 'Reads environment variables',
   permission_request: 'Asks for permissions',
 };
 
-export function capabilitiesFrom(categories: readonly string[]): string[] {
+type Reach = { shell: string; network: string; files: string; env: string };
+
+/**
+ * What an item's files do, as chips, and the sentence beside them. The scanner's rules flag risky
+ * uses, so a plain `fetch` or `writeFile` raises no finding: "no access" comes only from the access
+ * facts, and only when all of them say so.
+ */
+export function reachFrom(categories: readonly string[], access: Reach | null | undefined): { caps: string[]; note: string | null } {
   const out = new Set<string>();
   for (const c of categories) if (CAPABILITIES[c]) out.add(CAPABILITIES[c]);
-  return [...out];
+  if (access?.files === 'found') out.add('Reads or writes files');
+  if (access?.shell === 'found') out.add('Runs shell commands');
+  if (access?.network === 'found') out.add('Makes network calls');
+  if (access?.env === 'found') out.add('Reads environment variables');
+  const caps = [...out];
+  const reach = access ? [access.files, access.shell, access.network] : ['unknown'];
+  if (reach.includes('unknown')) return { caps, note: 'The scan could not check everything, so it may reach further.' };
+  return { caps, note: reach.every((r) => r === 'none-found') && caps.length === 0 ? 'The scan found no file, shell or network access.' : null };
 }

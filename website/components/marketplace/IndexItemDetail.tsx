@@ -10,7 +10,7 @@ import type { IndexDetail, IndexItem, IndexVersion } from '@/lib/index-api/clien
 import { itemPath } from '@/lib/index-api/popular-path';
 import { readmeLink } from '@/lib/index-api/readme-link';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
-import { capabilitiesFrom } from '@/lib/index-api/install';
+import { scannedPackage, reachFrom } from '@/lib/index-api/install';
 import type { InstallSpec } from '@/lib/index-api/install';
 import { recipeFor } from '@/lib/index-api/recipes';
 import type { Tool } from '@/lib/index-api/recipes';
@@ -50,6 +50,7 @@ const date = (iso?: string) =>
 function notScannedText(skipped: IndexDetail['skipped']): string {
   if (skipped === 'too-large') return 'Not scanned: it is larger than the index reads.';
   if (skipped === 'link') return 'Not scanned: it contains symbolic links, which the index does not follow.';
+  if (skipped === 'no-package') return 'Not scanned: npm does not have the version this server names, or its files do not match npm’s record.';
   return 'Not scanned yet.';
 }
 
@@ -163,10 +164,13 @@ export function IndexItemDetail({ id, initial }: { id: string; initial?: IndexIt
 
   const { item, current, blocked, signed, latest, scan, skipped } = detail.value;
   // Hooks, mods and servers run on their own, whatever the scan's patterns matched.
-  const textOnly = item.kind !== 'plugin' || runsNothing(detail.value.facts?.contents);
+  const textOnly = item.kind !== 'mcp-server' && (item.kind !== 'plugin' || runsNothing(detail.value.facts?.contents));
+  const pkg = item.kind === 'mcp-server' ? scannedPackage(detail.value.install, item.id) : null;
+  // A stored version waits for the scan job, and a scan can fail: neither has looked at anything.
+  const scanned = scan !== null && scan.status !== 'not-scanned';
   const gh = repoUrl(item.repo);
   const stars = formatStars(item.stars);
-  const caps = capabilitiesFrom(scan?.findings.map((f) => f.category) ?? []);
+  const { caps, note } = reachFrom(scan?.findings.map((f) => f.category) ?? [], detail.value.facts?.access);
   const marketplaces = listedBy(item);
   const owner = item.repo?.split('/')[0];
   const apiItem = `${API_URL}/api/v1/items/${encodeURIComponent(item.id)}`;
@@ -257,27 +261,33 @@ export function IndexItemDetail({ id, initial }: { id: string; initial?: IndexIt
                 <span className="rounded-full px-2.5 py-1 text-xs text-fd-muted-foreground" style={chipStyle}>Not signed yet</span>
               )}
             </div>
-            {scan === null ? (
+            {!scanned ? (
               <p className="text-sm text-fd-muted-foreground">
-                {item.kind === 'mcp-server' ? 'MCP Registry entries are not scanned: the index holds no code for them.' : notScannedText(skipped)}
+                {item.kind === 'mcp-server' && !pkg ? 'Not scanned: the index holds no code for this server.' : notScannedText(skipped)}
               </p>
-            ) : caps.length > 0 ? (
-              <div className="mb-3 flex flex-wrap gap-2">
-                {caps.map((c) => (
-                  <span key={c} className={chip} style={chipStyle}>{c}</span>
-                ))}
-              </div>
             ) : (
-              <p className="mb-3 text-sm text-fd-muted-foreground">
-                {textOnly ? 'Instructions and text only. ' : ''}The scan found no file, shell or network access.
-              </p>
+              <>
+                {caps.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {caps.map((c) => (
+                      <span key={c} className={chip} style={chipStyle}>{c}</span>
+                    ))}
+                  </div>
+                )}
+                {note && (
+                  <p className="mb-3 text-sm text-fd-muted-foreground">
+                    {textOnly && caps.length === 0 ? 'Instructions and text only. ' : ''}{note}
+                  </p>
+                )}
+              </>
             )}
-            {current && scan !== null && (
+            {current && scanned && (
               <p className="mb-1.5 text-[13px] text-fd-muted-foreground">
-                Scanned at <span className="font-mono text-fd-foreground">{current.commit?.slice(0, 7) ?? current.digest.slice(0, 7)}</span>
+                Scanned at <span className="break-words font-mono text-fd-foreground">{pkg ?? current.commit?.slice(0, 7) ?? current.digest.slice(0, 7)}</span>
                 {latest?.record.signedAt ? ` (${date(latest.record.signedAt)})` : ''}. {blocked ? 'On the blocklist.' : 'Not on the blocklist.'}
               </p>
             )}
+            {pkg && scanned && <p className="mb-1.5 text-[13px] text-fd-muted-foreground">The scan reads the files of this npm package, not the packages it depends on.</p>}
             <p className="text-[13px]">
               {latest && (
                 <>
