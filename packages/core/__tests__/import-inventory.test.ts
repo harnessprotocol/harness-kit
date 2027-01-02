@@ -54,6 +54,26 @@ describe("importFromInventory (AC-56)", () => {
     expect(gridServers).toEqual(["authed", "github", "remote"]);
   });
 
+  it("leaves out a server that is turned off, and reports no gap for it", async () => {
+    const entry = { command: "aside" };
+    const files = new MockFsProvider(
+      {
+        [`${HOME}/.claude.json`]: JSON.stringify({ mcpServers: { on: { command: "on" } } }),
+        [`${HOME}/.codex/config.toml`]: '[mcp_servers.flagged]\ncommand = "flagged"\nenabled = false\n',
+        [`${HOME}/.harness/off/servers.json`]: JSON.stringify({
+          version: 1,
+          servers: [{ surface: "claude-code", file: ".claude.json", name: "aside", entry }],
+        }),
+      },
+      HOME,
+      HOME,
+    );
+    const { harnessConfig, inventory } = await importFromInventory(files, OPTS);
+    expect(Object.keys(harnessConfig["mcp-servers"] ?? {})).toEqual(["on"]);
+    expect(inventory.rows.find((row) => row.name === "aside")?.cells["claude-code"].off).toBe(true);
+    expect(inventory.gaps.map((gap) => gap.row)).toEqual(["mcp-server:on"]);
+  });
+
   it("never reads the retired ~/.claude/mcp.json", async () => {
     const result = await importFromInventory(fs(), OPTS);
     expect(result.harnessYaml).not.toContain("retired");
