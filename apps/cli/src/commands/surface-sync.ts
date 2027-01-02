@@ -401,7 +401,8 @@ function report(actions: PlannedAction[], flags: SurfaceSyncFlags, scope: Surfac
       ...("left" in delta ? { left: redactFieldForDisplay(delta.path, delta.left) } : {}),
       ...("right" in delta ? { right: redactFieldForDisplay(delta.path, delta.right) } : {}),
     })) ?? null,
-    lossy: (action.plan.loss?.losses.length ?? 0) > 0,
+    // "translated" is the same content in the target's own shape, not a loss.
+    lossy: action.plan.loss?.losses.some((loss) => loss.capability !== "translated") ?? false,
     cli: action.cli,
   }));
 

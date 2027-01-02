@@ -67,12 +67,46 @@ web_search = true
       { transport: "stdio" as const, command: "srv", args: ["-y", "pkg@1.2.3"] },
       { transport: "stdio" as const, command: "srv", env: { TOKEN: "abc", PORT: "8080" } },
       { transport: "http" as const, url: "https://example.com/mcp" },
-      { transport: "http" as const, url: "https://example.com/mcp", bearerTokenEnvVar: "MCP_TOKEN" },
+      { transport: "stdio" as const, command: "srv", env: { PORT: "8080", TOKEN: "${TOKEN}" } },
+      {
+        transport: "http" as const,
+        url: "https://example.com/mcp",
+        headers: { "X-Region": "eu", "X-Key": "${KEY}", Authorization: "Bearer ${MCP_TOKEN}" },
+      },
     ]) {
       const next = writeCodexMcp("", { upsert: { name: "srv", value } });
       const read = readCodexMcp(next);
       expect(read.skipped, JSON.stringify(value)).toEqual([]);
       expect(read.entries[0]?.value, JSON.stringify(value)).toEqual(value);
+    }
+  });
+
+  it("writes references as the variable names Codex reads", () => {
+    const stdio = writeCodexMcp("", {
+      upsert: { name: "gh", value: { transport: "stdio", command: "srv", env: { GH_TOKEN: "${GH_TOKEN}" } } },
+    });
+    expect(stdio).toContain('env_vars = ["GH_TOKEN"]');
+    expect(stdio).not.toContain("${");
+    const http = writeCodexMcp("", {
+      upsert: {
+        name: "web",
+        value: { transport: "http", url: "https://x.test/mcp", headers: { authorization: "Bearer ${WEB_TOKEN}" } },
+      },
+    });
+    expect(http).toContain('bearer_token_env_var = "WEB_TOKEN"');
+  });
+
+  it("refuses a reference Codex would pass on as text", () => {
+    const stdio = { transport: "stdio" as const, command: "srv" };
+    const http = { transport: "http" as const, url: "https://x.test/mcp" };
+    for (const [value, field] of [
+      [{ ...stdio, args: ["--key", "${KEY}"] }, "args[1]"],
+      [{ ...stdio, env: { TOKEN: "${OTHER}" } }, "env.TOKEN"],
+      [{ ...stdio, env: { TOKEN: "${TOKEN:-none}" } }, "env.TOKEN"],
+      [{ ...http, url: "https://${HOST}/mcp" }, "url"],
+      [{ ...http, headers: { Cookie: "id=${ID}" } }, "headers.Cookie"],
+    ] as const) {
+      expect(() => writeCodexMcp("", { upsert: { name: "srv", value: value as never } }), field).toThrow(`'${field}'`);
     }
   });
 

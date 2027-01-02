@@ -103,6 +103,21 @@ describe.sequential("cross-surface sync", () => {
     for (const name of ["github", "linear", "postgres"]) expect(codex).toContain(`[mcp_servers.${name}]`);
   });
 
+  it("copies a server's secret references to Codex without calling the copy lossy", async () => {
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({ mcpServers: { gh: { type: "stdio", command: "gh-mcp", env: { GH_TOKEN: "${GH_TOKEN}" } } } }),
+    );
+    await writeFile(join(home, ".claude", "CLAUDE.md"), "Be brief.\n");
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await surfaceSyncCommand({ from: "claude-code", to: ["codex"] });
+    expect(env.consoleLog.join("\n")).toContain("mcp-server:gh");
+    expect(env.consoleLog.join("\n")).toContain("instructions:User instructions");
+    expect(env.consoleLog.join("\n")).not.toContain("lossy");
+    await surfaceSyncCommand({ from: "claude-code", to: ["codex"], yes: true });
+    expect(await readFile(join(home, ".codex", "config.toml"), "utf8")).toContain('env_vars = ["GH_TOKEN"]');
+  });
+
   it("honours --dry-run even alongside --yes", async () => {
     const before = await readFile(join(home, ".cursor", "mcp.json"), "utf8");
     await surfaceSyncCommand({ to: ["grok-build"], yes: true, dryRun: true });
