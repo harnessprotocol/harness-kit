@@ -13,6 +13,7 @@ import {
   applyCellActionViaTauri,
   buildCellAction,
   divergentTargets,
+  leavesOutText,
   missingTargets,
   presentSources,
 } from "./cell-actions";
@@ -734,6 +735,10 @@ function RowActions({
         <p style={{ fontSize: 12, margin: 0 }} data-testid="secret-badge">
           Contains a secret value, copied literally to this machine only.
         </p>
+      )}
+
+      {view?.plan.leavesOut && !view.plan.noop && (
+        <p style={{ fontSize: 12, margin: 0 }}>{leavesOutText(view.plan.leavesOut)}</p>
       )}
 
       {view?.plan.requiresConfirmation && (

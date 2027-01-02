@@ -385,6 +385,8 @@ export { writeCodexMcp } from "./codecs/toml-codex.js";
 export { isWritableStore, planStoreWrite, resolveWriteStore, unsupportedKindReason } from "./write/write-store.js";
 export { planCellAction, syncCliCommand } from "./write/plan-cell-action.js";
 export { applyCellAction, applyPluginCellAction, CellActionError } from "./write/apply-cell-action.js";
+export { planBulkCopy } from "./write/plan-bulk-copy.js";
+export type { BulkCopyItem, BulkCopyOutcome, BulkCopyPlan, BulkCopyRequest } from "./write/plan-bulk-copy.js";
 export { planOffSwitch } from "./write/plan-off-switch.js";
 export type { OffSwitchPlan, OffSwitchRequest } from "./write/plan-off-switch.js";
 export { SETTINGS_KEYS } from "./surfaces/off-switch.js";

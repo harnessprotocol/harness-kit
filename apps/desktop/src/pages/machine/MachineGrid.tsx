@@ -1,6 +1,6 @@
-import { Fragment, useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Tooltip } from "@harness-kit/ui";
-import { Store } from "lucide-react";
+import { Square, SquareCheck, Store } from "lucide-react";
 import type { GridCell, GridRow, MachineInventory, SurfaceId } from "@harness-kit/core";
 import { surfaceLabel } from "../../lib/surface-labels";
 import { KIND_LABELS, familyGroups, shortDigest } from "./machine-view-model";
@@ -153,6 +153,17 @@ export interface MachineGridProps {
   findings?: ReadonlyMap<string, RowFinding[]>;
   /** Rows with a newer version of an installed skill. */
   updates?: ReadonlySet<string>;
+  /**
+   * Set while rows are being selected for a copy: a click ticks the row instead
+   * of opening it. A row not in `selectable` cannot be ticked.
+   */
+  selection?: {
+    selected: ReadonlySet<string>;
+    selectable: ReadonlySet<string>;
+    onToggle: (row: GridRow) => void;
+  };
+  /** Buttons for the line above the grid. */
+  actions?: ReactNode;
 }
 
 export function MachineGrid({
@@ -163,6 +174,8 @@ export function MachineGrid({
   baselineCells,
   findings,
   updates,
+  selection,
+  actions,
 }: MachineGridProps) {
   const withBaseline = baselineCells !== undefined;
   const baselineWidth = withBaseline ? BASELINE_COL_WIDTH : 0;
@@ -205,7 +218,7 @@ export function MachineGrid({
 
   return (
     <div>
-      {hasHidden && (
+      {(hasHidden || actions) && (
         <div
           style={{
             display: "flex",
@@ -217,14 +230,17 @@ export function MachineGrid({
             color: "var(--fg-muted)",
           }}
         >
-          {!showAll && (
+          {actions && <div style={{ display: "flex", gap: 6, marginRight: "auto" }}>{actions}</div>}
+          {hasHidden && !showAll && (
             <span>
               {installedCount} of {inventory.surfaces.length} surfaces installed
             </span>
           )}
-          <Button variant="ghost" size="sm" onClick={() => setShowAll((value) => !value)}>
-            {showAll ? "Hide not installed" : `Show all ${inventory.surfaces.length}`}
-          </Button>
+          {hasHidden && (
+            <Button variant="ghost" size="sm" onClick={() => setShowAll((value) => !value)}>
+              {showAll ? "Hide not installed" : `Show all ${inventory.surfaces.length}`}
+            </Button>
+          )}
         </div>
       )}
       <div style={{ overflowX: "auto" }}>
@@ -371,7 +387,15 @@ export function MachineGrid({
             {inventory.rows.map((row, index) => {
               const previous = index > 0 ? inventory.rows[index - 1] : null;
               const newKind = !previous || previous.kind !== row.kind;
-              const selected = row.key === selectedRowKey;
+              const selectable = selection?.selectable.has(row.key) ?? false;
+              const ticked = selection?.selected.has(row.key) ?? false;
+              const selected = selection ? ticked : row.key === selectedRowKey;
+              const activate = (surface?: SurfaceId) => {
+                if (selection) {
+                  if (selectable) selection.onToggle(row);
+                } else if (surface) onRowClick(row, surface);
+                else onRowClick(row);
+              };
               const variants =
                 variantsByRow?.get(row.key) ??
                 // Every surface, shown or not: a hidden copy still sets the baseline.
@@ -404,20 +428,23 @@ export function MachineGrid({
                   )}
                   <tr
                     data-testid={`machine-row-${row.key}`}
-                    role="button"
+                    role={selection ? "checkbox" : "button"}
+                    aria-checked={selection ? ticked : undefined}
+                    aria-disabled={selection && !selectable ? true : undefined}
                     tabIndex={0}
-                    aria-label={`${row.name} details${
+                    aria-label={`${selection ? `Select ${row.name}` : `${row.name} details`}${
                       rowFindings ? `, security findings: ${rowFindings.map((f) => f.name).join(", ")}` : ""
                     }${updates?.has(row.key) ? ", update available" : ""}`}
-                    onClick={() => onRowClick(row)}
+                    onClick={() => activate()}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        onRowClick(row);
+                        activate();
                       }
                     }}
                     style={{
-                      cursor: "pointer",
+                      cursor: selection && !selectable ? "default" : "pointer",
+                      ...(selection && !selectable ? { opacity: 0.5 } : {}),
                       background: selected ? "var(--accent-light)" : "transparent",
                       borderRadius: 6,
                     }}
@@ -433,6 +460,12 @@ export function MachineGrid({
                         maxWidth: 260,
                       }}
                     >
+                      {selectable &&
+                        (ticked ? (
+                          <SquareCheck size={13} className="hk-row-check" aria-hidden="true" />
+                        ) : (
+                          <Square size={13} className="hk-row-check" aria-hidden="true" />
+                        ))}
                       {row.name}
                       {rowFindings && <RowFindingLine findings={rowFindings} />}
                       {updates?.has(row.key) && <span className="hk-row-update">Update available</span>}
@@ -466,7 +499,7 @@ export function MachineGrid({
                           data-variant={variants[id]}
                           onClick={(event) => {
                             event.stopPropagation();
-                            onRowClick(row, id);
+                            activate(id);
                           }}
                           style={{
                             padding: "6px 8px",

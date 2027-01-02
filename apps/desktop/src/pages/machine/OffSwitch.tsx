@@ -56,7 +56,7 @@ export function OffSwitch({
     setBusy(true);
     setFailure(null);
     try {
-      const applied = await applyHomePlan(plan, { surface, kind: row.kind, name: row.name }, { offSwitch: true });
+      const applied = await applyHomePlan(plan, { surfaces: [surface], resources: [row] }, { offSwitch: true });
       const title = `Turned ${on ? "on" : "off"} ${row.name} in ${label}`;
       toast(
         applied.ledgerError

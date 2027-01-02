@@ -26,6 +26,8 @@ import {
 } from "./MachineSummary";
 import { MACHINE_VIEW_PANEL_ID, MachineViewToggle, machineViewTabId } from "./MachineViewToggle";
 import { useMachineView } from "./useMachineView";
+import { BulkCopyPanel } from "./BulkCopyPanel";
+import { bulkSources } from "./bulk-copy";
 import { RowDrawer } from "./RowDrawer";
 import { UpdatesStatus } from "./SkillUpdates";
 import { useSkillUpdates } from "./useSkillUpdates";
@@ -250,6 +252,50 @@ export default function MachinePage() {
     [baselineView, shownFilter, shownRows],
   );
 
+  // Rows ticked for a copy to several tools. Null outside select mode, which
+  // belongs to the grid, as the drawer does.
+  const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null);
+  const selecting = view === "grid" && ticked !== null;
+  useEffect(() => {
+    if (view !== "grid") setTicked(null);
+  }, [view]);
+  const startSelecting = useCallback(() => {
+    clearSelection();
+    setTicked(new Set());
+  }, [clearSelection]);
+  const stopSelecting = useCallback(() => setTicked(null), []);
+  const installedSurfaces = useMemo(
+    () => (inventory?.surfaces ?? []).filter((surface) => surface.detected).map((surface) => surface.id),
+    [inventory],
+  );
+  const selectable = useMemo(
+    () =>
+      new Set(
+        (inventory?.rows ?? [])
+          .filter((row) => bulkSources(row).some((id) => installedSurfaces.includes(id)))
+          .map((row) => row.key),
+      ),
+    [inventory, installedSurfaces],
+  );
+  // From the inventory, so a row a rescan drops leaves the selection. A filter does not drop one.
+  const tickedRows = useMemo(
+    () => (inventory?.rows ?? []).filter((row) => ticked?.has(row.key) && selectable.has(row.key)),
+    [inventory, ticked, selectable],
+  );
+  useRegisterCommands(
+    [
+      {
+        id: "machine.select-rows",
+        title: "Copy several resources",
+        group: "Machine",
+        keywords: ["select", "bulk", "sync", "multiple"],
+        disabled: view !== "grid" || selecting || selectable.size === 0,
+        run: startSelecting,
+      },
+    ],
+    [view, selecting, selectable, startSelecting],
+  );
+
   const rowDiffs = useMemo(
     () =>
       inventory && selectedRow
@@ -263,7 +309,7 @@ export default function MachinePage() {
   return (
     // AC-19: while the drawer is open the page reserves its width (app.css),
     // so no grid column sits under it; the grid scrolls instead.
-    <div className="hk-page" data-drawer-open={drawerRow ? "" : undefined}>
+    <div className="hk-page" data-drawer-open={drawerRow || selecting ? "" : undefined}>
       <div className="hk-page-head">
         <div>
           <h1 className="hk-page-title">Machine</h1>
@@ -403,7 +449,10 @@ export default function MachinePage() {
               {inventory && (
                 <UpdatesStatus
                   updates={updates}
-                  onOpen={(key) => setSelectedRow(inventory.rows.find((row) => row.key === key) ?? null)}
+                  onOpen={(key) => {
+                    setTicked(null);
+                    setSelectedRow(inventory.rows.find((row) => row.key === key) ?? null);
+                  }}
                 />
               )}
               {loading && !inventory && (
@@ -434,6 +483,48 @@ export default function MachinePage() {
                         variants={variants}
                         findings={findings}
                         updates={updateRows}
+                        selection={
+                          selecting
+                            ? {
+                                selected: ticked,
+                                selectable,
+                                onToggle: (row) =>
+                                  setTicked((current) => {
+                                    const next = new Set(current);
+                                    if (!next.delete(row.key)) next.add(row.key);
+                                    return next;
+                                  }),
+                              }
+                            : undefined
+                        }
+                        actions={
+                          selecting ? (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setTicked(
+                                    (current) =>
+                                      new Set([
+                                        ...(current ?? []),
+                                        ...gridRows.filter((row) => selectable.has(row.key)).map((row) => row.key),
+                                      ]),
+                                  )
+                                }
+                              >
+                                Select all shown
+                              </Button>
+                              <Button variant="ghost" size="sm" disabled={tickedRows.length === 0} onClick={startSelecting}>
+                                Clear
+                              </Button>
+                            </>
+                          ) : selectable.size > 0 ? (
+                            <Button variant="ghost" size="sm" onClick={startSelecting}>
+                              Copy several…
+                            </Button>
+                          ) : undefined
+                        }
                         selectedRowKey={selectedRow?.key ?? null}
                         onRowClick={(row, surface) => {
                           setSelectedRow(row);
@@ -528,7 +619,20 @@ export default function MachinePage() {
         </section>
       </div>
 
-      {drawerRow && (
+      {selecting && (
+        <BulkCopyPanel
+          rows={tickedRows}
+          targets={installedSurfaces}
+          findings={findings}
+          onClose={stopSelecting}
+          onApplied={() => {
+            stopSelecting();
+            void load(projectDir);
+          }}
+        />
+      )}
+
+      {drawerRow && !selecting && (
         <RowDrawer
           row={drawerRow}
           diffs={rowDiffs}

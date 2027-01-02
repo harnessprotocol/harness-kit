@@ -128,7 +128,8 @@ export interface FileDiff {
 const MAX_CELLS = 4_000_000;
 const MAX_SHOWN = 400;
 
-function diffText(before: string, after: string): DiffLine[] | null {
+/** The changed hunks of a file, or null when it is too large to compare or show. */
+export function diffText(before: string, after: string): DiffLine[] | null {
   const count = (text: string) => text.split("\n").length;
   if (count(before) * count(after) > MAX_CELLS) return null;
   const lines = collapseToHunks(lineDiff(before, after));

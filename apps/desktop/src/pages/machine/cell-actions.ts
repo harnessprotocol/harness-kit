@@ -85,6 +85,13 @@ export function presentSources(row: GridRow): SurfaceId[] {
     .map(([id]) => id);
 }
 
+/** A skill copy carries SKILL.md alone; this names what stays behind. */
+export function leavesOutText(names: readonly string[]): string {
+  const shown = names.slice(0, 3).join(", ");
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  return `Copies SKILL.md only. ${shown}${more} in the same folder ${names.length === 1 ? "is" : "are"} not copied.`;
+}
+
 export async function buildCellAction(
   row: GridRow,
   from: SurfaceId,
@@ -174,7 +181,7 @@ export async function applyCellActionViaTauri(
   }
   return applyHomePlan(
     view.plan,
-    { surface: view.request.to, kind: view.request.kind, name: view.request.name, copiedFrom: view.request.from },
+    { surfaces: [view.request.to], resources: [view.request], copiedFrom: view.request.from },
     { confirmed: confirmedLoss },
   );
 }
@@ -183,7 +190,11 @@ export async function applyCellActionViaTauri(
 export async function applyHomePlan(
   plan: CellActionPlan,
   /** What the change is, for the ledger. `copiedFrom` makes Rust write the audit entry (from, to, what, when). */
-  subject: { surface: SurfaceId; kind: GridRow["kind"]; name: string; copiedFrom?: SurfaceId },
+  subject: {
+    surfaces: SurfaceId[];
+    resources: ReadonlyArray<{ kind: GridRow["kind"]; name: string }>;
+    copiedFrom?: SurfaceId;
+  },
   options: { confirmed?: boolean; offSwitch?: boolean } = {},
 ): Promise<CellApplyResult> {
   const home = await homeDir();
@@ -245,9 +256,9 @@ export async function applyHomePlan(
       transactionId: timestamp,
       appliedAt: new Date().toISOString(),
       manifestRoot: home,
-      surfaces: [subject.surface],
-      kinds: [subject.kind],
-      identityKeys: [`${subject.kind}:${subject.name.toLowerCase()}`],
+      surfaces: subject.surfaces,
+      kinds: [...new Set(subject.resources.map((resource) => resource.kind))],
+      identityKeys: subject.resources.map((resource) => `${resource.kind}:${resource.name.toLowerCase()}`),
       ...(subject.copiedFrom ? { copiedFrom: subject.copiedFrom } : {}),
     },
     new TauriTransactionLedger(),
