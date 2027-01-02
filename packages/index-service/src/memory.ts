@@ -667,7 +667,7 @@ export class MemoryIndexRepository implements IndexRepository {
     const unread = (key: string) =>
       !this.crawl.get(`repo:${key}`)?.etag &&
       (skipped.has(key) || SIZE_SKIPS.some((r) => this.crawl.get(`repo-skip:${key}`)?.cursor?.includes(`"reason":"${r}"`)));
-    return [...this.candidates.entries()]
+    const sorted = [...this.candidates.entries()]
       .filter(([, c]) => c.watch === undefined && c.source !== "mcp")
       .filter(([, c]) => !(holdNewFinds && c.source === "search" && c.done === undefined))
       .filter(([key, c]) => c.head === undefined || c.done !== c.head || c.rules !== rules || !this.crawl.get(`repo:${key}`)?.etag)
@@ -675,18 +675,20 @@ export class MemoryIndexRepository implements IndexRepository {
       .map(([key, c]) => ({ ...c, unread: c.fails === 0 && unread(key) }))
       .sort(
         (a, b) =>
-          Number(b.unread) - Number(a.unread) ||
           (b.stars ?? -1) - (a.stars ?? -1) ||
           (a.walkedAt ?? "").localeCompare(b.walkedAt ?? "") ||
           a.seq - b.seq,
-      )
+      );
+    const again = sorted.filter((c) => c.unread);
+    const rest = sorted.filter((c) => !c.unread);
+    return Array.from({ length: Math.max(again.length, rest.length) }, (_, n) => [...again.slice(n, n + 1), ...rest.slice(n, n + 1)])
+      .flat()
       .slice(0, limit)
       .map((c) => ({
         name: c.name,
         ...(c.stars !== undefined ? { stars: c.stars } : {}),
         ...(c.head !== undefined ? { head: c.head } : {}),
         ...(c.source === "search" && c.done === undefined ? { newFind: true } : {}),
-        ...(c.unread ? { unread: true } : {}),
         firstSeen: c.discoveredAt,
         listed: isListed(c),
       }));

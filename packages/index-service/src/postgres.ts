@@ -673,7 +673,20 @@ export class PostgresIndexRepository implements IndexRepository {
     }));
   }
 
-  async addCandidates(names: string[], source: CandidateSource, at: string): Promise<void> {
+  /** The last addCandidates call. */
+  private adding: Promise<unknown> = Promise.resolve();
+
+  /**
+   * One at a time: the sweep and the MCP Registry step add candidates side by side, and two
+   * statements that lock the same rows in different orders would deadlock.
+   */
+  addCandidates(names: string[], source: CandidateSource, at: string): Promise<void> {
+    const added = this.adding.then(() => this.insertCandidates(names, source, at));
+    this.adding = added.catch(() => {});
+    return added;
+  }
+
+  private async insertCandidates(names: string[], source: CandidateSource, at: string): Promise<void> {
     if (names.length === 0) return;
     await this.db.query(
       `INSERT INTO candidates (key, name, source, discovered_at)
@@ -830,8 +843,8 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
-    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean; discovered_at: Date; listed: boolean; unread: boolean }>(
-      `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find, c.discovered_at, c.done IS NOT NULL AS listed,
+    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean; discovered_at: Date; listed: boolean }>(
+      `SELECT name, stars, head, new_find, discovered_at, listed FROM (SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find, c.discovered_at, c.done IS NOT NULL AS listed, c.walked_at, c.seq,
          (c.fails = 0 AND s.etag IS NULL AND (COALESCE(k.cursor LIKE ANY($6::text[]), false) OR c.key IN
            (SELECT lower(repo) FROM items WHERE status = 'active' AND kind = 'plugin' AND repo IS NOT NULL AND last_skip->>'reason' = ANY($7::text[])))) AS unread
        FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
@@ -840,8 +853,8 @@ export class PostgresIndexRepository implements IndexRepository {
          AND (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
          AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
          AND NOT ($5 AND c.source = 'search' AND c.done IS NULL)
-       ORDER BY unread DESC,
-         c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
+       ) q
+       ORDER BY row_number() OVER (PARTITION BY unread ORDER BY stars DESC NULLS LAST, walked_at ASC NULLS FIRST, seq), unread DESC LIMIT $2`,
       [rules, limit, now, backoffMs, holdNewFinds, SIZE_SKIPS.map((reason) => `%"reason":"${reason}"%`), [...ITEM_SIZE_SKIPS]],
     );
     return result.rows.map((r) => ({
@@ -849,7 +862,6 @@ export class PostgresIndexRepository implements IndexRepository {
       ...(r.stars !== null ? { stars: r.stars } : {}),
       ...(r.head !== null ? { head: r.head } : {}),
       ...(r.new_find ? { newFind: true } : {}),
-      ...(r.unread ? { unread: true } : {}),
       firstSeen: iso(r.discovered_at),
       listed: r.listed,
     }));

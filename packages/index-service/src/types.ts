@@ -119,8 +119,6 @@ export interface Candidate {
   head?: string;
   /** Found by search and never walked to the end: what the wide-crawl gate holds back. */
   newFind?: boolean;
-  /** Holds something skipped for its size and not read since: walked in turn with the other repos. */
-  unread?: boolean;
   /** When the index first saw the repo. */
   firstSeen?: string;
   /** Walked before and not watched since: its items are listed. */

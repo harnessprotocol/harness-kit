@@ -24,10 +24,10 @@ import { CAPS_KEY, MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, 
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
 export const CRAWL_RULES = 2;
 /**
- * Time the sweep gets at the start of a run, at most half the run. With the shares below it leaves the
- * walk at least 9 of the default 40 minutes; at 15 minutes it left 2, or about 23 repos a run.
+ * Time the sweep gets at the start of a run, at most half the run; the walk gets the rest. At a search
+ * every 10 seconds, the queries before SKILL.md take about 9 days of runs at this share (2027-01-02).
  */
-export const SEARCH_SHARE_MS = 8 * 60_000;
+export const SEARCH_SHARE_MS = 15 * 60_000;
 export const ITEM_TIMEOUT_MS = 120_000;
 /** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
 export const MAX_REPO_ITEMS = 500;
@@ -47,13 +47,14 @@ export const REFRESH_ORDER: readonly RefreshLane[] = ["listed", "new", "listed",
 /** A listed repo not checked for this long is overdue: the run logs a warning. Eight runs at the 6-hour schedule. */
 export const LISTED_OVERDUE_MS = 48 * 3600_000;
 /**
- * The end of a run kept for the MCP Registry. The repo walk always has more to do, so without
- * this it used the whole run and the registry step never started. At most a quarter of the run.
+ * Most of a run spent on the MCP Registry, from its start and beside the sweep, which mostly waits
+ * for GitHub's search limit. With a share of its own at the end, it left the walk 2 of 40 minutes,
+ * about 23 repos a run. At most a quarter of the run.
  */
 export const MCP_SHARE_MS = 10 * 60_000;
 /**
- * The end of a run kept for the npm packages of MCP servers, after the registry step. A full walk of
- * the registry takes several runs and uses all the time it gets. At most a tenth of the run.
+ * The end of a run kept for the npm packages of MCP servers. The repo walk always has more to do, so
+ * it would use the whole run. At most a tenth of the run.
  */
 export const MCP_PACKAGES_SHARE_MS = 3 * 60_000;
 
@@ -181,11 +182,6 @@ async function withDeadline<T>(ms: number, outer: AbortSignal | undefined, fn: (
 /** The account part of `owner/name`. */
 function ownerOf(repo: string): string {
   return repo.slice(0, repo.indexOf("/")).toLowerCase();
-}
-
-/** Takes one of each list in turn, `a` first, then what is left of the longer one. */
-function inTurn<T>(a: readonly T[], b: readonly T[]): T[] {
-  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [...a.slice(i, i + 1), ...b.slice(i, i + 1)]).flat();
 }
 
 function reportKey(reason: string): string {
@@ -455,14 +451,13 @@ class Crawler {
     }
   }
 
-  /** Checks known repos cheaply, then walks those that changed: `unread` ones and the rest in turn. */
+  /** Checks known repos cheaply, then walks those that changed, in pendingCandidates order. */
   async walkRepos(refreshEnd: number): Promise<void> {
     await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
     await this.refresh(refreshEnd);
     await this.judge();
     // Held back in the query, so finds waiting on the gate cannot crowd indexed repos out of the limit.
-    const pending = await this.repo.pendingCandidates(CRAWL_RULES, this.deps.pendingLimit ?? PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS, this.gateClosed());
-    for (const c of inTurn(pending.filter((c) => c.unread), pending.filter((c) => !c.unread))) {
+    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, this.deps.pendingLimit ?? PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS, this.gateClosed())) {
       if (c.head !== undefined) this.heads.set(c.name.toLowerCase(), c.head);
       if (this.enqueue(c.name) && c.newFind) this.newFinds.add(c.name.toLowerCase());
     }
@@ -955,11 +950,10 @@ class Crawler {
 }
 
 /**
- * One crawl run. Order: the sweep, in the share of the run kept for it; a batched check of
- * known repos (seeds, marketplace references, search finds); a walk of those that changed,
- * most stars first, holding back search finds while the wide-crawl gate is closed; then the
- * MCP Registry, which uses no GitHub budget, runs even after a rate-limit stop, and has the
- * MCP_SHARE_MS before the last MCP_PACKAGES_SHARE_MS, which go to MCP servers' npm packages.
+ * One crawl run. Order: the sweep and, beside it, the MCP Registry, which uses no GitHub budget,
+ * each in its share of the run; a batched check of known repos (seeds, marketplace references,
+ * search finds); a walk of those that changed, most stars first, holding back search finds while
+ * the wide-crawl gate is closed; then MCP servers' npm packages, in the last MCP_PACKAGES_SHARE_MS.
  */
 export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   const started = deps.now().getTime();
@@ -986,16 +980,29 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   await crawler.loadGate();
   await crawler.loadJudged();
   await crawler.rereadOnNewCaps();
-  if ((deps.sweepQueries ?? SWEEP_QUERIES).length > 0) {
+  const registryEnd = started + Math.min(MCP_SHARE_MS, deps.deadlineMs / 4);
+  const registry = crawlMcp({
+    repo: deps.repo,
+    fetch: deps.fetch,
+    at: crawler.at(),
+    signal: deps.signal,
+    deadlineHit: () => crawler.runOver() || deps.now().getTime() >= registryEnd,
+    count: (key, n) => crawler.count(key, n),
+    judged: crawler.judged,
+    unlisted: (reason) => crawler.unlisted(reason),
+  });
+  const sweepFinds = async () => {
+    if ((deps.sweepQueries ?? SWEEP_QUERIES).length === 0) return;
     crawler.phaseEnd = started + Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
     crawler.capWaits();
     await crawler.sweep();
     crawler.phaseEnd = undefined;
-  }
-  const registryEnd = started + deps.deadlineMs - Math.min(MCP_PACKAGES_SHARE_MS, deps.deadlineMs / 10);
+  };
+  const [mcp] = await Promise.all([registry, sweepFinds()]);
+  report.mcp = mcp.mcp;
   if (crawler.runOver()) stopped = "deadline";
   else {
-    crawler.phaseEnd = registryEnd - Math.min(MCP_SHARE_MS, deps.deadlineMs / 4);
+    crawler.phaseEnd = started + deps.deadlineMs - Math.min(MCP_PACKAGES_SHARE_MS, deps.deadlineMs / 10);
     crawler.capWaits();
     try {
       await crawler.walkRepos(deps.now().getTime() + (deps.refreshShareMs ?? REFRESH_SHARE_MS));
@@ -1010,22 +1017,9 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   report.listed = await deps.repo.listedFreshness(new Date(deps.now().getTime() - LISTED_OVERDUE_MS).toISOString());
   if (crawler.gateClosed()) report.wideGateClosed = true;
 
-  // The walk may have used its share of the run; the registry has what is left of it.
+  if (mcp.stoppedByDeadline) stopped ??= "deadline";
+  // The walk ended before the time kept for the packages.
   if (!crawler.runOver()) {
-    crawler.phaseEnd = registryEnd;
-    const mcp = await crawlMcp({
-      repo: deps.repo,
-      fetch: deps.fetch,
-      at: crawler.at(),
-      signal: deps.signal,
-      deadlineHit: () => crawler.deadlineHit(),
-      count: (key, n) => crawler.count(key, n),
-      judged: crawler.judged,
-      unlisted: (reason) => crawler.unlisted(reason),
-    });
-    crawler.phaseEnd = undefined;
-    report.mcp = mcp.mcp;
-    if (mcp.stoppedByDeadline) stopped = "deadline";
     // Stars first: they decide which packages are read.
     await deps.repo.copyRepoFacts();
     report.mcpPackages = (
