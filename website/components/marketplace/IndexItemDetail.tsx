@@ -10,7 +10,7 @@ import type { IndexDetail, IndexItem, IndexVersion } from '@/lib/index-api/clien
 import { itemPath } from '@/lib/index-api/popular-path';
 import { readmeLink } from '@/lib/index-api/readme-link';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
-import { capabilitiesFrom, pathFromId } from '@/lib/index-api/install';
+import { capabilitiesFrom } from '@/lib/index-api/install';
 import type { InstallSpec } from '@/lib/index-api/install';
 import { recipeFor } from '@/lib/index-api/recipes';
 import type { Tool } from '@/lib/index-api/recipes';
@@ -409,13 +409,21 @@ function ReadmeExcerpt({ item }: { item: IndexItem }) {
   const lead = item.excerpt ? leadParagraphs(item.excerpt) : '';
   const gh = repoUrl(item.repo);
   const owner = item.repo?.split('/')[0];
-  const folder = item.repo ? pathFromId(item.id, item.repo) : null;
   if (!lead) return null;
   return (
     <section aria-labelledby="readme-h" className="mb-11">
       <h2 id="readme-h" className="mb-3 text-xl font-bold text-fd-foreground">From the README</h2>
       <div className="max-w-none break-words [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 text-[16px] leading-relaxed text-fd-muted-foreground [&_a]:text-fd-foreground [&_h1]:text-xl [&_h2]:text-lg">
-        <Markdown skipHtml disallowedElements={['img']} unwrapDisallowed urlTransform={(href) => readmeLink(href, gh, folder) ?? ''}>
+        <Markdown
+          skipHtml
+          disallowedElements={['img']}
+          unwrapDisallowed
+          urlTransform={(href) => readmeLink(href, item.id, gh)}
+          components={{
+            // Written by the item's author: search engines should not count it as our link.
+            a: ({ href, children }) => (href ? <a href={href} target="_blank" rel="noreferrer nofollow ugc">{children}</a> : <>{children}</>),
+          }}
+        >
           {lead}
         </Markdown>
       </div>

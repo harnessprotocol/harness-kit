@@ -32,12 +32,16 @@ test('blocked items, critical scans and items with no description are left out',
 });
 
 test('README links open on GitHub, beside the README', () => {
-  const link = (href, folder = 'plugins/x') => readmeLink(href, 'https://github.com/a/b', folder);
-  assert.equal(link('README.ko.md', ''), 'https://github.com/a/b/blob/HEAD/README.ko.md');
+  const link = (href, id = 'gh:a/b/plugins/x') => readmeLink(href, id, 'https://github.com/a/b');
+  assert.equal(link('README.ko.md', 'gh:a/b'), 'https://github.com/a/b/blob/HEAD/README.ko.md');
+  assert.equal(link('docs/a.md', 'gh:a/b/x/.claude'), 'https://github.com/a/b/blob/HEAD/x/.claude/docs/a.md');
   assert.equal(link('./skills/y/SKILL.md'), 'https://github.com/a/b/blob/HEAD/plugins/x/skills/y/SKILL.md');
   assert.equal(link('../../README.md#top'), 'https://github.com/a/b/blob/HEAD/README.md#top');
   assert.equal(link('/docs/a.md'), 'https://github.com/a/b/blob/HEAD/docs/a.md');
+  assert.equal(link('#install', 'gh:a/b'), 'https://github.com/a/b#install');
+  assert.equal(link('#install'), 'https://github.com/a/b/tree/HEAD/plugins/x#install');
   assert.equal(link('https://example.com/a'), 'https://example.com/a');
-  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'mailto:a@b.c']) assert.equal(link(bad), null, bad);
-  assert.equal(readmeLink('a.md', null, null), null);
+  assert.equal(link('mailto:a@b.c'), 'mailto:a@b.c');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x']) assert.equal(link(bad), null, bad);
+  for (const href of ['a.md', '#install', '/a']) assert.equal(readmeLink(href, 'gh:a/b', null), null, href);
 });
