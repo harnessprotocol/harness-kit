@@ -523,6 +523,12 @@ fn write_plugin_zip(source: &Path, save_path: &Path) -> Result<(), String> {
             continue;
         }
 
+        // Skip symlinks, as copy_dir_recursive does: following one would put a file
+        // from outside the plugin into the zip.
+        if entry.path_is_symlink() {
+            continue;
+        }
+
         let rel_str = relative.to_string_lossy().to_string();
 
         if path.is_dir() {
@@ -828,6 +834,34 @@ mod tests {
         assert!(dest.join("demo/.claude-plugin/plugin.json").is_file());
         // A second export never merges into the existing folder.
         assert!(copy_plugin_to_folder(&src, &dest).unwrap_err().starts_with("Destination already exists"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exports_leave_out_symlinks() {
+        let tmp = TempDir::new().unwrap();
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("private.txt"), "private").unwrap();
+        let src = tmp.path().join("demo");
+        write_manifest(&src, r#"{"name":"demo","version":"1.0.0"}"#);
+        std::os::unix::fs::symlink(outside.join("private.txt"), src.join("linked.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("linked-dir")).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("gone"), src.join("broken")).unwrap();
+
+        let zip_path = tmp.path().join("out.zip");
+        write_plugin_zip(&src, &zip_path).unwrap();
+        let archive = zip::ZipArchive::new(fs::File::open(&zip_path).unwrap()).unwrap();
+        let mut names: Vec<_> = archive.file_names().map(|n| n.unwrap()).collect();
+        names.sort_unstable();
+        assert_eq!(names, [".claude-plugin/", ".claude-plugin/plugin.json"]);
+
+        let dest = tmp.path().join("dest");
+        fs::create_dir_all(&dest).unwrap();
+        copy_plugin_to_folder(&src, &dest).unwrap();
+        for name in ["linked.txt", "linked-dir", "broken"] {
+            assert!(dest.join("demo").join(name).symlink_metadata().is_err(), "{name} was copied");
+        }
     }
 
     #[test]
