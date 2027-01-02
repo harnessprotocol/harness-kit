@@ -72,6 +72,7 @@ vi.mock("@harness-kit/core", async () => {
     findings: [{ id: "1", severity: "warning", category: "auto_run", message: "Runs on install" }],
   }),
   scanInstalledFolder: vi.fn(),
+  isDisplayOnlyKind: (kind: string) => kind === "hook" || kind === "subagent",
   resolveRenamedSurfaceId: (id: string) => ({ cursor: "grok-build", windsurf: "devin" })[id] ?? id,
   // The Team baseline column (AC-26): tests set what the baseline parses to
   // and which entries core reports as covered.

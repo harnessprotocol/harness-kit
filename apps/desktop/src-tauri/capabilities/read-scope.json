@@ -56,6 +56,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -120,6 +123,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -191,10 +197,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -209,10 +227,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -227,6 +263,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -239,6 +281,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -249,6 +297,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -328,6 +388,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -392,6 +455,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -463,10 +529,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -481,10 +559,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -499,6 +595,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -511,6 +613,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -521,6 +629,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -600,6 +720,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -664,6 +787,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -735,10 +861,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -753,10 +891,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -771,6 +927,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -783,6 +945,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -793,6 +961,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -872,6 +1052,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -936,6 +1119,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -1007,10 +1193,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -1025,10 +1223,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -1043,6 +1259,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -1055,6 +1277,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -1065,6 +1293,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -1156,6 +1396,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/Claude/claude_desktop_config.json"
             },
             {
@@ -1228,6 +1471,9 @@
               "path": "$HOME/.cursor/cli-config.json"
             },
             {
+              "path": "$HOME/.cursor/hooks.json"
+            },
+            {
               "path": "$HOME/.cursor/mcp.json"
             },
             {
@@ -1291,10 +1537,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -1309,10 +1567,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -1327,6 +1603,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -1339,6 +1621,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -1349,6 +1637,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -1428,6 +1728,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/Claude/claude_desktop_config.json"
             },
             {
@@ -1500,6 +1803,9 @@
               "path": "$HOME/.cursor/cli-config.json"
             },
             {
+              "path": "$HOME/.cursor/hooks.json"
+            },
+            {
               "path": "$HOME/.cursor/mcp.json"
             },
             {
@@ -1563,10 +1869,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -1581,10 +1899,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -1599,6 +1935,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -1611,6 +1953,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -1621,6 +1969,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -1700,6 +2060,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/Claude/claude_desktop_config.json"
             },
             {
@@ -1772,6 +2135,9 @@
               "path": "$HOME/.cursor/cli-config.json"
             },
             {
+              "path": "$HOME/.cursor/hooks.json"
+            },
+            {
               "path": "$HOME/.cursor/mcp.json"
             },
             {
@@ -1835,10 +2201,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -1853,10 +2231,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -1871,6 +2267,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -1883,6 +2285,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -1893,6 +2301,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -1972,6 +2392,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/Claude/claude_desktop_config.json"
             },
             {
@@ -2044,6 +2467,9 @@
               "path": "$HOME/.cursor/cli-config.json"
             },
             {
+              "path": "$HOME/.cursor/hooks.json"
+            },
+            {
               "path": "$HOME/.cursor/mcp.json"
             },
             {
@@ -2107,10 +2533,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -2125,10 +2563,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -2143,6 +2599,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -2155,6 +2617,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -2165,6 +2633,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -2256,6 +2736,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -2311,6 +2794,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -2388,10 +2874,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -2406,10 +2904,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -2424,6 +2940,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -2436,6 +2958,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -2446,6 +2974,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -2525,6 +3065,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -2580,6 +3123,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -2657,10 +3203,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -2675,10 +3233,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -2693,6 +3269,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -2705,6 +3287,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -2715,6 +3303,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -2794,6 +3394,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -2849,6 +3452,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -2926,10 +3532,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -2944,10 +3562,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -2962,6 +3598,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -2974,6 +3616,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -2984,6 +3632,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"
@@ -3063,6 +3723,9 @@
               "path": "$HOME/.codex/config.toml"
             },
             {
+              "path": "$HOME/.codex/hooks.json"
+            },
+            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -3118,6 +3781,9 @@
             },
             {
               "path": "$HOME/.cursor/cli-config.json"
+            },
+            {
+              "path": "$HOME/.cursor/hooks.json"
             },
             {
               "path": "$HOME/.cursor/mcp.json"
@@ -3195,10 +3861,22 @@
               "path": "$HOME/.agents/skills/**"
             },
             {
+              "path": "$HOME/.claude/agents"
+            },
+            {
+              "path": "$HOME/.claude/agents/**"
+            },
+            {
               "path": "$HOME/.claude/skills"
             },
             {
               "path": "$HOME/.claude/skills/**"
+            },
+            {
+              "path": "$HOME/.codex/agents"
+            },
+            {
+              "path": "$HOME/.codex/agents/**"
             },
             {
               "path": "$HOME/.config/amp/skills"
@@ -3213,10 +3891,28 @@
               "path": "$HOME/.config/devin/skills/**"
             },
             {
+              "path": "$HOME/.config/opencode/agents"
+            },
+            {
+              "path": "$HOME/.config/opencode/agents/**"
+            },
+            {
               "path": "$HOME/.config/opencode/skills"
             },
             {
               "path": "$HOME/.config/opencode/skills/**"
+            },
+            {
+              "path": "$HOME/.copilot/agents"
+            },
+            {
+              "path": "$HOME/.copilot/agents/**"
+            },
+            {
+              "path": "$HOME/.copilot/hooks"
+            },
+            {
+              "path": "$HOME/.copilot/hooks/**"
             },
             {
               "path": "$HOME/.copilot/installed-plugins"
@@ -3231,6 +3927,12 @@
               "path": "$HOME/.copilot/skills/**"
             },
             {
+              "path": "$HOME/.cursor/agents"
+            },
+            {
+              "path": "$HOME/.cursor/agents/**"
+            },
+            {
               "path": "$HOME/.cursor/rules"
             },
             {
@@ -3243,6 +3945,12 @@
               "path": "$HOME/.cursor/skills/**"
             },
             {
+              "path": "$HOME/.gemini/agents"
+            },
+            {
+              "path": "$HOME/.gemini/agents/**"
+            },
+            {
               "path": "$HOME/.gemini/config/skills"
             },
             {
@@ -3253,6 +3961,18 @@
             },
             {
               "path": "$HOME/.gemini/skills/**"
+            },
+            {
+              "path": "$HOME/.grok/agents"
+            },
+            {
+              "path": "$HOME/.grok/agents/**"
+            },
+            {
+              "path": "$HOME/.grok/hooks"
+            },
+            {
+              "path": "$HOME/.grok/hooks/**"
             },
             {
               "path": "$HOME/.grok/rules"

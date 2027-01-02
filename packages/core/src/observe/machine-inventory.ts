@@ -1,5 +1,6 @@
 import type { FsProvider } from "../fs-provider.js";
 import type { HarnessResourceKind } from "../portability/types.js";
+import { isDisplayOnlyKind } from "../portability/capabilities.js";
 import type { StoreFormatId, SurfaceDescriptor, SurfaceId, SurfaceScope } from "../surfaces/types.js";
 import { SURFACES } from "../surfaces/registry.js";
 import { getSurfaceFrom } from "../surfaces/resolve.js";
@@ -337,8 +338,14 @@ export function computeMachineInventory(
     }
   }
 
-  // PINNED sort: lexicographic by identityKey = kind-alpha then name-alpha.
-  const sortedKeys = [...rowsByKey.keys()].sort();
+  // PINNED sort: lexicographic by identityKey = kind-alpha then name-alpha,
+  // with the kinds that are only listed after the ones that can be copied.
+  const sortedKeys = [...rowsByKey.entries()]
+    .sort(
+      ([a, left], [b, right]) =>
+        Number(isDisplayOnlyKind(left.kind)) - Number(isDisplayOnlyKind(right.kind)) || (a < b ? -1 : 1),
+    )
+    .map(([key]) => key);
 
   const rows: GridRow[] = [];
   const gaps: MachineGap[] = [];
@@ -426,8 +433,13 @@ export function computeMachineInventory(
           })
         : missingOn;
 
+    // A hook or subagent is only listed, so its absence is not something to close.
     // A copy is made from a tool that has it on; one that is off everywhere has no source.
-    if (presentOn.some((id) => !cells[id].off) && reachableMissingOn.length > 0) {
+    if (
+      !isDisplayOnlyKind(accumulator.kind) &&
+      presentOn.some((id) => !cells[id].off) &&
+      reachableMissingOn.length > 0
+    ) {
       gaps.push({ row: key, presentOn, missingOn: reachableMissingOn });
     }
 

@@ -48,6 +48,25 @@ linked skill off for itself. Anything else that would change the shared folder i
 refused, with the reason. A link that is broken, or leads outside the folders the app
 may read, is listed in the diagnostics under the grid.
 
+### Hooks and subagents
+
+_Coming in the next desktop release. It is not in 0.21.1._
+
+The grid also lists the hooks and subagents it finds for Claude Code, GitHub Copilot CLI,
+Codex, Grok Build, Grok Build CLI and Gemini CLI, and the subagents for OpenCode. They
+come after the resources you can copy.
+
+- A hook's row is named by its event, its matcher and what it runs, with secret values
+  hidden. Tools that run the same command on the same event share a row.
+- A subagent's row is its name. Its description and instructions are compared across
+  tools. Its model and tools are not, because each tool names those its own way.
+- `off` on a hook means its file holds `disableAllHooks`.
+
+They are only shown: the app does not copy, change or scan them, and a tool without one
+is not counted as a gap. The rows say what the files hold, not what runs. Codex, for
+one, runs a hook only after you trust it. Hooks and subagents that come with a plugin
+are part of the plugin's row.
+
 ## Choosing a project
 
 The title bar holds one project selector. With no project, Machine scans only the

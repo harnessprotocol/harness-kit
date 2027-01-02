@@ -16,7 +16,18 @@ import type {
   TargetResourceCapability,
 } from "./types.js";
 
-export const PORTABLE_RESOURCE_KINDS: readonly HarnessResourceKind[] = HARNESS_RESOURCE_KINDS;
+/** Kinds the grid lists and nothing copies: each tool has its own events, tool names and models for them. */
+const DISPLAY_ONLY_KINDS: ReadonlySet<HarnessResourceKind> = new Set(["hook", "subagent"]);
+
+/** Whether a kind is only shown, never copied between tools. */
+export function isDisplayOnlyKind(kind: HarnessResourceKind): boolean {
+  return DISPLAY_ONLY_KINDS.has(kind);
+}
+
+/** The capability matrix's rows: every kind that can move between tools. */
+export const PORTABLE_RESOURCE_KINDS: readonly HarnessResourceKind[] = HARNESS_RESOURCE_KINDS.filter(
+  (kind) => !isDisplayOnlyKind(kind),
+);
 
 const ALL_OPERATIONS: readonly LifecycleOperation[] = ["capture", "apply", "reconcile", "rollback"];
 const ALL_SCOPES: readonly HarnessScope[] = ["organization", "personal", "project", "session"];

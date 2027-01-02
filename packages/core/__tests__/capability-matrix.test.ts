@@ -21,14 +21,15 @@ const SCOPES = ["organization", "personal", "project", "session"] as const;
 
 describe("capability matrix re-keyed to surfaces (Task 11)", () => {
   it("exposes the resource-kind vocabulary as a runtime const matching the portable set", () => {
-    expect(PORTABLE_RESOURCE_KINDS).toEqual(HARNESS_RESOURCE_KINDS);
-    expect(HARNESS_RESOURCE_KINDS).toHaveLength(10);
+    // Hooks and subagents are listed in the grid and copied nowhere, so they have no cells.
+    expect(HARNESS_RESOURCE_KINDS.filter((kind) => !PORTABLE_RESOURCE_KINDS.includes(kind))).toEqual(["hook", "subagent"]);
+    expect(PORTABLE_RESOURCE_KINDS).toHaveLength(10);
   });
 
   it("defines every cell for all 11 surfaces x every resource kind", () => {
-    expect(TARGET_CAPABILITY_MATRIX).toHaveLength(SURFACE_IDS.length * HARNESS_RESOURCE_KINDS.length);
+    expect(TARGET_CAPABILITY_MATRIX).toHaveLength(SURFACE_IDS.length * PORTABLE_RESOURCE_KINDS.length);
     for (const surface of SURFACE_IDS) {
-      for (const kind of HARNESS_RESOURCE_KINDS) {
+      for (const kind of PORTABLE_RESOURCE_KINDS) {
         const cell = getTargetCapability(surface, kind);
         for (const operation of OPERATIONS) {
           expect(cell.operations[operation], `${surface}/${kind}/${operation}`).toBeDefined();

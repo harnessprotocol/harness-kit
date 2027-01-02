@@ -508,3 +508,15 @@ describe("RowDrawer registry facts (AC-19)", () => {
     expect(screen.queryByText(/trust the folder/)).not.toBeInTheDocument();
   });
 });
+
+describe("RowDrawer for a kind that is only listed", () => {
+  it("says so and offers no copy", () => {
+    vi.mocked(buildCellAction).mockClear();
+    const row = { ...makeRow(), key: "hook:stop · a", kind: "hook", name: "Stop · a" } as GridRow;
+    render(<RowDrawer row={row} diffs={[]} gaps={[]} surfaceOrder={SURFACE_ORDER} onClose={vi.fn()} />);
+    expect(screen.getByText(/Hooks are listed here, not copied/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("From")).toBeNull();
+    expect(screen.queryByRole("button", { name: /apply/i })).toBeNull();
+    expect(buildCellAction).not.toHaveBeenCalled();
+  });
+});

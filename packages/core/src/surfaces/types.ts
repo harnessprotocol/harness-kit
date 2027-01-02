@@ -1,6 +1,7 @@
 import type { HarnessResourceKind } from "../portability/types.js";
 import type { EnvRefDialect } from "../compile/env-refs.js";
 import type { NativePluginInstaller } from "../plugins/installer.js";
+import type { SubagentNaming } from "../codecs/subagents.js";
 import type { McpDialect } from "./mcp-dialects.js";
 
 /**
@@ -177,6 +178,9 @@ export type StoreFormatId =
   | "markdown-instructions" // one markdown file; with shape.directory, every *.md/*.mdc in the dir
   | "json-claude-plugins"  // code codec (Claude Code installed_plugins.json)
   | "toml-codex-plugins"  // code codec ([plugins."name@marketplace"] in config.toml)
+  | "json-hooks"           // `hooks` map in a settings or hooks file; with shape.directory, every *.json in the dir (read-only)
+  | "toml-hooks"           // `[hooks]` in Codex config.toml (read-only)
+  | "subagents-dir"        // one subagent per file, .md or Codex .toml, subfolders included (read-only)
   | "dir-copilot-plugins"; // code codec (installed-plugins/{marketplace}/{plugin}/ directory tree, read-only)
 
 /**
@@ -205,9 +209,12 @@ export interface ConfigStore {
     envRefDialect?: EnvRefDialect;
     /**
      * The path is a directory of instruction files (*.md/*.mdc), not a single
-     * file — e.g. Cursor's .cursor/rules. Executor support lands separately.
+     * file — e.g. Cursor's .cursor/rules. Also set on every other store whose
+     * path is a directory to list, except skills and Copilot plugins.
      */
     directory?: true;
+    /** `subagents-dir` only: where a subagent's name comes from; "toml" reads Codex's files. */
+    subagents?: SubagentNaming | "toml";
   };
   /**
    * Files whose `enabledPlugins` map records whether each install in THIS

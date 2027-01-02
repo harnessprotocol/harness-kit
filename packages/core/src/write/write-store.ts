@@ -445,6 +445,9 @@ const WRITERS: Record<StoreFormatId, StoreWriter | null> = {
   "json-claude-plugins": null,
   "toml-codex-plugins": null,
   "dir-copilot-plugins": null,
+  "json-hooks": null,
+  "toml-hooks": null,
+  "subagents-dir": null,
 };
 
 /**

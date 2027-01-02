@@ -8,6 +8,7 @@
 - **Turn a skill or MCP server off for one tool** from the Machine grid, and back on, without deleting it. You see the change before it is written and can undo it in Settings › Activity.
 - **Skill updates in the desktop app.** Check installed skills for newer marketplace versions, compare any version with your copy file by file, and pin the version you want to keep.
 - **Copy several resources to several tools at once** from the Machine grid. You see every file's changes first, and the whole copy is one change with one Undo.
+- **Hooks and subagents are listed** in the Machine grid, `status` and `diff`, for the tools that keep them in files. They are shown only, never copied, and secrets in a hook's command are hidden.
 
 ### Changed
 

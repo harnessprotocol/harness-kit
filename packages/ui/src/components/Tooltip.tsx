@@ -136,6 +136,7 @@ export function Tooltip({ content, children, side = "top", delay = 500 }: Toolti
             left: pos?.left ?? 0,
             visibility: pos ? "visible" : "hidden",
             maxWidth: MAX_W,
+            overflowWrap: "anywhere",
             zIndex: 9999,
             background: "var(--bg-elevated)",
             border: "1px solid var(--border-base)",

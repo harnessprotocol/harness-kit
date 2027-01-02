@@ -49,6 +49,8 @@ const RESOURCE_LABELS: Record<HarnessResourceKind, string> = {
   policy: "Policy",
   extends: "Inheritance",
   "native-extension": "Native extensions",
+  hook: "Hooks",
+  subagent: "Subagents",
 };
 
 export interface CapabilityCell {
