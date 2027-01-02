@@ -48,6 +48,11 @@ export const LISTED_OVERDUE_MS = 48 * 3600_000;
  * this it used the whole run and the registry step never started. At most a quarter of the run.
  */
 export const MCP_SHARE_MS = 10 * 60_000;
+/**
+ * The end of a run kept for the npm packages of MCP servers, after the registry step. A full walk of
+ * the registry takes several runs and uses all the time it gets. At most a tenth of the run.
+ */
+export const MCP_PACKAGES_SHARE_MS = 3 * 60_000;
 
 const NOINDEX_FILE = ".harness-noindex";
 
@@ -945,7 +950,7 @@ class Crawler {
  * known repos (seeds, marketplace references, search finds); a walk of those that changed,
  * most stars first, holding back search finds while the wide-crawl gate is closed; then the
  * MCP Registry, which uses no GitHub budget, runs even after a rate-limit stop, and has the
- * last MCP_SHARE_MS of the run to itself.
+ * MCP_SHARE_MS before the last MCP_PACKAGES_SHARE_MS, which go to MCP servers' npm packages.
  */
 export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   const started = deps.now().getTime();
@@ -978,9 +983,10 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     await crawler.sweep();
     crawler.phaseEnd = undefined;
   }
+  const registryEnd = started + deps.deadlineMs - Math.min(MCP_PACKAGES_SHARE_MS, deps.deadlineMs / 10);
   if (crawler.runOver()) stopped = "deadline";
   else {
-    crawler.phaseEnd = started + deps.deadlineMs - Math.min(MCP_SHARE_MS, deps.deadlineMs / 4);
+    crawler.phaseEnd = registryEnd - Math.min(MCP_SHARE_MS, deps.deadlineMs / 4);
     crawler.capWaits();
     try {
       await crawler.walkRepos(deps.now().getTime() + (deps.refreshShareMs ?? REFRESH_SHARE_MS));
@@ -997,6 +1003,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
 
   // The walk may have used its share of the run; the registry has what is left of it.
   if (!crawler.runOver()) {
+    crawler.phaseEnd = registryEnd;
     const mcp = await crawlMcp({
       repo: deps.repo,
       fetch: deps.fetch,
@@ -1007,6 +1014,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
       judged: crawler.judged,
       unlisted: (reason) => crawler.unlisted(reason),
     });
+    crawler.phaseEnd = undefined;
     report.mcp = mcp.mcp;
     if (mcp.stoppedByDeadline) stopped = "deadline";
     // Stars first: they decide which packages are read.
