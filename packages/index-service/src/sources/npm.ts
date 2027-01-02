@@ -44,7 +44,7 @@ export async function fetchNpmPackage(fetchFn: typeof globalThis.fetch, name: st
     if (res.status === 404 || res.status === 405) return null;
     throw new Error(`npm returned ${res.status}`);
   };
-  const meta = await get(`${REGISTRY}${name.replace("/", "%2f")}/${encodeURIComponent(version)}`);
+  const meta = await get(`${REGISTRY}${encodeURIComponent(name)}/${encodeURIComponent(version)}`);
   if (!meta) return { ok: false, reason: "pkg:missing" };
   const raw = await readBytes(meta, MAX_METADATA_BYTES);
   if (!raw) throw new Error("npm metadata is too large");

@@ -1013,7 +1013,7 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       const asked: string[] = [];
       const report = await run(await world("1.0.0", { "1.0.0": { "index.js": "export {};" } }, { asked }));
       expect(report.mcpPackages).toBe(1);
-      expect(asked).toEqual(["https://registry.npmjs.org/@a%2fone/1.0.0", "https://registry.npmjs.org/@a/one/-/one-1.0.0.tgz"]);
+      expect(asked).toEqual(["https://registry.npmjs.org/%40a%2Fone/1.0.0", "https://registry.npmjs.org/@a/one/-/one-1.0.0.tgz"]);
       expect(await scanned()).toBeDefined();
       expect((await events()).filter((e) => e.type === "new-version")).toEqual([]);
       expect((await run(await world("1.0.0", { "1.0.0": {} }, { asked }))).mcpPackages).toBe(0);
