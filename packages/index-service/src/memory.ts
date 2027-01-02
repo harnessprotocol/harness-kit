@@ -1,4 +1,4 @@
-import { readInstall } from "./install.js";
+import { readInstall, scannedPackage } from "./install.js";
 import { namePatterns, type NamePatterns } from "./text.js";
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
@@ -280,7 +280,7 @@ export class MemoryIndexRepository implements IndexRepository {
     const groups = new Map<string, Item[]>();
     for (const item of this.items.values()) {
       if (item.status !== "active") continue;
-      const key = `${item.kind} ${(await this.currentInstalled(item.id)) ?? remoteKey(item) ?? item.id}`;
+      const key = `${item.kind} ${(item.kind === "mcp-server" ? remoteKey(item) : await this.currentInstalled(item.id)) ?? item.id}`;
       groups.set(key, [...(groups.get(key) ?? []), item]);
     }
     let changed = 0;
@@ -360,6 +360,8 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async currentDigest(itemId: string): Promise<string | null> {
+    const item = this.items.get(itemId);
+    if (item?.kind === "mcp-server" && item.lastSkip) return null;
     for (let i = this.events.length - 1; i >= 0; i--) {
       const e = this.events[i]!;
       if (e.itemId === itemId && (e.type === "new-item" || e.type === "new-version") && e.digest !== undefined) return e.digest;
@@ -638,6 +640,18 @@ export class MemoryIndexRepository implements IndexRepository {
     return [...this.items.values()]
       .filter((i) => i.status === "active" && i.id > after)
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, limit)
+      .map((i) => this.marked(i));
+  }
+
+  async mcpPackagesToRead(limit: number, retryBefore: string): Promise<Item[]> {
+    return [...this.items.values()]
+      .filter((i) => {
+        if (i.kind !== "mcp-server" || i.status !== "active" || !scannedPackage(i.install)) return false;
+        if (!i.lastSkip) return !this.versions.get(i.id)?.length;
+        return i.lastSkip.reason === "pkg:changed" || (i.lastSkip.reason === "pkg:error" && i.lastSkip.at < retryBefore);
+      })
+      .sort((a, b) => (b.stars ?? -1) - (a.stars ?? -1) || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
       .map((i) => this.marked(i));
   }

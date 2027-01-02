@@ -145,9 +145,11 @@ export function scanView(record: ScanRecord | null): ScanView {
 }
 
 /** Why an item has no version to scan. The stored reason can quote a path, so only its class leaves. */
-export function skipView(item: Item): "too-large" | "link" | null {
+export function skipView(item: Item): "too-large" | "link" | "no-package" | null {
   const reason = item.lastSkip?.reason ?? "";
   if (reason.startsWith("cap:")) return "too-large";
+  // npm has no such version, or its archive does not match the hash npm publishes for it.
+  if (reason === "pkg:missing" || reason === "pkg:hash") return "no-package";
   return /^(symlink|hardlink):/.test(reason) ? "link" : null;
 }
 

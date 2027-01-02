@@ -514,7 +514,7 @@ describe("item detail", () => {
   });
 
   it("says why an item has no version, without the path the stored reason quotes", async () => {
-    for (const [reason, skipped] of [["cap:maxFiles", "too-large"], ["symlink: a/secret", "link"], ["other", null]] as const) {
+    for (const [reason, skipped] of [["cap:maxFiles", "too-large"], ["symlink: a/secret", "link"], ["pkg:missing", "no-package"], ["pkg:hash", "no-package"], ["other", null]] as const) {
       const repo = new MemoryIndexRepository();
       await repo.upsertItem({ ...item(PDF), lastSkip: { reason, commit: "c1", at: "2027-01-01T00:00:00.000Z" } });
       const get = await start(repo);

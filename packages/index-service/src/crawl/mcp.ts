@@ -5,6 +5,7 @@ import type { Item } from "../types.js";
 import { isValidItemId } from "../ids.js";
 import { mcpInstall } from "../install.js";
 import { mcpRule, REPO_GONE } from "./curation.js";
+import { packageRef, PKG_CHANGED } from "./mcp-packages.js";
 import { clamp, DESCRIPTION_MAX, NAME_MAX } from "./items.js";
 import { markMissing, revivedStatus } from "./ops.js";
 import { readJson, writeState } from "./state.js";
@@ -308,6 +309,8 @@ async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | unde
       ...(s.repo && existing?.repo === s.repo ? { ...(existing.stars !== undefined ? { stars: existing.stars } : {}), ...(existing.lastActivity ? { lastActivity: existing.lastActivity } : {}) } : {}),
       ...status,
       ...(install ? { install } : {}),
+      // A scan of another package version is not this one's: hidden until the new one is read.
+      ...(existing && packageRef(existing.install) !== packageRef(install) ? { lastSkip: { reason: PKG_CHANGED, at } } : existing?.lastSkip ? { lastSkip: existing.lastSkip } : {}),
     };
     if (existing?.status === "active" && status.status === "delisted") {
       // Event first, as in delist().

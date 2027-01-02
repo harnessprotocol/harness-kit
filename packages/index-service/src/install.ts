@@ -116,6 +116,17 @@ export function mcpInstall(remotes: unknown, packages: unknown): McpInstall | un
 }
 
 /**
+ * The package whose published files the index scans (src/crawl/mcp-packages.ts): the one the site's
+ * install command runs, when that is an npm package at a fixed version. With a remote, or another
+ * package first, the command runs something else, and a scan beside it would vouch for the wrong thing.
+ */
+export function scannedPackage(install: ItemInstall | undefined): (McpPackage & { version: string }) | undefined {
+  if (install?.kind !== "mcp" || install.remotes.length > 0) return undefined;
+  const { version, ...first } = install.packages[0] ?? {};
+  return first.registryType === "npm" && version !== undefined && !first.unpinned ? { ...install.packages[0]!, version } : undefined;
+}
+
+/**
  * Re-checks a stored value on the way out. The column is written only by the crawler through the
  * functions above, but the read API treats everything stored as untrusted.
  */

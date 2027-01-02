@@ -115,9 +115,16 @@ function versionFromRow(r: any): Version {
  * insertion. new-item counts: a repo re-registered under a known name starts over with one,
  * and the old owner's new-version events must not stay current. $1 is the item id.
  */
-const CURRENT_DIGEST_SQL = `coalesce(
+const LAST_DIGEST_SQL = `coalesce(
   (SELECT digest FROM events WHERE item_id = $1 AND type IN ('new-item', 'new-version') AND digest IS NOT NULL ORDER BY seq DESC LIMIT 1),
   (SELECT digest FROM versions WHERE item_id = $1 ORDER BY n DESC LIMIT 1))`;
+
+/**
+ * The digest to show as an item's current version. None for an MCP server with a last_skip: its
+ * stored versions are not the package version it names now.
+ */
+const CURRENT_DIGEST_SQL = `CASE WHEN EXISTS (SELECT 1 FROM items skipped WHERE skipped.id = $1 AND skipped.kind = 'mcp-server' AND skipped.last_skip IS NOT NULL)
+  THEN NULL ELSE ${LAST_DIGEST_SQL} END`;
 
 /**
  * What a search looks through: an item's name, repo and description as words(), so "code review"
@@ -128,7 +135,7 @@ export const SEARCH_WORDS_SQL = `to_tsvector('simple', regexp_replace(lower(CASE
 
 /** The contents recorded by the scan of an item's current version, in a query over `items`. */
 const CURRENT_CONTENTS_SQL = `(SELECT s.report->'facts'->'contents' FROM scans s
-  WHERE s.item_id = items.id AND s.digest = ${CURRENT_DIGEST_SQL.replaceAll("$1", "items.id")})`;
+  WHERE s.item_id = items.id AND s.digest = ${LAST_DIGEST_SQL.replaceAll("$1", "items.id")})`;
 
 /** True when `contents` counts `type` above zero. A null or missing count is false. */
 const holds = (contents: string, type: string): string =>
@@ -160,7 +167,7 @@ grouped AS (
   SELECT items.id, first_value(items.id) OVER listing AS shown, count(*) OVER copies AS n
   FROM items LEFT JOIN installed ON installed.item_id = items.id LEFT JOIN remote ON remote.id = items.id
   WHERE items.status = 'active'
-  WINDOW copies AS (PARTITION BY items.kind, coalesce(installed.digest, remote.key, items.id)),
+  WINDOW copies AS (PARTITION BY items.kind, coalesce(CASE WHEN items.kind <> 'mcp-server' THEN installed.digest END, remote.key, items.id)),
     -- The publisher whose domain serves the URL first, so another cannot take its place by naming it. False for other kinds.
     listing AS (copies ORDER BY coalesce(lower(remote.host) = lower(remote.domain) OR right(lower(remote.host), length(remote.domain) + 1) = '.' || lower(remote.domain), false) DESC,
       coalesce(items.stars, -1) DESC, items.first_seen, items.id COLLATE "C")),
@@ -803,6 +810,21 @@ export class PostgresIndexRepository implements IndexRepository {
     const result = await this.db.query<ItemRow>(
       `SELECT ${SELECT_COLUMNS} FROM items WHERE status = 'active' AND id COLLATE "C" > $1 ORDER BY id COLLATE "C" LIMIT $2`,
       [after, limit],
+    );
+    return result.rows.map(itemFromRow);
+  }
+
+  async mcpPackagesToRead(limit: number, retryBefore: string): Promise<Item[]> {
+    const result = await this.db.query<ItemRow>(
+      `SELECT ${SELECT_COLUMNS} FROM items
+       WHERE kind = 'mcp-server' AND status = 'active'
+         -- As scannedPackage in src/install.ts.
+         AND jsonb_array_length(install -> 'remotes') = 0 AND install #>> '{packages,0,registryType}' = 'npm'
+         AND install -> 'packages' -> 0 ? 'version' AND NOT install -> 'packages' -> 0 ? 'unpinned'
+         AND CASE WHEN last_skip IS NULL THEN NOT EXISTS (SELECT 1 FROM versions v WHERE v.item_id = items.id)
+           ELSE last_skip ->> 'reason' = 'pkg:changed' OR (last_skip ->> 'reason' = 'pkg:error' AND last_skip ->> 'at' COLLATE "C" < $2) END
+       ORDER BY coalesce(stars, -1) DESC, id COLLATE "C" LIMIT $1`,
+      [limit, retryBefore],
     );
     return result.rows.map(itemFromRow);
   }

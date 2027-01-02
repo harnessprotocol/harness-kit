@@ -12,6 +12,7 @@ import { pluginInstall } from "./install.js";
 import { pickCover } from "./crawl/cover.js";
 import { publishCover, sweepCovers, type ImageStore } from "./covers.js";
 import { crawlMcp, type McpReport } from "./crawl/mcp.js";
+import { readMcpPackages } from "./crawl/mcp-packages.js";
 import { addSource, clearEtag, delist, delistReplaced, markMissing, MAX_SOURCES, NOINDEX, releaseCopies, removeSource, revivedStatus, unlistRepo } from "./crawl/ops.js";
 import { JUDGED_KEY, verdict, type BarReason } from "./crawl/bar.js";
 import { curatedRepo } from "./crawl/curation.js";
@@ -117,6 +118,8 @@ export interface CrawlReport {
   quality?: QualityReport;
   /** The MCP Registry step, when it ran. */
   mcp?: McpReport;
+  /** MCP servers' npm packages stored for scanning. */
+  mcpPackages?: number;
   /** Listed repos (walked, not watched) after this run, and how many were not checked for LISTED_OVERDUE_MS. */
   listed?: ListedFreshness;
   /** The wide-crawl gate is closed: repos found by search wait for `admin resume-wide`. */
@@ -1006,6 +1009,11 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     });
     report.mcp = mcp.mcp;
     if (mcp.stoppedByDeadline) stopped = "deadline";
+    // Stars first: they decide which packages are read.
+    await deps.repo.copyRepoFacts();
+    report.mcpPackages = (
+      await readMcpPackages({ repo: deps.repo, blobs: deps.blobs, fetch: deps.fetch, at: crawler.at(), signal: deps.signal, deadlineHit: () => crawler.deadlineHit(), count: (key, n) => crawler.count(key, n) })
+    ).stored;
   } else if (stopped === undefined) stopped = "deadline";
   await deps.repo.copyRepoFacts();
   const copiesStarted = deps.now().getTime();

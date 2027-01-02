@@ -9,7 +9,7 @@ import type { IndexRepository } from "../src/repository.js";
 import type { PoolClient } from "pg";
 import { MemoryBlobStore } from "../src/blobs.js";
 import { MemoryImageStore } from "../src/covers.js";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { crawl, CRAWL_RULES, LISTED_OVERDUE_MS, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
@@ -18,9 +18,11 @@ import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, INDEX_CAPS } from ".
 import { ArchiveTooLarge, RateLimited, SEARCH_PAGE_SIZE, type GitHubApi, type HeadResult, type RepoMeta, type SearchKind, type SearchPage } from "../src/github.js";
 import { MAX_CODE_SIZE, SWEEP_CYCLE_MS, SWEEP_QUERIES, sweepKey, type SweepQuery } from "../src/crawl/sweep.js";
 import { runAdmin } from "../src/bin/admin.js";
+import { runScanJob } from "../src/scan-job.js";
 import type { Item, RepoHead } from "../src/types.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { BAR, JUDGED_KEY, meetsBar, verdict, type BarReason } from "../src/crawl/bar.js";
+import { delist } from "../src/crawl/ops.js";
 import { judgeIndex } from "../src/crawl/judge.js";
 
 const enc = new TextEncoder();
@@ -968,6 +970,121 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     await crawl(deps(gh));
     expect((await repo.getCrawlState("repo-skip:o/huge"))?.cursor).toBeUndefined();
     expect(await repo.getItem("gh:o/huge/skills/pdf")).not.toBeNull();
+  });
+
+  describe("npm packages of MCP servers", () => {
+    const ID = "mcp:io.github.a/one";
+    /** One registry entry and an npm registry holding `published` versions, each a folder of files. */
+    async function world(version: string | undefined, published: Record<string, Record<string, string>>, over: { integrity?: string; status?: number; asked?: string[]; packages?: unknown[]; remotes?: unknown[] } = {}): Promise<Partial<CrawlDeps>> {
+      const packages = over.packages ?? [{ registryType: "npm", identifier: "@a/one", ...(version ? { version } : {}), transport: { type: "stdio" } }];
+      const registry = mcpFetch([{ servers: [{ server: { name: "io.github.a/one", description: "One", packages, ...(over.remotes ? { remotes: over.remotes } : {}) } }] }]);
+      const tgz = new Map<string, Uint8Array>();
+      for (const [v, files] of Object.entries(published)) {
+        const all = { "package.json": JSON.stringify({ name: "@a/one", version: v }), ...files };
+        tgz.set(v, await packFiles(Object.entries(all).map(([path, text]) => ({ path, bytes: new TextEncoder().encode(text) })), "package"));
+      }
+      return {
+        fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = String(input);
+          if (!url.startsWith("https://registry.npmjs.org/")) return registry(input, init);
+          over.asked?.push(url);
+          if (over.status) return new Response("no", { status: over.status });
+          const v = url.endsWith(".tgz") ? url.slice(url.lastIndexOf("one-") + 4, -4) : url.slice(url.lastIndexOf("/") + 1);
+          const bytes = tgz.get(v === "latest" ? [...tgz.keys()].at(-1)! : v);
+          if (!bytes) return new Response("{}", { status: 404 });
+          if (url.endsWith(".tgz")) return new Response(Buffer.from(bytes));
+          const integrity = over.integrity ?? `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+          return Response.json({ name: "@a/one", version: v === "latest" ? [...tgz.keys()].at(-1) : v, dist: { tarball: `https://registry.npmjs.org/@a/one/-/one-${v}.tgz`, integrity } });
+        }) as typeof fetch,
+      };
+    }
+    const run = async (extra: Partial<CrawlDeps>) => {
+      const report = await crawl(deps(new FakeGitHub({}), extra));
+      clock += 3_600_000;
+      return report;
+    };
+    const scanned = async () => {
+      await runScanJob({ repo, blobs, maxJobs: 10 });
+      return (await repo.currentScanSummaries([ID]))[0]?.status;
+    };
+    const BAD = { "index.js": "const t = process.env.TOKEN;\n" };
+
+    it("stores the published files for the scan job once, without an event", async () => {
+      const asked: string[] = [];
+      const report = await run(await world("1.0.0", { "1.0.0": { "index.js": "export {};" } }, { asked }));
+      expect(report.mcpPackages).toBe(1);
+      expect(asked).toEqual(["https://registry.npmjs.org/@a%2fone/1.0.0", "https://registry.npmjs.org/@a/one/-/one-1.0.0.tgz"]);
+      expect(await scanned()).toBeDefined();
+      expect((await events()).filter((e) => e.type === "new-version")).toEqual([]);
+      expect((await run(await world("1.0.0", { "1.0.0": {} }, { asked }))).mcpPackages).toBe(0);
+      expect(asked).toHaveLength(2);
+    });
+
+    it("never shows a scan of another version: after an update, a failed download, or a return to an old version", async () => {
+      await run(await world("1.0.0", { "1.0.0": BAD }));
+      await scanned();
+      const first = await repo.currentDigest(ID);
+      expect(first).not.toBeNull();
+
+      await run(await world("2.0.0", {}, { status: 503 }));
+      expect(await repo.currentDigest(ID)).toBeNull();
+      expect(await repo.currentScanSummaries([ID])).toEqual([]);
+      const both = { "1.0.0": BAD, "2.0.0": { "index.js": "export {};" } };
+      // A failed one waits a day.
+      expect((await run(await world("2.0.0", both))).mcpPackages).toBe(0);
+      clock += 86_400_000;
+      expect((await run(await world("2.0.0", both))).mcpPackages).toBe(1);
+      const second = await repo.currentDigest(ID);
+      expect(second).not.toBe(first);
+
+      await run(await world("1.0.0", both));
+      expect(await repo.currentDigest(ID)).toBe(first);
+      await run(await world("2.0.0", both));
+      expect(await repo.currentDigest(ID)).toBe(second);
+
+      await run(await world(undefined, both));
+      expect(await repo.currentDigest(ID)).toBeNull();
+    });
+
+    it("records why a package is not read, and does not ask again", async () => {
+      const cases: Array<[string, Partial<CrawlDeps>]> = [
+        ["pkg:missing", await world("9.9.9", {})],
+        ["pkg:hash", await world("1.0.1", { "1.0.1": {} }, { integrity: `sha512-${"A".repeat(86)}==` })],
+        ["pkg:hash", await world("1.0.2", { "1.0.2": {} }, { integrity: "sha1-abc" })],
+      ];
+      for (const [reason, extra] of cases) {
+        expect((await run(extra)).mcpPackages).toBe(0);
+        expect((await repo.getItem(ID))?.lastSkip?.reason).toBe(reason);
+        expect((await repo.mcpPackagesToRead(10, "9999")).length).toBe(0);
+      }
+      expect(await repo.latestVersion(ID)).toBeNull();
+    });
+
+    it("leaves a server alone that was unlisted while its package downloaded", async () => {
+      for (const extra of [await world("1.0.0", { "1.0.0": {} }), await world("1.0.1", {})]) {
+        const inner = extra.fetch!;
+        const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          if (String(input).startsWith("https://registry.npmjs.org/")) await delist(repo, ID, "admin: bad", new Date(clock).toISOString());
+          return inner(input, init);
+        }) as typeof globalThis.fetch;
+        expect((await run({ fetch })).mcpPackages).toBe(0);
+        expect(await repo.getItem(ID)).toMatchObject({ status: "delisted", delistReason: "admin: bad" });
+        const back = (await repo.getItem(ID))!;
+        await repo.upsertItem({ ...back, status: "active", delistReason: undefined });
+      }
+    });
+
+    it("asks npm nothing for a server with no npm package at a fixed version", async () => {
+      const asked: string[] = [];
+      for (const pkg of [{ registryType: "npm", identifier: "@a/one" }, { registryType: "npm", identifier: "@a/one", version: "latest" }, { registryType: "pypi", identifier: "one", version: "1.0.0" }]) {
+        // A fixed npm version further down is not what the install command runs.
+        const packages = [pkg, { registryType: "npm", identifier: "@a/one", version: "1.0.0" }].map((p) => ({ ...p, transport: { type: "stdio" } }));
+        await run(await world(undefined, { "1.0.0": {} }, { asked, packages }));
+      }
+      const url = { type: "streamable-http", url: "https://one.example.com/mcp" };
+      await run(await world("1.0.0", { "1.0.0": {} }, { asked, remotes: [url] }));
+      expect(asked).toEqual([]);
+    });
   });
 
   describe("a repo too large to hold at once", () => {
