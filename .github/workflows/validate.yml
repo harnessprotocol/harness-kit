@@ -40,9 +40,10 @@ jobs:
     #
     # Not --strict: strict turns warnings into errors, and every manifest here
     # carries repo-convention fields the validator calls "unknown" or "belongs in
-    # the marketplace entry" (category, tags, requires, x-developed-with) plus a
-    # missing author. Those are enforced by scripts/validate-manifests.sh instead.
-    # Errors (bad skill paths, broken frontmatter, unloadable files) still fail.
+    # the marketplace entry" (category, tags, requires, x-developed-with). Those are
+    # enforced by scripts/validate-manifests.sh instead. Errors (bad skill paths, broken
+    # frontmatter, unloadable files) still fail, and --profile directory also fails on
+    # what Anthropic's plugin directory would refuse.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,7 +60,7 @@ jobs:
           FAILED=0
           for plugin_dir in plugins/*/; do
             name=$(basename "$plugin_dir")
-            if claude plugin validate "$plugin_dir" --json > "/tmp/validate-$name.json"; then
+            if claude plugin validate "$plugin_dir" --profile directory --json > "/tmp/validate-$name.json"; then
               echo "ok   $name"
             else
               echo "::error title=plugin validate failed::$name"

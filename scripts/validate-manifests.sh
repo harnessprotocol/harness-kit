@@ -146,6 +146,57 @@ else:
     print(f'harness-docs skill roster matches all {count} registered plugins.')
 "
 
+echo "== Check plugin listing details =="
+# Anthropic's plugin directory refuses a plugin folder without its own README (40+ words, code
+# blocks not counted) or a license, and takes its icon from the folder. `claude plugin validate`
+# does not catch a missing README here: it falls back to the one at the repo root.
+python3 - <<'PY'
+import json, re, struct, sys
+from pathlib import Path
+
+marketplace = json.load(open('.claude-plugin/marketplace.json'))
+errors = []
+
+for plugin in marketplace['plugins']:
+    name = plugin['name']
+    folder = Path('plugins') / name
+    manifest = json.loads((folder / '.claude-plugin/plugin.json').read_text())
+
+    author = manifest.get('author')
+    author = author.get('name') if isinstance(author, dict) else None
+    if not author or author != plugin.get('author', {}).get('name'):
+        errors.append(f'{name}: author.name must be set and match marketplace.json')
+    if not manifest.get('license') or manifest['license'] != plugin.get('license'):
+        errors.append(f'{name}: license must be set and match marketplace.json')
+
+    readme = folder / 'README.md'
+    if not readme.is_file():
+        errors.append(f'{name}: {readme} is missing')
+    else:
+        words = len(re.sub(r'(?ms)^(```|~~~).*?(?:^\1|\Z)', '', readme.read_text(encoding='utf-8')).split())
+        if words < 40:
+            errors.append(f'{name}: {readme} has {words} words outside code blocks, needs 40')
+
+    icon = folder / '.claude-plugin/icon.png'
+    if not icon.is_file():
+        errors.append(f'{name}: {icon} is missing (add a glyph to scripts/plugin-icons.mjs and run it)')
+        continue
+    data = icon.read_bytes()
+    if data[:8] != b'\x89PNG\r\n\x1a\n' or len(data) < 24:
+        errors.append(f'{name}: {icon} is not a PNG')
+        continue
+    width, height = struct.unpack('>II', data[16:24])
+    if width != height or not 512 <= width <= 2048 or len(data) >= 2_000_000:
+        errors.append(f'{name}: {icon} must be square, 512 to 2048 px and under 2 MB (is {width}x{height}, {len(data)} bytes)')
+
+if errors:
+    print('Plugin listing errors:')
+    for e in errors:
+        print(f'  {e}')
+    sys.exit(1)
+print(f"Author, license, README and icon present for all {len(marketplace['plugins'])} plugins.")
+PY
+
 echo "== Validate x-developed-with field =="
 python3 -c "
 import json, sys, glob

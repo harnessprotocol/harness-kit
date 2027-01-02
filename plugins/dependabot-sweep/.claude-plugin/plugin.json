@@ -2,6 +2,8 @@
   "name": "dependabot-sweep",
   "description": "End-to-end Dependabot remediation: fetch open alerts, fix per ecosystem, verify, and open/merge a PR",
   "version": "0.2.0",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0",
   "category": "devops",
   "tags": ["security", "dependabot", "dependencies", "ci-cd", "automation"],
   "requires": {

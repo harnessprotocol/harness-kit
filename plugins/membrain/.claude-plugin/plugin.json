@@ -2,6 +2,8 @@
   "name": "membrain",
   "description": "Graph-based agent memory — search, trace, and manage what your agent knows",
   "version": "0.1.2",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0",
   "category": "research-knowledge",
   "tags": ["memory", "knowledge-graph", "context", "governance", "mcp"],
   "skills": ["./skills/memory"],

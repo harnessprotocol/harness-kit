@@ -2,6 +2,8 @@
   "name": "pr-sweep",
   "description": "Cross-repo PR sweep: triage all open PRs, run code reviews, merge what's ready, fix quick CI blockers, and report",
   "version": "0.2.2",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0",
   "category": "devops",
   "tags": ["pull-request", "triage", "ci-cd", "code-review", "multi-repo"],
   "requires": {

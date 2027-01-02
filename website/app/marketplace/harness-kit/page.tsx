@@ -9,7 +9,7 @@ import { getAllPlugins, getAllProfiles, getAllTags, getCategories, getRepoStars 
 
 export const metadata: Metadata = {
   title: 'harness-kit plugins and profiles',
-  description: 'Curated harness profiles and security-scanned plugins for Claude Code, Cursor, Copilot, and more.',
+  description: 'Curated harness profiles and security-scanned plugins for Claude Code, GitHub Copilot, Codex, and more.',
 };
 
 // GitHub stars become credible social proof only past a threshold. Below it, a small

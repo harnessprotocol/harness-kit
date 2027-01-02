@@ -76,14 +76,15 @@ Conventional commits with imperative present tense:
 
 ## CI
 
-Two checks run on every PR:
+These manifest checks run on every PR, along with builds, tests and a security scan:
 
 | Check | What it validates |
 |-------|------------------|
 | JSON manifests valid | `marketplace.json` and all `plugin.json` files parse without error |
 | Version alignment | `version` in `plugin.json` and `marketplace.json` must match exactly |
+| Listing details | `author` and `license` are set and match `marketplace.json`, and the plugin folder has a `README.md` and a square icon |
 
-Both must pass before merge.
+All must pass before merge.
 
 ## Pre-Submit Checklist
 
@@ -92,5 +93,7 @@ Both must pass before merge.
 - [ ] `SKILL.md` has YAML frontmatter with `name:` and `description:`
 - [ ] `description:` starts with "Use when" and names the invocation trigger
 - [ ] `README.md` exists in `plugins/<name>/skills/<name>/`
+- [ ] `plugins/<name>/` has its own `README.md` (40+ words) and `.claude-plugin/icon.png`
+- [ ] `author` and `license` in `plugin.json` match `marketplace.json`
 - [ ] Plugin section added to root `README.md`
 - [ ] PR includes a test plan with at least one test per argument type

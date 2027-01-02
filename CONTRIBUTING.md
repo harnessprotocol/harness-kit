@@ -292,6 +292,8 @@ Use this structure (see recent merged PRs in the GitHub repo for examples):
 | File | Purpose |
 |------|---------|
 | plugins/x/.claude-plugin/plugin.json | Plugin manifest |
+| plugins/x/.claude-plugin/icon.png | Directory icon |
+| plugins/x/README.md | Listing text: what it reads, runs and changes |
 | plugins/x/skills/x/SKILL.md | Skill definition |
 | plugins/x/skills/x/README.md | Human-facing docs |
 
@@ -337,13 +339,14 @@ chore: set initial version to v0.1.0
 
 ## CI
 
-Six checks run on every PR via `validate.yml`:
+Seven checks run on every PR via `validate.yml`:
 
 | Check | What it validates |
 |-------|------------------|
 | JSON manifests valid | `marketplace.json` and all `plugin.json` files parse without error |
 | Version alignment | `version` in `plugin.json` and `marketplace.json` must match exactly |
 | All plugins registered | Every `plugins/<name>/` directory has a matching `marketplace.json` entry |
+| Listing details | `author` and `license` are set and match `marketplace.json`, and the plugin folder has a `README.md` and a square icon |
 | `x-developed-with` field | Must be a non-empty string if present (optional field) |
 | `requires.env` schema | Each env entry has `name`, `description`, and valid `required`/`sensitive` booleans |
 | Protocol schema | All `plugin.json` files validate against the Protocol's `plugin.schema.json` |
@@ -361,6 +364,8 @@ Before opening a PR:
 - [ ] `SKILL.md` has YAML frontmatter with `name:` and `description:`
 - [ ] `description:` starts with "Use when" and names the invocation trigger
 - [ ] `README.md` exists in `plugins/<name>/skills/<name>/`
+- [ ] `plugins/<name>/` has its own `README.md` (40+ words) and `.claude-plugin/icon.png`
+- [ ] `author` and `license` in `plugin.json` match `marketplace.json`
 - [ ] Plugin count updated in `README.md` badge and "Browse all N plugins" link if adding a new plugin
 - [ ] PR includes a test plan with at least one test per argument type
 - [ ] If plugin includes agents: `agents/<name>.md` has YAML frontmatter with `name:` and `description:`

@@ -12,7 +12,9 @@ A step-by-step guide to creating a new harness-kit plugin.
 ```
 plugins/<plugin-name>/
 ├── .claude-plugin/
-│   └── plugin.json
+│   ├── plugin.json
+│   └── icon.png
+├── README.md
 ├── agents/               ← optional, for specialist subagents
 ├── scripts/              ← optional, for bundled utilities
 └── skills/
@@ -31,9 +33,16 @@ Create `plugins/<plugin-name>/.claude-plugin/plugin.json`:
 {
   "name": "<plugin-name>",
   "description": "One sentence describing what this plugin does.",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
+  "license": "Apache-2.0"
 }
 ```
+
+`author.name` and `license` must match the plugin's `marketplace.json` entry. Two more files sit in the plugin folder, and CI checks for both:
+
+- `README.md`: at least 40 words, not counting code blocks. Say what the plugin reads, runs and changes. It becomes the description if the plugin is listed in Anthropic's directory.
+- `.claude-plugin/icon.png`: square, 512 to 2048 px, under 2 MB. Add a glyph to `scripts/plugin-icons.mjs` and run `node scripts/plugin-icons.mjs <plugin-name>`.
 
 ## 2a. Declare Environment Requirements
 
@@ -237,7 +246,9 @@ If your plugin needs a specialist worker — for delegated analysis, parallel pr
 ```
 plugins/<plugin-name>/
 ├── .claude-plugin/
-│   └── plugin.json
+│   ├── plugin.json
+│   └── icon.png
+├── README.md
 ├── skills/
 │   └── <skill-name>/
 │       ├── SKILL.md
@@ -340,11 +351,12 @@ Versions in `plugin.json` and `marketplace.json` must always match.
 
 ## CI Validation
 
-Two checks run on every PR:
+These manifest checks run on every PR, along with builds, tests and a security scan:
 
 | Check | What it validates |
 |-------|------------------|
 | JSON manifests valid | `marketplace.json` and all `plugin.json` files parse without error |
 | Version alignment | `version` in `plugin.json` and `marketplace.json` must match exactly |
+| Listing details | `author` and `license` are set and match `marketplace.json`, and the plugin folder has a `README.md` and a square icon |
 
-Both must pass before merge.
+All must pass before merge.
