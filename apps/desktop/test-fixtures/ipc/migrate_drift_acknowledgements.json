@@ -3,12 +3,8 @@
   "calls": [
     {
       "fn": "migrateDriftAcknowledgements",
-      "args": [
-        "/Users/u/.harness-kit/comparator.db"
-      ],
-      "payload": {
-        "legacyDb": "/Users/u/.harness-kit/comparator.db"
-      }
+      "args": [],
+      "payload": null
     }
   ]
 }

@@ -27,10 +27,6 @@ vi.mock("../../fleet/portability-data", () => ({
 
 vi.mock("@tauri-apps/api/path", () => ({
   homeDir: vi.fn(() => Promise.resolve("/home/user")),
-  // Used to locate the legacy comparator.db for the AC-37 acknowledgement
-  // migration, which runs before acknowledgements are read.
-  appDataDir: vi.fn(() => Promise.resolve("/home/user/Library/harness-kit")),
-  join: vi.fn((...segments: string[]) => Promise.resolve(segments.join("/"))),
 }));
 
 // Paths with no file, and paths whose read fails. Every other harness.yaml

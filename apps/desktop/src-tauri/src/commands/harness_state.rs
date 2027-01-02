@@ -588,37 +588,28 @@ pub(crate) fn list_drift_acknowledgements_at(
     Ok(out)
 }
 
+/// `user_version` of the desktop's own database once its acknowledgements have
+/// been copied. The copy runs once: repeating it would bring back every item
+/// the user has un-acknowledged since.
+const ACKS_COPIED_VERSION: i64 = 1;
+
 #[tauri::command]
-pub fn migrate_drift_acknowledgements(legacy_db: String) -> Result<usize, String> {
-    migrate_drift_acknowledgements_at(&state_path()?, std::path::Path::new(&legacy_db))
+pub fn migrate_drift_acknowledgements(db: tauri::State<'_, crate::db::Db>) -> Result<usize, String> {
+    let source = db.conn.lock().map_err(|e| e.to_string())?;
+    migrate_drift_acknowledgements_at(&state_path()?, &source)
 }
 
 /// Path-taking core, so tests point at scratch databases without touching the
-/// process environment.
+/// process environment. `source` is the desktop's own open database, whose
+/// tables `db::init` has created.
 pub(crate) fn migrate_drift_acknowledgements_at(
     state: &std::path::Path,
-    legacy: &std::path::Path,
+    source: &rusqlite::Connection,
 ) -> Result<usize, String> {
-    // No legacy database is the normal case on a fresh install, not an error.
-    if !legacy.exists() {
-        return Ok(0);
-    }
-    let source = rusqlite::Connection::open_with_flags(
-        legacy,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .map_err(|e| format!("Failed to open legacy database: {}", e))?;
-
-    // The table may not exist: a desktop install that never used Drift has a
-    // comparator.db without it. That is zero rows to migrate, not a failure.
-    let has_table: i64 = source
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'drift_acknowledgements'",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|e| format!("Failed to inspect legacy database: {}", e))?;
-    if has_table == 0 {
+    let version: i64 = source
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| format!("Failed to inspect the desktop database: {}", e))?;
+    if version >= ACKS_COPIED_VERSION {
         return Ok(0);
     }
 
@@ -655,7 +646,6 @@ pub(crate) fn migrate_drift_acknowledgements_at(
         }
     }
     drop(statement);
-    drop(source);
 
     let mut target = open_at(state)?;
     let tx = target
@@ -663,9 +653,8 @@ pub(crate) fn migrate_drift_acknowledgements_at(
         .map_err(|e| format!("Failed to begin migration: {}", e))?;
     let mut migrated = 0usize;
     for ack in &pending {
-        // Idempotent, and the TARGET wins on conflict: a row already in the
-        // shared store reflects an acknowledgement made after the move, and
-        // re-running the migration must not roll it back to the legacy value.
+        // The TARGET wins on conflict: a row already in the shared store
+        // reflects an acknowledgement made after the move.
         let changed = tx
             .execute(
                 "INSERT OR IGNORE INTO drift_acknowledgements \
@@ -685,6 +674,11 @@ pub(crate) fn migrate_drift_acknowledgements_at(
     }
     tx.commit()
         .map_err(|e| format!("Failed to commit migration: {}", e))?;
+    // Only after the commit, so a failed copy is tried again. A crash between
+    // the two repeats the copy, which adds nothing twice.
+    source
+        .pragma_update(None, "user_version", ACKS_COPIED_VERSION)
+        .map_err(|e| format!("Failed to mark the acknowledgements as copied: {}", e))?;
     Ok(migrated)
 }
 
@@ -980,37 +974,30 @@ mod tests {
         );
     }
 
-    /// A legacy comparator.db carrying `count` acknowledgements.
-    fn legacy_db(name: &str, count: usize) -> PathBuf {
-        let path = scratch(name);
-        let conn = rusqlite::Connection::open(&path).expect("open legacy");
-        conn.execute_batch(
-            "CREATE TABLE drift_acknowledgements (
-                scope_root TEXT NOT NULL,
-                adapter TEXT NOT NULL,
-                path TEXT NOT NULL,
-                harness_name TEXT NOT NULL,
-                slot TEXT NOT NULL,
-                acknowledged_at TEXT NOT NULL,
-                PRIMARY KEY (scope_root, adapter, path, harness_name, slot)
-            )",
-        )
-        .expect("create legacy table");
+    /// The desktop's own database, as `db::init` opens it, with `count`
+    /// acknowledgements from before the move.
+    fn legacy_db(count: usize) -> (tempfile::TempDir, crate::db::Db) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db = crate::db::init(dir.path()).expect("open legacy");
         for i in 0..count {
-            conn.execute(
-                "INSERT INTO drift_acknowledgements VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                rusqlite::params![
-                    "/repo",
-                    "claude-code",
-                    format!("CLAUDE.md-{}", i),
-                    "reviewer",
-                    "instructions",
-                    "2026-09-01T00:00:00Z"
-                ],
+            insert_legacy(&db, "/repo", &format!("CLAUDE.md-{}", i));
+        }
+        (dir, db)
+    }
+
+    fn insert_legacy(db: &crate::db::Db, scope_root: &str, path: &str) {
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO drift_acknowledgements VALUES (?1, 'claude-code', ?2, 'reviewer', 'instructions', '2026-09-01T00:00:00Z')",
+                rusqlite::params![scope_root, path],
             )
             .expect("seed legacy row");
-        }
-        path
+    }
+
+    fn migrate(state: &std::path::Path, db: &crate::db::Db) -> Result<usize, String> {
+        migrate_drift_acknowledgements_at(state, &db.conn.lock().unwrap())
     }
 
     #[test]
@@ -1039,105 +1026,74 @@ mod tests {
     #[test]
     fn a_hostile_legacy_row_is_skipped_rather_than_copied() {
         let state = scratch("ack-hostile");
-        let legacy = scratch("ack-hostile-legacy");
-        let conn = rusqlite::Connection::open(&legacy).expect("open legacy");
-        conn.execute_batch(
-            "CREATE TABLE drift_acknowledgements (
-                scope_root TEXT NOT NULL, adapter TEXT NOT NULL, path TEXT NOT NULL,
-                harness_name TEXT NOT NULL, slot TEXT NOT NULL, acknowledged_at TEXT NOT NULL,
-                PRIMARY KEY (scope_root, adapter, path, harness_name, slot))",
-        )
-        .expect("create");
-        conn.execute(
-            "INSERT INTO drift_acknowledgements VALUES (?1, 'a', 'p', 'h', 's', 't')",
-            rusqlite::params!["x".repeat(MAX_FIELD_BYTES + 1)],
-        )
-        .expect("seed oversized");
-        conn.execute(
-            "INSERT INTO drift_acknowledgements VALUES ('/ok', 'a', 'p', 'h', 's', 't')",
-            [],
-        )
-        .expect("seed fine");
-        drop(conn);
+        let (_dir, legacy) = legacy_db(0);
+        insert_legacy(&legacy, &"x".repeat(MAX_FIELD_BYTES + 1), "p");
+        insert_legacy(&legacy, "/ok", "p");
 
-        assert_eq!(migrate_drift_acknowledgements_at(&state, &legacy).unwrap(), 1);
+        assert_eq!(migrate(&state, &legacy).unwrap(), 1);
     }
 
     #[test]
-    fn migrates_legacy_acknowledgements_into_the_shared_store() {
+    fn copies_legacy_acknowledgements_and_keeps_the_source() {
         let state = scratch("ack-migrate");
-        let legacy = legacy_db("ack-legacy", 3);
-        assert_eq!(
-            migrate_drift_acknowledgements_at(&state, &legacy).unwrap(),
-            3
-        );
-        let conn = open_at(&state).unwrap();
-        let count: i64 = conn
+        let (_dir, legacy) = legacy_db(3);
+        assert_eq!(migrate(&state, &legacy).unwrap(), 3);
+        assert_eq!(list_drift_acknowledgements_at(&state).unwrap().len(), 3);
+
+        // If the copy is wrong in some way, the user's own data is recoverable.
+        let remaining: i64 = legacy
+            .conn
+            .lock()
+            .unwrap()
             .query_row("SELECT COUNT(*) FROM drift_acknowledgements", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(remaining, 3);
     }
 
     #[test]
-    fn migration_is_idempotent_and_never_deletes_the_source() {
-        let state = scratch("ack-idem");
-        let legacy = legacy_db("ack-idem-legacy", 2);
-        assert_eq!(migrate_drift_acknowledgements_at(&state, &legacy).unwrap(), 2);
-        // A second run migrates nothing new and does not duplicate.
-        assert_eq!(migrate_drift_acknowledgements_at(&state, &legacy).unwrap(), 0);
-        let conn = open_at(&state).unwrap();
-        let count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM drift_acknowledgements", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(count, 2);
+    fn an_item_unacknowledged_after_the_copy_stays_unacknowledged() {
+        let state = scratch("ack-once");
+        let (dir, legacy) = legacy_db(2);
+        assert_eq!(migrate(&state, &legacy).unwrap(), 2);
+        let first = list_drift_acknowledgements_at(&state).unwrap().remove(0);
+        unacknowledge_drift_at(&state, first).unwrap();
 
-        // The legacy rows are still there: if this migration is wrong in some
-        // way, the user's own data is recoverable.
-        let source = rusqlite::Connection::open(&legacy).unwrap();
-        let remaining: i64 = source
-            .query_row("SELECT COUNT(*) FROM drift_acknowledgements", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(remaining, 2);
+        // The same session, then the next launch.
+        assert_eq!(migrate(&state, &legacy).unwrap(), 0);
+        drop(legacy);
+        let reopened = crate::db::init(dir.path()).unwrap();
+        assert_eq!(migrate(&state, &reopened).unwrap(), 0);
+        assert_eq!(list_drift_acknowledgements_at(&state).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_failed_copy_is_tried_again() {
+        let (dir, legacy) = legacy_db(1);
+        // A folder where the shared database should be cannot be opened.
+        assert!(migrate(dir.path(), &legacy).is_err());
+        assert_eq!(migrate(&scratch("ack-retry"), &legacy).unwrap(), 1);
     }
 
     #[test]
     fn a_newer_acknowledgement_in_the_shared_store_wins() {
-        // Re-running the migration must not roll an acknowledgement back to
-        // whatever the abandoned database happened to hold.
         let state = scratch("ack-newer");
-        let legacy = legacy_db("ack-newer-legacy", 1);
-        migrate_drift_acknowledgements_at(&state, &legacy).unwrap();
-        let conn = open_at(&state).unwrap();
-        conn.execute(
-            "UPDATE drift_acknowledgements SET acknowledged_at = '2026-12-25T00:00:00Z'",
-            [],
+        let (_dir, legacy) = legacy_db(1);
+        acknowledge_drift_at(
+            &state,
+            DriftAck {
+                scope_root: "/repo".into(),
+                adapter: "claude-code".into(),
+                path: "CLAUDE.md-0".into(),
+                harness_name: "reviewer".into(),
+                slot: "instructions".into(),
+                acknowledged_at: "2026-12-25T00:00:00Z".into(),
+            },
         )
         .unwrap();
-        drop(conn);
 
-        migrate_drift_acknowledgements_at(&state, &legacy).unwrap();
-        let conn = open_at(&state).unwrap();
-        let stamp: String = conn
-            .query_row("SELECT acknowledged_at FROM drift_acknowledgements", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(stamp, "2026-12-25T00:00:00Z");
-    }
-
-    #[test]
-    fn a_missing_or_driftless_legacy_database_is_zero_rows_not_an_error() {
-        let state = scratch("ack-missing");
-        // Fresh install: no comparator.db at all.
-        assert_eq!(
-            migrate_drift_acknowledgements_at(&state, &scratch("ack-absent")).unwrap(),
-            0
-        );
-        // Installed, but Drift was never used: the table does not exist.
-        let bare = scratch("ack-bare");
-        rusqlite::Connection::open(&bare)
-            .unwrap()
-            .execute_batch("CREATE TABLE comparisons (id TEXT)")
-            .unwrap();
-        assert_eq!(migrate_drift_acknowledgements_at(&state, &bare).unwrap(), 0);
+        assert_eq!(migrate(&state, &legacy).unwrap(), 0);
+        let acks = list_drift_acknowledgements_at(&state).unwrap();
+        assert_eq!(acks[0].acknowledged_at, "2026-12-25T00:00:00Z");
     }
 
     fn record(id: &str) -> TransactionRecord {

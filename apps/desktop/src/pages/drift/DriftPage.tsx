@@ -22,7 +22,6 @@ import {
   readHarnessFile,
 } from "../../lib/tauri";
 import { errorDetails } from "../../lib/error-details";
-import { appDataDir, join as joinPath } from "@tauri-apps/api/path";
 import { harnessParam } from "../fleet/adapter-meta";
 import { buildDesktopPortabilitySnapshot, type DesktopPortabilitySnapshot } from "../fleet/portability-data";
 import { useProjectDir } from "../../lib/project-dir";
@@ -97,12 +96,9 @@ export default function DriftPage({ embedded = false, onSummary }: DriftPageProp
       // AC-37: acknowledgements moved to the shared harness.db. Copy anything
       // the desktop's own database still holds BEFORE reading, so a user who
       // acknowledged items before the move does not see them all resurface.
-      // Idempotent, never deletes the source, and a failure here must not
-      // stop drift from rendering — worst case some items reappear.
-      await appDataDir()
-        .then((dir) => joinPath(dir, "comparator.db"))
-        .then((legacy) => migrateDriftAcknowledgements(legacy))
-        .catch(() => 0);
+      // Rust copies once and never deletes the source. A failure here must not
+      // stop drift from rendering: some items reappear until a later try works.
+      await migrateDriftAcknowledgements().catch(() => 0);
       const [{ collected, statuses }, ackRows, portabilitySnapshot] = await Promise.all([
         collectDrift(scopes).then(async (collected) => ({
           collected,

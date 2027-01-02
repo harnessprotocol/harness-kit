@@ -156,11 +156,6 @@ vi.mock("../cell-actions", async (importOriginal) => ({
 
 vi.mock("@tauri-apps/api/path", () => ({
   homeDir: vi.fn(() => Promise.resolve("/home/user")),
-  // DriftPage locates the legacy comparator.db before it scans; both calls
-  // sit ahead of collectDrift in its load, so they must resolve for the
-  // populated header to be reachable at all.
-  appDataDir: vi.fn(() => Promise.resolve("/home/user/appdata")),
-  join: vi.fn((...parts: string[]) => Promise.resolve(parts.join("/"))),
 }));
 
 vi.mock("@tauri-apps/plugin-fs", () => ({
