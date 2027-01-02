@@ -17,9 +17,21 @@ import type { MarketplaceValue, PluginStoreValue } from "./plugin-shapes.js";
  */
 
 /**
- * MCP value read from a `[mcp_servers.NAME]` table. `bearerTokenEnvVar`
- * carries Codex's `bearer_token_env_var` (the env var NAME, never a secret)
- * as a note on the value.
+ * MCP value of a `[mcp_servers.NAME]` table.
+ *
+ * Codex expands no `${NAME}` in any field (checked against codex-cli 0.180: the
+ * server gets the literal text). It takes variable NAMES in fields of their
+ * own instead, which the codec maps to and from the portable spelling:
+ *
+ * | portable                               | Codex                             |
+ * |----------------------------------------|-----------------------------------|
+ * | env `NAME: "${NAME}"`                  | `env_vars = ["NAME"]`             |
+ * | header `Authorization: "Bearer ${NAME}"` | `bearer_token_env_var = "NAME"` |
+ * | header `X: "${NAME}"`                  | `env_http_headers = { X = "NAME" }` |
+ * | header `X: "text"`                     | `http_headers = { X = "text" }`   |
+ *
+ * `bearerTokenEnvVar` is still written when a caller passes it; reads use the
+ * Authorization header, so the server works when copied to another tool.
  */
 export type CodexMcpValue = McpServer & { bearerTokenEnvVar?: string };
 
@@ -51,9 +63,42 @@ function coercePrimitive(value: unknown): string | null {
 }
 
 /**
+ * `env_vars` names as portable `${NAME}` references: a string, or a table with
+ * a `name`. Null when an entry has neither.
+ */
+function readEnvVars(list: unknown[]): Record<string, string> | null {
+  const env: Record<string, string> = {};
+  for (const item of list) {
+    const name = isRecord(item) ? item.name : item;
+    if (typeof name !== "string") return null;
+    env[name] = `\${${name}}`;
+  }
+  return env;
+}
+
+/** The three header fields as one portable map, or the name of the field that is not a string map. */
+function readHttpHeaders(raw: Record<string, unknown>): Record<string, string> | string {
+  const headers: Record<string, string> = {};
+  for (const field of ["http_headers", "env_http_headers"] as const) {
+    const table = raw[field];
+    if (table === undefined) continue;
+    if (!isRecord(table)) return field;
+    for (const [key, item] of Object.entries(table)) {
+      const text = coercePrimitive(item);
+      if (text === null) return field;
+      headers[key] = field === "http_headers" ? text : `\${${text}}`;
+    }
+  }
+  if (typeof raw.bearer_token_env_var === "string") {
+    headers.Authorization = `Bearer \${${raw.bearer_token_env_var}}`;
+  }
+  return headers;
+}
+
+/**
  * Parse `[mcp_servers.NAME]` tables out of a Codex config.toml:
- * `command`/`args`/`env` (or `env_vars`) → stdio; `url` (+ optional
- * `bearer_token_env_var`) → network http. Degraded, never thrown: a
+ * `command`/`args`/`env`/`env_vars` → stdio; `url` and the header fields →
+ * network http. Degraded, never thrown: a
  * whole-file parse failure becomes a single skipped with the parse error,
  * and per-entry junk becomes skipped-with-reason.
  */
@@ -117,7 +162,20 @@ export function readCodexMcp(content: string): CodexMcpReadResult {
         args = coerced;
       }
 
-      const envField = raw.env !== undefined ? "env" : raw.env_vars !== undefined ? "env_vars" : null;
+      // `env_vars` is a list of names; a table there is an old spelling of `env`.
+      const forwarded = Array.isArray(raw.env_vars) ? readEnvVars(raw.env_vars) : {};
+      if (forwarded === null) {
+        skipped.push({
+          reason: `mcp server '${name}' has an 'env_vars' entry without a name — skipped, not observed.`,
+        });
+        continue;
+      }
+      const envField =
+        raw.env !== undefined
+          ? "env"
+          : raw.env_vars !== undefined && !Array.isArray(raw.env_vars)
+            ? "env_vars"
+            : null;
       let env: Record<string, string> | undefined;
       if (envField !== null) {
         const envRaw = raw[envField];
@@ -145,6 +203,7 @@ export function readCodexMcp(content: string): CodexMcpReadResult {
         }
         env = coercedEnv;
       }
+      if (Object.keys(forwarded).length > 0) env = { ...forwarded, ...env };
 
       entries.push({
         name,
@@ -159,14 +218,19 @@ export function readCodexMcp(content: string): CodexMcpReadResult {
     }
 
     if (typeof raw.url === "string") {
-      const bearer =
-        typeof raw.bearer_token_env_var === "string" ? raw.bearer_token_env_var : undefined;
+      const headers = readHttpHeaders(raw);
+      if (typeof headers === "string") {
+        skipped.push({
+          reason: `mcp server '${name}' has a non-primitive '${headers}' — skipped, not observed.`,
+        });
+        continue;
+      }
       entries.push({
         name,
         value: {
           transport: "http",
           url: raw.url,
-          ...(bearer ? { bearerTokenEnvVar: bearer } : {}),
+          ...(Object.keys(headers).length > 0 ? { headers } : {}),
         },
       });
       continue;
@@ -319,28 +383,67 @@ export function tableHeader(root: string[], name: string): string {
   return `[${[...root, name].map(tomlKey).join(".")}]`;
 }
 
+/** `${NAME}`, or the start of `${NAME:-default}`, anywhere in a string. Stops at `:-` so a long value stays linear. */
+const ENV_REFERENCE = /\$\{[A-Za-z_][A-Za-z0-9_]*(?:\}|:-)/;
+
+/** Codex would pass the reference on as text, so refuse rather than write a server that cannot sign in. */
+function refuseReference(field: string, value: string, instead: string): void {
+  if (!ENV_REFERENCE.test(value)) return;
+  throw new Error(
+    `Codex does not expand \${NAME} references, and '${field}' holds one that would be passed on as text — ${instead}`,
+  );
+}
+
+/** `{ "a" = "b" }` on one line. An inline table keeps the managed region contiguous. */
+function inlineTable(entries: Array<[string, string]>): string {
+  return `{ ${entries.map(([key, item]) => `${tomlKey(key)} = ${tomlString(item)}`).join(", ")} }`;
+}
+
 /** Render one `[mcp_servers.NAME]` table as a contiguous block of lines. */
 function renderTable(name: string, value: CodexMcpValue): string[] {
   const lines = [tableHeader(["mcp_servers"], name)];
   if (value.transport === "stdio") {
+    refuseReference("command", value.command, "write the full command.");
     lines.push(`command = ${tomlString(value.command)}`);
+    for (const [index, arg] of (value.args ?? []).entries()) {
+      refuseReference(`args[${index}]`, arg, "pass the value through the server's environment.");
+    }
     if (value.args && value.args.length > 0) {
       lines.push(`args = [${value.args.map(tomlString).join(", ")}]`);
     }
-    if (value.env && Object.keys(value.env).length > 0) {
-      // An inline table keeps the managed region contiguous, so a later edit
-      // replaces one span of lines rather than hunting for sub-tables.
-      const pairs = Object.entries(value.env)
-        .map(([key, item]) => `${tomlKey(key)} = ${tomlString(item)}`)
-        .join(", ");
-      lines.push(`env = { ${pairs} }`);
+    const literal: Array<[string, string]> = [];
+    const forwarded: string[] = [];
+    for (const [key, item] of Object.entries(value.env ?? {})) {
+      if (item === `\${${key}}`) {
+        forwarded.push(key);
+        continue;
+      }
+      refuseReference(`env.${key}`, item, "it can only forward a variable under its own name.");
+      literal.push([key, item]);
     }
+    if (literal.length > 0) lines.push(`env = ${inlineTable(literal)}`);
+    if (forwarded.length > 0) lines.push(`env_vars = [${forwarded.map(tomlString).join(", ")}]`);
     return lines;
   }
+  if (value.transport === "sse") throw new Error("Codex does not support sse MCP servers.");
+  refuseReference("url", value.url, "write the full URL.");
   lines.push(`url = ${tomlString(value.url)}`);
-  if (value.bearerTokenEnvVar) {
-    lines.push(`bearer_token_env_var = ${tomlString(value.bearerTokenEnvVar)}`);
+  let bearer = value.bearerTokenEnvVar;
+  const literal: Array<[string, string]> = [];
+  const fromEnv: Array<[string, string]> = [];
+  for (const [key, item] of Object.entries(value.headers ?? {})) {
+    const token = key.toLowerCase() === "authorization" ? /^Bearer \$\{([A-Za-z_][A-Za-z0-9_]*)\}$/i.exec(item) : null;
+    const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(item);
+    if (token) bearer = token[1]!;
+    else if (whole) fromEnv.push([key, whole[1]!]);
+    else {
+      refuseReference(`headers.${key}`, item, "only a whole header value or a bearer token can come from a variable.");
+      literal.push([key, item]);
+    }
   }
+  if (bearer) lines.push(`bearer_token_env_var = ${tomlString(bearer)}`);
+  if (literal.length > 0) lines.push(`http_headers = ${inlineTable(literal)}`);
+  if (fromEnv.length > 0) lines.push(`env_http_headers = ${inlineTable(fromEnv)}`);
   return lines;
 }
 

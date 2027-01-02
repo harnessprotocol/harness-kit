@@ -382,16 +382,22 @@ export async function planCellAction(
         }
       : null;
 
+  // The matrix answers for a project compile. A writer that reached this point
+  // has expressed the whole resource: instructions text is copied as is, and a
+  // server with a transport or reference the target cannot hold is refused.
+  const writesWhole = request.kind === "mcp-server" || request.kind === "instructions";
+  const writeLoss = writesWhole && hasGenuineLoss(loss) ? null : loss;
+
   return {
     supported: true,
     changes,
     noop: changes.length === 0,
     carriesSecret: containsSecret(found.entry.value),
     value: found.entry.value,
-    loss,
+    loss: writeLoss,
     ...(overwrites !== null ? { overwrites } : {}),
     ...(targetInstructions !== null ? { targetInstructions } : {}),
-    requiresConfirmation: hasGenuineLoss(loss) || overwrites !== null,
+    requiresConfirmation: hasGenuineLoss(writeLoss) || overwrites !== null,
     source,
     target,
   };

@@ -83,6 +83,41 @@ describe.sequential("cross-surface sync", () => {
     expect(after.mcpServers.postgres).toMatchObject({ type: "stdio", command: "pg-mcp" });
   });
 
+  it("writes several resources into one file in a single run", async () => {
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          postgres: { type: "stdio", command: "pg-mcp" },
+          github: { type: "stdio", command: "gh-mcp" },
+          linear: { type: "http", url: "https://mcp.linear.app/mcp" },
+        },
+      }),
+    );
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await surfaceSyncCommand({ only: ["mcp-server"], from: "claude-code", yes: true });
+    expect(env.consoleLog.join("\n")).toContain("Applied 6 action(s).");
+    const grok = JSON.parse(await readFile(join(home, ".cursor", "mcp.json"), "utf8"));
+    expect(Object.keys(grok.mcpServers).sort()).toEqual(["github", "linear", "postgres"]);
+    const codex = await readFile(join(home, ".codex", "config.toml"), "utf8");
+    for (const name of ["github", "linear", "postgres"]) expect(codex).toContain(`[mcp_servers.${name}]`);
+  });
+
+  it("copies a server's secret references to Codex without calling the copy lossy", async () => {
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({ mcpServers: { gh: { type: "stdio", command: "gh-mcp", env: { GH_TOKEN: "${GH_TOKEN}" } } } }),
+    );
+    await writeFile(join(home, ".claude", "CLAUDE.md"), "Be brief.\n");
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await surfaceSyncCommand({ from: "claude-code", to: ["codex"] });
+    expect(env.consoleLog.join("\n")).toContain("mcp-server:gh");
+    expect(env.consoleLog.join("\n")).toContain("instructions:User instructions");
+    expect(env.consoleLog.join("\n")).not.toContain("lossy");
+    await surfaceSyncCommand({ from: "claude-code", to: ["codex"], yes: true });
+    expect(await readFile(join(home, ".codex", "config.toml"), "utf8")).toContain('env_vars = ["GH_TOKEN"]');
+  });
+
   it("honours --dry-run even alongside --yes", async () => {
     const before = await readFile(join(home, ".cursor", "mcp.json"), "utf8");
     await surfaceSyncCommand({ to: ["grok-build"], yes: true, dryRun: true });

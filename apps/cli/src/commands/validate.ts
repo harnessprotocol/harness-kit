@@ -1,3 +1,4 @@
+import { missingProfileMessage } from "./missing-profile.js";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import chalk from "chalk";
@@ -18,9 +19,7 @@ export async function validateCommand(filePath?: string, flags: ValidateFlags = 
     if (flags.json) {
       console.log(JSON.stringify({ valid: false, errors: [`No harness.yaml found at ${resolved}. Specify a path: harness validate <path>`] }));
     } else {
-      console.error(
-        `No harness.yaml found at ${resolved}. Specify a path: harness validate <path>`,
-      );
+      console.error(missingProfileMessage(resolved));
     }
     process.exit(1);
   }

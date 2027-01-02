@@ -1,3 +1,4 @@
+import { missingProfileMessage } from "./missing-profile.js";
 import { readFile, writeFile, access, mkdir, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { homedir } from "node:os";
@@ -193,7 +194,7 @@ export async function syncCommand(
   try {
     yamlString = await readFile(resolved, "utf-8");
   } catch {
-    console.error(`No harness.yaml found at ${resolved}.`);
+    console.error(missingProfileMessage(resolved));
     process.exit(1);
   }
 

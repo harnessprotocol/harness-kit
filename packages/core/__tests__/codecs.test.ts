@@ -29,17 +29,50 @@ describe("toml-codex codec: readCodexMcp", () => {
       env: { DOCS_API_KEY: "sk-FAKE-codex-docs" },
     });
 
-    // bearer_token_env_var is carried as a note on the value.
+    // bearer_token_env_var is the portable Authorization header.
     const linear = result.entries.find((e) => e.name === "linear")!;
     expect(linear.value).toEqual({
       transport: "http",
       url: "https://mcp.linear.app/mcp",
-      bearerTokenEnvVar: "LINEAR_TOKEN",
+      headers: { Authorization: "Bearer ${LINEAR_TOKEN}" },
     });
 
     expect(result.skipped).toHaveLength(1);
     expect(result.skipped[0].reason).toContain("'broken'");
     expect(result.skipped[0].reason).toMatch(/command|url/);
+  });
+
+  it("reads env_vars names and header fields as portable references", () => {
+    const result = readCodexMcp(`[mcp_servers.gh]
+command = "gh-mcp"
+env = { HOST = "ghe.test" }
+env_vars = ["GH_TOKEN", { name = "GH_ORG", source = "local" }]
+
+[mcp_servers.web]
+url = "https://x.test/mcp"
+http_headers = { X-Region = "eu" }
+env_http_headers = { X-Key = "WEB_KEY" }
+`);
+    expect(result.skipped).toEqual([]);
+    expect(result.entries.map((e) => e.value)).toEqual([
+      {
+        transport: "stdio",
+        command: "gh-mcp",
+        env: { HOST: "ghe.test", GH_TOKEN: "${GH_TOKEN}", GH_ORG: "${GH_ORG}" },
+      },
+      { transport: "http", url: "https://x.test/mcp", headers: { "X-Region": "eu", "X-Key": "${WEB_KEY}" } },
+    ]);
+  });
+
+  it("skips env_vars and header fields it cannot read, with the reason", () => {
+    const result = readCodexMcp(
+      `[mcp_servers.a]\ncommand = "x"\nenv_vars = [1]\n\n[mcp_servers.b]\nurl = "https://x.test"\nhttp_headers = "no"\n`,
+    );
+    expect(result.entries).toEqual([]);
+    expect(result.skipped.map((s) => s.reason)).toEqual([
+      expect.stringContaining("'env_vars'"),
+      expect.stringContaining("'http_headers'"),
+    ]);
   });
 
   it("accepts env as well as env_vars", () => {

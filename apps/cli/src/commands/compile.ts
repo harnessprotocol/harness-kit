@@ -1,3 +1,4 @@
+import { missingProfileMessage } from "./missing-profile.js";
 import { readFile, writeFile, unlink, mkdir } from "node:fs/promises";
 import { resolve, dirname, join } from "node:path";
 import chalk from "chalk";
@@ -97,9 +98,7 @@ export async function compileCommand(
     try {
       await readFile(resolved, "utf-8");
     } catch {
-      console.error(
-        `No harness.yaml found at ${resolved}. Specify a path: harness-kit compile <path>`,
-      );
+      console.error(missingProfileMessage(resolved));
       process.exit(1);
     }
     targets = await interactiveTargetSelection(fs);
@@ -129,9 +128,7 @@ async function runCompileOnce(
   try {
     yamlString = await readFile(resolved, "utf-8");
   } catch {
-    console.error(
-      `No harness.yaml found at ${resolved}. Specify a path: harness-kit compile <path>`,
-    );
+    console.error(missingProfileMessage(resolved));
     process.exit(1);
   }
 

@@ -537,6 +537,18 @@ describe("file transactions", () => {
 });
 
 describe("capture secret sanitization", () => {
+  it("leaves an auth header that only names a variable alone", () => {
+    const headers = { Authorization: "Bearer ${GH_TOKEN}", "X-Key": "Bearer abc ${GH_TOKEN}" };
+    const result = sanitizeCapturedSecrets({
+      version: "2.1",
+      kind: "profile",
+      "mcp-servers": { gh: { transport: "http", url: "https://x.test/mcp", headers } },
+    } as never);
+    const after = (result.config["mcp-servers"]!.gh as { headers: Record<string, string> }).headers;
+    expect(after.Authorization).toBe("Bearer ${GH_TOKEN}");
+    expect(after["X-Key"]).not.toContain("abc");
+  });
+
   it("captures personal global catalogs and source-only target settings", async () => {
     const fs = new MockFsProvider({
       "/home/user/.codex/skills/global-review/SKILL.md": "---\nname: global-review\ndescription: Global review\n---\n\n# Review\n",

@@ -1,3 +1,4 @@
+import { missingProfileMessage } from "./missing-profile.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import chalk from "chalk";
@@ -24,9 +25,7 @@ export async function migrateCommand(filePath?: string, flags: MigrateFlags = {}
   try {
     content = await readFile(resolved, "utf-8");
   } catch {
-    console.error(
-      `No harness.yaml found at ${resolved}. Specify a path: harness-kit migrate <path>`,
-    );
+    console.error(missingProfileMessage(resolved));
     process.exit(1);
   }
 
