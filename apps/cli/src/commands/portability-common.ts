@@ -68,8 +68,8 @@ export interface ReconciliationContext {
   plan: ReconciliationPlan;
   /** Variables that stand for a literal credential in a tool's own file. */
   hiddenVariables: string[];
-  /** Secrets left out of what this plan copies into harness.yaml. */
-  removedSecrets: RemovedSecret[];
+  /** Secrets left out of what was read. `copied`: from something this plan copies into harness.yaml. */
+  removedSecrets: Array<RemovedSecret & { copied: boolean }>;
 }
 
 export function timestamp(): string {
@@ -422,7 +422,7 @@ export async function buildReconciliationContext(
   const layerResult = resolveProfileLayers(profiles, targets);
   const state = await readState(root);
   const fs = new NodeFsProvider(root);
-  const { importProjectValidated, referenceNativeSecrets, variableNames } = await import("@harness-kit/core");
+  const { importProjectValidated, referenceNativeSecrets, sameNativeExtension, variableNames } = await import("@harness-kit/core");
   const capture = await importProjectValidated({
     fs,
     name: inferredProfileName(root),
@@ -437,6 +437,11 @@ export async function buildReconciliationContext(
     env: known.filter(resource => resource.identity.kind === "env").map(resource => resource.value as EnvDeclaration),
     other: known.filter(resource => ["instructions", "permissions"].includes(resource.identity.kind)).map(resource => resource.value),
   });
+  for (const [target, block] of Object.entries(native.config.vendor ?? {})) {
+    const same = known.find(resource => resource.identity.kind === "native-extension" && resource.alias === target &&
+      sameNativeExtension(parseNativeExtensionBlock(block), parseNativeExtensionBlock(resource.value)));
+    if (same) native.config.vendor = { ...native.config.vendor, [target]: same.value } as HarnessConfig["vendor"];
+  }
   // Native MCP references tell us the name, never the declaration's original
   // description or sensitivity. Only import placeholders for newly seen names.
   const declaredNames = new Set(known
@@ -507,8 +512,11 @@ export async function buildReconciliationContext(
     initialPlan: initial,
     plan,
     hiddenVariables: native.variables,
-    removedSecrets: native.removed.filter(entry => entry.path.startsWith("mcp-servers.") || plan.operations.some(operation =>
-      operation.direction === "capture-current" && operation.identity.kind === entry.path.split(".")[0])),
+    removedSecrets: native.removed.map(entry => ({
+      ...entry,
+      copied: entry.path.startsWith("mcp-servers.") || plan.operations.some(operation =>
+        operation.direction === "capture-current" && operation.identity.kind === entry.path.split(".")[0]),
+    })),
   };
 }
 

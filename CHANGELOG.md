@@ -30,6 +30,7 @@
 - **Secrets stay out of `harness.yaml` in more places.** `capture`, `import`, `start`, `apply` and the desktop app's first scan could copy a password or key when it was part of a longer argument (`--github-token …`, `-e DB_PASSWORD=…`, `--header "X-Api-Key: …"`), had a name like `DB_PWD`, or sat in a web address, a saved permission rule or an instruction file.
   - In a server's command, arguments and environment, the value becomes a variable name.
   - A server with a key in its own `url` is left out, with a message, because `harness.yaml` cannot hold a variable there yet. Send the key in a header to include it.
+  - Claude Code and OpenCode settings, hooks and other tool files that hold a secret are left out.
   - An allowed command that holds a secret is left out, so your tool asks again. In instructions, the value becomes `<secret>`.
 - **A blocked `harness-kit apply` says what to do.** It names what differs and gives the `--resolve` option for each choice. Applying right after `capture` is no longer blocked by a secret in the tool's file.
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.

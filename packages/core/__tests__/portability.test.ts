@@ -551,6 +551,7 @@ describe("capture secret sanitization", () => {
       header: { command: "npx", args: ["--header", `X-Api-Key: ${value}`] },
       bearer: { command: "npx", args: ["--header", `Authorization:Bearer ${value}`] },
       shell: { command: "sh", args: ["-c", `TOKEN=${value} npx server`] },
+      shellFlag: { command: "sh", args: ["-c", `npx server --github-token ${value}`] },
       command: { command: `env TOKEN=${value} npx server` },
       webhook: { command: "npx", args: [`https://discord.com/api/webhooks/1/${value}`] },
     };
@@ -563,7 +564,7 @@ describe("capture secret sanitization", () => {
     const plain = {
       version: "1" as const,
       "mcp-servers": {
-        a: { transport: "stdio" as const, command: "npx", args: ["-y", "@scope/server@1.2.3", "--key-file", "/a/b1", "--no-auth", "serve1", "--max-tokens", "4096", "postgres://localhost/db"], env: { PATH_A: "/usr/bin", LOG: "debug1" } },
+        a: { transport: "stdio" as const, command: "npx", args: ["-y", "@scope/server@1.2.3", "--key-file", "/a/b1", "--no-auth", "serve1", "--token --verbose1", "--max-tokens", "4096", "postgres://localhost/db"], env: { PATH_A: "/usr/bin", LOG: "debug1" } },
         b: { transport: "stdio" as const, command: "sh", args: ["-c", 'TOKEN="$TOKEN" KEY=$(cat file1) npx server'] },
         c: { transport: "http" as const, url: "https://a.example/mcp?team=a1&keyspace=b2" },
       },

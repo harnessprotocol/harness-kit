@@ -63,6 +63,10 @@ export interface ApplyOutcome {
   files: string[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 /** `hidden` variables replace a literal a tool uses now, so an unset one would break that tool. */
 function localEnvironmentWarnings(resources: HarnessResource[], hidden: string[]): string[] {
   const warnings: string[] = [];
@@ -244,7 +248,16 @@ async function planNativeFiles(
             throw new Error(`cannot merge native settings into invalid JSON file ${setting.path}`);
           }
         }
-        const content = `${JSON.stringify({ ...existing, ...setting.value }, null, 2)}\n`;
+        const merged: Record<string, unknown> = { ...existing, ...setting.value };
+        // Keep the entries a capture left out for holding a secret: harness.yaml never had them.
+        for (const key of ["env", "hooks"]) {
+          const mine = existing[key];
+          if (!isRecord(mine) || !isRecord(merged[key])) continue;
+          const left = Object.entries(mine).filter(([name]) =>
+            extension.omitted?.some((entry) => entry.path === `${setting.path}:${key}.${name}`));
+          if (left.length > 0) merged[key] = { ...Object.fromEntries(left), ...merged[key] };
+        }
+        const content = `${JSON.stringify(merged, null, 2)}\n`;
         if (planned) {
           planned.content = content;
           planned.targets.add(target);
@@ -327,10 +340,7 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     initialConflicts,
     resolutions,
   );
-  const environmentWarnings = [
-    ...localEnvironmentWarnings(resources, context.hiddenVariables),
-    ...describeRemovedSecrets(context.removedSecrets),
-  ];
+  const environmentWarnings = localEnvironmentWarnings(resources, context.hiddenVariables);
   const native = await planNativeFiles(
     context.root,
     context.targets,
@@ -339,7 +349,10 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     context.state.ownership,
     context.projectProfile.config.metadata?.name ?? "default",
   );
-  native.warnings.push(...environmentWarnings);
+  // Writing the permissions back takes the rule out of the tool's own file too.
+  const rewritesRules = native.changes.some(change => change.path === ".claude/settings.json");
+  native.warnings.push(...environmentWarnings, ...describeRemovedSecrets(context.removedSecrets
+    .filter(entry => entry.copied || (rewritesRules && entry.path.startsWith("permissions.")))));
   const plannedPaths = new Set(native.ownership.map((entry) => entry.path));
   const selectedTargets = new Set(context.targets);
   const ownedInScope = context.state.ownership.filter((owned) =>

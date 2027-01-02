@@ -121,6 +121,67 @@ describe.sequential("portability CLI workflows", () => {
       await expectNoSecret();
     });
 
+    it("warns when applying after a capture takes a rule out of Claude Code's settings", async () => {
+      await mkdir(".claude");
+      await writeFile(".claude/settings.json", JSON.stringify({ permissions: { allow: [`Bash(curl -H "X-Api-Key: ${secret}" https://a.example)`, "Bash(ls)"] } }));
+      await captureCommand({ yes: true });
+      const log = vi.spyOn(console, "log");
+      log.mockClear();
+      await applyCommand("harness.yaml", { target: "claude-code", yes: true });
+      expect(log.mock.calls.join()).toContain("WARNING permissions.tools.allow.0 holds a password or key");
+      expect(log.mock.calls.join()).not.toContain(secret);
+      expect(JSON.parse(await readFile(".claude/settings.json", "utf8")).permissions.allow).toEqual(["Bash(ls)"]);
+    });
+
+    it("leaves native settings and files that hold a secret out of a capture", async () => {
+      await mkdir(".claude/hooks", { recursive: true });
+      await mkdir(".codex");
+      const hook = (command: string) => [{ hooks: [{ type: "command", command }] }];
+      await writeFile(".claude/settings.json", JSON.stringify({
+        env: { DB_PWD: secret, PLAIN: "kept-env" },
+        hooks: { Stop: hook(`curl -H 'X-Api-Key: ${secret}' https://a.example`), PreToolUse: hook("./kept-hook.sh --token $TOKEN") },
+        statusLine: { type: "command", command: `status --github-token ${secret}` },
+        model: "kept-model",
+      }));
+      await writeFile(".claude/hooks/kept.sh", "API_KEY=$1\nTOKEN=$(cat token1)\nmonkey=banana12\n");
+      await writeFile(".claude/hooks/secret.sh", `curl "https://a.example/?api_key=${secret}"\n`);
+      await writeFile(".codex/config.toml", `[shell_environment_policy]\nset = { DB_PWD = "${secret}" }\n`);
+      await captureCommand({ yes: true });
+      const captured = await readFile("harness.yaml", "utf8");
+      expect(captured).not.toContain(secret);
+      for (const kept of ["kept-env", "kept-hook", "kept-model", ".claude/hooks/kept.sh"]) expect(captured).toContain(kept);
+      for (const left of ["settings.json:env.DB_PWD", "settings.json:hooks.Stop", "settings.json:statusLine", "path: .claude/hooks/secret.sh", "path: .codex/config.toml"]) {
+        expect(captured).toContain(left);
+      }
+      // Applying keeps what was left out in the tool's own file.
+      const before = JSON.parse(await readFile(".claude/settings.json", "utf8"));
+      await applyCommand("harness.yaml", { target: "claude-code", adopt: true, yes: true });
+      expect(JSON.parse(await readFile(".claude/settings.json", "utf8"))).toEqual(before);
+      expect(await readFile("harness.yaml", "utf8")).toBe(captured);
+    });
+
+    it("does not read an older harness.yaml that holds the same secrets as a change", async () => {
+      await mkdir(".claude");
+      const hooks = (command: string) => ({ Stop: [{ hooks: [{ type: "command", command }] }] });
+      const value = { hooks: hooks(`API_TOKEN=${secret} ./x.sh`), model: "m" };
+      const allow = [`Bash(API_TOKEN=${secret} curl:*)`];
+      await writeFile(".claude/settings.json", JSON.stringify({ permissions: { allow }, ...value }));
+      const profile = JSON.stringify({
+        version: "2.1", scope: "project", metadata: { name: "s", description: "Test" }, permissions: { tools: { allow } },
+        vendor: { "claude-code": { settings: [{ path: ".claude/settings.json", format: "json", value, digest: digestValue(value) }] } },
+      });
+      await writeFile("harness.yaml", profile);
+      await applyCommand("harness.yaml", { target: "claude-code", adopt: true, yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+      expect((await applyCommand("harness.yaml", { target: "claude-code", yes: true })).files).toEqual([]);
+      // A real edit still counts as one.
+      await writeFile(".claude/settings.json", JSON.stringify({ permissions: { allow }, ...value, model: "other" }));
+      await applyCommand("harness.yaml", { target: "claude-code", adopt: true, yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toContain("other");
+      expect(JSON.parse(await readFile(".claude/settings.json", "utf8")).hooks).toEqual(value.hooks);
+      expect(await readFile("harness.yaml", "utf8")).not.toContain(`${secret} ./x.sh`);
+    });
+
     it("leaves a server with a key in its URL out of every other file", async () => {
       const native = (key: string) => JSON.stringify({ mcpServers: {
         db: { type: "http", url: `https://api.example.com/mcp?team=a${key}` },

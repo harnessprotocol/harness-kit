@@ -45,6 +45,23 @@ export function maskProse(text: string): string {
 
 const MASK = "<secret>";
 
+/**
+ * Does a script or config file hold a credential? Stricter than prose: short
+ * values count, and so do flags, labels and URL parameters. A value with `$` is
+ * left alone, because scripts pass variables that way.
+ */
+export function fileHoldsSecret(text: string): boolean {
+  if (maskProse(text) !== text) return true;
+  const literal = (value: string): boolean => credentialLike(value) && !/[$<(]/.test(value);
+  const pairs: Array<[RegExp, (name: string) => boolean]> = [
+    [/(?<![A-Za-z0-9_-])([A-Za-z_][A-Za-z0-9_-]*)["']?[ \t]*[:=][ \t]*["']?([^\s"'`,;)}\]]+)/g, sensitiveName],
+    [/(?<![A-Za-z0-9_-])(--?[A-Za-z][A-Za-z0-9-]*)[ \t]+["']?([^\s"'`]+)/g, sensitiveName],
+    [/[?&]([^=&#?\s]+)=([^&#\s"'`]+)/g, isSensitiveQueryParam],
+  ];
+  return pairs.some(([pattern, sensitive]) =>
+    [...text.matchAll(pattern)].some((match) => sensitive(match[1]) && literal(match[2])));
+}
+
 /** Split a name into lowercase words at punctuation and camelCase boundaries. */
 function words(name: string): string[] {
   return name
@@ -73,6 +90,10 @@ export function credentialLike(value: string): boolean {
 const FLAG = /^--?[A-Za-z][A-Za-z0-9-]*$/;
 const INLINE_FLAG = /^(--?[A-Za-z][A-Za-z0-9-]*)=(.*)$/s;
 const KEY_ASSIGN = /^([A-Za-z_][A-Za-z0-9_.-]*)=(.*)$/s;
+/** A flag whose next argument is a credential: `--github-token`, but not `--no-auth`. */
+function secretFlag(text: string): boolean {
+  return FLAG.test(text) && sensitiveName(text) && !/^--(?:no|skip|disable|without)-/.test(text);
+}
 const HEADER_NAME = /^([A-Za-z][A-Za-z0-9-]*):$/;
 const AUTH_SCHEMES = new Set(["basic", "bearer", "token", "digest"]);
 const OPEN_QUOTE = /^['"`]/;
@@ -211,7 +232,7 @@ export class Scrubber {
           expect = "credential";
           continue;
         }
-        if ((this.options.commands ? body.length > 0 : credentialLike(body)) && !this.kept(body)) {
+        if (!body.startsWith("-") && (this.options.commands ? body.length > 0 : credentialLike(body)) && !this.kept(body)) {
           pieces[i] = `${lead}${this.ref(path, current)}${trail}`;
           continue;
         }
@@ -221,7 +242,7 @@ export class Scrubber {
         expect = "header";
         continue;
       }
-      if (/^bearer$/i.test(body)) {
+      if (/^bearer$/i.test(body) || (trail === "" && secretFlag(body))) {
         expect = "credential";
         continue;
       }
@@ -256,9 +277,7 @@ export class Scrubber {
         if (
           typeof item === "string" &&
           typeof previous === "string" &&
-          FLAG.test(previous) &&
-          sensitiveName(previous) &&
-          !/^--(?:no|skip|disable|without)-/.test(previous) &&
+          secretFlag(previous) &&
           !item.startsWith("-") &&
           !this.kept(item)
         ) {

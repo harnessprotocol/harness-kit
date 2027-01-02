@@ -132,6 +132,7 @@ export type {
 export {
   captureNativeExtensions,
   parseNativeExtensionBlock,
+  sameNativeExtension,
 } from "./portability/native-extensions.js";
 export {
   PERSONAL_PROFILE_PATH,
