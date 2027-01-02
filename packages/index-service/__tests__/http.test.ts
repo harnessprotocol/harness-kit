@@ -72,6 +72,24 @@ async function seeded() {
   return repo;
 }
 
+it("answers 503 busy, not 500, when too many listings wait, and still serves item pages", async () => {
+  const repo = new MemoryIndexRepository();
+  await repo.upsertItem(item("gh:x/y/skills/pdf"));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const slow = Object.assign(Object.create(repo) as MemoryIndexRepository, {
+    searchItems: async (q: Parameters<MemoryIndexRepository["searchItems"]>[0]) => (await gate, repo.searchItems(q)),
+  });
+  const get = await start(slow);
+  const deep = Array.from({ length: 52 }, (_, i) => get(`/api/v1/items?offset=${1000 + i}`));
+  const busy = await Promise.race(deep);
+  expect(busy).toMatchObject({ status: 503, body: { error: "busy" } });
+  expect(busy.headers.get("retry-after")).toBe("5");
+  expect((await get(`/api/v1/items/${encodeURIComponent("gh:x/y/skills/pdf")}`)).status).toBe(200);
+  release();
+  expect((await Promise.all(deep)).filter((r) => r.status === 200)).toHaveLength(51);
+});
+
 it("batches kit metadata only on request, respecting current versions, key rotation and blocks", async () => {
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const signer = new LocalSigner(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), KEY);

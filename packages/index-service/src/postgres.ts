@@ -244,21 +244,22 @@ export class PostgresIndexRepository implements IndexRepository {
                -- an item below its repo root, and an MCP server, only shares the repo's stars
                + ln(1 + coalesce(stars, 0)) * (CASE WHEN path IS NULL AND kind <> 'mcp-server' THEN 1 ELSE 0.5 END)
                + CASE WHEN kind = 'mcp-server' AND lower(split_part(name, '.', 1) || '.' || split_part(split_part(name, '.', 2), '/', 1)) = ANY(${vendors}) THEN ${VENDOR_WEIGHT} ELSE 0 END
-               + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END) DESC`;
-    const order = q.sort === "new" ? "first_seen DESC" : q.sort === "recent" ? "last_activity DESC NULLS LAST" : popular;
-    const limit = arg(q.limit, "bigint");
-    const offset = arg(q.offset, "bigint");
-    // Two pool connections at once: the count and the page do not wait on each other.
-    const [total, rows] = await Promise.all([
-      this.db.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE ${where}`, params),
-      this.db.query<ItemRow>(
-        `SELECT ${SELECT_COLUMNS} FROM items WHERE ${where}
-       ORDER BY ${order}, id COLLATE "C"
-       LIMIT ${limit} OFFSET ${offset}`,
-        [...params, ...ranking],
-      ),
-    ]);
-    return { items: rows.rows.map(itemFromRow), total: Number(total.rows[0]?.n ?? 0) };
+               + CASE WHEN last_activity > now() - interval '90 days' THEN 1 ELSE 0 END)`;
+    const key = q.sort === "new" ? "first_seen" : q.sort === "recent" ? "last_activity" : popular;
+    // One pass finds and counts the matches, holding an id and a sort key for each; only the page's
+    // rows are then read whole.
+    const result = await this.db.query<ItemRow & { total: string; page_id: string | null }>(
+      `WITH hits AS MATERIALIZED (SELECT id, ${key} AS key FROM items WHERE ${where}),
+       page AS MATERIALIZED (
+         SELECT (SELECT count(*) FROM hits) AS total,
+           ARRAY(SELECT id FROM hits ORDER BY key DESC NULLS LAST, id COLLATE "C" LIMIT ${arg(q.limit, "bigint")} OFFSET ${arg(q.offset, "bigint")}) AS ids)
+       SELECT page.total, p.page_id, ${SELECT_COLUMNS} FROM page
+       LEFT JOIN LATERAL unnest(page.ids) WITH ORDINALITY AS p(page_id, place) ON true
+       LEFT JOIN items ON items.id = p.page_id ORDER BY p.place`,
+      [...params, ...ranking],
+    );
+    // An empty page still has its one row with the count.
+    return { items: result.rows.filter((r) => r.page_id !== null).map(itemFromRow), total: Number(result.rows[0]?.total ?? 0) };
   }
 
   async copyRepoFacts(): Promise<number> {
