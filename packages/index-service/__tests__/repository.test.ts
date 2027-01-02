@@ -394,13 +394,28 @@ for (const harness of harnesses) {
       expect(items.map((i) => i.name)).toEqual(["com.notion/mcp", "io.github.c/many", "io.github.b/few", "io.github.a/none"]);
     });
 
+    it("finds items by their repo and MCP servers by the words in their name", async () => {
+      await repo.upsertItem(item("research", 15, { repo: "harnessprotocol/harness-kit", description: "next.js and C++ notes" }));
+      await repo.upsertItem(item("other", 900, { description: "a harness for kits" }));
+      await repo.upsertItem(mcp("io.github.acme/pdf-reader", { description: "Reads files" }));
+      expect(await found("harness-kit")).toEqual(["research"]);
+      expect(await found("harnessprotocol/harness-kit")).toEqual(["research"]);
+      expect(await found("harnessprotocol research")).toEqual(["research"]);
+      expect(await found("next.js")).toEqual(["research"]);
+      expect(await found("pdf")).toEqual(["io.github.acme/pdf-reader"]);
+      // The prefix every GitHub publisher shares finds nothing.
+      expect(await found("github")).toEqual([]);
+      expect(await found("io.github.acme/pdf-reader")).toEqual(["io.github.acme/pdf-reader"]);
+      expect(await found("https://github.com/harnessprotocol/harness-kit")).toEqual(["research"]);
+    });
+
     it("accepts a query with no words in it", async () => {
       await repo.upsertItem(item("pdf", 1));
       for (const sort of ["popular", "new", "recent"] as const) expect(await found("pdf", { sort })).toEqual(["pdf"]);
       expect(namePatterns("pdf ".repeat(50))!.each).toHaveLength(1);
       expect(namePatterns("a b c d e f g h i j k l")!.each).toHaveLength(8);
       expect(namePatterns("MCP server")).toBeNull();
-      await expect(found("++")).resolves.toBeInstanceOf(Array);
+      expect(await found("++")).toEqual([]);
     });
 
     it("search ranks exact name first, then stars", async () => {
