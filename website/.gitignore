@@ -13,3 +13,6 @@ lib/capability-matrix.generated.json
 # A lockfile here is never installed from, drifts silently, and re-arms phantom
 # Dependabot alerts against versions the build never uses. See .github/dependabot.yml.
 pnpm-lock.yaml
+
+# Popular index items, fetched by scripts/fetch-popular.mjs before each build
+lib/index-api/popular.generated.json

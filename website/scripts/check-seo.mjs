@@ -12,7 +12,8 @@ const byId = new Set(['/marketplace/item', '/marketplace/compare', '/marketplace
 const problems = [];
 const listed = new Set([...readFileSync(join(out, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]));
 const pages = readdirSync(out, { recursive: true })
-  .filter((f) => f.endsWith('.html') && !/^(404|_not-found)/.test(f))
+  // item/none stands in for the item pages when the index did not answer (see item/[...path]).
+  .filter((f) => f.endsWith('.html') && !/^(404|_not-found|marketplace\/item\/none)\b/.test(f))
   .map((f) => ({ file: f, path: f === 'index.html' ? '' : `/${f.replace(/\.html$/, '')}` }));
 
 for (const { file, path } of pages) {

@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
-import { API_URL, KIND_LABEL, getItem, getVersions, installSpec, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
+import { API_URL, KIND_LABEL, detailHref, getItem, getVersions, installSpec, listedBy, repoUrl, topicColor, topicLabel } from '@/lib/index-api/client';
 import { inside, runsNothing } from '@/lib/index-api/contents';
-import type { IndexDetail, IndexVersion } from '@/lib/index-api/client';
+import type { IndexDetail, IndexItem, IndexVersion } from '@/lib/index-api/client';
+import { itemPath } from '@/lib/index-api/popular-path';
+import { readmeLink } from '@/lib/index-api/readme-link';
 import { avatarUrl, coverImageUrl, initials } from '@/lib/index-api/cover';
-import { capabilitiesFrom } from '@/lib/index-api/install';
+import { capabilitiesFrom, pathFromId } from '@/lib/index-api/install';
 import type { InstallSpec } from '@/lib/index-api/install';
 import { recipeFor } from '@/lib/index-api/recipes';
 import type { Tool } from '@/lib/index-api/recipes';
@@ -43,7 +45,7 @@ function leadParagraphs(excerpt: string): string {
 }
 
 const date = (iso?: string) =>
-  iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+  iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—';
 
 function notScannedText(skipped: IndexDetail['skipped']): string {
   if (skipped === 'too-large') return 'Not scanned: it is larger than the index reads.';
@@ -51,8 +53,40 @@ function notScannedText(skipped: IndexDetail['skipped']): string {
   return 'Not scanned yet.';
 }
 
-export function IndexItemDetail() {
+/** The shared page: any item, by ?id=. */
+export function IndexItemFromQuery() {
   const id = useSearchParams().get('id') ?? '';
+  return (
+    <>
+      <ItemCanonical id={id} />
+      <IndexItemDetail id={id} />
+    </>
+  );
+}
+
+/**
+ * The canonical link of the shared page: the item's static page when it has one, else this
+ * address. Only the server knows which items have one, so ask it.
+ */
+function ItemCanonical({ id }: { id: string }) {
+  const [href, setHref] = useState<string | null>(null);
+  useEffect(() => {
+    setHref(null);
+    if (!id) return;
+    const controller = new AbortController();
+    const path = itemPath(id);
+    const found = path ? fetch(path, { method: 'HEAD', signal: controller.signal }).then((r) => r.ok, () => false) : Promise.resolve(false);
+    found.then((ok) => {
+      if (!controller.signal.aborted) setHref(ok && path ? path : detailHref(id));
+    });
+    return () => controller.abort();
+  }, [id]);
+  // React moves this into <head>. The static HTML has none, because every item shares it.
+  return href && <link rel="canonical" href={`https://harnesskit.ai${href}`} />;
+}
+
+/** `initial` is the item as the build saw it: shown until the index answers, and if it does not. */
+export function IndexItemDetail({ id, initial }: { id: string; initial?: IndexItem }) {
   const [detail, setDetail] = useState<Load<IndexDetail>>({ status: 'loading' });
   const [versions, setVersions] = useState<IndexVersion[]>([]);
   const [spec, setSpec] = useState<Load<InstallSpec | null>>({ status: 'loading' });
@@ -69,7 +103,7 @@ export function IndexItemDetail() {
     getItem(id, controller.signal)
       .then((d) => {
         setDetail({ status: 'ready', value: d });
-        document.title = `${d.item.name} | Marketplace | Harness Kit`;
+        if (!initial) document.title = `${d.item.name} | Marketplace | Harness Kit`;
         if (d.blocked) {
           setSpec({ status: 'ready', value: null });
           return;
@@ -86,8 +120,11 @@ export function IndexItemDetail() {
       .then((v) => setVersions(v.versions))
       .catch(() => {});
     return () => controller.abort();
-  }, [id]);
+  }, [id, initial]);
 
+  if (initial && (detail.status === 'loading' || detail.status === 'error')) {
+    return <ItemPreview item={initial} failed={detail.status === 'error'} />;
+  }
   if (detail.status === 'loading') {
     // Placeholders in the page's own layout, so nothing jumps when the item arrives.
     const bar = 'animate-pulse rounded-lg';
@@ -132,24 +169,11 @@ export function IndexItemDetail() {
   const caps = capabilitiesFrom(scan?.findings.map((f) => f.category) ?? []);
   const marketplaces = listedBy(item);
   const owner = item.repo?.split('/')[0];
-  const lead = item.excerpt ? leadParagraphs(item.excerpt) : '';
-  const picture = blocked ? null : coverImageUrl(item.image);
-  // A copy is shown only with its credit: the license asks for it.
-  const credit = picture && item.imageCredit && coverImageUrl(item.imageCredit.licenseUrl) ? item.imageCredit : null;
-  const removal = `https://github.com/harnessprotocol/harness-kit/issues/new?title=${encodeURIComponent(`Remove a picture: ${item.id}`)}`;
   const apiItem = `${API_URL}/api/v1/items/${encodeURIComponent(item.id)}`;
 
   return (
     <div>
-      {/* React moves this into <head>. The static page has none, because every item shares it. */}
-      <link rel="canonical" href={`https://harnesskit.ai/marketplace/item?id=${encodeURIComponent(item.id)}`} />
-      <nav aria-label="Breadcrumb" className="mb-7 text-[15px] text-fd-muted-foreground">
-        <Link href="/marketplace" className="text-fd-muted-foreground no-underline hover:text-fd-foreground">← Marketplace</Link>
-        <span className="mx-2 opacity-50">›</span>
-        <Link href={`/marketplace?kind=${item.kind}`} className="text-fd-muted-foreground no-underline hover:text-fd-foreground">
-          {KIND_LABEL[item.kind] ?? item.kind}
-        </Link>
-      </nav>
+      <Breadcrumb item={item} />
 
       {blocked && (
         <div className="mb-8 rounded-2xl px-5 py-4 text-[15px]" style={{ background: 'var(--danger-light)', color: 'var(--danger-text)' }}>
@@ -159,64 +183,15 @@ export function IndexItemDetail() {
 
       <div className="flex flex-wrap items-start gap-10">
         <div className="min-w-0 flex-[999_1_560px]">
-          <ItemCover seed={item.id} hue={itemHue(item)} image={credit ? picture : null} className={`${credit ? 'mb-2' : 'mb-7'} aspect-[12/5] rounded-2xl`}>
-            <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-24 text-3xl shadow-[var(--shadow-md)]" />
-          </ItemCover>
-          {credit && (
-            <p className="mb-6 text-[13px] text-fd-muted-foreground">
-              Image from {credit.repo}, resized.{' '}
-              <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license} license</a>
-              <span className="mx-2 opacity-40">·</span>
-              <a href={removal} target="_blank" rel="noreferrer">Request removal</a>
-            </p>
-          )}
-          <span className="mb-3.5 inline-block rounded-lg px-2.5 py-1 text-[13px]" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
-            {KIND_LABEL[item.kind] ?? item.kind}
-          </span>
-          <h1 className="font-display mb-3 break-words text-4xl font-bold tracking-tight text-fd-foreground">{item.name}</h1>
-          <p className={`${item.tags?.length ? 'mb-5' : 'mb-10'} break-words text-xl leading-relaxed text-fd-muted-foreground`}>
-            {item.description || 'No description.'}
-          </p>
-          {item.tags && item.tags.length > 0 && (
-            <div className="mb-10 flex flex-wrap gap-2">
-              {item.tags.filter((t) => /^[a-z][a-z-]{0,30}$/.test(t)).map((t) => (
-                <Link
-                  key={t}
-                  href={`/marketplace?tag=${t}`}
-                  className="rounded-full px-3.5 py-1 text-sm no-underline hover:brightness-110"
-                  style={{ color: topicColor(t), background: `color-mix(in oklch, ${topicColor(t)} 12%, transparent)` }}
-                >
-                  {topicLabel(t)}
-                </Link>
-              ))}
-            </div>
-          )}
+          <ItemPicture item={item} blocked={blocked} />
+          <ItemHeading item={item} />
 
           <section aria-labelledby="install-h" className="mb-11">
             <h2 id="install-h" className="scroll-mt-24 mb-3 text-xl font-bold text-fd-foreground">Install</h2>
             <InstallBody spec={spec} blocked={blocked} gh={gh} tool={tool} onTool={setTool} />
           </section>
 
-          {lead && (
-            <section aria-labelledby="readme-h" className="mb-11">
-              <h2 id="readme-h" className="mb-3 text-xl font-bold text-fd-foreground">From the README</h2>
-              <div className="max-w-none break-words [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 text-[16px] leading-relaxed text-fd-muted-foreground [&_a]:text-fd-foreground [&_h1]:text-xl [&_h2]:text-lg">
-                <Markdown skipHtml disallowedElements={['img']} unwrapDisallowed>
-                  {lead}
-                </Markdown>
-              </div>
-              {gh && (
-                <a href={`${gh}#readme`} target="_blank" rel="noreferrer nofollow" className="mt-3 inline-block text-[15px]">
-                  Read the full README on GitHub
-                </a>
-              )}
-              {owner && item.license && (
-                <p className="mt-2 text-[13px] text-fd-muted-foreground">
-                  Excerpt from {item.repo}, {item.license} license.
-                </p>
-              )}
-            </section>
-          )}
+          <ReadmeExcerpt item={item} />
 
           {scan !== null && <ScanReport id={item.id} repo={item.repo} commit={current?.commit} scan={scan} />}
 
@@ -361,6 +336,130 @@ export function IndexItemDetail() {
                 </div>
               </>
             )}
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Breadcrumb({ item }: { item: IndexItem }) {
+  return (
+    <nav aria-label="Breadcrumb" className="mb-7 text-[15px] text-fd-muted-foreground">
+      <Link href="/marketplace" className="text-fd-muted-foreground no-underline hover:text-fd-foreground">← Marketplace</Link>
+      <span className="mx-2 opacity-50">›</span>
+      <Link href={`/marketplace?kind=${item.kind}`} className="text-fd-muted-foreground no-underline hover:text-fd-foreground">
+        {KIND_LABEL[item.kind] ?? item.kind}
+      </Link>
+    </nav>
+  );
+}
+
+function ItemPicture({ item, blocked }: { item: IndexItem; blocked: boolean }) {
+  const picture = blocked ? null : coverImageUrl(item.image);
+  // A copy is shown only with its credit: the license asks for it.
+  const credit = picture && item.imageCredit && coverImageUrl(item.imageCredit.licenseUrl) ? item.imageCredit : null;
+  const removal = `https://github.com/harnessprotocol/harness-kit/issues/new?title=${encodeURIComponent(`Remove a picture: ${item.id}`)}`;
+  return (
+    <>
+      <ItemCover seed={item.id} hue={itemHue(item)} image={credit ? picture : null} className={`${credit ? 'mb-2' : 'mb-7'} aspect-[12/5] rounded-2xl`}>
+        <Avatar src={avatarUrl(item.repo)} label={initials(item.name)} className="size-24 text-3xl shadow-[var(--shadow-md)]" />
+      </ItemCover>
+      {credit && (
+        <p className="mb-6 text-[13px] text-fd-muted-foreground">
+          Image from {credit.repo}, resized.{' '}
+          <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license} license</a>
+          <span className="mx-2 opacity-40">·</span>
+          <a href={removal} target="_blank" rel="noreferrer">Request removal</a>
+        </p>
+      )}
+    </>
+  );
+}
+
+function ItemHeading({ item }: { item: IndexItem }) {
+  return (
+    <>
+      <span className="mb-3.5 inline-block rounded-lg px-2.5 py-1 text-[13px]" style={{ background: 'var(--accent-light)', color: 'var(--accent-text)' }}>
+        {KIND_LABEL[item.kind] ?? item.kind}
+      </span>
+      <h1 className="font-display mb-3 break-words text-4xl font-bold tracking-tight text-fd-foreground">{item.name}</h1>
+      <p className={`${item.tags?.length ? 'mb-5' : 'mb-10'} break-words text-xl leading-relaxed text-fd-muted-foreground`}>
+        {item.description || 'No description.'}
+      </p>
+      {item.tags && item.tags.length > 0 && (
+        <div className="mb-10 flex flex-wrap gap-2">
+          {item.tags.filter((t) => /^[a-z][a-z-]{0,30}$/.test(t)).map((t) => (
+            <Link
+              key={t}
+              href={`/marketplace?tag=${t}`}
+              className="rounded-full px-3.5 py-1 text-sm no-underline hover:brightness-110"
+              style={{ color: topicColor(t), background: `color-mix(in oklch, ${topicColor(t)} 12%, transparent)` }}
+            >
+              {topicLabel(t)}
+            </Link>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ReadmeExcerpt({ item }: { item: IndexItem }) {
+  const lead = item.excerpt ? leadParagraphs(item.excerpt) : '';
+  const gh = repoUrl(item.repo);
+  const owner = item.repo?.split('/')[0];
+  const folder = item.repo ? pathFromId(item.id, item.repo) : null;
+  if (!lead) return null;
+  return (
+    <section aria-labelledby="readme-h" className="mb-11">
+      <h2 id="readme-h" className="mb-3 text-xl font-bold text-fd-foreground">From the README</h2>
+      <div className="max-w-none break-words [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 text-[16px] leading-relaxed text-fd-muted-foreground [&_a]:text-fd-foreground [&_h1]:text-xl [&_h2]:text-lg">
+        <Markdown skipHtml disallowedElements={['img']} unwrapDisallowed urlTransform={(href) => readmeLink(href, gh, folder) ?? ''}>
+          {lead}
+        </Markdown>
+      </div>
+      {gh && (
+        <a href={`${gh}#readme`} target="_blank" rel="noreferrer nofollow" className="mt-3 inline-block text-[15px]">
+          Read the full README on GitHub
+        </a>
+      )}
+      {owner && item.license && (
+        <p className="mt-2 text-[13px] text-fd-muted-foreground">
+          Excerpt from {item.repo}, {item.license} license.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What the build knew about the item. No install command or scan result: those must be current. */
+function ItemPreview({ item, failed }: { item: IndexItem; failed: boolean }) {
+  const gh = repoUrl(item.repo);
+  const stars = formatStars(item.stars);
+  return (
+    <div aria-busy={!failed}>
+      <Breadcrumb item={item} />
+      {/* The full page's columns, so nothing jumps when the index answers. */}
+      <div className="flex flex-wrap items-start gap-10">
+        <div className="min-w-0 flex-[999_1_560px]">
+          <ItemPicture item={item} blocked={false} />
+          <ItemHeading item={item} />
+          <section aria-labelledby="install-h" className="mb-11">
+            <h2 id="install-h" className="mb-3 text-xl font-bold text-fd-foreground">Install</h2>
+            <p className="text-[15px] text-fd-muted-foreground" role="status">
+              {failed
+                ? 'The index is not responding, so this page cannot say whether the item has been blocked, and shows no install command or scan result.'
+                : 'Loading the install command and scan result…'}
+            </p>
+          </section>
+          <ReadmeExcerpt item={item} />
+        </div>
+        <aside className="min-w-0 max-w-[400px] flex-[1_1_320px]">
+          <section className={`${panel} text-sm text-fd-muted-foreground`} style={panelStyle}>
+            {stars && <p className="mb-2">{stars} {sharesRepoStars(item.id) ? 'repo stars' : 'GitHub stars'}</p>}
+            <p className="mb-2">{item.license ? `${item.license} license` : 'No license found'}</p>
+            {gh && <a href={gh} target="_blank" rel="noreferrer nofollow">{item.repo} on GitHub</a>}
           </section>
         </aside>
       </div>
