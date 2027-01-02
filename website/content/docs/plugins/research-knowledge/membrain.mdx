@@ -9,7 +9,7 @@ description: Graph-based agent memory — persistent knowledge graph via MCP, wi
 
 [membrain](https://github.com/siracusa5/membrain) is a graph-based memory system that runs as an MCP server. It gives Claude Code persistent read/write access to a knowledge graph across every session — entities, typed relations, timestamped episodes, and semantic search — without flooding your context window.
 
-This plugin adds the `/memory` skill, which is a thin command interface over the MCP surface. The real power is in the 11 graph tools and 2 semantic tools membrain registers directly as MCP tools.
+This plugin adds the `/membrain:memory` skill, which is a thin command interface over the MCP surface. The real power is in the 11 graph tools and 2 semantic tools membrain registers directly as MCP tools.
 
 See the [Memory concept page](/docs/concepts/memory) for the full picture of how graph-based memory works in harness-kit.
 
@@ -54,7 +54,7 @@ Add to `~/.claude/settings.json`:
 
 Use an absolute path for `MEMBRAIN_CONFIG` — relative paths break when Claude Code spawns the subprocess from a different working directory.
 
-Restart Claude Code. The `/memory` skill activates automatically once the MCP tools are connected. Run `/mcp` to confirm `membrain` is listed.
+Restart Claude Code. The `/membrain:memory` skill activates automatically once the MCP tools are connected. Run `/mcp` to confirm `membrain` is listed.
 
 ## MCP tools reference
 
@@ -139,16 +139,16 @@ mem index run
 
 For OpenAI, set `OPENAI_API_KEY` and use `provider: openai`. Re-run `mem index run` whenever your graph changes significantly.
 
-## `/memory` skill
+## `/membrain:memory` skill
 
-The plugin also adds a `/memory` skill — a command interface for common graph operations:
+The plugin also adds a `/membrain:memory` skill — a command interface for common graph operations:
 
 ```
-/memory search <topic>       search entities in the knowledge graph
-/memory trace <query>        BFS traversal — shows how concepts connect
-/memory add <entity> <obs>   add an observation to an existing entity
-/memory episode <text>       capture a session as a timestamped episode
-/memory status               graph health: entity/relation counts, server status
+/membrain:memory search <topic>       search entities in the knowledge graph
+/membrain:memory trace <query>        BFS traversal — shows how concepts connect
+/membrain:memory add <entity> <obs>   add an observation to an existing entity
+/membrain:memory episode <text>       capture a session as a timestamped episode
+/membrain:memory status               graph health: entity/relation counts, server status
 ```
 
 | Subcommand | Requires |
@@ -162,5 +162,5 @@ When the HTTP server is running (`mem serve`), the full membrain graph explorer 
 
 ## Graceful Degradation
 
-If membrain MCP tools are not connected, the `/memory` skill prints install and setup instructions. HTTP-dependent subcommands (`trace`, `status`) fall back gracefully when the HTTP server is not running.
+If membrain MCP tools are not connected, the `/membrain:memory` skill prints install and setup instructions. HTTP-dependent subcommands (`trace`, `status`) fall back gracefully when the HTTP server is not running.
 

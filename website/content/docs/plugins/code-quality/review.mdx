@@ -16,7 +16,7 @@ Structured code review for local branches, open PRs, or scoped paths.
 
 ## What It Does
 
-When you invoke `/review`:
+When you invoke `/review:review`:
 
 1. Parses the input — PR number, path filter, git range, or bare invocation
 2. Gathers the diff using the appropriate command (`git diff` or `gh pr diff`)
@@ -48,7 +48,7 @@ Severity levels:
 ### Review current branch
 
 ```
-/review
+/review:review
 ```
 
 Diffs the current branch against `main`.
@@ -56,7 +56,7 @@ Diffs the current branch against `main`.
 ### Review a pull request
 
 ```
-/review 123
+/review:review 123
 ```
 
 Fetches the diff via `gh pr diff`. Requires the `gh` CLI.
@@ -64,7 +64,7 @@ Fetches the diff via `gh pr diff`. Requires the `gh` CLI.
 ### Review a scoped path
 
 ```
-/review src/auth/
+/review:review src/auth/
 ```
 
 Limits the review to changes in the specified path.
@@ -72,7 +72,7 @@ Limits the review to changes in the specified path.
 ### Review a custom git range
 
 ```
-/review main...HEAD
+/review:review main...HEAD
 ```
 
 Uses the specified range directly.

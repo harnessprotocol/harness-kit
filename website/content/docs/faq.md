@@ -107,6 +107,6 @@ The spec is Apache 2.0. See [Harness Protocol](/docs/concepts/harness-protocol) 
 Two plugins have optional environment variable dependencies:
 
 - **research** — `GH_TOKEN` enables fetching from GitHub repositories via the `gh` CLI. Without it, research works for all other source types (URLs, local files, YouTube, etc.).
-- **review** — `GH_TOKEN` enables reviewing pull requests by number (`/review 123`). Without it, review works for local branches and paths.
+- **review** — `GH_TOKEN` enables reviewing pull requests by number (`/review:review 123`). Without it, review works for local branches and paths.
 
 For setup instructions — shell profile, direnv, 1Password CLI, CI — see the [Secrets Management guide](/docs/guides/secrets-management).
