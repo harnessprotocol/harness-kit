@@ -1,5 +1,5 @@
 import { readInstall, scannedPackage } from "./install.js";
-import { namePatterns, type NamePatterns } from "./text.js";
+import { namePatterns, queryText, requiredWords, words, type NamePatterns } from "./text.js";
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
 import { topicTags } from "./topics.js";
@@ -10,8 +10,10 @@ import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInpu
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
-function tokens(text: string): string[] {
-  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/** What a search looks through. The same words as SEARCH_WORDS_SQL in src/postgres.ts. */
+function searchWords(item: Item): string {
+  const name = item.kind === "mcp-server" ? item.name.replace(/^(io\.github|[^./]+)\./i, "") : item.name;
+  return words(`${name} ${item.repo ?? ""} ${item.description}`);
 }
 
 /** How well an item's name or repo matches a query. The same points as in src/postgres.ts. */
@@ -203,8 +205,8 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
-    const query = (q.q?.trim() ?? "").toLowerCase();
-    const queryTokens = tokens(query);
+    const query = queryText(q.q);
+    const queryTokens = requiredWords(query).split(" ").filter(Boolean);
     const patterns = namePatterns(query);
     const recentCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const scored: Array<{ item: Item; score: number }> = [];
@@ -218,8 +220,9 @@ export class MemoryIndexRepository implements IndexRepository {
         const contents = item.kind === "plugin" ? await this.currentContents(item.id) : undefined;
         if (!holds(contents, q.contains)) continue;
       }
-      if (queryTokens.length > 0) {
-        const all = new Set([...tokens(item.name), ...tokens(item.description)]);
+      if (query !== "") {
+        if (queryTokens.length === 0) continue;
+        const all = new Set(searchWords(item).split(" "));
         if (!queryTokens.every((t) => all.has(t))) continue;
       }
       const mcp = item.kind === "mcp-server";

@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import type { PoolClient, QueryResult, QueryResultRow } from "pg";
 import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
 import { readInstall } from "./install.js";
-import { namePatterns } from "./text.js";
+import { namePatterns, queryText, requiredWords } from "./text.js";
 import { BAR } from "./crawl/bar.js";
 import { HIDDEN_KEYS, OFFICIAL_KEYS, VENDOR_NS, VENDOR_WEIGHT } from "./crawl/curation.js";
 import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, ITEM_SIZE_SKIPS, SIZE_SKIPS } from "./types.js";
@@ -223,14 +223,14 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
-    const text = q.q?.trim() ?? "";
-    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null, q.tag ?? null, q.contains ?? null];
+    const text = queryText(q.q);
+    const params: unknown[] = [text, q.kind ?? null, q.idScope ?? null, q.tag ?? null, q.contains ?? null, requiredWords(text)];
     const where = `status = 'active'
       AND ($2::text IS NULL OR kind = $2)
       AND ($3::text IS NULL OR id = $3 OR starts_with(id, $3 || '/'))
       AND ($4::text IS NULL OR tags @> ARRAY[$4::text])
       AND ($3::text IS NOT NULL OR copy_of IS NULL)
-      AND ($1 = '' OR search @@ plainto_tsquery('simple', $1))
+      AND ($1 = '' OR ${SEARCH_WORDS_SQL} @@ plainto_tsquery('simple', $6))
       AND ($5::text IS NULL OR (kind = 'plugin' AND ${holds(CURRENT_CONTENTS_SQL, "$5")}))`;
     // Name points, for a query in the popular order only: see IndexRepository.searchItems.
     const byPopular = q.sort !== "new" && q.sort !== "recent";

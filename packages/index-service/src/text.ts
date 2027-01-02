@@ -43,6 +43,16 @@ export function words(text: string): string {
   return text.toLowerCase().replace(SEPS, " ").trim();
 }
 
+/** A search as typed, or owner/repo for a pasted GitHub address. */
+export function queryText(q: string | undefined): string {
+  return (q ?? "").trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "");
+}
+
+/** The words every result must hold. A pasted registry name loses the labels an MCP server's words leave out. */
+export function requiredWords(query: string): string {
+  return words(query.replace(/^(io\.github|[^./\s]+)\.(?=[^/\s]+\/\S+$)/i, ""));
+}
+
 /** The start of a registry name that says nothing: io.github., another top-level label, or all up to the slash. */
 const MCP_HEAD = "(io\\.github\\.|(?!io\\.github\\.)[^./]+\\.|[^/]*/)";
 
