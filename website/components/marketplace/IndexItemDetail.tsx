@@ -135,6 +135,8 @@ export function IndexItemDetail() {
 
   return (
     <div>
+      {/* React moves this into <head>. The static page has none, because every item shares it. */}
+      <link rel="canonical" href={`https://harnesskit.ai/marketplace/item?id=${encodeURIComponent(item.id)}`} />
       <nav aria-label="Breadcrumb" className="mb-7 text-[15px] text-fd-muted-foreground">
         <Link href="/marketplace" className="text-fd-muted-foreground no-underline hover:text-fd-foreground">← Marketplace</Link>
         <span className="mx-2 opacity-50">›</span>

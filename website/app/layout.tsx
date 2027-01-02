@@ -14,17 +14,16 @@ export const metadata = {
     default: 'Harness Kit: One configuration for all your AI coding tools',
   },
   description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
+  // './' resolves to each page's own address on metadataBase, without its query string.
+  alternates: { canonical: './' },
+  // No title or description here: a page would inherit them instead of using its own.
   openGraph: {
-    title: 'Harness Kit: One configuration for all your AI coding tools',
-    description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
-    url: 'https://harnesskit.ai',
+    url: './',
     siteName: 'Harness Kit',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Harness Kit: One configuration for all your AI coding tools',
-    description: 'One harness.yaml for Claude Code, Cursor, Codex and the rest. Open source.',
   },
 };
 

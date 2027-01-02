@@ -7,6 +7,9 @@ import { IndexItemDetail } from '@/components/marketplace/IndexItemDetail';
 export const metadata: Metadata = {
   title: 'Marketplace item',
   description: 'An item from the harness-kit marketplace index.',
+  // Every item shares this HTML, so IndexItemDetail sets the canonical link and og:url is left out.
+  alternates: { canonical: null },
+  openGraph: { siteName: 'Harness Kit', type: 'website', images: '/opengraph-image' },
 };
 
 // The index holds tens of thousands of items, so the static export cannot render one page

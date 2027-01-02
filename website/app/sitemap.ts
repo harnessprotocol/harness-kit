@@ -1,21 +1,24 @@
 import type { MetadataRoute } from 'next';
+import { getAllPlugins, getAllProfiles } from '@/lib/marketplace/data';
 import { source } from '@/lib/source';
 
 export const dynamic = 'force-static';
 export const baseUrl = 'https://harnesskit.ai';
 
+// Addresses only: search engines ignore a lastmod that changes on every build.
+// Left out on purpose: /marketplace/item, /compare and /kit, which are empty without ?id=.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages = source.getPages().map((page) => ({
-    url: `${baseUrl}/docs/${page.slugs.join('/')}`,
-    lastModified: new Date(),
-    changeFrequency: 'weekly' as const,
-    priority: 0.7,
-  }));
-
-  return [
-    { url: baseUrl, lastModified: new Date(), changeFrequency: 'weekly', priority: 1.0 },
-    { url: `${baseUrl}/explore`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${baseUrl}/tools`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.6 },
-    ...pages,
+  const paths = [
+    '',
+    '/explore',
+    '/tools',
+    '/marketplace',
+    '/marketplace/harness-kit',
+    '/marketplace/security',
+    ...getAllPlugins().map((p) => `/marketplace/${p.slug}`),
+    ...getAllProfiles().map((p) => `/marketplace/profiles/${p.slug}`),
+    '/docs/changelog',
+    ...source.getPages().map((page) => page.url),
   ];
+  return paths.map((path) => ({ url: `${baseUrl}${path}` }));
 }
