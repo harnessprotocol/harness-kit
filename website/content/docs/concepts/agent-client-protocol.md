@@ -29,13 +29,6 @@ through prompt turns:
 3. Agent requests tool permissions from the editor when needed
 4. Agent responds with a stop reason: `end_turn`, `max_tokens`, `refusal`, or `cancelled`
 
-## ACP in the harness-kit Comparator
-
-ACP-compatible harnesses (like Claude Code) are marked with an **ACP** badge in the
-comparator's Setup and Results phases. Once full ACP transport is implemented, the
-execution layer will exchange structured JSON-RPC events instead of parsing raw terminal
-output — producing richer, typed activity data for comparison.
-
 ## Relationship to MCP
 
 ACP and MCP compose rather than compete:

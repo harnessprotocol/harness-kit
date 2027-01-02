@@ -100,7 +100,7 @@ describe("PreferencesPage", () => {
     expect(screen.getByText("File visibility")).toBeInTheDocument();
   });
 
-  it("Labs tab toggles Comparator", async () => {
+  it("Labs tab toggles the reconciliation ledger", async () => {
     render(
       <MemoryRouter initialEntries={["/preferences/labs"]}>
         <Routes>
@@ -108,9 +108,9 @@ describe("PreferencesPage", () => {
         </Routes>
       </MemoryRouter>,
     );
-    const toggle = await screen.findByRole("switch", { name: /Comparator/ });
+    const toggle = await screen.findByRole("switch", { name: "Reconciliation ledger" });
     fireEvent.click(toggle);
-    expect(localStorage.getItem("harness-kit-labs-comparator")).toBe("true");
+    expect(localStorage.getItem("harness-kit-labs-ledger")).toBe("true");
   });
 });
 

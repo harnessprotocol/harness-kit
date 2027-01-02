@@ -3,8 +3,7 @@ import { open } from "@tauri-apps/plugin-shell";
 import { emit } from "@tauri-apps/api/event";
 import { isTauriRuntimeAvailable } from "./tauri";
 import { detectDesktopPlatform } from "../pages/machine/machine-data";
-import { visibleShortcuts, domKey, toAccelerator, type Shortcut } from "../shortcuts";
-import { getLabs } from "./preferences";
+import { SHORTCUTS, domKey, toAccelerator, type Shortcut } from "../shortcuts";
 
 export const QUIT_REQUESTED_EVENT = "app://quit-requested";
 export const DOCS_URL = "https://harnesskit.ai/docs";
@@ -66,7 +65,7 @@ export async function buildAppMenu(): Promise<Menu> {
   });
 
   const viewItems = [];
-  for (const s of visibleShortcuts(getLabs())) {
+  for (const s of SHORTCUTS) {
     viewItems.push(
       await MenuItem.new({ id: `shortcut:${s.id}`, text: s.label, accelerator: toAccelerator(s), action: () => redispatch(s) }),
     );

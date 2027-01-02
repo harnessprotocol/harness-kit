@@ -1,4 +1,4 @@
-import { NAV, type LabsFlags, type LabsKey } from "../nav";
+import { NAV } from "../nav";
 import { resolveHarnessId } from "./harness-definitions";
 
 // ── Constants ────────────────────────────────────────────────
@@ -155,26 +155,9 @@ export function setConfigFilesDetailLevel(level: ConfigFilesDetailLevel) {
 
 // ── Labs ─────────────────────────────────────────────────────
 
-const KEY_LABS_PREFIX = "harness-kit-labs-";
-const LABS_DEFAULTS: LabsFlags = { comparator: false };
-
-export function getLabs(): LabsFlags {
-  const flags = { ...LABS_DEFAULTS };
-  for (const key of Object.keys(flags) as LabsKey[]) {
-    flags[key] = localStorage.getItem(KEY_LABS_PREFIX + key) === "true";
-  }
-  return flags;
-}
-
-export function setLab(key: LabsKey, on: boolean) {
-  localStorage.setItem(KEY_LABS_PREFIX + key, String(on));
-  window.dispatchEvent(new CustomEvent("harness-kit-prefs-changed"));
-}
-
 // The reconciliation ledger's internals (layers, conflicts, capability
-// totals, rollback points) are a Labs view, off by default. It is not a nav
-// entry, so it stays out of LabsFlags.
-const KEY_LABS_LEDGER = KEY_LABS_PREFIX + "ledger";
+// totals, rollback points) are a Labs view, off by default.
+const KEY_LABS_LEDGER = "harness-kit-labs-ledger";
 
 export function getLedgerLab(): boolean {
   return localStorage.getItem(KEY_LABS_LEDGER) === "true";

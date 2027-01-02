@@ -191,11 +191,6 @@ fn check_value(ty: &str, v: &Value) -> Result<(), String> {
                 .map(|_| ())
                 .map_err(|e| e.to_string())
         }
-        "Vec<FileDiffInput>" => {
-            return serde_json::from_value::<Vec<super::comparator_panels::FileDiffInput>>(v.clone())
-                .map(|_| ())
-                .map_err(|e| e.to_string())
-        }
         "DriftAck" => {
             return serde_json::from_value::<super::harness_state::DriftAck>(v.clone())
                 .map(|_| ())

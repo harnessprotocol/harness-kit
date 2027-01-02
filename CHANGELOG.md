@@ -20,6 +20,10 @@
 - **Clearer first steps in the app.** After you create `harness.yaml`, Machine points at what each tool is missing. With no AI coding tool installed, it says so instead of offering an empty file.
 - **Clearer first steps in the CLI.** `--help` starts from the five commands most people need, a missing `harness.yaml` says how to make one, and `harness-kit start` points at `sync` when a tool is missing something.
 
+### Removed
+
+- **The Comparator**, an unfinished Labs page in the desktop app that could not run a tool and whose scores were simulated. Comparisons an older version saved stay in `comparator.db`, and nothing deletes them.
+
 ### Fixed
 
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.

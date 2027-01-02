@@ -1,8 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FileCode, GitCompareArrows, Monitor, Settings, SquareTerminal, Store } from "lucide-react";
-
-export type LabsKey = "comparator";
-export type LabsFlags = Record<LabsKey, boolean>;
+import { FileCode, Monitor, Settings, SquareTerminal, Store } from "lucide-react";
 
 export interface NavChild { label: string; path: string; }
 export interface NavEntry {
@@ -10,13 +7,11 @@ export interface NavEntry {
   label: string;
   path: string;
   icon: LucideIcon;
-  /** ⌘<n>. Only top-level, non-labs entries carry one. */
+  /** ⌘<n>. Only top-level entries carry one. */
   shortcut?: number;
   children?: NavChild[];
   /** Route prefixes beyond `path` and the children that still belong to this section. */
   owns?: string[];
-  /** Shown only while the matching labs flag is on. */
-  labs?: LabsKey;
 }
 
 /**
@@ -48,14 +43,9 @@ export const NAV: NavEntry[] = [
     ],
   },
   { id: "marketplace", label: "Marketplace", path: "/marketplace", icon: Store, shortcut: 4 },
-  { id: "comparator", label: "Comparator", path: "/comparator", icon: GitCompareArrows, labs: "comparator" },
 ];
 
 export const SETTINGS: NavEntry = { id: "settings", label: "Settings", path: "/preferences", icon: Settings };
-
-export function visibleNav(labs: LabsFlags): NavEntry[] {
-  return NAV.filter((entry) => entry.labs === undefined || labs[entry.labs]);
-}
 
 export function shortcutPaths(entries: NavEntry[]): string[] {
   return entries

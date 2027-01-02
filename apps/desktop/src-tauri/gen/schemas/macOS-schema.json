@@ -2277,22 +2277,10 @@
           "markdownDescription": "Enables the confirm_quit command without any pre-configured scope."
         },
         {
-          "description": "Enables the create_evaluation_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-create-evaluation-session",
-          "markdownDescription": "Enables the create_evaluation_session command without any pre-configured scope."
-        },
-        {
           "description": "Enables the create_worktrees command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-worktrees",
           "markdownDescription": "Enables the create_worktrees command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the delete_comparison command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-delete-comparison",
-          "markdownDescription": "Enables the delete_comparison command without any pre-configured scope."
         },
         {
           "description": "Enables the delete_custom_profile command without any pre-configured scope.",
@@ -2307,34 +2295,16 @@
           "markdownDescription": "Enables the delete_keychain_secret command without any pre-configured scope."
         },
         {
-          "description": "Enables the delete_pairwise_vote command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-delete-pairwise-vote",
-          "markdownDescription": "Enables the delete_pairwise_vote command without any pre-configured scope."
-        },
-        {
           "description": "Enables the detect_claude_account command without any pre-configured scope.",
           "type": "string",
           "const": "allow-detect-claude-account",
           "markdownDescription": "Enables the detect_claude_account command without any pre-configured scope."
         },
         {
-          "description": "Enables the detect_harnesses command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-detect-harnesses",
-          "markdownDescription": "Enables the detect_harnesses command without any pre-configured scope."
-        },
-        {
           "description": "Enables the detect_installed_tools command without any pre-configured scope.",
           "type": "string",
           "const": "allow-detect-installed-tools",
           "markdownDescription": "Enables the detect_installed_tools command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the export_comparison_json command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-export-comparison-json",
-          "markdownDescription": "Enables the export_comparison_json command without any pre-configured scope."
         },
         {
           "description": "Enables the export_plugin_as_zip command without any pre-configured scope.",
@@ -2361,24 +2331,6 @@
           "markdownDescription": "Enables the get_cached_definitions command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_comparator_analytics command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-comparator-analytics",
-          "markdownDescription": "Enables the get_comparator_analytics command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_comparison command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-comparison",
-          "markdownDescription": "Enables the get_comparison command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_comparison_diffs command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-comparison-diffs",
-          "markdownDescription": "Enables the get_comparison_diffs command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_custom_profile command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-custom-profile",
@@ -2391,24 +2343,6 @@
           "markdownDescription": "Enables the get_diff_against_commit command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_evaluation_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-evaluation-session",
-          "markdownDescription": "Enables the get_evaluation_session command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_evaluations command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-evaluations",
-          "markdownDescription": "Enables the get_evaluations command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_harness_recommendations command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-harness-recommendations",
-          "markdownDescription": "Enables the get_harness_recommendations command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_highest_bundle_number command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-highest-bundle-number",
@@ -2419,24 +2353,6 @@
           "type": "string",
           "const": "allow-get-history-size",
           "markdownDescription": "Enables the get_history_size command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_pairwise_analytics command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-pairwise-analytics",
-          "markdownDescription": "Enables the get_pairwise_analytics command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_pairwise_votes command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-pairwise-votes",
-          "markdownDescription": "Enables the get_pairwise_votes command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_panel_diffs command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-panel-diffs",
-          "markdownDescription": "Enables the get_panel_diffs command without any pre-configured scope."
         },
         {
           "description": "Enables the get_system_info command without any pre-configured scope.",
@@ -2503,12 +2419,6 @@
           "type": "string",
           "const": "allow-list-claude-dir",
           "markdownDescription": "Enables the list_claude_dir command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the list_comparisons command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-comparisons",
-          "markdownDescription": "Enables the list_comparisons command without any pre-configured scope."
         },
         {
           "description": "Enables the list_custom_profiles command without any pre-configured scope.",
@@ -2673,52 +2583,16 @@
           "markdownDescription": "Enables the remove_worktrees command without any pre-configured scope."
         },
         {
-          "description": "Enables the reveal_evaluation_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-reveal-evaluation-session",
-          "markdownDescription": "Enables the reveal_evaluation_session command without any pre-configured scope."
-        },
-        {
           "description": "Enables the run_plugin_installer command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-plugin-installer",
           "markdownDescription": "Enables the run_plugin_installer command without any pre-configured scope."
         },
         {
-          "description": "Enables the save_comparison command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-comparison",
-          "markdownDescription": "Enables the save_comparison command without any pre-configured scope."
-        },
-        {
           "description": "Enables the save_custom_profile command without any pre-configured scope.",
           "type": "string",
           "const": "allow-save-custom-profile",
           "markdownDescription": "Enables the save_custom_profile command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the save_evaluation command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-evaluation",
-          "markdownDescription": "Enables the save_evaluation command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the save_file_diffs command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-file-diffs",
-          "markdownDescription": "Enables the save_file_diffs command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the save_pairwise_vote command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-pairwise-vote",
-          "markdownDescription": "Enables the save_pairwise_vote command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the save_panel command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-panel",
-          "markdownDescription": "Enables the save_panel command without any pre-configured scope."
         },
         {
           "description": "Enables the save_share_file command without any pre-configured scope.",
@@ -2787,12 +2661,6 @@
           "markdownDescription": "Enables the sync_write_files command without any pre-configured scope."
         },
         {
-          "description": "Enables the tag_comparison_task_type command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-tag-comparison-task-type",
-          "markdownDescription": "Enables the tag_comparison_task_type command without any pre-configured scope."
-        },
-        {
           "description": "Enables the trigger_rebuild command without any pre-configured scope.",
           "type": "string",
           "const": "allow-trigger-rebuild",
@@ -2821,30 +2689,6 @@
           "type": "string",
           "const": "allow-uninstall-plugin",
           "markdownDescription": "Enables the uninstall_plugin command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the update_comparison_status command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-update-comparison-status",
-          "markdownDescription": "Enables the update_comparison_status command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the update_comparison_title command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-update-comparison-title",
-          "markdownDescription": "Enables the update_comparison_title command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the update_evaluation_score command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-update-evaluation-score",
-          "markdownDescription": "Enables the update_evaluation_score command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the update_panel_result command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-update-panel-result",
-          "markdownDescription": "Enables the update_panel_result command without any pre-configured scope."
         },
         {
           "description": "Enables the update_permissions command without any pre-configured scope.",
@@ -2955,22 +2799,10 @@
           "markdownDescription": "Denies the confirm_quit command without any pre-configured scope."
         },
         {
-          "description": "Denies the create_evaluation_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-create-evaluation-session",
-          "markdownDescription": "Denies the create_evaluation_session command without any pre-configured scope."
-        },
-        {
           "description": "Denies the create_worktrees command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-worktrees",
           "markdownDescription": "Denies the create_worktrees command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the delete_comparison command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-delete-comparison",
-          "markdownDescription": "Denies the delete_comparison command without any pre-configured scope."
         },
         {
           "description": "Denies the delete_custom_profile command without any pre-configured scope.",
@@ -2985,34 +2817,16 @@
           "markdownDescription": "Denies the delete_keychain_secret command without any pre-configured scope."
         },
         {
-          "description": "Denies the delete_pairwise_vote command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-delete-pairwise-vote",
-          "markdownDescription": "Denies the delete_pairwise_vote command without any pre-configured scope."
-        },
-        {
           "description": "Denies the detect_claude_account command without any pre-configured scope.",
           "type": "string",
           "const": "deny-detect-claude-account",
           "markdownDescription": "Denies the detect_claude_account command without any pre-configured scope."
         },
         {
-          "description": "Denies the detect_harnesses command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-detect-harnesses",
-          "markdownDescription": "Denies the detect_harnesses command without any pre-configured scope."
-        },
-        {
           "description": "Denies the detect_installed_tools command without any pre-configured scope.",
           "type": "string",
           "const": "deny-detect-installed-tools",
           "markdownDescription": "Denies the detect_installed_tools command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the export_comparison_json command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-export-comparison-json",
-          "markdownDescription": "Denies the export_comparison_json command without any pre-configured scope."
         },
         {
           "description": "Denies the export_plugin_as_zip command without any pre-configured scope.",
@@ -3039,24 +2853,6 @@
           "markdownDescription": "Denies the get_cached_definitions command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_comparator_analytics command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-comparator-analytics",
-          "markdownDescription": "Denies the get_comparator_analytics command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_comparison command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-comparison",
-          "markdownDescription": "Denies the get_comparison command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_comparison_diffs command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-comparison-diffs",
-          "markdownDescription": "Denies the get_comparison_diffs command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_custom_profile command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-custom-profile",
@@ -3069,24 +2865,6 @@
           "markdownDescription": "Denies the get_diff_against_commit command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_evaluation_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-evaluation-session",
-          "markdownDescription": "Denies the get_evaluation_session command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_evaluations command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-evaluations",
-          "markdownDescription": "Denies the get_evaluations command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_harness_recommendations command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-harness-recommendations",
-          "markdownDescription": "Denies the get_harness_recommendations command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_highest_bundle_number command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-highest-bundle-number",
@@ -3097,24 +2875,6 @@
           "type": "string",
           "const": "deny-get-history-size",
           "markdownDescription": "Denies the get_history_size command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_pairwise_analytics command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-pairwise-analytics",
-          "markdownDescription": "Denies the get_pairwise_analytics command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_pairwise_votes command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-pairwise-votes",
-          "markdownDescription": "Denies the get_pairwise_votes command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_panel_diffs command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-panel-diffs",
-          "markdownDescription": "Denies the get_panel_diffs command without any pre-configured scope."
         },
         {
           "description": "Denies the get_system_info command without any pre-configured scope.",
@@ -3181,12 +2941,6 @@
           "type": "string",
           "const": "deny-list-claude-dir",
           "markdownDescription": "Denies the list_claude_dir command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the list_comparisons command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-comparisons",
-          "markdownDescription": "Denies the list_comparisons command without any pre-configured scope."
         },
         {
           "description": "Denies the list_custom_profiles command without any pre-configured scope.",
@@ -3351,52 +3105,16 @@
           "markdownDescription": "Denies the remove_worktrees command without any pre-configured scope."
         },
         {
-          "description": "Denies the reveal_evaluation_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-reveal-evaluation-session",
-          "markdownDescription": "Denies the reveal_evaluation_session command without any pre-configured scope."
-        },
-        {
           "description": "Denies the run_plugin_installer command without any pre-configured scope.",
           "type": "string",
           "const": "deny-run-plugin-installer",
           "markdownDescription": "Denies the run_plugin_installer command without any pre-configured scope."
         },
         {
-          "description": "Denies the save_comparison command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-comparison",
-          "markdownDescription": "Denies the save_comparison command without any pre-configured scope."
-        },
-        {
           "description": "Denies the save_custom_profile command without any pre-configured scope.",
           "type": "string",
           "const": "deny-save-custom-profile",
           "markdownDescription": "Denies the save_custom_profile command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the save_evaluation command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-evaluation",
-          "markdownDescription": "Denies the save_evaluation command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the save_file_diffs command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-file-diffs",
-          "markdownDescription": "Denies the save_file_diffs command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the save_pairwise_vote command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-pairwise-vote",
-          "markdownDescription": "Denies the save_pairwise_vote command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the save_panel command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-panel",
-          "markdownDescription": "Denies the save_panel command without any pre-configured scope."
         },
         {
           "description": "Denies the save_share_file command without any pre-configured scope.",
@@ -3465,12 +3183,6 @@
           "markdownDescription": "Denies the sync_write_files command without any pre-configured scope."
         },
         {
-          "description": "Denies the tag_comparison_task_type command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-tag-comparison-task-type",
-          "markdownDescription": "Denies the tag_comparison_task_type command without any pre-configured scope."
-        },
-        {
           "description": "Denies the trigger_rebuild command without any pre-configured scope.",
           "type": "string",
           "const": "deny-trigger-rebuild",
@@ -3499,30 +3211,6 @@
           "type": "string",
           "const": "deny-uninstall-plugin",
           "markdownDescription": "Denies the uninstall_plugin command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the update_comparison_status command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-update-comparison-status",
-          "markdownDescription": "Denies the update_comparison_status command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the update_comparison_title command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-update-comparison-title",
-          "markdownDescription": "Denies the update_comparison_title command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the update_evaluation_score command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-update-evaluation-score",
-          "markdownDescription": "Denies the update_evaluation_score command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the update_panel_result command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-update-panel-result",
-          "markdownDescription": "Denies the update_panel_result command without any pre-configured scope."
         },
         {
           "description": "Denies the update_permissions command without any pre-configured scope.",

@@ -127,7 +127,7 @@ Headings get `text-wrap: balance`. Running prose (rare in-app) stays ≤ ~65ch.
 - **Interaction:** `cursor:pointer` on everything clickable. Hover = background tint (`--hover-bg` or `--accent-light` on rows), **never a scale transform that shifts layout**. Visible focus ring: `2px solid --accent` (or `--accent-glow` box-shadow), offset 2px. ⌘K command palette backed by **one command registry**, `apps/desktop/src/lib/commands.ts` (spec AC-21, design D10). A page registers the actions it already shows as buttons with `useRegisterCommands(commands, deps)`; they are listed while the page is mounted and removed when it unmounts. The palette shows, in order: "This page" (the registered commands), the app-wide actions, then navigation derived from `nav.ts`. A registered command is listed but disabled (`aria-disabled`, not runnable) whenever running it would do nothing, which does not always track its button: Machine's "Filter: show all" is listed while its button is hidden, "Filter: gaps" and "Filter: differs" are listed but disabled at a count of 0, and "Show resources" is disabled while its tab is not. Each `run` calls the page's latest handler, so the registry never re-registers on every render. Duplicate ids: the later-mounted component wins, since a hook instance keeps one registration for its lifetime and a deps change replaces its commands in place; a page command with an app-wide command's id replaces it while that page is open (Settings' "Toggle light / dark theme" goes through the Theme control, so the control follows). No page adds palette entries any other way.
 - **Empty states teach:** every empty surface states what it's for + why it's empty + one action button. Never a blank pane.
 - **Copy voice:** plain, specific, count-forward ("5 harnesses, 5 drifted", "Drift 3"). Buttons say what happens ("Recompile all" → toast "Recompiled 4 configs"). Errors: what broke + how to fix, as an `ErrorNotice` (§7). No exclamation marks.
-- **Labs:** entries carrying a `labs` key in `apps/desktop/src/nav.ts` (Comparator today) are hidden from the sidebar, the ⌘-number shortcuts and the command palette until enabled in Settings › Labs. The route itself stays mounted, so a direct navigation still renders it (ux-consolidation spec AC-8, design D4).
+- **Labs:** experimental views are off by default and turned on in Settings › Labs (today: the reconciliation ledger on the Activity tab).
 
 **Access and writes (what copy may promise):** the webview has no shell access: it can open links, and every process the app runs starts from Rust. It cannot write files directly; writes go through the guarded Rust commands, and removing a store moves it to `~/.harness/backups/quarantine/` instead of deleting it. Backups and rollback manifests for applied changes live under `~/.harness/backups/`. Folders and files come from native dialogs (project folder, plugin import, exports); the app can touch a project only after the user picks it. Security presets merge into existing permissions: they add rules, keep existing deny rules, and list any deny rule a preset would remove for confirmation before writing.
 
@@ -142,13 +142,12 @@ Sidebar, top→bottom, declared once in `apps/desktop/src/nav.ts` — the sideba
   Profile        (⌘2)         harness.yaml · Compile to project
   Claude Code    (⌘3)         Instructions · MCP servers · Plugins · Hooks · Permissions · Usage
   Marketplace    (⌘4)
-  Comparator     (Labs only — hidden until enabled, see §4)
   ─────
   Settings       (pinned bottom; ⌘,)
 ```
 No "Configure" group (retired — spec AC-3, design D5). No Fleet. No Drift or Observatory as top-level items — Drift is a view of Machine, not a destination of its own (the command palette keeps an "Open Drift vs harness.yaml" command), and Observatory's pages render as "Usage" inside Claude Code (spec AC-9; see §6). No Services/Board/Roadmap/Chat/Memory/Terminals. Nothing else.
 
-`/fleet` and `/drift` (and the other retired routes: `/agents`, `/harness/settings`, `/security/*`) redirect to their consolidated destination and preserve any query parameter the destination reads (spec AC-6). `/drift?harness=<id>` and `/machine?view=drift&harness=<id>` open Machine's Drift view pre-filtered (spec AC-7, AC-18); the legacy `/machine?drift=1` still selects the Drift view.
+`/fleet` and `/drift` (and the other retired routes: `/agents`, `/comparator`, `/harness/settings`, `/security/*`) redirect to their consolidated destination and preserve any query parameter the destination reads (spec AC-6). `/drift?harness=<id>` and `/machine?view=drift&harness=<id>` open Machine's Drift view pre-filtered (spec AC-7, AC-18); the legacy `/machine?drift=1` still selects the Drift view.
 
 Two groups grow further capability in later phases without changing this shape: Machine gains a team-baseline column in P3 (spec AC-26), and Profile gains "Share" in P3 (spec AC-25). Neither is built yet; the Machine contract in §6 and the Profile note there describe what ships today, including the legend and the Gaps/Differs filters from P2a and the Drift view from P2b.
 
@@ -187,7 +186,7 @@ Full-bleed within the window (no app sidebar yet — it's a wizard). Sequence:
 4. **Conflicts list:** concrete, specific rows in warning tint ("'Run tests before commit' appears in 3 tools with 2 wordings"; "MCP server `github` points at two commands"; "Copilot allows `rm -rf` where Claude Code denies it").
 5. **CTA:** "Preview harness.yaml" (primary) + "Explore read-only" (ghost) + note "Nothing is written until you confirm." Declining leaves a fully usable read-only app. Every step carries a "Skip setup" ghost action top-right; a failed scan renders its error with "Retry scan" instead of an empty frame (ux-consolidation AC-32, AC-33).
 
-### Comparator / Marketplace / Settings
+### Marketplace / Settings
 Re-skin existing data behavior onto `packages/ui` + these tokens. No new features, no external-service affordances. Permissions lives under Claude Code; Secrets and Activity live under Settings (spec AC-10, AC-11). Observatory's pages render as "Usage" inside Claude Code, not as a standalone sidebar item (spec AC-9; see §5).
 
 ---

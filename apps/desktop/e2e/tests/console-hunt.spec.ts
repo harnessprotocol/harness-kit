@@ -13,8 +13,6 @@ const ALL_ROUTES = [
   "/observatory",
   "/observatory/sessions",
   "/comparator",
-  "/comparator/history",
-  "/comparator/analytics",
   "/preferences/activity",
   "/preferences/labs",
   "/security/permissions",

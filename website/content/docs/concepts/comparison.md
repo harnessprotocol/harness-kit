@@ -83,8 +83,7 @@ same role LSP plays for language tooling. Where harness-kit handles *configurati
 | **When it runs** | During active sessions | Before/during session setup |
 
 These layers compose: ACP-compatible agents benefit from harness-kit configuration
-the same way any agent does. The comparator identifies ACP-compatible harnesses — full
-structured event exchange is in development.
+the same way any agent does.
 
 ---
 
