@@ -4,12 +4,11 @@ import { resolve, basename } from "node:path";
 import chalk from "chalk";
 import {
   buildFleetReport,
-  computeMachineInventory,
   redactFieldForDisplay,
   getSurface,
   LEGACY_PERSONAL_PROFILE_PATH,
   normalizeObservation,
-  observeAllSurfaces,
+  observeMachine,
   parseHarness,
   PERSONAL_PROFILE_PATH,
   PRODUCT_FAMILIES,
@@ -303,8 +302,7 @@ export async function statusCommand(flags: StatusFlags): Promise<void> {
   } finally {
     await definitionsStore?.close();
   }
-  const observations = await observeAllSurfaces(projectFs, observeOpts, [...surfaces]);
-  const machine = computeMachineInventory(observations, surfaces);
+  const { inventory: machine, observations } = await observeMachine(projectFs, observeOpts, surfaces);
   const stateError = await recordSnapshot(observations, observeOpts);
   if (stateError) {
     console.error(

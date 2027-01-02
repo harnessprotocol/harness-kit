@@ -5,8 +5,8 @@ import type { HarnessConfig, HarnessPermissions, McpServer } from "../types.js";
 import type { ImportProjectResult } from "./types.js";
 import type { SurfaceDescriptor } from "../surfaces/types.js";
 import { SURFACES } from "../surfaces/registry.js";
-import { computeMachineInventory, type MachineInventory } from "../observe/machine-inventory.js";
-import { observeAllSurfaces, type ObserveOptions } from "../observe/observe-surface.js";
+import { observeMachine, type MachineInventory } from "../observe/machine-inventory.js";
+import type { ObserveOptions } from "../observe/observe-surface.js";
 import { normalizeObservation, SECRET_PLACEHOLDER, type NormalizedResource } from "../observe/normalize.js";
 import { CURRENT_PROTOCOL_VERSION } from "../utils/protocol-version.js";
 import { isRecord } from "../utils/is-record.js";
@@ -127,14 +127,14 @@ export async function importFromInventory(
   surfaces: readonly SurfaceDescriptor[] = SURFACES,
   meta: InventoryImportMeta = {},
 ): Promise<InventoryImportResult> {
-  const observations = await observeAllSurfaces(fs, opts, [...surfaces]);
-  const inventory = computeMachineInventory(observations, surfaces);
+  const { inventory, observations } = await observeMachine(fs, opts, surfaces);
   const resources = observations.flatMap(normalizeObservation);
 
   const mcpServers: Record<string, McpServer> = {};
   const ordered = [...resources.filter((r) => r.scope === "project"), ...resources.filter((r) => r.scope !== "project")];
   for (const resource of ordered) {
-    if (resource.kind !== "mcp-server" || resource.name in mcpServers) continue;
+    // One that is turned off would be written without that, which turns it on.
+    if (resource.kind !== "mcp-server" || resource.off || resource.name in mcpServers) continue;
     const server = toMcpServerNamed(resource.name, resource.canonicalForm);
     if (server) mcpServers[resource.name] = server;
   }

@@ -14,7 +14,7 @@
 
 - **The marketplace index scans larger plugins**, and item pages say why a plugin was not scanned.
 
-- **Copilot in VS Code gets its MCP servers in `.mcp.json`**, and in `~/.copilot/mcp-config.json` for your user, which Copilot CLI reads too. VS Code removes `.vscode/mcp.json` and the profile `mcp.json` in February 2027, so harness-kit still reads them but no longer writes them. `compile` names any server that is still in `.vscode/mcp.json` as well, so you can remove it there.
+- **Copilot in VS Code gets its MCP servers in `.mcp.json`**, and in `~/.copilot/mcp-config.json` for your user, which Copilot CLI reads too. VS Code removes `.vscode/mcp.json` and the profile `mcp.json` in February 2027, so harness-kit still reads them but no longer writes them. `compile` names any server that is still in `.vscode/mcp.json` as well, so you can remove it there. If Copilot is the only tool a project compiles for that reads `.mcp.json`, `check` reports its servers as missing until you run `compile` and commit the new file.
 - **harness-share 0.5.3:** the compile, import and sync skills use the same Copilot files.
 - **Clearer first steps in the app.** After you create `harness.yaml`, Machine points at what each tool is missing. With no AI coding tool installed, it says so instead of offering an empty file.
 - **Clearer first steps in the CLI.** `--help` starts from the five commands most people need, a missing `harness.yaml` says how to make one, and `harness-kit start` points at `sync` when a tool is missing something.
@@ -22,7 +22,7 @@
 ### Fixed
 
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.
-- **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. If you copied a server to Codex with an earlier version, replace `env = { NAME = "${NAME}" }` in `~/.codex/config.toml` with `env_vars = ["NAME"]`.
+- **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. A server an earlier version copied now shows as different from the original, and `harness-kit sync --from claude-code --to codex` (or the tool you copied from) previews the repair; add `--yes` to write it.
 - **`Authorization: Bearer ${NAME}` keeps its variable name** when your setup is read into `harness.yaml`. It was replaced by a made-up `HARNESS_…` variable.
 - **`harness-kit sync --yes` copies every resource in one run.** Copying two or more MCP servers into the same config file wrote the first and failed the rest with `user-modified-outside`.
 - **Copies that lose nothing are no longer marked "lossy"** in `harness-kit sync`, and the app no longer asks you to confirm one. A skill copy does leave out the other files in its folder, so the app now names them.
