@@ -127,6 +127,6 @@ A SKILL.md specifies: mandatory step ordering, input parsing rules, tool usage p
 
 ## Using with Other Tools
 
-SKILL.md files are plain markdown — copy them into any tool's instruction system, or run `/harness-compile` to generate native config automatically for all 8 supported targets (Claude Code, Cursor, Copilot, Codex, OpenCode, Windsurf, Gemini CLI, JetBrains Junie) from one `harness.yaml`.
+SKILL.md files are plain markdown — copy them into any tool's instruction system, or run `/harness-compile` to generate native config automatically for all 17 supported targets from one `harness.yaml`.
 
 See `cross-harness.md` in this references directory for full per-tool details, including manual fallback steps.

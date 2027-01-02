@@ -68,7 +68,7 @@ Cross-repository PR sweep. Triages, reviews, merges, or fixes CI across multiple
 End-to-end Dependabot remediation. Fetches open alerts via the `gh` CLI, fixes them per ecosystem (pnpm/npm overrides + lockfile regen, cargo update, pip/go/bundler), verifies with audit and frozen-lockfile installs, then branches, commits, pushes, opens a PR, and squash-merges once CI is green. Requires `gh` CLI and a `GH_TOKEN` with repo access.
 
 ### harness-share
-Compile, export, import, and sync harness configurations across 8 AI coding tools: Claude Code, Cursor, GitHub Copilot, Codex, OpenCode, Windsurf, Gemini CLI, and JetBrains Junie. Key commands: `/harness-export` (write `harness.yaml`), `/harness-import` (apply a `harness.yaml` interactively), `/harness-compile` (generate native config for every target), `/harness-sync` (sync config across tools).
+Compile, export, import, and sync harness configurations across 17 AI coding tools, listed in `cross-harness.md`. Key commands: `/harness-export` (write `harness.yaml`), `/harness-import` (apply a `harness.yaml` interactively), `/harness-compile` (generate native config for every target), `/harness-sync` (sync config across tools).
 
 ### stats
 Interactive HTML dashboard for Claude Code token and session usage. Reads from `~/.claude/projects/` and generates a visual report. Requires Python 3.10+.

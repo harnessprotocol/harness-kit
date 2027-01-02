@@ -1,27 +1,52 @@
 # Cross-Harness Usage
 
-<!-- Source: website/content/docs/cross-harness/setup-guide.mdx, concept-mapping.mdx, ide-support.md -->
+<!-- Source: website/content/docs/cross-harness/setup-guide.mdx and ide-support.md, plugins/harness-share/skills/harness-compile/SKILL.md -->
 
-harness-kit plugins are plain markdown — any tool that reads prompt files or instruction markdown can use the workflows.
-
-The skill format follows the [Agent Skills specification](https://agentskills.io) — an open standard for cross-platform skill portability.
+harness-kit plugins are plain markdown. Any tool that reads prompt files or instruction markdown can use the workflows. The skill format follows the [Agent Skills specification](https://agentskills.io).
 
 ## Automated: `/harness-compile`
 
-The `harness-share` plugin's `/harness-compile` skill generates native config for **8 targets** from a single `harness.yaml`: `claude-code`, `cursor`, `copilot`, `codex`, `opencode`, `windsurf`, `gemini`, `junie`. It writes instruction files, MCP server configs, and skill copies for whichever targets you confirm — the manual copy-paste steps below are the fallback for tools it doesn't cover or for one-off setups. The last five targets (Codex, OpenCode, Windsurf, Gemini CLI, Junie) all read operational instructions from a single shared `AGENTS.md` file, written once regardless of how many of those five are active.
+The `harness-share` plugin's `/harness-compile` skill writes native config for **17 targets** from one `harness.yaml`: instruction files, MCP server configs and skill copies. Without a plugin, the CLI does the same: `npx @harnessprotocol/cli compile`.
 
-## GitHub Copilot
+Cursor is now Grok Build and Windsurf is now Devin. The old ids `cursor` and `windsurf` still work and mean `grok-build` and `devin`.
 
-**Plugin install (Copilot CLI):**
+Every target after `copilot` in the table reads its instructions from one shared `AGENTS.md` at the project root. An `AGENTS.md` alone does not say which tool is in use, so ask.
+
+| Target | Tool | Detected by | Project MCP file | Skills directory |
+|---|---|---|---|---|
+| `claude-code` | Claude Code | `CLAUDE.md`, `.claude/`, `.mcp.json` | `.mcp.json` | (plugin system) |
+| `grok-build` | Grok Build (was Cursor) | `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/` | `.cursor/mcp.json` | `.cursor/skills/` |
+| `copilot` | GitHub Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.vscode/mcp.json` | `.github/skills/` |
+| `codex` | OpenAI Codex | `.codex/` | none (global `~/.codex/config.toml`) | `.agents/skills/` |
+| `opencode` | OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `opencode.json` or `opencode.jsonc` | `.opencode/skills/` |
+| `devin` | Devin (was Windsurf) | `.devin/`, `.windsurf/` | `.devin/mcp_config.json` | `.windsurf/skills/` |
+| `gemini` | Gemini CLI | `.gemini/` | `.gemini/settings.json` | `.gemini/skills/` |
+| `junie` | Junie | `.junie/` | `.junie/mcp/mcp.json` | `.junie/skills/` |
+| `grok-cli` | Grok Build CLI (`grok`) | `.grok/` | `.grok/config.toml` (TOML) | `.agents/skills/` |
+| `antigravity` | Antigravity | `.agents/mcp_config.json` | `.agents/mcp_config.json` | `.agents/skills/` |
+| `zed` | Zed | `.zed/` | `.zed/settings.json` | `.agents/skills/` |
+| `cline` | Cline | (no project indicator) | none (user scope only) | `.agents/skills/` |
+| `goose` | Goose | (no project indicator) | none (user scope only) | `.agents/skills/` |
+| `kilo` | Kilo Code | `.kilo/`, `kilo.jsonc` | `kilo.jsonc` or `.kilo/kilo.jsonc` | `.agents/skills/` |
+| `kiro` | Kiro | `.kiro/` | `.kiro/settings/mcp.json` | `.agents/skills/` |
+| `qwen` | Qwen Code | `.qwen/` | `.qwen/settings.json` | `.agents/skills/` |
+| `amp` | Amp | `.amp/` | `.amp/settings.json` | `.agents/skills/` |
+
+Codex also reads `.codex/config.toml` in a project you have trusted. Cline and Goose read MCP servers only from your home folder: `~/.cline/data/settings/cline_mcp_settings.json` and `~/.config/goose/config.yaml`.
+
+Codex, Copilot CLI, pi, Zed and Amp load a project's MCP servers only after you trust the project in that app.
+
+## By hand
+
+Use these for a one-off setup, or for a tool the table doesn't list.
+
+**Copilot CLI** installs the plugins directly:
+
 ```
 copilot plugin install harnessprotocol/harness-kit
 ```
 
-**Manual — repo-wide instructions:**  
-Copy a plugin's `SKILL.md` to `.github/copilot-instructions.md`. Copilot picks it up automatically for all conversations in that repo.
-
-**Path-scoped instructions:**  
-Drop it in `.github/instructions/<name>.instructions.md` with an `applyTo` glob:
+**Copilot in VS Code:** copy a `SKILL.md` to `.github/copilot-instructions.md`. To limit it to some paths, use `.github/instructions/<name>.instructions.md` with an `applyTo` glob:
 
 ```markdown
 ---
@@ -31,85 +56,26 @@ applyTo: "src/**"
 [SKILL.md content here]
 ```
 
-**CLAUDE.md native support:**  
-VS Code Copilot reads `CLAUDE.md` natively when `chat.useClaudeMdFile` is enabled in settings. A single `CLAUDE.md` can serve both Claude Code and Copilot simultaneously — no separate instruction files needed.
+VS Code also reads `CLAUDE.md` when `chat.useClaudeMdFile` is on, so one file can serve both tools.
 
-**Skills directories:**  
-Some VS Code Copilot configurations recognize `.claude/skills/` alongside `.github/skills/`.
+**Grok Build (formerly Cursor):** copy a `SKILL.md` to `.cursor/rules/<name>.mdc`. Use `globs:` in the frontmatter to limit it to some paths.
 
-## Cursor
-
-Copy a plugin's `SKILL.md` to `.cursor/rules/<name>.mdc`. Use Cursor's `globs:` frontmatter to restrict a skill to specific paths:
-
-```markdown
----
-globs: "src/**/*.ts"
----
-
-[SKILL.md content here]
-```
-
-## Codex, OpenCode, Windsurf, Gemini CLI, and Junie
-
-These five tools share a single instruction file: `AGENTS.md` at the repo root. Copy a plugin's `SKILL.md` in (or let `/harness-compile` do it once for all five):
+**Tools that read `AGENTS.md`:** add the `SKILL.md` to it:
 
 ```bash
 cat plugins/research/skills/research/SKILL.md >> AGENTS.md
 ```
 
-Presence indicators, if you need to detect which of the five is in use: Codex (`.codex/`), OpenCode (`opencode.json` or `.opencode/`), Windsurf (`.windsurf/`), Gemini CLI (`.gemini/`), Junie (`.junie/`). A bare `AGENTS.md` with none of these is ambiguous — ask rather than assume.
+## What works where
 
-**MCP servers:** Codex supports MCP via the `--mcp` flag (`codex --mcp .mcp.json`); OpenCode via `opencode.json`; Gemini CLI via `.gemini/settings.json`; Junie via `.junie/mcp/mcp.json`. Codex and Windsurf configure MCP servers globally (`~/.codex/config.toml`, `~/.codeium/windsurf/mcp_config.json`) rather than per-project — `/harness-compile` skips the project-level write for these two and warns instead of guessing.
+| Feature | Claude Code | Copilot CLI | Grok Build | AGENTS.md tools |
+|---------|-------------|-------------|------------|-----------------|
+| Marketplace install and update | Yes | Yes | By hand, or `/harness-compile` | By hand, or `/harness-compile` |
+| Plugin hooks | Yes | No | No | No |
+| Bundled scripts | Run by the skill | Run by hand | Run by hand | Run by hand |
+| `SKILL.md` workflows | Yes | Yes | Yes | Yes |
+| MCP servers | Yes | Yes | Yes | Yes (Cline and Goose: home folder only) |
 
-**Skills:** each of the five gets its own skill directory rather than sharing one — Codex/`​.agents/skills/`, OpenCode/`.opencode/skills/`, Windsurf/`.windsurf/skills/`, Gemini CLI/`.gemini/skills/`, Junie/`.junie/skills/`.
+Plugins that need an MCP server, such as `membrain`, work in any of these once the server is set up.
 
-## MCP Servers
-
-MCP has broad cross-platform support. The wiring location varies by tool:
-
-| Tool | MCP config file |
-|------|----------------|
-| Claude Code | `.mcp.json` |
-| Copilot (VS Code) | `.vscode/mcp.json` |
-| Cursor | `.cursor/mcp.json` |
-| OpenCode | `opencode.json` |
-| Gemini CLI | `.gemini/settings.json` |
-| Junie | `.junie/mcp/mcp.json` |
-| Codex | Global only (`~/.codex/config.toml`) |
-| Windsurf | Global only (`~/.codeium/windsurf/mcp_config.json`) |
-
-Plugins that depend on MCP (like `orient` and `capture`) work in any of these tools as long as the server is wired up.
-
-## Feature Comparison
-
-| Feature | Claude Code | Copilot | Cursor | Codex / OpenCode / Windsurf / Gemini CLI / Junie |
-|---------|-------------|---------|--------|-------|
-| Marketplace install/update | One command | Copilot CLI | Manual | Manual (or via `/harness-compile`) |
-| Hooks | Auto-triggered | Not supported | Not supported | Not supported |
-| Auto-execution scripts | Bundled | Manual | Manual | Manual |
-| SKILL.md workflows | Full support | Full support | Full support | Full support |
-| MCP server support | Full support | Full support | Full support | Full support (Codex/Windsurf: global config only) |
-
-## Configuration Primitives Across Tools
-
-Every AI coding tool uses the same configuration primitives with different names:
-
-| Primitive | Claude Code | Copilot (VS Code) | Cursor | Codex / OpenCode / Windsurf / Gemini CLI / Junie |
-|-----------|-------------|-------------------|--------|-------|
-| Instructions | `CLAUDE.md`, `.claude/rules/*.md` | `.github/copilot-instructions.md` | `.cursor/rules/*.mdc` | `AGENTS.md` (shared across all five) |
-| Prompt Templates | `SKILL.md` in `.claude/skills/` | `.github/prompts/*.prompt.md` | Rule files with glob scope | Not yet supported |
-| Agent Definitions | `.claude/agents/*.md` | `.github/agents/*.agent.md` | Not yet supported | Not yet supported |
-| Skills | `.claude/skills/` | `.github/skills/` | `.cursor/skills/` | Own directory per tool (see above) |
-| Tool Servers | `.mcp.json` | `.vscode/mcp.json` | `.cursor/mcp.json` | Varies — see MCP Servers table above |
-
-## Three-Tier Scoping
-
-Claude Code, Copilot, and Cursor use the same three-tier model. The AGENTS.md family (Codex/OpenCode/Windsurf/Gemini CLI/Junie) is project-tier only — none of the five currently distinguish personal vs. organization scope the way Claude Code, Copilot, and Cursor do.
-
-| Tier | Claude Code | Copilot | Cursor |
-|------|-------------|---------|--------|
-| Personal | `~/.claude/CLAUDE.md` | VS Code user settings | `~/.cursor/rules/` |
-| Project | `CLAUDE.md` / `.claude/` | `.github/` | `.cursor/` |
-| Organization | Enterprise policy | GitHub Copilot policies | Cursor Business |
-
-harness-kit targets the project tier across all 8 supported tools.
+For support by editor, see [IDE support](https://harnesskit.ai/docs/cross-harness/ide-support).
