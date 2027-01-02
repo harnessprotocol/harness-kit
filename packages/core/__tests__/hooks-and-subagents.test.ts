@@ -46,7 +46,7 @@ describe("hook files", () => {
           hooks: [
             { type: "http", url: "https://example.com/done" },
             { type: "mcp_tool", server: "notes", tool: "save" },
-            { type: "prompt", prompt: "Is it\n  finished?" },
+            { type: "prompt", prompt: "Is it\n  finished? Don't stop." },
             { type: "command", command: "node", args: ["done.mjs", "--quiet"] },
           ],
         },
@@ -55,7 +55,7 @@ describe("hook files", () => {
     expect(names(JSON.stringify({ hooks }))).toEqual([
       "Stop · https://example.com/done",
       "Stop · notes/save",
-      "Stop · Is it finished?",
+      "Stop · Is it finished? Don't stop.",
       "Stop · node done.mjs --quiet",
     ]);
   });
@@ -66,12 +66,14 @@ describe("hook files", () => {
       Stop: [
         { command: `curl -H "Authorization: Bearer ${token}" https://example.com` },
         { command: "notify --token hunter2hunter2 done" },
+        { command: `login --password "correct horse" --pin 'x' && db --password='battery staple' "` },
+        { command: "db", args: ["--password", "battery staple"] },
         { command: "API_KEY=abc123abc123 ./run.sh" },
         { type: "http", url: "https://me:hunter2@example.com/x?token=hunter2hunter2" },
       ],
     };
     const text = JSON.stringify(readJsonHooks(JSON.stringify({ hooks })));
-    for (const secret of [token, "hunter2", "abc123abc123"]) expect(text).not.toContain(secret);
+    for (const secret of [token, "hunter2", "abc123abc123", "correct", "horse", "battery", "staple"]) expect(text).not.toContain(secret);
     expect(text).toContain("notify --token <secret> done");
   });
 

@@ -30,6 +30,8 @@ export interface HooksReadResult {
 }
 
 const PLACEHOLDER = "<secret>";
+/** Shell words, so a quoted value with spaces is hidden whole. */
+const WORDS = /(?:"[^"]*"|'[^']*'|\S)+/g;
 /** A row name holds the whole action up to this length. */
 const MAX_NAME_ACTION = 160;
 
@@ -38,7 +40,7 @@ const MAX_NAME_ACTION = 160;
  * desktop's stored snapshots, so nothing unredacted leaves this codec.
  */
 function hideSecrets(text: string): string {
-  const words = sanitizeCommandArgs(text.trim().split(/\s+/), PLACEHOLDER);
+  const words = sanitizeCommandArgs(text.replace(/\s+/g, " ").match(WORDS) ?? [], PLACEHOLDER);
   return redactText(words.join(" "));
 }
 
@@ -60,7 +62,8 @@ function actionOf(handler: Record<string, unknown>): string | undefined {
     const args = Array.isArray(handler.args)
       ? handler.args.filter((arg): arg is string => typeof arg === "string")
       : [];
-    return [command, ...args].join(" ");
+    // Hidden before joining, while each argument is still whole.
+    return [command, ...sanitizeCommandArgs(args, PLACEHOLDER)].join(" ");
   }
   const tool = text(handler.tool);
   if (tool !== undefined) return [text(handler.server), tool].filter(Boolean).join("/");
