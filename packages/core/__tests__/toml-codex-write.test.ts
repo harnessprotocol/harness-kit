@@ -110,6 +110,11 @@ web_search = true
     }
   });
 
+  it("refuses an sse server, which Codex would call as streamable HTTP", () => {
+    const value = { transport: "sse" as const, url: "https://x.test/sse" };
+    expect(() => writeCodexMcp("", { upsert: { name: "srv", value } })).toThrow("does not support sse");
+  });
+
   it("keeps sub-tables of the target inside the replaced region", () => {
     const content = `[mcp_servers.srv]
 command = "old"

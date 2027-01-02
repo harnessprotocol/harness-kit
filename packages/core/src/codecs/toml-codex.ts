@@ -425,6 +425,7 @@ function renderTable(name: string, value: CodexMcpValue): string[] {
     if (forwarded.length > 0) lines.push(`env_vars = [${forwarded.map(tomlString).join(", ")}]`);
     return lines;
   }
+  if (value.transport === "sse") throw new Error("Codex does not support sse MCP servers.");
   refuseReference("url", value.url, "write the full URL.");
   lines.push(`url = ${tomlString(value.url)}`);
   let bearer = value.bearerTokenEnvVar;
