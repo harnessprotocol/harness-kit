@@ -19,6 +19,7 @@ import {
 import type { CellActionView } from "./cell-actions";
 import { rowBaselineSource } from "./cell-state";
 import { baselineCompileCommand } from "./team-baseline";
+import { OffSwitch } from "./OffSwitch";
 import { ScanSection } from "./ScanFindings";
 import type { ItemScan } from "./installed-scan";
 import { deprecatedAfterFor, docLabels, formatVerifiedDate, writesToTrustGatedStore } from "./surface-facts";
@@ -45,6 +46,8 @@ export interface RowDrawerProps {
   gaps: MachineGap[];
   /** The grid's column order: orders the selects and breaks baseline ties. */
   surfaceOrder: SurfaceId[];
+  /** Surfaces in use here; a folder only an unused one would share is not shared. Defaults to all. */
+  detected?: readonly SurfaceId[];
   onClose: () => void;
   /** Re-scan after a successful apply so the grid reflects the write. */
   onApplied?: () => void;
@@ -73,6 +76,7 @@ export function RowDrawer({
   diffs,
   gaps,
   surfaceOrder,
+  detected = surfaceOrder,
   onClose,
   onApplied,
   initialTarget,
@@ -238,6 +242,7 @@ export function RowDrawer({
                     style={{ color: "var(--accent-text)", fontSize: 9.5 }}
                   >
                     {entry.scope}
+                    {entry.off ? ", off" : ""}
                   </span>
                   <span
                     className="hk-table-mono"
@@ -271,6 +276,7 @@ export function RowDrawer({
                   })()}
                 </div>
               ))}
+              <OffSwitch row={row} surface={surfaceId as SurfaceId} detected={detected} onApplied={onApplied} />
               <SurfaceVerification surfaceId={surfaceId as SurfaceId} />
             </div>
           ))}
@@ -619,7 +625,9 @@ function RowActions({
   if (!anyTargets || !source) {
     return (
       <div style={{ marginTop: "auto", padding: "14px 18px 18px", fontSize: 12, opacity: 0.7 }}>
-        {!anyTargets
+        {sources.length === 0 && Object.values(row.cells).some((cell) => cell.off)
+          ? "Turned off everywhere it is installed. Turn it on to copy it."
+          : !anyTargets
           ? "Present on every surface that supports it — nothing to copy."
           : "Not present on any surface — nothing to copy from."}
       </div>

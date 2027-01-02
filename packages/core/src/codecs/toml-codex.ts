@@ -670,3 +670,76 @@ export function writeCodexMcp(content: string, edit: CodexMcpWrite): string {
     edit.remove !== undefined ? null : renderTable(edit.upsert!.name, edit.upsert!.value);
   return writeTomlManagedTable(content, ["mcp_servers"], name, rendered);
 }
+
+// ── on/off (the Machine grid's switch) ──────────────────────────
+
+const ENABLED_LINE = /^(\s*enabled\s*=\s*)(?:true|false)(\s*(?:#.*)?)$/;
+
+/** Whether `[mcp_servers.NAME]` says `enabled = false`. Unparseable or absent reads as on. */
+export function isCodexMcpOff(content: string, name: string): boolean {
+  const parsed = parseDocument(content);
+  if ("reason" in parsed || !isRecord(parsed.doc.mcp_servers)) return false;
+  const table = parsed.doc.mcp_servers[name];
+  return isRecord(table) && table.enabled === false;
+}
+
+/**
+ * Set `enabled` in `[mcp_servers.NAME]`, changing that one line. Throws when
+ * the server has no table of its own to put it in.
+ */
+export function setCodexMcpEnabled(content: string, name: string, enabled: boolean): string {
+  const lines = content.split("\n");
+  const insideString = multilineStringLines(lines);
+  const region = findRegions(lines, ["mcp_servers"], name, insideString).find((r) => r.isParent);
+  if (!region) throw new Error(`refusing to edit '${name}': it has no [mcp_servers] table of its own`);
+  const at = lines.findIndex(
+    (line, index) => index > region.start && index < region.end && !insideString.has(index) && ENABLED_LINE.test(line),
+  );
+  if (at === -1) lines.splice(region.start + 1, 0, `enabled = ${enabled}`);
+  else lines[at] = lines[at]!.replace(ENABLED_LINE, `$1${enabled}$2`);
+  return lines.join("\n");
+}
+
+/** SKILL.md paths and skill names Codex's `[[skills.config]]` rules turn off; a later rule wins. */
+export function readCodexSkillsOff(content: string): { paths: Set<string>; names: Set<string> } {
+  const paths = new Set<string>();
+  const names = new Set<string>();
+  const parsed = parseDocument(content);
+  const skills = "doc" in parsed ? parsed.doc.skills : undefined;
+  const rules = isRecord(skills) && Array.isArray(skills.config) ? skills.config : [];
+  for (const rule of rules) {
+    if (!isRecord(rule)) continue;
+    const [set, key] = typeof rule.path === "string" ? [paths, rule.path] : [names, rule.name];
+    if (typeof key !== "string") continue;
+    if (rule.enabled === false) set.add(key);
+    else set.delete(key);
+  }
+  return { paths, names };
+}
+
+/**
+ * Turn one skill off by adding a `[[skills.config]]` rule for its SKILL.md, or
+ * on by removing that path's rules.
+ */
+export function setCodexSkillEnabled(content: string, skillPath: string, enabled: boolean): string {
+  const parsed = parseDocument(content);
+  if ("reason" in parsed) throw new Error(`refusing to edit Codex config: it ${parsed.reason}`);
+  const lines = content.split("\n");
+  const insideString = multilineStringLines(lines);
+  const starts = lines.flatMap((_line, index) => (headerAt(lines, index, insideString) ? [index] : []));
+  const keep = lines.map(() => true);
+  for (const [nth, start] of starts.entries()) {
+    const header = headerAt(lines, start, insideString)!;
+    if (!lines[start]!.trim().startsWith("[[") || header.join(".") !== "skills.config") continue;
+    const end = trimTrailingPreamble(lines, start, starts[nth + 1] ?? lines.length);
+    const rule = parseDocument(lines.slice(start, end).join("\n"));
+    const table = "doc" in rule && isRecord(rule.doc.skills) ? rule.doc.skills.config : undefined;
+    if (Array.isArray(table) && isRecord(table[0]) && table[0].path === skillPath) keep.fill(false, start, end);
+  }
+  let next = lines.filter((_line, index) => keep[index]).join("\n");
+  if (!enabled) {
+    const lead = next === "" ? "" : next.endsWith("\n\n") ? "" : next.endsWith("\n") ? "\n" : "\n\n";
+    next += `${lead}[[skills.config]]\npath = ${tomlString(skillPath)}\nenabled = false\n`;
+  }
+  return next;
+}

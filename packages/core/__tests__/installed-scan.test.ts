@@ -39,6 +39,13 @@ describe("scanInstalledFolder", () => {
     expect(report.findings[0]!.file_path).toBe("hooks/hooks.json");
   });
 
+  it("scans a switched-off skill as it will be when it is back on", async () => {
+    const text = "---\nname: a\n---\nhello\u200b\u200b\u200bworld\u202e";
+    const names = async (path: string) => (await scan([file(path, text)])).findings.map(findingName);
+    expect(await names("SKILL.md")).not.toEqual([]);
+    expect(await names("SKILL.md.off")).toEqual(await names("SKILL.md"));
+  });
+
   it("scans a folder with no Claude manifest instead of failing", async () => {
     const report = await scan([file("SKILL.md", "---\nname: a\n---\nhello")]);
     expect(report.scan_status).toBe("passed");

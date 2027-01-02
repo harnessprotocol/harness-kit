@@ -72,6 +72,25 @@ Three limits to know about:
 - The scanner looks for known risky patterns. An item with no findings is not proven
   safe, and a finding is a reason to look, not a verdict.
 
+## Turning a resource off for one tool
+
+_Coming in the next desktop release. It is not in 0.21.1._
+
+Click a skill or MCP server, then **Turn off** next to a tool. Nothing is deleted, and
+**Turn on** brings it back as it was. The drawer first shows which file changes and how,
+with secrets hidden. Nothing is written until you confirm. The grid then shows `off` in
+that cell.
+
+The app uses the tool's own off setting where there is one. Otherwise:
+
+- an MCP server's entry moves from the tool's file to `~/.harness/off/servers.json`
+- a skill's `SKILL.md` is renamed to `SKILL.md.off`, unless another installed tool reads
+  the same folder. Then the app says so and changes nothing.
+
+Each change is listed in **Settings › Activity**, where **Undo** restores the files.
+Restart the tool if it is open. Only resources in your home folder can be turned off,
+because a project's files are shared.
+
 ## Copying a resource
 
 Click a row to open the drawer. Click a cell and the drawer opens with that cell's tool

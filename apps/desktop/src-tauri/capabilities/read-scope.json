@@ -137,6 +137,9 @@
               "path": "$HOME/.grok/config.toml"
             },
             {
+              "path": "$HOME/.harness/off/servers.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -398,6 +401,9 @@
             },
             {
               "path": "$HOME/.grok/config.toml"
+            },
+            {
+              "path": "$HOME/.harness/off/servers.json"
             },
             {
               "path": "$HOME/.junie"
@@ -663,6 +669,9 @@
               "path": "$HOME/.grok/config.toml"
             },
             {
+              "path": "$HOME/.harness/off/servers.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -924,6 +933,9 @@
             },
             {
               "path": "$HOME/.grok/config.toml"
+            },
+            {
+              "path": "$HOME/.harness/off/servers.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1207,6 +1219,9 @@
               "path": "$HOME/.grok/config.toml"
             },
             {
+              "path": "$HOME/.harness/off/servers.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -1468,6 +1483,9 @@
             },
             {
               "path": "$HOME/.grok/config.toml"
+            },
+            {
+              "path": "$HOME/.harness/off/servers.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1733,6 +1751,9 @@
               "path": "$HOME/.grok/config.toml"
             },
             {
+              "path": "$HOME/.harness/off/servers.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -1994,6 +2015,9 @@
             },
             {
               "path": "$HOME/.grok/config.toml"
+            },
+            {
+              "path": "$HOME/.harness/off/servers.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2256,6 +2280,9 @@
               "path": "$HOME/.grok/config.toml"
             },
             {
+              "path": "$HOME/.harness/off/servers.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -2514,6 +2541,9 @@
             },
             {
               "path": "$HOME/.grok/config.toml"
+            },
+            {
+              "path": "$HOME/.harness/off/servers.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2776,6 +2806,9 @@
               "path": "$HOME/.grok/config.toml"
             },
             {
+              "path": "$HOME/.harness/off/servers.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -3034,6 +3067,9 @@
             },
             {
               "path": "$HOME/.grok/config.toml"
+            },
+            {
+              "path": "$HOME/.harness/off/servers.json"
             },
             {
               "path": "$HOME/.junie"

@@ -8,6 +8,7 @@ import type { ObserveOptions, SurfaceObservation } from "./observe-surface.js";
 import { observeAllSurfaces } from "./observe-surface.js";
 import type { NormalizedResource } from "./normalize.js";
 import { normalizeObservation } from "./normalize.js";
+import { withOffState } from "../write/plan-off-switch.js";
 import type { MarketplaceEntry, SkippedEntry } from "./read-store.js";
 
 /**
@@ -61,6 +62,8 @@ export interface GridCellEntry {
   digest: string;
   provenance: { file: string; formatId: StoreFormatId };
   needsConfirmation?: true;
+  /** Installed here and switched off for this surface. */
+  off?: true;
 }
 
 export interface GridCell {
@@ -79,6 +82,8 @@ export interface GridCell {
    * Only set when the cell is "present".
    */
   effectiveDigest?: string;
+  /** The entry that wins precedence is switched off. */
+  off?: true;
 }
 
 export interface GridRow {
@@ -380,11 +385,13 @@ export function computeMachineInventory(
           digest: resource.digest,
           provenance: { ...resource.provenance },
           ...(resource.needsConfirmation ? { needsConfirmation: true as const } : {}),
+          ...(resource.off ? { off: true as const } : {}),
         })),
       };
       if (status === "present") {
         const winner = effectiveResource(cellResources);
         cell.effectiveDigest = winner.digest;
+        if (winner.off) cell.off = true;
         effectiveForms.set(surfaceId, { digest: winner.digest, form: winner.canonicalForm });
         presentOn.push(surfaceId);
       } else if (status === "absent" && detected) {
@@ -416,7 +423,8 @@ export function computeMachineInventory(
           })
         : missingOn;
 
-    if (presentOn.length > 0 && reachableMissingOn.length > 0) {
+    // A copy is made from a tool that has it on; one that is off everywhere has no source.
+    if (presentOn.some((id) => !cells[id].off) && reachableMissingOn.length > 0) {
       gaps.push({ row: key, presentOn, missingOn: reachableMissingOn });
     }
 
@@ -462,6 +470,10 @@ export async function observeMachine(
    */
   surfaces: readonly SurfaceDescriptor[] = SURFACES,
 ): Promise<{ inventory: MachineInventory; observations: SurfaceObservation[] }> {
-  const observations = await observeAllSurfaces(fs, opts, [...surfaces]);
+  const observations = await Promise.all(
+    (await observeAllSurfaces(fs, opts, [...surfaces])).map((observation) =>
+      withOffState(fs, observation, getSurfaceFrom(surfaces, observation.surface), opts),
+    ),
+  );
   return { inventory: computeMachineInventory(observations, surfaces), observations };
 }

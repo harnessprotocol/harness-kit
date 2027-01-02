@@ -27,7 +27,7 @@ vi.mock("@harness-kit/core", async (importOriginal) => {
   return { ...actual, applyCellAction, applyPluginCellAction, recordAppliedTransaction };
 });
 
-const { applyCellActionViaTauri, divergentTargets } = await import("../cell-actions");
+const { applyCellActionViaTauri, divergentTargets, presentSources } = await import("../cell-actions");
 const { TauriProcessRunner } = await import("../../../lib/process-runner");
 const { TauriFsProvider } = await import("../../../lib/harness-fs");
 
@@ -227,5 +227,14 @@ describe("plugin cell actions run through the installer bridge (AC-15, AC-22)", 
     await applyCellActionViaTauri(view());
     expect(applyCellAction).toHaveBeenCalledTimes(1);
     expect(applyPluginCellAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("switched-off copies", () => {
+  it("are neither copied from nor offered as a different version", () => {
+    const cell = (digest: string, off?: true) => ({ status: "present", effectiveDigest: digest, entries: [], off });
+    const row = { cells: { "claude-code": cell("a"), codex: cell("b", true), gemini: cell("c") } } as never;
+    expect(presentSources(row)).toEqual(["claude-code", "gemini"]);
+    expect(divergentTargets(row, "claude-code")).toEqual(["gemini"]);
   });
 });

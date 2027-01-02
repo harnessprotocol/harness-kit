@@ -4,6 +4,7 @@ import { ArchiveFs } from "../index-records/archive-fs.js";
 import { normalizeResource } from "../observe/normalize.js";
 import type { ObservedResource, SurfaceObservation } from "../observe/observe-surface.js";
 import type { SkillStoreValue } from "../observe/read-store.js";
+import { OFF_SKILL_FILE } from "../surfaces/off-switch.js";
 import { SURFACES } from "../surfaces/registry.js";
 import type { PlatformPathOverrides, SurfaceDescriptor, SurfaceId, SurfaceScope } from "../surfaces/types.js";
 import { storeAppliesOn } from "../surfaces/types.js";
@@ -198,9 +199,15 @@ export class InstalledFolderFs extends ArchiveFs {
  * as plain files, so it is never skipped for lacking one.
  */
 export async function scanInstalledFolder(
-  folder: InstalledFolder,
+  installed: InstalledFolder,
   options: { maxTextBytes: number; beforeFile?: () => Promise<void> },
 ): Promise<SecurityReport> {
+  // A switched-off skill's text is scanned as the SKILL.md it turns back into.
+  const off = !installed.files.some((file) => file.path === "SKILL.md");
+  const folder = {
+    ...installed,
+    files: installed.files.map((file) => (off && file.path === OFF_SKILL_FILE ? { ...file, path: "SKILL.md" } : file)),
+  };
   const fs = new InstalledFolderFs(folder);
   const report = await scanDirectory({
     dir: fs.root,

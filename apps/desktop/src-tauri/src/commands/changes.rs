@@ -28,7 +28,7 @@
 
 use super::harness_state::{list_transactions_at, state_path, TransactionRecord};
 use super::surface_write::{
-    apply_surface_transaction_in, is_declared_store, precondition_digest, SurfaceFileWrite,
+    apply_surface_transaction_in, is_declared_store, precondition_digest, settings_keys, SurfaceFileWrite,
     ABSENT_SENTINEL,
 };
 use crate::db::Db;
@@ -219,6 +219,10 @@ fn manifest_relative(home: &Path, record: &TransactionRecord) -> Result<String, 
     Ok(relative)
 }
 
+/// Where the Machine switch keeps entries of switched-off servers
+/// (OFF_SERVERS_FILE in packages/core/src/surfaces/off-switch.ts).
+const OFF_SERVERS_FILE: &str = ".harness/off/servers.json";
+
 /// The writes that put every file back, or why this change cannot be undone.
 /// Each write carries the digest of what the change left on disk, so a file
 /// edited since refuses the whole undo.
@@ -244,7 +248,9 @@ fn undo_plan(manifest: &Manifest) -> Result<Vec<SurfaceFileWrite>, String> {
             return Err(PROJECT_CHANGE.to_string());
         }
         let path = change.path.replace('\\', "/");
-        if path.starts_with(".harness/") || !is_declared_store(&path) {
+        // Under ~/.harness, only the switched-off servers file is ever part of a change.
+        let declared = is_declared_store(&path) && (!path.starts_with(".harness/") || path == OFF_SERVERS_FILE);
+        if !declared && settings_keys(&path).is_none() {
             return Err(format!(
                 "{} is not a config store the app manages, so it will not be touched.",
                 change.path
@@ -576,6 +582,24 @@ mod tests {
         let listed = list_changes_at(&f.db, f.home.path(), None).unwrap();
         assert!(!listed[0].undoable);
         assert_eq!(listed[0].reason.as_deref(), Some(PROJECT_CHANGE));
+    }
+
+    #[test]
+    fn undo_covers_what_the_off_switch_writes_and_still_guards_settings() {
+        let f = fixture();
+        let settings = ".claude/settings.json";
+        commit(&f, "a", "2026-11-01T10:00:00.000Z", settings, Some(r#"{"hooks":{}}"#), r#"{"hooks":{},"skillOverrides":{"x":"off"}}"#);
+        commit(&f, "b", "2026-11-02T10:00:00.000Z", OFF_SERVERS_FILE, None, r#"{"servers":[]}"#);
+        undo_change_at(&f.db, f.home.path(), "b").unwrap();
+        assert!(read(&f, OFF_SERVERS_FILE).is_none());
+        undo_change_at(&f.db, f.home.path(), "a").unwrap();
+        assert_eq!(read(&f, settings).as_deref(), Some(r#"{"hooks":{}}"#));
+
+        // A manifest whose "before" would plant a hook is refused, not written.
+        let clean = r#"{"skillOverrides":{}}"#;
+        commit(&f, "c", "2026-11-03T10:00:00.000Z", settings, Some(r#"{"hooks":{"Stop":[]}}"#), clean);
+        assert!(undo_change_at(&f.db, f.home.path(), "c").is_err());
+        assert_eq!(read(&f, settings).as_deref(), Some(clean));
     }
 
     #[test]

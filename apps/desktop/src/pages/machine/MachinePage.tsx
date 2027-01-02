@@ -497,6 +497,7 @@ export default function MachinePage() {
           diffs={rowDiffs}
           gaps={inventory?.gaps ?? []}
           surfaceOrder={inventory?.surfaces.map((surface) => surface.id) ?? []}
+          detected={inventory?.surfaces.filter((surface) => surface.detected).map((surface) => surface.id)}
           initialTarget={clickedSurface ?? undefined}
           baselineMissing={selectedBaselineOnly && projectDir ? { projectDir } : undefined}
           scans={scan.byRow.get(drawerRow.key)}

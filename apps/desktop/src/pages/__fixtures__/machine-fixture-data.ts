@@ -248,11 +248,13 @@ export const MACHINE_FIXTURE_INVENTORY: MachineInventory = {
         "grok-build": {
           status: "present",
           effectiveDigest: "sha256:0011223344",
+          off: true,
           entries: [
             {
               scope: "user",
               digest: "sha256:0011223344",
-              provenance: { file: "~/.cursor/skills/code-review/SKILL.md", formatId: "skills-dir" },
+              provenance: { file: "~/.cursor/skills/code-review/SKILL.md.off", formatId: "skills-dir" },
+              off: true,
             },
           ],
         },

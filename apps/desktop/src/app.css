@@ -425,6 +425,7 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 /* Light theme: --warning on its own tint is ~2:1 at 10.5px; mix toward the body colour for ~4.8:1. */
 .hk-cell[data-variant="differs"] { background: var(--warning-light); color: color-mix(in srgb, var(--warning) 50%, var(--fg-base)); }
 .dark .hk-cell[data-variant="differs"] { color: var(--warning-text); }
+.hk-cell[data-variant="off"] { color: var(--fg-muted); box-shadow: inset 0 0 0 1px var(--border-base); }
 .hk-cell[data-variant="none"],
 .hk-cell[data-variant="unmanaged"] { color: var(--fg-subtle); opacity: 0.4; }
 .hk-cell[data-variant="unknown"] { background: var(--bg-elevated); color: var(--fg-muted); }
@@ -528,6 +529,21 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
   overflow-wrap: anywhere;
 }
 .hk-finding-advice { margin-top: 2px; }
+
+/* Turn off / Turn on preview in the drawer. */
+.hk-switch-lines {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hk-switch-lines [data-change="removed"] { color: var(--danger-text); }
+.hk-switch-lines [data-change="added"] { color: var(--success-text); }
 
 /* One line under the summary strip while a Gaps/Differs filter is on. */
 .hk-machine-filter-status {

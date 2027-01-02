@@ -65,6 +65,8 @@ export interface ObservedResource {
    * copied into the inventory: it carries the machine owner's username.
    */
   installPath?: string;
+  /** Switched off for this surface: it is installed, and the tool does not load it. */
+  off?: true;
 }
 
 export interface SurfaceObservation {
