@@ -5,6 +5,7 @@
 ### Added
 
 - **Security findings in the desktop app's Machine grid.** Every installed skill, plugin and MCP server is scanned on your machine. Findings are named in the grid, with the file, line and matched text in the drawer.
+- **Turn a skill or MCP server off for one tool** from the Machine grid, and back on, without deleting it. You see the change before it is written and can undo it in Settings › Activity.
 
 ### Changed
 

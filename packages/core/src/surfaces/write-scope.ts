@@ -2,6 +2,7 @@ import type { TransactionRoot } from "../portability/transaction.js";
 import { SURFACES } from "./registry.js";
 import { storeAppliesOn } from "./types.js";
 import type { ConfigStore, PlatformPathOverrides, SurfaceDescriptor } from "./types.js";
+import { OFF_SERVERS_FILE, SETTINGS_KEYS } from "./off-switch.js";
 import { isWritableStore } from "../write/write-store.js";
 
 type Platform = keyof PlatformPathOverrides;
@@ -57,7 +58,7 @@ export function homeWriteScope(
   platform: Platform,
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): HomeWriteScope {
-  const files = new Set<string>();
+  const files = new Set<string>([OFF_SERVERS_FILE]);
   const directories = new Set<string>();
   for (const surface of registry) {
     for (const store of surface.stores) {
@@ -125,10 +126,13 @@ export function createHomeTransactionRoot(
   platform: Platform,
   /** The registry in force (AC-26) — see `homeWriteScope`. */
   registry: readonly SurfaceDescriptor[] = SURFACES,
+  /** Also allow the settings files an off switch edits. Only for a plan from `planOffSwitch`. */
+  options: { offSwitch?: boolean } = {},
 ): TransactionRoot {
   const scope = homeWriteScope(platform, registry);
   return {
     absolutePath,
-    allowPath: (path) => isWritableHomePath(path, scope),
+    allowPath: (path) =>
+      isWritableHomePath(path, scope) || (options.offSwitch === true && Object.hasOwn(SETTINGS_KEYS, path)),
   };
 }

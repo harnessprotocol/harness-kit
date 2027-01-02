@@ -36,6 +36,16 @@ function syntheticRow(cells: Partial<Record<SurfaceId, GridCell>>): GridRow {
   return { key: "mcp-server:x", kind: "mcp-server", name: "x", cells: cells as Record<SurfaceId, GridCell> };
 }
 
+describe("switched-off cells", () => {
+  const off = (digest: string): GridCell => ({ ...present(digest), off: true });
+
+  it("shows off, and never counts toward what the row's copies agree on", () => {
+    const row = syntheticRow({ "claude-code": off("a"), codex: off("a"), gemini: present("b") });
+    expect(rowCellVariants(row, [], surfaceOrder)).toEqual({ "claude-code": "off", codex: "off", gemini: "present-user" });
+    expect(rowBaselineSource(row, surfaceOrder)).toBe("gemini");
+  });
+});
+
 describe("rowCellVariants on the fixture", () => {
   it("marks a present user-scope cell matching the baseline as present-user", () => {
     expect(variantsFor("mcp-server:github")["claude-code"]).toBe("present-user");

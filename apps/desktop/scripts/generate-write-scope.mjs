@@ -12,7 +12,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { RENAMED_SURFACE_IDS, SURFACE_IDS, detectionTargets, homeReadScope, homeWriteScope, installedContentRoots, projectWriteScope } from "@harness-kit/core";
+import { RENAMED_SURFACE_IDS, SETTINGS_KEYS, SURFACE_IDS, detectionTargets, homeReadScope, homeWriteScope, installedContentRoots, projectWriteScope } from "@harness-kit/core";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "..", "src-tauri", "generated", "write-scope.json");
@@ -85,3 +85,9 @@ const scanOut = join(here, "..", "src-tauri", "generated", "scan-roots.json");
 const scanRoots = Object.fromEntries(["darwin", "linux", "win32"].map((platform) => [platform, installedContentRoots(platform)]));
 writeFileSync(scanOut, `${JSON.stringify(scanRoots, null, 2)}\n`);
 console.log(`wrote ${scanOut}`);
+
+// Settings files where the app may change only the listed top-level keys
+// (surface_write.rs checks every write against this).
+const keysOut = join(here, "..", "src-tauri", "generated", "settings-keys.json");
+writeFileSync(keysOut, `${JSON.stringify(SETTINGS_KEYS, null, 2)}\n`);
+console.log(`wrote ${keysOut}`);

@@ -27,8 +27,9 @@ function cellTitle(cell: GridCell, kind: GridRow["kind"], variant: CellVariant):
     case "present-user":
     case "present-project":
     case "differs":
+    case "off":
       return cell.entries
-        .map((entry) => `${shortDigest(entry.digest)} · ${entry.provenance.file} (${entry.scope})`)
+        .map((entry) => `${shortDigest(entry.digest)} · ${entry.provenance.file} (${entry.scope}${entry.off ? ", off" : ""})`)
         .join("\n");
     case "none":
       return `No concept of ${KIND_LABELS[kind] ?? kind}`;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { homeWriteScope, projectWriteScope } from "@harness-kit/core";
+import { SETTINGS_KEYS, homeWriteScope, projectWriteScope } from "@harness-kit/core";
 
 /**
  * The Rust side embeds this file to validate user-scope writes (AC-36). It
@@ -25,5 +25,14 @@ describe("generated Rust write scope", () => {
       project: sorted(projectWriteScope()),
     };
     expect(generated).toEqual(expected);
+  });
+
+  it("matches the settings keys a switch may change", () => {
+    const path = join(process.cwd(), "src-tauri", "generated", "settings-keys.json");
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(SETTINGS_KEYS);
+    // Those files also hold hooks, so they never join the plain write scope.
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      for (const file of Object.keys(SETTINGS_KEYS)) expect(homeWriteScope(platform).files.has(file)).toBe(false);
+    }
   });
 });

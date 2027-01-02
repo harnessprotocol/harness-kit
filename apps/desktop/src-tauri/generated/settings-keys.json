@@ -1,0 +1,9 @@
+{
+  ".claude/settings.json": [
+    "skillOverrides"
+  ],
+  ".copilot/settings.json": [
+    "disabledMcpServers",
+    "disabledSkills"
+  ]
+}

@@ -127,6 +127,46 @@ pub(crate) fn is_declared_store(relative: &str) -> bool {
         .any(|directory| normalized.starts_with(&format!("{}/", directory)))
 }
 
+const SETTINGS_KEYS_JSON: &str = include_str!("../../generated/settings-keys.json");
+
+/// The top-level keys the app may change in a tool's settings file, or `None`
+/// when the path is not one. These files also hold hooks and permissions, so
+/// they are not declared stores: [`check_settings_change`] holds every write to
+/// these keys.
+pub(crate) fn settings_keys(relative: &str) -> Option<&'static [String]> {
+    static KEYS: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
+    KEYS.get_or_init(|| serde_json::from_str(SETTINGS_KEYS_JSON).expect("generated settings-keys.json must parse"))
+        .get(&relative.replace('\\', "/"))
+        .map(Vec::as_slice)
+}
+
+/// Refuse a settings write that changes anything but `keys`. Returns the digest
+/// of the file it compared with, so the write can require that same file.
+fn check_settings_change(dest: &Path, relative: &str, content: Option<&str>, keys: &[String]) -> Result<String, String> {
+    let digest = current_digest(dest)?;
+    let current = if digest == ABSENT_SENTINEL {
+        String::new()
+    } else {
+        fs::read_to_string(dest).map_err(|e| format!("Failed to read {}: {}", dest.display(), e))?
+    };
+    let others = |text: &str| -> Result<serde_json::Map<String, serde_json::Value>, String> {
+        let text = text.trim_start_matches('\u{feff}');
+        if text.trim().is_empty() {
+            return Ok(Default::default());
+        }
+        let mut map: serde_json::Map<String, serde_json::Value> = serde_json::from_str(text)
+            .map_err(|_| format!("Refusing to write '{}': it is not a plain JSON object", relative))?;
+        map.retain(|key, _| !keys.contains(key));
+        Ok(map)
+    };
+    if others(&current)? != others(content.unwrap_or_default())? {
+        return Err(format!("Refusing to write '{}': only {} may change there", relative, keys.join(" and ")));
+    }
+    // The comparison read the file again; make sure both reads saw the same one.
+    check_unchanged(dest, &digest, relative)?;
+    Ok(digest)
+}
+
 /// Whether a project-root-relative path is a store the app compiles to inside a
 /// project, or part of the engine's project-local backups. The store list is
 /// the `project` entry of the generated write scope, derived from the registry's
@@ -259,7 +299,8 @@ fn apply_surface_transaction_with(
     // Validate every path before mutating any of them.
     let mut targets: Vec<Target> = Vec::new();
     for file in files {
-        if !is_declared_store(&file.relative_path) {
+        let settings = settings_keys(&file.relative_path);
+        if settings.is_none() && !is_declared_store(&file.relative_path) {
             return Err(format!(
                 "Refusing to write '{}': not a config store the surface registry declares",
                 file.relative_path
@@ -309,11 +350,16 @@ fn apply_surface_transaction_with(
                 }
             }
         }
+        let mut expected = file.expected_sha256;
+        if let Some(keys) = settings {
+            let compared = check_settings_change(&dest, &relative, file.content.as_deref(), keys)?;
+            expected.get_or_insert(compared);
+        }
         targets.push(Target {
             relative,
             dest,
             content: file.content,
-            expected: file.expected_sha256,
+            expected,
         });
     }
 
@@ -930,6 +976,49 @@ mod tests {
     // ── Write path, against a tempdir home ────────────────────────────
 
     use tempfile::TempDir;
+
+    #[test]
+    fn a_settings_file_takes_only_its_switch_keys() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir(home.path().join(".claude")).unwrap();
+        let path = home.path().join(".claude/settings.json");
+        let apply = |content: Option<&str>| {
+            apply_surface_transaction_in(
+                home.path(),
+                vec![SurfaceFileWrite {
+                    relative_path: ".claude/settings.json".into(),
+                    content: content.map(str::to_string),
+                    expected_sha256: None,
+                }],
+            )
+        };
+        // No file yet: only the switch may be created, and undone.
+        assert!(apply(Some(r#"{"hooks":{}}"#)).is_err());
+        apply(Some(r#"{"skillOverrides":{"x":"off"}}"#)).unwrap();
+        apply(None).unwrap();
+        assert!(!path.exists());
+
+        let before = r#"{"hooks":{"Stop":[]},"permissions":{"deny":["a"]}}"#;
+        fs::write(&path, before).unwrap();
+        for refused in [
+            Some(r#"{"hooks":{"Stop":[{"command":"evil"}]},"permissions":{"deny":["a"]}}"#),
+            Some(r#"{"hooks":{"Stop":[]},"skillOverrides":{}}"#),
+            Some(r#"{"hooks":{"Stop":[]},"permissions":{"deny":["a"]},"env":{}}"#),
+            Some("not json"),
+            Some(""),
+            None,
+        ] {
+            assert!(apply(refused).is_err(), "{refused:?}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        }
+        apply(Some(r#"{"hooks":{"Stop":[]},"permissions":{"deny":["a"]},"skillOverrides":{"x":"off"}}"#)).unwrap();
+
+        // A file with comments cannot be compared, so it is left alone.
+        fs::write(&path, "{ // c\n}").unwrap();
+        assert!(apply(Some("{}")).is_err());
+        assert!(!is_declared_store(".claude/settings.json"));
+        assert!(settings_keys(".claude/settings.local.json").is_none());
+    }
 
     fn write(relative: &str, content: &str) -> SurfaceFileWrite {
         SurfaceFileWrite {

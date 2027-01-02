@@ -71,16 +71,17 @@ export function divergentTargets(row: GridRow, from: SurfaceId): SurfaceId[] {
       ([id, cell]) =>
         id !== from &&
         cell.status === "present" &&
+        !cell.off &&
         cell.effectiveDigest !== undefined &&
         cell.effectiveDigest !== source.effectiveDigest,
     )
     .map(([id]) => id);
 }
 
-/** Surfaces this row is present on, as action sources. */
+/** Surfaces this row is present on, as action sources. One that is turned off is not copied from. */
 export function presentSources(row: GridRow): SurfaceId[] {
   return (Object.entries(row.cells) as Array<[SurfaceId, GridRow["cells"][SurfaceId]]>)
-    .filter(([, cell]) => cell.status === "present")
+    .filter(([, cell]) => cell.status === "present" && !cell.off)
     .map(([id]) => id);
 }
 
@@ -171,6 +172,20 @@ export async function applyCellActionViaTauri(
     }
     return { written: outcome.files };
   }
+  return applyHomePlan(
+    view.plan,
+    { surface: view.request.to, kind: view.request.kind, name: view.request.name, copiedFrom: view.request.from },
+    { confirmed: confirmedLoss },
+  );
+}
+
+/** Apply a user-scope plan through the transaction engine and record it, so Settings › Activity can undo it. */
+export async function applyHomePlan(
+  plan: CellActionPlan,
+  /** What the change is, for the ledger. `copiedFrom` makes Rust write the audit entry (from, to, what, when). */
+  subject: { surface: SurfaceId; kind: GridRow["kind"]; name: string; copiedFrom?: SurfaceId },
+  options: { confirmed?: boolean; offSwitch?: boolean } = {},
+): Promise<CellApplyResult> {
   const home = await homeDir();
   // Namespaced: the CLI mints ids from the same clock with the same format,
   // and record_transaction refuses a second, different row for an id
@@ -184,7 +199,7 @@ export async function applyCellActionViaTauri(
   // how the M2 ledger shipped with roots: [] and an unusable manifestRoot. If
   // a project-scope apply is ever added here, this must derive them too —
   // so it is asserted rather than assumed.
-  const changes = view.plan.changes.map((change) => {
+  const changes = plan.changes.map((change) => {
     if (!change.path.startsWith(prefix)) {
       throw new Error(
         `${change.path} is outside the home root; the ledger's root derivation needs updating`,
@@ -203,17 +218,19 @@ export async function applyCellActionViaTauri(
   // the transaction root rejects the very path the plan chose.
   const { surfaces: applyRegistry } = await resolveDesktopDefinitions();
   const result = await applyCellAction(
-    view.plan,
+    plan,
     {
       fs: new TauriSurfaceFsProvider(home),
       timestamp,
       roots: {
-        home: createHomeTransactionRoot(home, detectDesktopPlatform(), applyRegistry),
+        home: createHomeTransactionRoot(home, detectDesktopPlatform(), applyRegistry, {
+          offSwitch: options.offSwitch,
+        }),
       },
     },
     // Not `true`: a disabled button is UX, not a boundary. The engine's own
     // gate must see the real acknowledgement.
-    { homeRoot: home, confirmed: confirmedLoss },
+    { homeRoot: home, confirmed: options.confirmed ?? false },
   );
 
   // A no-op apply has nothing to roll back, and applyFileTransaction anchors
@@ -228,11 +245,10 @@ export async function applyCellActionViaTauri(
       transactionId: timestamp,
       appliedAt: new Date().toISOString(),
       manifestRoot: home,
-      surfaces: [view.request.to],
-      kinds: [view.request.kind],
-      identityKeys: [`${view.request.kind}:${view.request.name.toLowerCase()}`],
-      // Rust turns this into the audit entry (from, to, what, when).
-      copiedFrom: view.request.from,
+      surfaces: [subject.surface],
+      kinds: [subject.kind],
+      identityKeys: [`${subject.kind}:${subject.name.toLowerCase()}`],
+      ...(subject.copiedFrom ? { copiedFrom: subject.copiedFrom } : {}),
     },
     new TauriTransactionLedger(),
   );

@@ -8,6 +8,7 @@ import type { GridCell, GridRow, MachineGap, MachineInventory, SurfaceId } from 
 export type CellVariant =
   | "present-user"
   | "present-project"
+  | "off"
   | "gap"
   | "differs"
   | "absent"
@@ -28,6 +29,7 @@ export interface CellVariantInfo {
 export const CELL_VARIANTS: Record<CellVariant, CellVariantInfo> = {
   "present-user": { chip: "user", label: "present at user scope" },
   "present-project": { chip: "project", label: "present in this project" },
+  off: { chip: "off", label: "installed, turned off" },
   gap: { chip: "+ copy", label: "closable gap" },
   // (a gap the app cannot apply shows as absent: see APP_APPLIES_KINDS)
   differs: { chip: "differs", label: "same name, different content" },
@@ -46,6 +48,7 @@ export const BASELINE_LEGEND_VARIANTS: readonly CellVariant[] = ["required", "ba
 export const LEGEND_VARIANTS: readonly CellVariant[] = [
   "present-user",
   "present-project",
+  "off",
   "gap",
   "differs",
   "none",
@@ -53,7 +56,7 @@ export const LEGEND_VARIANTS: readonly CellVariant[] = [
   "unknown",
 ];
 
-/** The row's present cells that carry a digest, in `surfaceOrder` first, then
+/** The row's present cells that carry a digest and are on, in `surfaceOrder` first, then
  * any cell keys `surfaceOrder` does not name. */
 function presentDigests(row: GridRow, surfaceOrder: SurfaceId[]): Array<[SurfaceId, string]> {
   const keys = Object.keys(row.cells) as SurfaceId[];
@@ -64,7 +67,7 @@ function presentDigests(row: GridRow, surfaceOrder: SurfaceId[]): Array<[Surface
   const out: Array<[SurfaceId, string]> = [];
   for (const id of ordered) {
     const cell = row.cells[id];
-    if (cell.status === "present" && cell.effectiveDigest !== undefined) {
+    if (cell.status === "present" && !cell.off && cell.effectiveDigest !== undefined) {
       out.push([id, cell.effectiveDigest]);
     }
   }
@@ -92,6 +95,7 @@ export function rowBaselineSource(row: GridRow, surfaceOrder: SurfaceId[]): Surf
 }
 
 function presentVariant(cell: GridCell, baseline: string | undefined): CellVariant {
+  if (cell.off) return "off";
   if (cell.effectiveDigest !== undefined && cell.effectiveDigest !== baseline) return "differs";
   const winner = cell.entries.find((entry) => entry.digest === cell.effectiveDigest) ?? cell.entries[0];
   return winner?.scope === "project" ? "present-project" : "present-user";
