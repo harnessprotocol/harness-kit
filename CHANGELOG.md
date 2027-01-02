@@ -14,7 +14,7 @@
 
 - **The marketplace index scans larger plugins**, and item pages say why a plugin was not scanned.
 
-- **Copilot in VS Code gets its MCP servers in `.mcp.json`**, and in `~/.copilot/mcp-config.json` for your user, which Copilot CLI reads too. VS Code removes `.vscode/mcp.json` and the profile `mcp.json` in February 2027, so harness-kit still reads them but no longer writes them. `compile` names any server that is still in `.vscode/mcp.json` as well, so you can remove it there.
+- **Copilot in VS Code gets its MCP servers in `.mcp.json`**, and in `~/.copilot/mcp-config.json` for your user, which Copilot CLI reads too. VS Code removes `.vscode/mcp.json` and the profile `mcp.json` in February 2027, so harness-kit still reads them but no longer writes them. `compile` names any server that is still in `.vscode/mcp.json` as well, so you can remove it there. If Copilot is the only tool a project compiles for that reads `.mcp.json`, `check` reports its servers as missing until you run `compile` and commit the new file.
 - **harness-share 0.5.3:** the compile, import and sync skills use the same Copilot files.
 - **Clearer first steps in the app.** After you create `harness.yaml`, Machine points at what each tool is missing. With no AI coding tool installed, it says so instead of offering an empty file.
 - **Clearer first steps in the CLI.** `--help` starts from the five commands most people need, a missing `harness.yaml` says how to make one, and `harness-kit start` points at `sync` when a tool is missing something.
