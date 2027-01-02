@@ -383,8 +383,8 @@ export function tableHeader(root: string[], name: string): string {
   return `[${[...root, name].map(tomlKey).join(".")}]`;
 }
 
-/** `${NAME}` or `${NAME:-default}` anywhere in a string. */
-const ENV_REFERENCE = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/;
+/** `${NAME}`, or the start of `${NAME:-default}`, anywhere in a string. Stops at `:-` so a long value stays linear. */
+const ENV_REFERENCE = /\$\{[A-Za-z_][A-Za-z0-9_]*(?:\}|:-)/;
 
 /** Codex would pass the reference on as text, so refuse rather than write a server that cannot sign in. */
 function refuseReference(field: string, value: string, instead: string): void {
