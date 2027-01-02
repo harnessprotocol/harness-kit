@@ -52,7 +52,8 @@ const sorted = Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) =
 const manifest = {
   name: "@harnessprotocol/cli",
   version,
-  description: "Compile one harness.yaml into config for Claude Code, Cursor, Codex and other agents, and check it for drift.",
+  description: "See what every AI coding tool on your machine has set up, copy what one is missing, and keep them in step from one harness.yaml. Claude Code, Codex, Grok Build, Copilot and more.",
+  keywords: ["ai", "ai-coding", "claude-code", "codex", "copilot", "cursor", "mcp", "agent-skills", "agents-md", "config-sync", "cli"],
   type: "module",
   bin: { "harness-kit": "dist/index.js", harness: "dist/index.js" },
   files: ["dist", "README.md", "LICENSE"],
@@ -74,19 +75,34 @@ writeFileSync(
   join(outDir, "README.md"),
   `# harness-kit
 
-Command line tool for [harness-kit](https://github.com/harnessprotocol/harness-kit).
-Compile one \`harness.yaml\` into config for Claude Code, Cursor, Codex and other
-agents, and check that compiled files match it.
+One setup for every AI coding tool. See the MCP servers, skills and instructions
+each tool on your machine has, copy what one is missing, and keep them in step
+from one \`harness.yaml\`.
 
 \`\`\`bash
-# scan your AI coding tools; asks before writing anything (Node.js 24+)
 npx @harnessprotocol/cli
-
-npm install -g @harnessprotocol/cli
-harness-kit --help
 \`\`\`
 
-Documentation: https://harnesskit.ai
+That scans your tools, shows what each holds and where they differ, and asks
+before it writes anything. It needs Node.js 24 or later.
+
+\`\`\`bash
+npm install -g @harnessprotocol/cli
+
+harness-kit sync       # preview copying what each tool is missing (--yes writes)
+harness-kit import     # build a project's harness.yaml from the config it has
+harness-kit compile    # write each tool's files from harness.yaml
+harness-kit check      # exit 1 when those files no longer match, for CI
+\`\`\`
+
+Works with Claude Code, OpenAI Codex, Grok Build (formerly Cursor), GitHub
+Copilot, OpenCode, Devin, Gemini CLI, Zed, Cline and
+[more](https://harnesskit.ai/tools).
+
+- [Quick start](https://harnesskit.ai/docs/getting-started/quick-start)
+- [Desktop app and other installs](https://harnesskit.ai/docs/getting-started/installation)
+- [Source and issues](https://github.com/harnessprotocol/harness-kit)
+- [Anonymous usage data, and how to turn it off](https://harnesskit.ai/docs/telemetry)
 `,
 );
 

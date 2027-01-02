@@ -1,0 +1,40 @@
+name: Bug
+description: Something broke or did the wrong thing.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran or clicked, what you expected, and what you got. Paste the full output.
+      placeholder: |
+        I ran: harness-kit sync --from claude-code --to codex --yes
+        Expected:
+        Got:
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options: [CLI, Desktop app, Plugin, Marketplace or website, GitHub Action]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`harness-kit --version`, or Settings in the app."
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 15 on Apple silicon, Node.js 24, installed with Homebrew
+  - type: input
+    id: tools
+    attributes:
+      label: AI coding tools involved
+      placeholder: Claude Code 2.1, Codex 0.180
+  - type: markdown
+    attributes:
+      value: Remove tokens and other secrets from anything you paste.

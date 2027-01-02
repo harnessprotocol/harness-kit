@@ -93,7 +93,7 @@ Qwen Code reads `QWEN.md` by default; set `context.fileName` to include `AGENTS.
 
 - Instructions, skills, MCP servers and permissions, mapped per tool as in the table above.
 - Edit the YAML or the form beside it. The editor shows whether the file is valid.
-- With no project open, the app and CLI use `~/.harness/harness.yaml`. Open a project to use its committed `harness.yaml` as the team baseline.
+- With no project open, the app uses your personal `~/.harness/harness.yaml`. Open a project to use its committed `harness.yaml` as the team baseline. CLI commands read `harness.yaml` in the current folder.
 - Tools that share a file, such as `AGENTS.md` or `.mcp.json`, get one merged write.
 
 <p align="center"><img src="docs/media/readme/profile.png" alt="The Profile editor: harness.yaml on the left and a validated form on the right (sample data)" width="100%"></p>

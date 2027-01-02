@@ -2,6 +2,8 @@
 export const SETUP_PROMPT = `Set up harness-kit for me. Do not write or change any file until I approve it.
 
 1. Install the CLI with: npm install -g @harnessprotocol/cli
+   It needs Node.js 24. If I have an older version, tell me, and offer
+   https://harnesskit.ai/docs/getting-started/installation instead.
    Then run harness-kit --version and tell me the result.
 2. In this project, run harness-kit detect and tell me which AI coding tools you found.
 3. Run harness-kit import --dry-run. Summarize the MCP servers, skills,
