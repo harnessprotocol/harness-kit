@@ -6,6 +6,7 @@ import { MemoryBlobStore } from "../src/blobs.js";
 import { MemoryIndexRepository } from "../src/memory.js";
 import { packFiles } from "../src/crawl/pack.js";
 import { planItem } from "../src/crawl/items.js";
+import { INDEX_CAPS } from "../src/archive.js";
 import { runScanJob } from "../src/scan-job.js";
 
 const DIGEST = "a".repeat(64);
@@ -244,7 +245,7 @@ describe("runScanJob hardening", () => {
   });
 
   it("an over-cap archive records not_scanned without throwing", async () => {
-    const files = Array.from({ length: 1001 }, (_, i) => ({ path: `f${i}.txt`, bytes: enc("x") }));
+    const files = Array.from({ length: INDEX_CAPS.maxFiles + 1 }, (_, i) => ({ path: `f${i}.txt`, bytes: enc("x") }));
     const repo = new MemoryIndexRepository();
     const blobs = new MemoryBlobStore();
     await blobs.putImmutable("archives/big", await packFiles(files), "application/gzip");

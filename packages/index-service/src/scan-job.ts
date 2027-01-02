@@ -1,7 +1,7 @@
 import { fileDigest, MEASURED_RULES, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
 import type { SecurityReport } from "@harness-kit/shared";
 import { ArchiveFs } from "./archive-fs.js";
-import { DEFAULT_CAPS, extractArchive } from "./archive.js";
+import { INDEX_CAPS, extractArchive } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
 import { checkDependencies, type DependencyReport } from "./deps.js";
 import { drift, inventory, type Drift, type Inventory } from "./drift.js";
@@ -64,7 +64,7 @@ async function scanOne(job: ScanJob, deps: ScanJobDeps): Promise<SecurityReport>
     throw new StorageError(errorText(error));
   }
   if (!archive) throw new Error(`archive blob missing: ${job.archiveKey}`);
-  const extracted = await extractArchive(archive, DEFAULT_CAPS);
+  const extracted = await extractArchive(archive, INDEX_CAPS);
   if (!extracted.ok) throw new Error(`archive unreadable: ${extracted.reason}`);
   // The crawler is not trusted to have stored the archive it claims: recompute the folder
   // digest the way crawl/items.ts planItem does (root-relative paths, every file) and scan

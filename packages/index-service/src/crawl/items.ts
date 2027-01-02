@@ -1,5 +1,5 @@
 import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
-import { DEFAULT_CAPS, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
+import { INDEX_CAPS, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
 import { basename, type DiscoveredItem } from "../sources/common.js";
 import { cleanText } from "../text.js";
 import { isValidItemId } from "../ids.js";
@@ -110,7 +110,7 @@ export function planItem(
   item: DiscoveredItem,
   licensed: boolean,
   extras: Pick<RepoExtract, "large" | "links" | "unread"> = { large: [], links: [] },
-  caps: Caps = DEFAULT_CAPS,
+  caps: Caps = INDEX_CAPS,
 ): PlannedItem {
   const files = rootFiles(item);
   const loc = itemId(repo, item.path);

@@ -1,4 +1,4 @@
-import { extractRepoArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, type Caps, type ExtractedFile, type RepoBounds } from "./archive.js";
+import { extractRepoArchive, INDEX_CAPS, INDEX_REPO_BOUNDS, type Caps, type ExtractedFile, type RepoBounds } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
 import { ArchiveTooLarge, MAX_SEARCH_PAGES, RateLimited, REFRESH_BATCH, SEARCH_PAGE_SIZE, type GitHubApi, type RepoMeta, type SearchPage } from "./github.js";
 import { licenseAllowsExcerpt } from "./licenses.js";
@@ -18,7 +18,7 @@ import { curatedRepo } from "./crawl/curation.js";
 import { packFiles } from "./crawl/pack.js";
 import { overCap, rootRange, sliceQuery, splitSlice, SWEEP_CYCLE_MS, SWEEP_QUERIES, SWEEP_TOPICS, sweepKey, type SweepQuery } from "./crawl/sweep.js";
 import { extractItemFiles, withUnread } from "./crawl/large.js";
-import { MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
+import { CAPS_KEY, MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, readJson, sameRepo, writeState, type Location, type RepoIdentity, type RepoState } from "./crawl/state.js";
 
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
 export const CRAWL_RULES = 2;
@@ -70,11 +70,11 @@ export interface CrawlDeps {
   wideGateItems?: number;
   /** Defaults to PENDING_LIMIT; tests lower it. */
   pendingLimit?: number;
-  /** Per-item caps. Defaults to DEFAULT_CAPS. */
+  /** Per-item caps. Defaults to INDEX_CAPS. */
   caps?: Caps;
   /** Items taken from one repo. Defaults to MAX_REPO_ITEMS; tests lower it. */
   maxRepoItems?: number;
-  /** Whole-repo extraction bounds. Defaults to DEFAULT_REPO_BOUNDS. */
+  /** Whole-repo extraction bounds. Defaults to INDEX_REPO_BOUNDS. */
   repoBounds?: RepoBounds;
   /** Per-repo wall-clock for fetch, extraction and item processing. Defaults to 120 s. */
   itemTimeoutMs?: number;
@@ -244,6 +244,18 @@ class Crawler {
 
   async loadJudged(): Promise<void> {
     this.judged = (await this.repo.getCrawlState(JUDGED_KEY))?.cursor !== undefined;
+  }
+
+  /**
+   * When the per-item caps are not those of the last run, clears the etags of repos holding an item
+   * skipped for its size, so this run and the next ones read them again, most stars first.
+   */
+  async rereadOnNewCaps(): Promise<void> {
+    const caps = JSON.stringify(this.deps.caps ?? INDEX_CAPS);
+    if ((await this.repo.getCrawlState(CAPS_KEY))?.cursor === caps) return;
+    await this.repo.clearSizeSkippedEtags();
+    // Last, so a crash in between only clears them twice.
+    await writeState(this.repo, CAPS_KEY, this.at(), { cursor: caps });
   }
 
   /**
@@ -517,11 +529,11 @@ class Crawler {
       if (e instanceof ArchiveTooLarge) return { ok: false, reason: "cap:archive", retry: false, noindex: await this.noindexAt(name, commit) };
       throw e;
     }
-    const bounds = this.deps.repoBounds ?? DEFAULT_REPO_BOUNDS;
+    const bounds = this.deps.repoBounds ?? INDEX_REPO_BOUNDS;
     let extracted = await extractRepoArchive(tgz, bounds);
     // Too much to hold at once: read it again, holding only what its items need.
     if (!extracted.ok && extracted.reason === "cap:repoKeptBytes") {
-      extracted = await extractItemFiles(name, tgz, bounds, this.deps.caps ?? DEFAULT_CAPS, {
+      extracted = await extractItemFiles(name, tgz, bounds, this.deps.caps ?? INDEX_CAPS, {
         topical,
         images: this.deps.images !== undefined && licenseAllowsExcerpt(meta.license),
         maxItems: this.deps.maxRepoItems ?? MAX_REPO_ITEMS,
@@ -546,7 +558,7 @@ class Crawler {
         paths.add(d.path);
         if (plans.length >= (this.deps.maxRepoItems ?? MAX_REPO_ITEMS)) overflow.push(itemId(name, d.path));
         else {
-          const plan = planItem(name, d, licensed, extracted, this.deps.caps ?? DEFAULT_CAPS);
+          const plan = planItem(name, d, licensed, extracted, this.deps.caps ?? INDEX_CAPS);
           const cover = licensed && this.deps.images ? pickCover(extracted, name, plan.path) : undefined;
           plans.push(cover ? { ...plan, cover } : plan);
         }
@@ -956,6 +968,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   let stopped: StopReason | undefined;
   await crawler.loadGate();
   await crawler.loadJudged();
+  await crawler.rereadOnNewCaps();
   if ((deps.sweepQueries ?? SWEEP_QUERIES).length > 0) {
     crawler.phaseEnd = started + Math.min(deps.searchShareMs ?? SEARCH_SHARE_MS, deps.deadlineMs / 2);
     crawler.capWaits();

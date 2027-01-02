@@ -492,6 +492,18 @@ describe("item detail", () => {
     expect(res.body.current).toBeNull();
     expect(res.body.scan).toBeNull();
     expect(res.body.item.scanStatus).toBe("not-scanned");
+    expect(res.body.skipped).toBeNull();
+  });
+
+  it("says why an item has no version, without the path the stored reason quotes", async () => {
+    for (const [reason, skipped] of [["cap:maxFiles", "too-large"], ["symlink: a/secret", "link"], ["other", null]] as const) {
+      const repo = new MemoryIndexRepository();
+      await repo.upsertItem({ ...item(PDF), lastSkip: { reason, commit: "c1", at: "2027-01-01T00:00:00.000Z" } });
+      const get = await start(repo);
+      const res = await get(PDF_URL);
+      expect(res.body.skipped).toBe(skipped);
+      expect(JSON.stringify(res.body)).not.toContain("secret");
+    }
   });
 
   it("serves the signed envelope only for the current key id", async () => {

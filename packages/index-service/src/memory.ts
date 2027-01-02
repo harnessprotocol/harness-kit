@@ -5,7 +5,7 @@ import { topicTags } from "./topics.js";
 import { verdict } from "./crawl/bar.js";
 import { curatedRepo } from "./crawl/curation.js";
 import type { SecurityReport } from "@harness-kit/shared";
-import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, SIZE_SKIPS } from "./types.js";
+import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, ITEM_SIZE_SKIPS, SIZE_SKIPS } from "./types.js";
 
 const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blocked", "unblocked", "missing"]);
 
@@ -139,6 +139,23 @@ export class MemoryIndexRepository implements IndexRepository {
     let n = 0;
     for (const [key, state] of this.crawl) {
       if (!key.startsWith("repo:") || state.etag === undefined) continue;
+      const { etag: _etag, ...rest } = state;
+      this.crawl.set(key, rest);
+      n++;
+    }
+    return n;
+  }
+
+  async clearSizeSkippedEtags(): Promise<number> {
+    const reasons: readonly string[] = ITEM_SIZE_SKIPS;
+    const keys = new Set<string>();
+    for (const i of this.items.values()) {
+      if (i.status === "active" && i.repo !== undefined && i.lastSkip && reasons.includes(i.lastSkip.reason)) keys.add(`repo:${i.repo.toLowerCase()}`);
+    }
+    let n = 0;
+    for (const key of keys) {
+      const state = this.crawl.get(key);
+      if (state?.etag === undefined) continue;
       const { etag: _etag, ...rest } = state;
       this.crawl.set(key, rest);
       n++;

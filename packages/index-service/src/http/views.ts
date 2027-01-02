@@ -144,6 +144,13 @@ export function scanView(record: ScanRecord | null): ScanView {
   };
 }
 
+/** Why an item has no version to scan. The stored reason can quote a path, so only its class leaves. */
+export function skipView(item: Item): "too-large" | "link" | null {
+  const reason = item.lastSkip?.reason ?? "";
+  if (reason.startsWith("cap:")) return "too-large";
+  return /^(symlink|hardlink):/.test(reason) ? "link" : null;
+}
+
 const ACCESS: readonly string[] = ["found", "none-found", "unknown"];
 const access = (value: unknown): Access => (typeof value === "string" && ACCESS.includes(value) ? (value as Access) : "unknown");
 const estimate = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);

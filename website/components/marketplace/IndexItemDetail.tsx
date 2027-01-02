@@ -45,6 +45,12 @@ function leadParagraphs(excerpt: string): string {
 const date = (iso?: string) =>
   iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
+function notScannedText(skipped: IndexDetail['skipped']): string {
+  if (skipped === 'too-large') return 'Not scanned: it is larger than the index reads.';
+  if (skipped === 'link') return 'Not scanned: it contains symbolic links, which the index does not follow.';
+  return 'Not scanned yet.';
+}
+
 export function IndexItemDetail() {
   const id = useSearchParams().get('id') ?? '';
   const [detail, setDetail] = useState<Load<IndexDetail>>({ status: 'loading' });
@@ -118,7 +124,7 @@ export function IndexItemDetail() {
     );
   }
 
-  const { item, current, blocked, signed, latest, scan } = detail.value;
+  const { item, current, blocked, signed, latest, scan, skipped } = detail.value;
   // Hooks, mods and servers run on their own, whatever the scan's patterns matched.
   const textOnly = item.kind !== 'plugin' || runsNothing(detail.value.facts?.contents);
   const gh = repoUrl(item.repo);
@@ -276,7 +282,7 @@ export function IndexItemDetail() {
             </div>
             {scan === null ? (
               <p className="text-sm text-fd-muted-foreground">
-                {item.kind === 'mcp-server' ? 'MCP Registry entries are not scanned: the index holds no code for them.' : 'Not scanned yet.'}
+                {item.kind === 'mcp-server' ? 'MCP Registry entries are not scanned: the index holds no code for them.' : notScannedText(skipped)}
               </p>
             ) : caps.length > 0 ? (
               <div className="mb-3 flex flex-wrap gap-2">

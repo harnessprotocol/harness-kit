@@ -20,8 +20,8 @@ export function withUnread(extracted: Pick<RepoExtract, "files" | "unread">): Ex
 }
 
 /**
- * Holds the manifests and, in path order while they fit `keepTotalBytes`, the files of each of
- * the first `maxItems` items that is within its caps; then, with room left, each one's picture
+ * Holds the manifests and, smallest item first while they fit `keepTotalBytes`, the files of each
+ * of the first `maxItems` items by path that is within its caps; then, with room left, each one's picture
  * (`images`). An item left out is in `unread`, so it is planned as skipped, not versioned.
  */
 export async function extractItemFiles(
@@ -46,7 +46,7 @@ export async function extractItemFiles(
   const items = findItemsInRepo(repo, withUnread(first), { topical: opts.topical }).items.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   // Past the first `maxItems` paths nothing is planned, and each check costs a pass over the files.
   const planned = new Set<string>();
-  const read: string[] = [];
+  const fitting: Array<{ root: string; paths: string[]; bytes: number }> = [];
   for (const item of items) {
     if (planned.has(item.path)) continue;
     if (planned.size >= opts.maxItems) break;
@@ -54,13 +54,16 @@ export async function extractItemFiles(
     const breach = itemCapBreach(item, rootFiles(item), first, caps);
     // "cap:repoKeptBytes" here only says its files are not read yet.
     if (breach !== undefined && breach !== "cap:repoKeptBytes") continue;
-    take(item.files.map((f) => f.path));
-    read.push(item.path);
+    const paths = item.files.map((f) => f.path);
+    fitting.push({ root: item.path, paths, bytes: paths.reduce((n, p) => n + (sizes.get(p) ?? 0), 0) });
   }
+  // One large item must not take the room of the small ones after it.
+  fitting.sort((a, b) => a.bytes - b.bytes);
+  for (const item of fitting) take(item.paths);
   // Pictures only after every item has had its turn: they must not crowd out files.
   if (opts.images) {
     const all = [...sizes.keys(), ...first.links.map((l) => l.path), ...first.large.map((f) => f.path)];
-    for (const root of read) {
+    for (const { root } of fitting) {
       const path = coverPath(first.files, (p) => sizes.get(p), all, repo, root);
       if (path !== undefined) take([path]);
     }
