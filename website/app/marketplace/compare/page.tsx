@@ -7,6 +7,11 @@ import { CompareView } from '@/components/marketplace/CompareView';
 export const metadata: Metadata = {
   title: 'Compare',
   description: 'Compare marketplace items side by side: context cost, access and facts.',
+  // No canonical link or og:url: sharing would use it and lose the ?id= selection.
+  // Every selection is its own address, so search engines are asked not to list them.
+  alternates: { canonical: null },
+  openGraph: { siteName: 'Harness Kit', type: 'website', images: '/opengraph-image' },
+  robots: { index: false },
 };
 
 // Reads ?id= in the browser, so the address is the shared link.

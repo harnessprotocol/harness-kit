@@ -352,3 +352,7 @@ jobs:
       - name: Build docs
         working-directory: website
         run: pnpm run build
+
+      - name: Check canonical links and sitemap
+        working-directory: website
+        run: node scripts/check-seo.mjs
