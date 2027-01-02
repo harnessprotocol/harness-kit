@@ -15,19 +15,45 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  # Rebuilds the site version that is already live with fresh marketplace data, so that items
+  # blocked or removed from the index leave the static pages. It never publishes unreleased docs.
+  schedule:
+    - cron: '17 9 * * *'
 
 permissions:
   contents: read
+  actions: read
 
+# Production runs share one group and wait for each other, so a refresh cannot overwrite a release
+# that is being deployed, or cancel it. Only previews cancel an older run.
 concurrency:
-  group: pages-${{ github.event_name }}
-  cancel-in-progress: true
+  group: pages-${{ github.event_name == 'push' && 'push' || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      # The commit of the last successful production deploy. Scheduled runs are left out, because
+      # GitHub records main's head for them and not the commit that they checked out.
+      - name: Find the live version
+        id: live
+        if: github.event_name == 'schedule'
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/deploy-docs.yml/runs?status=success&per_page=20"
+          release=$(gh api "$runs&event=release")
+          manual=$(gh api "$runs&event=workflow_dispatch")
+          sha=$(jq -rs '[.[].workflow_runs[]] | max_by(.run_started_at) | .head_sha // empty' <<<"$release$manual")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No earlier production deploy found"; exit 1; }
+          echo "Refreshing $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # An empty ref checks out the commit that started the run.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.live.outputs.sha }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -83,7 +109,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy production
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'push'
         working-directory: website
         run: pnpm dlx wrangler@latest pages deploy out --project-name=harness-kit-docs --branch=main
         env:
