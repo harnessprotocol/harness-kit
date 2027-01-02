@@ -143,7 +143,7 @@ for (const harness of harnesses) {
       expect(await repo.clearSizeSkippedEtags()).toBe(0);
     });
 
-    it("queues repos skipped for size and not read since ahead of repos with more stars", async () => {
+    it("queues repos skipped for size and not read since in turn with the others", async () => {
       const at = "2026-12-01T00:00:00.000Z";
       const names = ["acme/Popular", "acme/Archive", "acme/Kept", "acme/Reread", "acme/Files"];
       await repo.addCandidates(names, "search", at);
@@ -161,11 +161,42 @@ for (const harness of harnesses) {
       // Not a limit the reader changed: stays in star order.
       await skip("acme/files", "cap:repoFiles");
       const order = async (limit: number) => (await repo.pendingCandidates(2, limit, at, 0)).map((c) => c.name);
-      expect(await order(10)).toEqual(["acme/Archive", "acme/Kept", "acme/Popular", "acme/Reread", "acme/Files"]);
-      expect(await order(2)).toEqual(["acme/Archive", "acme/Kept"]);
+      expect(await order(10)).toEqual(["acme/Archive", "acme/Popular", "acme/Kept", "acme/Reread", "acme/Files"]);
+      // The turns are taken before the limit, so a long queue of re-reads never holds all of it.
+      expect(await order(2)).toEqual(["acme/Archive", "acme/Popular"]);
       // One failed re-read gives up the front place, so a repo that always times out cannot hold it.
       await repo.markWalked("acme/Archive", undefined, 2, at, true);
       expect(await order(10)).toEqual(["acme/Kept", "acme/Popular", "acme/Archive", "acme/Reread", "acme/Files"]);
+    });
+
+    it("stores overlapping candidates from two steps at once", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      const names = Array.from({ length: 2000 }, (_, i) => `acme/r${i}`);
+      await repo.addCandidates(names, "search", at);
+      const back = [...names].reverse();
+      await Promise.all(Array.from({ length: 10 }, (_, i) => repo.addCandidates(i % 2 ? names : back, i % 2 ? "search" : "mcp", at)));
+      expect(await repo.getCandidate("acme/r0")).toMatchObject({ source: "search" });
+    });
+
+    it("queues repos with an active plugin skipped for size first, until they are read again", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      const names = ["Acme/Popular", "Acme/Plugin", "Acme/Skill", "Acme/Linked", "Acme/Gone"];
+      await repo.addCandidates(names, "search", at);
+      await repo.recordRefresh(
+        new Map(names.map((n, i) => [n, { head: "h", stars: 100 - i * 10, pushedAt: at, archived: false, topical: true }])),
+        at,
+      );
+      const skipped = (name: string, reason: string, over = {}) =>
+        repo.upsertItem(item(name, 1, { kind: "plugin", repo: `Acme/${name}`, lastSkip: { reason, commit: "c", at }, ...over }));
+      await skipped("Plugin", "cap:maxFileBytes");
+      await skipped("Skill", "cap:maxFiles", { kind: "skill" });
+      await skipped("Linked", "symlink: a");
+      await skipped("Gone", "cap:maxFiles", { status: "missing" });
+      const order = async () => (await repo.pendingCandidates(2, 10, at, 0)).map((c) => c.name);
+      expect(await order()).toEqual(["Acme/Plugin", "Acme/Popular", "Acme/Skill", "Acme/Linked", "Acme/Gone"]);
+      // Still over the limit after a read: the etag says it was read.
+      await repo.putCrawlState({ key: "repo:acme/plugin", etag: "e", updatedAt: at });
+      expect(await order()).toEqual(["Acme/Popular", "Acme/Plugin", "Acme/Skill", "Acme/Linked", "Acme/Gone"]);
     });
 
     it("install facts round-trip through upsertItem", async () => {
