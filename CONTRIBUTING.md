@@ -44,7 +44,7 @@ CI runs on every PR. Squash merge only.
 pnpm build
 ```
 
-This builds all packages in dependency order using Turborepo (caches outputs — re-runs are near-instant).
+This builds all packages in dependency order using Turborepo (caches outputs — re-runs are near-instant). It first runs `pnpm generate`, which writes the marketplace and capability data the website and desktop app import. Run that yourself before building or testing one of them with a `--filter` command.
 
 ### Build specific packages
 

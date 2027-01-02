@@ -49,6 +49,10 @@ jobs:
             echo "::error::Set the cli-version default in action.yml to $VERSION before tagging."
             exit 1
           fi
+          if [[ "$GITHUB_EVENT_NAME" == push && $VERSION != *-* ]] && ! grep -qF "## $VERSION — " CHANGELOG.md; then
+            echo "::error::Add a '## $VERSION — <date>' section to CHANGELOG.md before tagging."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Building v$VERSION"
 
