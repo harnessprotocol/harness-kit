@@ -64,6 +64,8 @@ export interface ReconciliationContext {
   desired: HarnessResource[];
   initialPlan: ReconciliationPlan;
   plan: ReconciliationPlan;
+  /** Variables that stand for a literal credential in a tool's own file. */
+  hiddenVariables: string[];
 }
 
 export function timestamp(): string {
@@ -411,7 +413,7 @@ export async function buildReconciliationContext(
   const layerResult = resolveProfileLayers(profiles, targets);
   const state = await readState(root);
   const fs = new NodeFsProvider(root);
-  const { importProjectValidated, referenceNativeSecrets } = await import("@harness-kit/core");
+  const { importProjectValidated, referenceNativeSecrets, variableNames } = await import("@harness-kit/core");
   const capture = await importProjectValidated({
     fs,
     name: inferredProfileName(root),
@@ -420,7 +422,7 @@ export async function buildReconciliationContext(
   // A literal credential in a tool's file must not reach harness.yaml, and is
   // not a second edit when harness.yaml names a variable in its place.
   const known = [...state.lastApplied, ...layerResult.resources];
-  const nativeConfig = referenceNativeSecrets(capture.harnessConfig, {
+  const native = referenceNativeSecrets(capture.harnessConfig, {
     servers: known.filter(resource => resource.identity.kind === "mcp-server")
       .map(resource => ({ name: resource.alias, value: resource.value })),
     env: known.filter(resource => resource.identity.kind === "env").map(resource => resource.value as EnvDeclaration),
@@ -431,7 +433,7 @@ export async function buildReconciliationContext(
     .filter(resource => resource.identity.kind === "env")
     .map(resource => resource.alias));
   const capturedCurrent = normalizeCapturedIdentity(
-    profileToResources({ scope: "project", config: nativeConfig, source: "native-peer" })
+    profileToResources({ scope: "project", config: native.config, source: "native-peer" })
       .filter(resource => resource.identity.kind !== "env" || !declaredNames.has(resource.alias)),
     // On initial capture the same project value has a native-peer source.
     // Reuse its profile identity only for identical, locally sourced values.
@@ -461,7 +463,19 @@ export async function buildReconciliationContext(
     conflicts: layerResult.conflicts,
   });
   const resolutions = parseResolutions(flags.resolve);
-  const plan = resolutions.length > 0 ? resolveReconciliationPlan(initial, resolutions) : initial;
+  const resolved = resolutions.length > 0 ? resolveReconciliationPlan(initial, resolutions) : initial;
+  // Declare a generated variable only when the tool's version of its server is used.
+  const skipped = new Set(resolutions.filter(entry => entry.resolution === "skip").map(entry => entry.conflictId));
+  const used = variableNames([
+    ...resolved.operations.filter(entry => entry.direction === "capture-current").map(entry => entry.current),
+    ...resolved.conflicts.map(entry => entry.current),
+    ...initial.conflicts.filter(entry => skipped.has(entry.id)).map(entry => entry.current),
+  ].filter(resource => resource?.identity.kind === "mcp-server").map(resource => resource!.value));
+  const unused = new Set(native.added.filter(name => !used.has(name)));
+  const plan = unused.size === 0 ? resolved : {
+    ...resolved,
+    operations: resolved.operations.filter(entry => entry.identity.kind !== "env" || !unused.has(entry.alias)),
+  };
   return {
     root,
     targets,
@@ -472,6 +486,7 @@ export async function buildReconciliationContext(
     desired: layerResult.resources,
     initialPlan: initial,
     plan,
+    hiddenVariables: native.variables,
   };
 }
 
@@ -490,7 +505,7 @@ export async function readOptional(path: string): Promise<string | null> {
 
 const RESOLUTION_HELP: Record<ReconciliationResolution["resolution"], string> = {
   "use-current": "keep the tool's version and copy it to harness.yaml",
-  "use-desired": "keep the version in harness.yaml",
+  "use-desired": "keep the version in harness.yaml; change the tool's file too, or a later apply can read it back",
   "use-base": "go back to the last applied version",
   skip: "use the tool's version this time and leave harness.yaml as it is",
 };

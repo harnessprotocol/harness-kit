@@ -247,6 +247,21 @@ function adoptReferences(sanitized: unknown, raw: unknown, known: unknown): unkn
   return sanitized;
 }
 
+export interface NativeSecretReferences {
+  config: HarnessConfig;
+  /** Every variable that stands for a literal in a tool's file. */
+  variables: string[];
+  /** The ones declared here because no profile declares them. */
+  added: string[];
+}
+
+/** Names of the variables a value refers to. */
+export function variableNames(value: unknown): Set<string> {
+  const text = JSON.stringify(value) ?? "";
+  return new Set([...text.matchAll(/\$\{?(?:env:)?([A-Za-z_][A-Za-z0-9_]*)|"env:([A-Za-z_][A-Za-z0-9_]*)/g)]
+    .map((match) => match[1] ?? match[2]));
+}
+
 /**
  * Replace literal credentials in MCP servers read from a tool's own files, so
  * that reconciling them never copies a secret into harness.yaml or another
@@ -257,9 +272,9 @@ function adoptReferences(sanitized: unknown, raw: unknown, known: unknown): unkn
 export function referenceNativeSecrets(
   native: HarnessConfig,
   known: { servers: Array<{ name: string; value: unknown }>; env: EnvDeclaration[] },
-): HarnessConfig {
+): NativeSecretReferences {
   const servers = native["mcp-servers"];
-  if (!servers) return native;
+  if (!servers) return { config: native, variables: [], added: [] };
   const nativeEnv = native.env ?? [];
   const declared = new Set([...known.env, ...nativeEnv].map((entry) => entry.name));
   const sanitized = sanitizeCapturedSecrets({
@@ -275,13 +290,21 @@ export function referenceNativeSecrets(
     const same = adopted.find((entry) => stableSerialize(entry.value) === stableSerialize(entry.result));
     return [name, (same ?? adopted.at(-1))?.result ?? clean];
   })) as typeof servers;
-  const text = JSON.stringify(chosen);
+  const variables = new Set<string>();
+  for (const [name, server] of Object.entries(chosen)) {
+    const before = variableNames(servers[name]);
+    for (const variable of variableNames(server)) if (!before.has(variable)) variables.add(variable);
+  }
   const added = (sanitized.config.env ?? []).filter((entry) =>
-    !declared.has(entry.name) && text.includes(`\${${entry.name}}`));
+    !declared.has(entry.name) && variables.has(entry.name));
   return {
-    ...native,
-    "mcp-servers": chosen,
-    ...(nativeEnv.length + added.length > 0 ? { env: [...nativeEnv, ...added] } : {}),
+    config: {
+      ...native,
+      "mcp-servers": chosen,
+      ...(nativeEnv.length + added.length > 0 ? { env: [...nativeEnv, ...added] } : {}),
+    },
+    variables: [...variables],
+    added: added.map((entry) => entry.name),
   };
 }
 

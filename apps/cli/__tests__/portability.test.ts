@@ -110,6 +110,10 @@ describe.sequential("portability CLI workflows", () => {
       const profile = `version: "1"\nmetadata: {name: s, description: Test}\nenv: [{name: MY_PW, description: Database password}]\nmcp-servers: {db: {transport: stdio, command: npx, args: [db], env: {DB_PASSWORD: "\${MY_PW}"}}}\n`;
       await writeFile("harness.yaml", profile);
       await writeFile(".mcp.json", server(secret));
+      // Unset, it would take a working password away from the tool.
+      await expect(applyCommand("harness.yaml", { target: "claude-code", yes: true })).rejects.toThrow("MY_PW");
+      expect(await readFile(".mcp.json", "utf8")).toBe(server(secret));
+      vi.stubEnv("MY_PW", "x");
       await applyCommand("harness.yaml", { target: "gemini", yes: true });
       await applyCommand("harness.yaml", { target: "gemini", yes: true });
       expect(await readFile("harness.yaml", "utf8")).toBe(profile);
@@ -134,6 +138,15 @@ describe.sequential("portability CLI workflows", () => {
       await expect(applyCommand("harness.yaml", { target: "gemini" })).rejects.toThrow("divergent-change:mcp-server:db");
       await applyCommand("harness.yaml", { target: "gemini", resolve: ["divergent-change:mcp-server:db=use-current"], yes: true });
       expect(await readFile("harness.yaml", "utf8")).toContain("--verbose");
+      await expectNoSecret();
+    });
+
+    it("does not ask for a variable when harness.yaml's version is chosen", async () => {
+      const profile = 'version: "1"\nmetadata: {name: s, description: Test}\nmcp-servers: {db: {transport: stdio, command: npx}}\n';
+      await writeFile("harness.yaml", profile);
+      await writeFile(".mcp.json", server(secret));
+      await applyCommand("harness.yaml", { target: "gemini", resolve: ["divergent-change:mcp-server:db=use-desired"], yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toBe(profile);
       await expectNoSecret();
     });
 

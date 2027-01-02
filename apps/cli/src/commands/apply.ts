@@ -62,13 +62,14 @@ export interface ApplyOutcome {
   files: string[];
 }
 
-function localEnvironmentWarnings(resources: HarnessResource[]): string[] {
+/** `hidden` variables replace a literal a tool uses now, so an unset one would break that tool. */
+function localEnvironmentWarnings(resources: HarnessResource[], hidden: string[]): string[] {
   const warnings: string[] = [];
   const missing: string[] = [];
   for (const resource of resources.filter((entry) => entry.identity.kind === "env")) {
     const declaration = resource.value as { name?: string; required?: boolean; default?: string };
     if (!declaration.name || process.env[declaration.name] !== undefined || declaration.default !== undefined) continue;
-    if (declaration.required) missing.push(declaration.name);
+    if (declaration.required || hidden.includes(declaration.name)) missing.push(declaration.name);
     else warnings.push(`optional local environment variable ${declaration.name} is not set`);
   }
   if (missing.length > 0) {
@@ -325,7 +326,7 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     initialConflicts,
     resolutions,
   );
-  const environmentWarnings = localEnvironmentWarnings(resources);
+  const environmentWarnings = localEnvironmentWarnings(resources, context.hiddenVariables);
   const native = await planNativeFiles(
     context.root,
     context.targets,
