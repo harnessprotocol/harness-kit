@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Skill sources in the desktop app.** Add any Git repository by its `https://` address, read its skills with a security scan of each, and install the ones you want for several tools as one change with one Undo. Skills added since you last looked are marked New.
+- **Skill sources in the desktop app.** Add any Git repository, at any branch or tag, read its skills with a security scan of each, and install several for several tools as one change with one Undo. The page marks skills that are new or changed since you last looked, and installed ones that have an update. You see what an update changes before you take it. A private repository is read with your Git sign-in only after you allow it.
 - **Security findings in the desktop app's Machine grid.** Every installed skill, plugin and MCP server is scanned on your machine. Findings are named in the grid, with the file, line and matched text in the drawer.
 - **Turn a skill or MCP server off for one tool** from the Machine grid, and back on, without deleting it. You see the change before it is written and can undo it in Settings › Activity.
 - **Skill updates in the desktop app.** Check installed skills for newer marketplace versions, compare any version with your copy file by file, and pin the version you want to keep.

@@ -85,6 +85,7 @@ fn main() {
                 "list_skill_source",
                 "read_source_skill",
                 "forget_skill_source",
+                "cancel_skill_source",
                 // Runtime FS scope grants (used by Fleet/Drift's project scope)
                 "grant_project_scope",
                 "choose_project_dir",

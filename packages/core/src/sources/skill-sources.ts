@@ -10,37 +10,71 @@ export const SKILL_SOURCES_FILE = ".harness/skill-sources.json";
 
 export interface SkillSource {
   url: string;
+  /** A branch or tag; absent for the default branch. */
+  reference?: string;
   addedAt: string;
-  /** Folders of the skills already seen; one that is not here is new. */
-  seen: string[];
+  checkedAt: string;
+  /** Skills already seen, with the content they had then. */
+  seen: SeenSkill[];
+  installed: InstalledFromSource[];
 }
+
+export interface SeenSkill {
+  /** The skill's folder in the repository. */
+  path: string;
+  /** Git's id of the folder's content. */
+  tree: string;
+}
+
+/** One skill written for one tool. */
+export interface InstalledFromSource extends SeenSkill {
+  name: string;
+  surface: string;
+  /** The files written, so an update can remove the ones the skill no longer has. */
+  files: string[];
+}
+
+const strings = (entry: unknown, ...keys: string[]): entry is Record<string, unknown> =>
+  isRecord(entry) && keys.every((key) => typeof entry[key] === "string");
 
 /** Throws on a file that is not in the expected form, so a write never replaces what it cannot read. */
 export function parseSkillSources(text: string | null): SkillSource[] {
   if (text === null || text.trim() === "") return [];
   const root: unknown = JSON.parse(text);
-  const valid = (entry: unknown): entry is SkillSource =>
-    isRecord(entry) &&
-    typeof entry.url === "string" &&
-    typeof entry.addedAt === "string" &&
+  const valid = (entry: unknown): boolean =>
+    strings(entry, "url", "addedAt", "checkedAt") &&
+    (entry.reference === undefined || typeof entry.reference === "string") &&
     Array.isArray(entry.seen) &&
-    entry.seen.every((path) => typeof path === "string");
+    entry.seen.every((seen) => strings(seen, "path", "tree")) &&
+    Array.isArray(entry.installed) &&
+    entry.installed.every(
+      (item) =>
+        strings(item, "path", "tree", "name", "surface") &&
+        usableName(item.name as string) &&
+        Array.isArray(item.files) &&
+        item.files.every((file) => typeof file === "string"),
+    );
   if (!isRecord(root) || !Array.isArray(root.sources) || !root.sources.every(valid)) {
     throw new Error(`~/${SKILL_SOURCES_FILE} is not in the expected form`);
   }
-  return root.sources.map(({ url, addedAt, seen }) => ({ url, addedAt, seen }));
+  return root.sources as unknown as SkillSource[];
 }
+
+/** One address can be a source several times, each at another branch or tag. */
+export const sameSource = (a: Pick<SkillSource, "url" | "reference">, b: Pick<SkillSource, "url" | "reference">): boolean =>
+  a.url === b.url && (a.reference ?? "") === (b.reference ?? "");
 
 export function formatSkillSources(sources: readonly SkillSource[]): string {
   return `${JSON.stringify({ version: 1, sources }, null, 2)}\n`;
 }
 
 /**
- * The address to add from what the user typed: `https://…`, or `owner/repo`
- * for GitHub. Throws with a message for the user. The Rust command checks the
- * address again before git sees it.
+ * The source to add from what the user typed: `https://…`, or `owner/repo` for
+ * GitHub, and a branch or tag. The address of a branch's page on GitHub works
+ * too. Throws with a message for the user. The Rust command checks both again
+ * before git sees them.
  */
-export function skillSourceUrl(input: string): string {
+export function skillSourceFrom(input: string, branch = ""): { url: string; reference?: string } {
   const text = input.trim();
   const url = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(text) ? `https://github.com/${text}` : text;
   let parsed: URL;
@@ -55,16 +89,26 @@ export function skillSourceUrl(input: string): string {
   }
   if (parsed.search || parsed.hash) throw new Error("Use the repository's own address, without ? or #.");
   const host = parsed.host.replace(/^www\.github\.com$/, "github.com");
-  const path = parsed.pathname.replace(/\/+$/, "").replace(/\.git$/, "");
-  const parts = path.split("/").slice(1);
-  if (parts.length === 0 || parts.some((part) => !/^[A-Za-z0-9._~+-]+$/.test(part))) {
+  const github = host === "github.com";
+  let parts = parsed.pathname.replace(/\/+$/, "").split("/").slice(1);
+  let reference = branch.trim();
+  if (github && parts.length === 4 && parts[2] === "tree") {
+    reference ||= parts[3]!;
+    parts = parts.slice(0, 2);
+  }
+  const path = parts.join("/").replace(/\.git$/, "");
+  parts = path.split("/");
+  if (path === "" || parts.some((part) => !/^[A-Za-z0-9._~+-]+$/.test(part))) {
     throw new Error("This address does not name a repository.");
   }
-  if (host === "github.com" && parts.length !== 2) {
+  if (github && parts.length !== 2) {
     throw new Error("Use the repository's own address, such as https://github.com/owner/repo.");
   }
+  if (reference !== "" && !reference.split("/").every((part) => /^[A-Za-z0-9_+][A-Za-z0-9._+-]*$/.test(part) && !/\.\.|\.lock$|\.$/.test(part))) {
+    throw new Error("This branch or tag name can't be used.");
+  }
   // GitHub ignores case, so two spellings are one source.
-  return `https://${host}${host === "github.com" ? path.toLowerCase() : path}`;
+  return { url: `https://${host}/${github ? path.toLowerCase() : path}`, ...(reference ? { reference } : {}) };
 }
 
 /** `owner/repo`, or host and path elsewhere. */
@@ -73,6 +117,7 @@ export const skillSourceLabel = (url: string): string => url.replace(/^https:\/\
 export interface SourceSkill {
   /** The skill's folder in the repository; empty for the repository itself. */
   path: string;
+  tree: string;
   /** The name it installs under, or null when neither its SKILL.md nor its folder gives a usable one. */
   name: string | null;
   description: string;
@@ -92,22 +137,38 @@ export function plainLine(text: string, max = 300): string {
   return line.length > max ? `${line.slice(0, max)}…` : line;
 }
 
-export function sourceSkill(url: string, path: string, manifest: string): SourceSkill {
+export function sourceSkill(url: string, { path, tree, manifest }: { path: string; tree: string; manifest: string }): SourceSkill {
   const folder = (path || url).split("/").at(-1);
   // The frontmatter alone: the expressions that read it take quadratic time over many `---` lines.
   const end = /^---\r?\n/.test(manifest) ? manifest.indexOf("\n---", 3) : 0;
   const head = end === -1 ? "" : manifest.slice(0, end);
   const name = [frontmatterName(head, ""), folder].find(usableName) ?? null;
-  return { path, name, description: plainLine(frontmatterDescription(head) ?? "") };
+  return { path, tree, name, description: plainLine(frontmatterDescription(head) ?? "") };
 }
 
 /** The source with these skills seen. What the repository no longer holds is dropped, so it is new if it returns. */
-export function withSeen(source: SkillSource, listed: readonly string[], opened: readonly string[]): SkillSource {
-  const seen = new Set([...source.seen, ...opened]);
-  return { ...source, seen: listed.filter((path) => seen.has(path)) };
+export function withSeen(source: SkillSource, listed: readonly SeenSkill[], opened: ReadonlySet<string>): SkillSource {
+  const before = new Map(source.seen.map(({ path, tree }) => [path, tree]));
+  const seen = listed.flatMap(({ path, tree }) => {
+    const known = opened.has(path) ? tree : before.get(path);
+    return known === undefined ? [] : [{ path, tree: known }];
+  });
+  return { ...source, seen };
 }
 
-export const isNewSkill = (source: SkillSource, path: string): boolean => !source.seen.includes(path);
+/** What the user has not seen of a skill: all of it, a change, or nothing. */
+export function skillNews(source: SkillSource, skill: SeenSkill): "new" | "changed" | null {
+  const seen = source.seen.find(({ path }) => path === skill.path);
+  if (!seen) return "new";
+  return seen.tree === skill.tree ? null : "changed";
+}
+
+/** The source with these installs on record, each in place of an earlier one of that name for that tool. */
+export function withInstalled(source: SkillSource, installs: readonly InstalledFromSource[]): SkillSource {
+  const key = (item: InstalledFromSource) => `${item.surface}\n${item.name}`;
+  const replaced = new Set(installs.map(key));
+  return { ...source, installed: [...source.installed.filter((item) => !replaced.has(key(item))), ...installs] };
+}
 
 /** Why a file of a source skill is not written, or null when it can be. */
 export function unwritableReason(file: { path: string; text?: string; size: number; symlink?: boolean }): string | null {

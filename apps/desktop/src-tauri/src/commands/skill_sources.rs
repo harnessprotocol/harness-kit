@@ -9,6 +9,12 @@
 //! - One fixed `git clone` runs: bare, so nothing is checked out and no link,
 //!   hook, filter or submodule in the repository takes effect. Git prompts for
 //!   nothing. Time, disk use and output are limited.
+//! - The first attempt is anonymous: no credential helper, `.netrc`, cookie,
+//!   extra header, single sign-on or ssh. Git uses the user's own sign-in only after a system dialog,
+//!   which the webview can neither answer nor imitate. Otherwise a script in
+//!   the webview could read any private repository that sign-in can.
+//!   Redirects are not followed then, since they could lead to a repository
+//!   other than the one in the dialog.
 //! - The download is kept under `~/.harness/cache/sources/<hash of the address>`.
 //!   Reads come from it by object id, with its remote removed, so reading never
 //!   uses the network.
@@ -19,9 +25,11 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
@@ -54,6 +62,8 @@ const CLONE_LIMITS: CloneLimits = CloneLimits { time: Duration::from_secs(180), 
 pub struct SourceSkill {
     /// The skill's folder in the repository; empty for the repository itself.
     path: String,
+    /// The id of the folder's content: another id means something in it changed.
+    tree: String,
     /// The start of its SKILL.md.
     manifest: String,
 }
@@ -105,12 +115,68 @@ fn check_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn sources_root() -> Result<PathBuf, String> {
-    Ok(dirs::home_dir().ok_or("Could not resolve home directory")?.join(".harness/cache/sources"))
+/// A branch or tag in plain characters, which git cannot read as an option or a range.
+fn check_reference(reference: &str) -> Result<(), String> {
+    let part = |s: &str| {
+        !s.is_empty()
+            && !s.starts_with(['.', '-'])
+            && !s.ends_with('.')
+            && !s.ends_with(".lock")
+            && !s.contains("..")
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+    };
+    if reference.len() > 200 || !reference.split('/').all(part) {
+        return Err("This branch or tag name can't be used.".into());
+    }
+    Ok(())
 }
 
-fn cache_name(url: &str) -> String {
-    Sha256::digest(url.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+/// What to download: an address, and a branch or tag unless it is the default branch.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Source {
+    url: String,
+    reference: Option<String>,
+}
+
+impl Source {
+    fn check(&self) -> Result<(), String> {
+        check_url(&self.url)?;
+        self.reference.as_deref().map_or(Ok(()), check_reference)
+    }
+    /// The download's folder. Neither part can hold a line break, so two sources never share one.
+    fn cache_name(&self) -> String {
+        let id = self.reference.as_ref().map_or(self.url.clone(), |r| format!("{}\n{r}", self.url));
+        hex_digest(&id)
+    }
+}
+
+fn hex_digest(text: &str) -> String {
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Where things are, passed in so that tests have a home of their own.
+struct Places {
+    path_env: OsString,
+    home: PathBuf,
+}
+
+impl Places {
+    fn real() -> Result<Self, String> {
+        Ok(Places {
+            path_env: std::env::var_os("PATH").unwrap_or_default(),
+            home: dirs::home_dir().ok_or("Could not resolve home directory")?,
+        })
+    }
+    fn downloads(&self) -> PathBuf {
+        self.home.join(".harness/cache/sources")
+    }
+    fn download(&self, source: &Source) -> PathBuf {
+        self.downloads().join(source.cache_name())
+    }
+    /// Present once the user allowed their sign-in for this address. No webview command can write here.
+    fn sign_in(&self, url: &str) -> PathBuf {
+        self.home.join(".harness/cache/sources-sign-in").join(hex_digest(url))
+    }
 }
 
 // ── git ─────────────────────────────────────────────────────────
@@ -207,11 +273,87 @@ fn last_line(stderr: &[u8]) -> String {
     line.chars().filter(|c| !c.is_control()).take(300).collect()
 }
 
-/// Download the newest commit of `url` into `dest`. `transports` are the only ones git may use.
-async fn clone(path_env: &OsStr, url: &str, dest: &Path, transports: &[&str], limits: CloneLimits) -> Result<(), String> {
+/// How a download may reach the repository.
+struct Access<'a> {
+    /// The only transports git may use.
+    transports: &'a [&'a str],
+    /// Use the user's credential helpers, `.netrc` and headers.
+    sign_in: bool,
+}
+
+#[derive(Debug, PartialEq)]
+enum CloneError {
+    /// It may work with the user's own git setup.
+    NeedsSignIn,
+    /// The server sends a signed-in download to another address.
+    Redirected,
+    Other(String),
+}
+impl From<String> for CloneError {
+    fn from(why: String) -> Self {
+        CloneError::Other(why)
+    }
+}
+
+/// Set http options for every address. The exact one outranks a setting of the user's for its host.
+fn http_options(cmd: &mut Command, url: &str, options: &[&str]) {
+    for option in options {
+        cmd.arg("-c").arg(format!("http.{option}")).arg("-c").arg(format!("http.{url}.{option}"));
+    }
+}
+
+/// Take away every sign-in git would use on its own. Proxies and certificates in the user's config stay.
+fn without_sign_in(cmd: &mut Command, home: &Path, url: &str, empty_home: &Path) {
+    // curl reads ~/.netrc, and nothing else switches that off.
+    cmd.env("HOME", empty_home).env("USERPROFILE", empty_home);
+    let dotfile = home.join(".gitconfig");
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map_or(home.join(".config"), PathBuf::from).join("git/config");
+    if std::env::var_os("GIT_CONFIG_GLOBAL").is_none() {
+        cmd.env("GIT_CONFIG_GLOBAL", if dotfile.is_file() { dotfile } else { xdg });
+    }
+    // An empty value clears the list.
+    cmd.args(["-c", "credential.helper="]);
+    // Without emptyAuth=false, git offers the computer's own Kerberos or Windows account.
+    http_options(cmd, url, &["extraHeader=", "cookieFile=", "emptyAuth=false"]);
+}
+
+fn needs_sign_in(said: &str) -> bool {
+    [
+        "could not read Username",
+        "could not read Password",
+        "Authentication failed",
+        "' not found",
+        "transport 'ssh' not allowed",
+        "certificate",
+        "error: 401",
+        "error: 403",
+    ]
+    .iter()
+    .any(|s| said.contains(s))
+}
+
+/// Download the newest commit at `url` into `dest`.
+async fn clone(
+    places: &Places,
+    url: &str,
+    reference: Option<&str>,
+    dest: &Path,
+    access: &Access<'_>,
+    limits: CloneLimits,
+    cancelled: &AtomicBool,
+) -> Result<(), CloneError> {
+    let path_env = &places.path_env;
     let mut cmd = git(path_env)?;
+    let empty_home = TempDir(dest.with_extension("home"));
+    if access.sign_in {
+        cmd.env("HOME", &places.home);
+        http_options(&mut cmd, url, &["followRedirects=false"]);
+    } else {
+        std::fs::create_dir_all(&empty_home.0).map_err(|e| e.to_string())?;
+        without_sign_in(&mut cmd, &places.home, url, &empty_home.0);
+    }
     cmd.args(["-c", "protocol.allow=never"]);
-    for transport in transports {
+    for transport in access.transports {
         cmd.arg("-c").arg(format!("protocol.{transport}.allow=always"));
     }
     cmd.args([
@@ -224,6 +366,9 @@ async fn clone(path_env: &OsStr, url: &str, dest: &Path, transports: &[&str], li
         "clone", "--quiet", "--bare", "--depth=1", "--single-branch", "--no-tags", "--template=",
     ]);
     cmd.arg(format!("--filter=blob:limit={MAX_FILE_BYTES}"));
+    if let Some(reference) = reference {
+        cmd.arg(format!("--branch={reference}"));
+    }
     cmd.arg("--").arg(url).arg(dest);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("Could not start git: {e}"))?;
@@ -246,27 +391,37 @@ async fn clone(path_env: &OsStr, url: &str, dest: &Path, transports: &[&str], li
         if let Ok(status) = tokio::time::timeout(Duration::from_millis(250), child.wait()).await {
             break status.map_err(|e| format!("Could not wait for git: {e}"))?;
         }
+        if cancelled.load(Ordering::Relaxed) {
+            stop(&mut child).await;
+            return Err(CloneError::Other(CANCELLED.into()));
+        }
         let too_slow = started.elapsed() > limits.time;
         if too_slow || disk_use(dest) > limits.disk {
             stop(&mut child).await;
-            return Err(if too_slow {
+            return Err(CloneError::Other(if too_slow {
                 "Downloading this repository took too long.".into()
             } else {
                 format!("This repository is over {} MB.", limits.disk / 1024 / 1024)
-            });
+            }));
         }
     };
     if !status.success() {
         let tail = tokio::time::timeout(Duration::from_secs(2), errors).await.ok().and_then(Result::ok).unwrap_or_default();
         let said = last_line(&tail);
-        // Git asks for a sign-in both for a private repository and for one that does not exist.
-        if ["could not read Username", "Authentication failed", "' not found"].iter().any(|s| said.contains(s)) {
-            return Err("There is no repository at this address, or it is private and Git has no sign-in for it.".into());
+        if said.contains("Remote branch") {
+            return Err(CloneError::Other("This repository has no branch or tag with that name.".into()));
         }
-        return Err(format!("Git could not download this repository: {said}"));
+        if access.sign_in && said.contains("returned error: 30") {
+            return Err(CloneError::Redirected);
+        }
+        // Git asks for a sign-in both for a private repository and for one that does not exist.
+        if needs_sign_in(&String::from_utf8_lossy(&tail)) {
+            return Err(CloneError::NeedsSignIn);
+        }
+        return Err(CloneError::Other(format!("Git could not download this repository: {said}")));
     }
     if disk_use(dest) > limits.disk {
-        return Err(format!("This repository is over {} MB.", limits.disk / 1024 / 1024));
+        return Err(CloneError::Other(format!("This repository is over {} MB.", limits.disk / 1024 / 1024)));
     }
     // Without a remote, reading a file that was left out says "missing" instead of downloading it.
     for args in [["config", "--remove-section", "remote.origin"], ["config", "--unset-all", "extensions.partialClone"]] {
@@ -278,7 +433,7 @@ async fn clone(path_env: &OsStr, url: &str, dest: &Path, transports: &[&str], li
     }
     let config = std::fs::read_to_string(dest.join("config")).map_err(|e| e.to_string())?;
     if config.contains("[remote") || config.to_lowercase().contains("partialclone") {
-        return Err("Could not detach the download from its server.".into());
+        return Err(CloneError::Other("Could not detach the download from its server.".into()));
     }
     Ok(())
 }
@@ -385,11 +540,14 @@ async fn list(path_env: &OsStr, repo: &Path) -> Result<SourceListing, String> {
         })
         .collect();
     let text = contents(path_env, repo, &small, MAX_MANIFEST_TOTAL as usize).await?;
+    let root_tree = read_git(path_env, repo, &["rev-parse", "--verify", "HEAD^{tree}"], Vec::new(), 128).await?;
+    let root_tree = String::from_utf8_lossy(&root_tree).trim().to_string();
     let skills = found
         .into_iter()
         .map(|(folder, oid)| {
             let bytes = text.get(oid).map(|b| &b[..b.len().min(MANIFEST_BYTES)]).unwrap_or_default();
-            SourceSkill { path: folder.to_string(), manifest: String::from_utf8_lossy(bytes).into_owned() }
+            let tree = trees.get(folder).map_or_else(|| root_tree.clone(), |oid| oid.to_string());
+            SourceSkill { path: folder.to_string(), tree, manifest: String::from_utf8_lossy(bytes).into_owned() }
         })
         .collect();
     Ok(SourceListing { commit, skills, unlisted })
@@ -441,18 +599,79 @@ async fn read_skill(path_env: &OsStr, repo: &Path, commit: &str, path: &str) -> 
 
 // ── commands ────────────────────────────────────────────────────
 
-fn path_env() -> OsString {
-    std::env::var_os("PATH").unwrap_or_default()
+const CANCELLED: &str = "Cancelled.";
+
+/// Downloads that are running, by folder name, and the switch that stops each.
+static RUNNING: Mutex<Option<HashMap<String, Arc<AtomicBool>>>> = Mutex::new(None);
+
+/// Takes its entry out again on every way out.
+struct Running(String);
+impl Running {
+    fn start(name: String) -> Result<(Self, Arc<AtomicBool>), String> {
+        let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+        let running = running.get_or_insert_with(HashMap::new);
+        if running.contains_key(&name) {
+            return Err("This repository is already being downloaded.".into());
+        }
+        let switch = Arc::new(AtomicBool::new(false));
+        running.insert(name.clone(), switch.clone());
+        Ok((Running(name), switch))
+    }
+}
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(running) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            running.remove(&self.0);
+        }
+    }
 }
 
-/// Download into a fresh folder, list it, and only then replace the earlier download.
-async fn fetch_into(path_env: &OsStr, root: &Path, url: &str, transports: &[&str], limits: CloneLimits) -> Result<SourceListing, String> {
-    std::fs::create_dir_all(root).map_err(|e| format!("Could not create {}: {e}", root.display()))?;
-    let kept = root.join(cache_name(url));
+/// Download into a fresh folder, list it, and only then replace the earlier
+/// download. `ask` asks the user whether git may use their own sign-in.
+async fn fetch_into<F>(places: &Places, source: &Source, anonymous: &[&str], limits: CloneLimits, ask: F) -> Result<SourceListing, String>
+where
+    F: std::future::Future<Output = bool>,
+{
+    let (_running, cancelled) = Running::start(source.cache_name())?;
+    let root = places.downloads();
+    std::fs::create_dir_all(&root).map_err(|e| format!("Could not create {}: {e}", root.display()))?;
     // Removes itself on every way out, a cancelled call included.
     let fresh = TempDir(root.join(format!("tmp-{}", uuid::Uuid::new_v4().simple())));
-    clone(path_env, url, &fresh.0, transports, limits).await?;
-    let listing = list(path_env, &fresh.0).await?;
+    let allowed = places.sign_in(&source.url);
+    // ssh is reached only when the user's own git config rewrites https addresses to it.
+    let signed_in: Vec<&str> = anonymous.iter().copied().chain(["ssh"]).collect();
+    let run = |sign_in: bool| {
+        let access = Access { transports: if sign_in { &signed_in } else { anonymous }, sign_in };
+        let (fresh, cancelled, reference) = (&fresh.0, &cancelled, source.reference.as_deref());
+        async move {
+            let first = clone(places, &source.url, reference, fresh, &access, limits, cancelled).await;
+            if first != Err(CloneError::Redirected) || source.url.ends_with(".git") {
+                return first;
+            }
+            // GitLab redirects an address without .git to the same one with it.
+            remove_dir(fresh)?;
+            clone(places, &format!("{}.git", source.url), reference, fresh, &access, limits, cancelled).await
+        }
+    };
+    let mut result = run(allowed.is_file()).await;
+    if result == Err(CloneError::NeedsSignIn) && !allowed.is_file() {
+        if !ask.await {
+            return Err("There is no public repository at this address, and Git was not allowed to use your sign-in.".into());
+        }
+        remove_dir(&fresh.0)?;
+        result = run(true).await;
+        if result.is_ok() {
+            let folder = allowed.parent().expect("it is in a folder");
+            std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&allowed, "")).map_err(|e| e.to_string())?;
+        }
+    }
+    result.map_err(|e| match e {
+        CloneError::NeedsSignIn => "There is no repository at this address, or your Git sign-in can't read it.".to_string(),
+        CloneError::Redirected => "This repository has moved. Add it by its new address.".to_string(),
+        CloneError::Other(why) => why,
+    })?;
+    let listing = list(&places.path_env, &fresh.0).await?;
+    let kept = places.download(source);
     remove_dir(&kept)?;
     std::fs::rename(&fresh.0, &kept).map_err(|e| format!("Could not keep the download: {e}"))?;
     Ok(listing)
@@ -474,35 +693,60 @@ fn remove_dir(dir: &Path) -> Result<(), String> {
 
 /// Download a repository's newest commit and list its skills.
 #[tauri::command]
-pub async fn fetch_skill_source(url: String) -> Result<SourceListing, String> {
-    check_url(&url)?;
-    // ssh is reached only when the user's own git config rewrites https addresses to it.
-    fetch_into(&path_env(), &sources_root()?, &url, &["https", "ssh"], CLONE_LIMITS).await
+pub async fn fetch_skill_source(app: tauri::AppHandle, source: Source) -> Result<SourceListing, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    source.check()?;
+    let url = source.url.clone();
+    let ask = async move {
+        let text = format!(
+            "{url}\n\nGit can't read this address on its own. If the repository is private, Git can try again with the sign-in it already has on this computer.\n\nAllow this only if you asked Harness Kit to read this repository."
+        );
+        let dialog = app
+            .dialog()
+            .message(text)
+            .title("Use your Git sign-in?")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Use my sign-in".into(), "Don't allow".into()));
+        tauri::async_runtime::spawn_blocking(move || dialog.blocking_show()).await.unwrap_or(false)
+    };
+    fetch_into(&Places::real()?, &source, &["https"], CLONE_LIMITS, ask).await
+}
+
+/// Stop a download. Does nothing when none is running.
+#[tauri::command]
+pub fn cancel_skill_source(source: Source) {
+    if let Some(switch) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|r| r.get(&source.cache_name())) {
+        switch.store(true, Ordering::Relaxed);
+    }
 }
 
 /// The skills of an earlier download, or null when there is none. No network.
 #[tauri::command]
-pub async fn list_skill_source(url: String) -> Result<Option<SourceListing>, String> {
-    check_url(&url)?;
-    let repo = sources_root()?.join(cache_name(&url));
+pub async fn list_skill_source(source: Source) -> Result<Option<SourceListing>, String> {
+    source.check()?;
+    let places = Places::real()?;
+    let repo = places.download(&source);
     if !repo.is_dir() {
         return Ok(None);
     }
-    list(&path_env(), &repo).await.map(Some)
+    list(&places.path_env, &repo).await.map(Some)
 }
 
 /// The files of one skill at the commit the webview listed. No network.
 #[tauri::command]
-pub async fn read_source_skill(url: String, commit: String, path: String) -> Result<SourceFolder, String> {
-    check_url(&url)?;
-    read_skill(&path_env(), &sources_root()?.join(cache_name(&url)), &commit, &path).await
+pub async fn read_source_skill(source: Source, commit: String, path: String) -> Result<SourceFolder, String> {
+    source.check()?;
+    let places = Places::real()?;
+    read_skill(&places.path_env, &places.download(&source), &commit, &path).await
 }
 
-/// Delete a repository's download. Skills installed from it stay.
+/// Delete a repository's download, and the yes to using the sign-in for it. Skills installed from it stay.
 #[tauri::command]
-pub async fn forget_skill_source(url: String) -> Result<(), String> {
-    check_url(&url)?;
-    remove_dir(&sources_root()?.join(cache_name(&url)))
+pub async fn forget_skill_source(source: Source) -> Result<(), String> {
+    source.check()?;
+    let places = Places::real()?;
+    let _ = std::fs::remove_file(places.sign_in(&source.url));
+    remove_dir(&places.download(&source))
 }
 
 #[cfg(test)]
@@ -574,8 +818,20 @@ mod tests {
         }
     }
 
-    async fn fetch(root: &Path, repo: &Repo) -> Result<SourceListing, String> {
-        fetch_into(&path_env(), root, &repo.url(), &["file"], CLONE_LIMITS).await
+    fn path_env() -> OsString {
+        std::env::var_os("PATH").unwrap_or_default()
+    }
+    fn at(home: &tempfile::TempDir) -> Places {
+        Places { path_env: path_env(), home: home.path().to_path_buf() }
+    }
+    fn source(url: &str, reference: Option<&str>) -> Source {
+        Source { url: url.into(), reference: reference.map(Into::into) }
+    }
+    async fn fetch(home: &tempfile::TempDir, repo: &Repo) -> Result<SourceListing, String> {
+        fetch_into(&at(home), &source(&repo.url(), None), &["file"], CLONE_LIMITS, async { panic!("asked") }).await
+    }
+    fn kept(home: &tempfile::TempDir, repo: &Repo) -> PathBuf {
+        at(home).download(&source(&repo.url(), None))
     }
     fn paths(listing: &SourceListing) -> Vec<&str> {
         listing.skills.iter().map(|s| s.path.as_str()).collect()
@@ -596,11 +852,11 @@ mod tests {
             .file(".claude/skills/pdf/big.bin", &vec![7u8; MAX_FILE_BYTES as usize + 10])
             .commit();
         let root = tempfile::tempdir().unwrap();
-        let listing = fetch(root.path(), &repo).await.unwrap();
+        let listing = fetch(&root, &repo).await.unwrap();
         assert_eq!(paths(&listing), ["other", "skills/pdf"]);
         assert_eq!(listing.skills[1].manifest, "---\nname: pdf\n---\n");
 
-        let kept = root.path().join(cache_name(&repo.url()));
+        let kept = kept(&root, &repo);
         // Reading needs the repository no more.
         drop(repo);
         let folder = read_skill(&path_env(), &kept, &listing.commit, "skills/pdf").await.unwrap();
@@ -621,9 +877,9 @@ mod tests {
         std::os::unix::fs::symlink("s", repo.0.path().join("linked")).unwrap();
         repo.commit();
         let root = tempfile::tempdir().unwrap();
-        let listing = fetch(root.path(), &repo).await.unwrap();
+        let listing = fetch(&root, &repo).await.unwrap();
         assert_eq!(paths(&listing), ["s"]);
-        let kept = root.path().join(cache_name(&repo.url()));
+        let kept = kept(&root, &repo);
         let folder = read_skill(&path_env(), &kept, &listing.commit, "s").await.unwrap();
         let link = folder.files.iter().find(|f| f.path == "notes.md").unwrap();
         assert!(link.symlink && link.text.is_none());
@@ -634,16 +890,16 @@ mod tests {
         let repo = Repo::new();
         repo.file("a/SKILL.md", b"a").commit();
         let root = tempfile::tempdir().unwrap();
-        let first = fetch(root.path(), &repo).await.unwrap();
+        let first = fetch(&root, &repo).await.unwrap();
         repo.file("b/SKILL.md", b"b").commit();
         let none = CloneLimits { time: CLONE_LIMITS.time, disk: 0 };
-        let error = fetch_into(&path_env(), root.path(), &repo.url(), &["file"], none).await.unwrap_err();
+        let error = fetch_into(&at(&root), &source(&repo.url(), None), &["file"], none, async { panic!("asked") }).await.unwrap_err();
         assert!(error.contains("over 0 MB"), "{error}");
-        let kept = root.path().join(cache_name(&repo.url()));
+        let kept = kept(&root, &repo);
         assert_eq!(list(&path_env(), &kept).await.unwrap(), first);
         // Nothing half-downloaded is left behind.
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
-        assert_eq!(paths(&fetch(root.path(), &repo).await.unwrap()), ["a", "b"]);
+        assert_eq!(std::fs::read_dir(at(&root).downloads()).unwrap().count(), 1);
+        assert_eq!(paths(&fetch(&root, &repo).await.unwrap()), ["a", "b"]);
     }
 
     #[tokio::test]
@@ -651,7 +907,152 @@ mod tests {
         let repo = Repo::new();
         repo.file("a/SKILL.md", b"a").commit();
         let root = tempfile::tempdir().unwrap();
-        let error = fetch_into(&path_env(), root.path(), &repo.url(), &["https", "ssh"], CLONE_LIMITS).await.unwrap_err();
+        let error = fetch_into(&at(&root), &source(&repo.url(), None), &["https"], CLONE_LIMITS, async { panic!("asked") }).await.unwrap_err();
         assert!(error.contains("not allowed"), "{error}");
+    }
+
+    #[test]
+    fn accepts_plain_branch_names_only() {
+        for ok in ["main", "v1.2.0", "feature/new-skills", "release+1"] {
+            assert_eq!(check_reference(ok), Ok(()), "{ok}");
+        }
+        for bad in ["", "-x", "--upload-pack=id", "a..b", "a b", "a:b", "a^", "a~1", "@{u}", "/a", "a/", "a//b", ".a", "a.lock", "a\n"] {
+            assert!(check_reference(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_branch_or_tag_is_its_own_download() {
+        let repo = Repo::new();
+        repo.file("a/SKILL.md", b"a").commit();
+        repo.git(&["tag", "v1"]);
+        repo.git(&["checkout", "-qb", "next/one"]);
+        repo.file("b/SKILL.md", b"b").commit();
+        repo.git(&["checkout", "-q", "-"]);
+        let home = tempfile::tempdir().unwrap();
+        let get = |name: Option<&'static str>| {
+            let (places, source) = (at(&home), source(&repo.url(), name));
+            async move { fetch_into(&places, &source, &["file"], CLONE_LIMITS, async { false }).await }
+        };
+        assert_eq!(paths(&get(None).await.unwrap()), ["a"]);
+        assert_eq!(paths(&get(Some("next/one")).await.unwrap()), ["a", "b"]);
+        assert_eq!(paths(&get(Some("v1")).await.unwrap()), ["a"]);
+        assert!(get(Some("nope")).await.unwrap_err().contains("no branch or tag"));
+        assert_eq!(std::fs::read_dir(at(&home).downloads()).unwrap().count(), 3);
+    }
+
+    #[tokio::test]
+    async fn only_a_changed_folder_gets_another_id() {
+        let repo = Repo::new();
+        repo.file("a/SKILL.md", b"a").file("b/SKILL.md", b"b").commit();
+        let home = tempfile::tempdir().unwrap();
+        let first = fetch(&home, &repo).await.unwrap();
+        repo.file("b/run.sh", b"echo").commit();
+        let second = fetch(&home, &repo).await.unwrap();
+        assert_eq!(first.skills[0].tree, second.skills[0].tree);
+        assert_ne!(first.skills[1].tree, second.skills[1].tree);
+    }
+
+    /// Answers every request with 401 and keeps what it was sent.
+    fn private_server() -> (String, Arc<Mutex<String>>) {
+        server("401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"".into())
+    }
+
+    fn server(answer: String) -> (String, Arc<Mutex<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/team/private", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(String::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut buffer = [0u8; 4096];
+                let n = stream.read(&mut buffer).unwrap_or(0);
+                log.lock().unwrap().push_str(&String::from_utf8_lossy(&buffer[..n]));
+                let _ = stream.write_all(
+                    format!("HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes(),
+                );
+            }
+        });
+        (url, seen)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_sign_in_is_used_only_after_a_yes() {
+        let (url, seen) = private_server();
+        let home = tempfile::tempdir().unwrap();
+        let helper_ran = home.path().join("helper-ran");
+        let (host, ran) = (url.rsplit_once("/team").unwrap().0, helper_ran.display());
+        let cookies = home.path().join("cookies");
+        std::fs::write(&cookies, "127.0.0.1\tFALSE\t/\tFALSE\t0\tmine\tyes\n").unwrap();
+        // A helper for every host, one for this host as the GitHub CLI writes it, a header and a cookie file.
+        std::fs::write(
+            home.path().join(".gitconfig"),
+            format!(
+                r#"[credential]
+	helper = "!f() {{ touch {ran}; echo username=u; echo password=p; }}; f"
+[credential "{host}"]
+	helper = "!f() {{ touch {ran}; echo username=u; echo password=p; }}; f"
+[http "{host}"]
+	extraHeader = X-Mine: yes
+	cookieFile = {}
+"#,
+                cookies.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(home.path().join(".netrc"), "machine 127.0.0.1 login n password n\n").unwrap();
+        let places = at(&home);
+        let source = source(&url, None);
+
+        let refused = fetch_into(&places, &source, &["http"], CLONE_LIMITS, async { false }).await.unwrap_err();
+        assert!(refused.contains("not allowed to use your sign-in"), "{refused}");
+        let sent = seen.lock().unwrap().clone();
+        assert!(sent.contains("GET /team/private"), "{sent}");
+        assert!(!sent.contains("Authorization") && !sent.contains("X-Mine") && !sent.contains("Cookie"), "{sent}");
+        assert!(!helper_ran.exists());
+
+        let failed = fetch_into(&places, &source, &["http"], CLONE_LIMITS, async { true }).await.unwrap_err();
+        assert!(failed.contains("your Git sign-in can't read it"), "{failed}");
+        let sent = seen.lock().unwrap().clone();
+        assert!(sent.contains("Authorization") && sent.contains("X-Mine") && sent.contains("Cookie"), "{sent}");
+        // A yes that led nowhere is not kept, and nothing is left behind.
+        assert!(!places.sign_in(&url).exists());
+        assert_eq!(std::fs::read_dir(places.downloads()).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_signed_in_download_follows_no_redirect() {
+        let (target, target_saw) = private_server();
+        let (url, seen) = server(format!("301 Moved\r\nLocation: {target}/info/refs?service=git-upload-pack"));
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".gitconfig"), "[credential]\n\thelper = \"!echo username=u; echo password=p\"\n").unwrap();
+        let places = at(&home);
+        let error = fetch_into(&places, &source(&url, None), &["http"], CLONE_LIMITS, async { true }).await.unwrap_err();
+        assert!(error.contains("has moved"), "{error}");
+        assert!(!target_saw.lock().unwrap().contains("Authorization"));
+        // The same address with .git is tried, as GitLab needs.
+        assert!(seen.lock().unwrap().contains("GET /team/private.git/info/refs"));
+    }
+
+    #[tokio::test]
+    async fn a_download_can_be_cancelled() {
+        // Accepts and never answers.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let source = source(&format!("http://{}/a/b", listener.local_addr().unwrap()), None);
+        let home = tempfile::tempdir().unwrap();
+        let places = at(&home);
+        let stop = async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            cancel_skill_source(source.clone());
+        };
+        let started = std::time::Instant::now();
+        let (result, ()) = tokio::join!(fetch_into(&places, &source, &["http"], CLONE_LIMITS, async { true }), stop);
+        assert_eq!(result.unwrap_err(), CANCELLED);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(std::fs::read_dir(places.downloads()).unwrap().count(), 0);
     }
 }

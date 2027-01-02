@@ -181,7 +181,7 @@ Grok Build (`.cursor/mcp.json`) gets `${env:NAME}`; harness.yaml and most other 
 
 ## Desktop process bridge
 
-The webview can start two kinds of process. One is an allowlisted plugin installer through `run_plugin_installer` (`apps/desktop/src-tauri/src/commands/plugin_installer.rs`). The other is git, for skill sources (`commands/skill_sources.rs`): one fixed bare clone of an `https://` address, and reads of that download. Nothing in a repository is checked out or run. Widening either (a binary, verb, flag or transport) is ask-first. `marketplace add` is pinned to `CATALOG_SOURCE` (`harnessprotocol/harness-kit`); if the owner or name in `.claude-plugin/marketplace.json` changes, update that constant or Apply cannot add the marketplace.
+The webview can start two kinds of process. One is an allowlisted plugin installer through `run_plugin_installer` (`apps/desktop/src-tauri/src/commands/plugin_installer.rs`). The other is git, for skill sources (`commands/skill_sources.rs`): one fixed bare clone of an `https://` address, and reads of that download. Nothing in a repository is checked out or run, and git uses the user's sign-in only after a system dialog from Rust. Widening either (a binary, verb, flag or transport) is ask-first. `marketplace add` is pinned to `CATALOG_SOURCE` (`harnessprotocol/harness-kit`); if the owner or name in `.claude-plugin/marketplace.json` changes, update that constant or Apply cannot add the marketplace.
 
 ## Marketplace usage
 

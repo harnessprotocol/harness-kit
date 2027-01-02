@@ -2235,6 +2235,12 @@
           "markdownDescription": "Enables the apply_surface_transaction command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-skill-source",
+          "markdownDescription": "Enables the cancel_skill_source command without any pre-configured scope."
+        },
+        {
           "description": "Enables the check_for_updates command without any pre-configured scope.",
           "type": "string",
           "const": "allow-check-for-updates",
@@ -2779,6 +2785,12 @@
           "type": "string",
           "const": "deny-apply-surface-transaction",
           "markdownDescription": "Denies the apply_surface_transaction command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_skill_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-skill-source",
+          "markdownDescription": "Denies the cancel_skill_source command without any pre-configured scope."
         },
         {
           "description": "Denies the check_for_updates command without any pre-configured scope.",

@@ -49,16 +49,18 @@ const manifest = (name: string) => `---\nname: ${name}\ndescription: Does ${name
 const text = (path: string, content: string) => ({ path, text: content, size: new TextEncoder().encode(content).length, head: [] });
 
 /** What the repository holds now, and what was downloaded last. */
-let remote: { commit: string; skills: string[] } | Error;
-let cached: { commit: string; skills: string[] } | null;
+interface Repo { commit: string; skills: string[]; /** Skills whose text is the second version. */ changed?: string[]; /** The folder that holds the skills. */ folder?: string }
+let remote: Repo | Error;
+let cached: Repo | null;
 let extra: unknown[];
 let yaml: string | null;
-const raw = (repo: { commit: string; skills: string[] }) => ({
+const body = (repo: Repo, name: string) => manifest(name) + (repo.changed?.includes(name) ? "Second version\n" : "");
+const raw = (repo: Repo) => ({
   commit: repo.commit,
-  skills: repo.skills.map((name) => ({ path: `skills/${name}`, manifest: manifest(name) })),
+  skills: repo.skills.map((name) => ({ path: `${repo.folder ?? "skills"}/${name}`, tree: repo.changed?.includes(name) ? "2" : "1", manifest: manifest(name) })),
   unlisted: 0,
 });
-const stored = () => JSON.parse(files.get(LIST)!).sources as Array<{ url: string; seen: string[] }>;
+const stored = () => JSON.parse(files.get(LIST)!).sources as Array<{ url: string; seen: Array<{ path: string; tree: string }>; installed: Array<{ name: string; surface: string; files: string[] }> }>;
 const calls = (command: string) => invoke.mock.calls.filter(([name]) => name === command);
 
 beforeEach(() => {
@@ -68,7 +70,10 @@ beforeEach(() => {
   extra = [];
   yaml = null;
   applyHomePlan.mockReset();
-  applyHomePlan.mockResolvedValue({ written: [] });
+  applyHomePlan.mockImplementation(async (plan: { changes: Array<{ path: string; after: string | null }> }) => {
+    for (const { path, after } of plan.changes) after === null ? files.delete(path) : files.set(path, after);
+    return { written: [] };
+  });
   invoke.mockReset();
   invoke.mockImplementation(async (command: string, args: Record<string, never>) => {
     switch (command) {
@@ -80,7 +85,7 @@ beforeEach(() => {
         return cached && raw(cached);
       case "read_source_skill": {
         const name = (args.path as string).split("/").at(-1)!;
-        return { unlisted: 0, files: [text("SKILL.md", manifest(name)), ...extra] };
+        return { unlisted: 0, files: [text("SKILL.md", body(cached!, name)), ...extra] };
       }
       case "read_harness_file":
         return { found: yaml !== null, content: yaml, path: "~/.harness/harness.yaml" };
@@ -112,7 +117,7 @@ describe("skill sources", () => {
     const first = page();
     await add("Acme/Skills");
     expect(await screen.findByRole("heading", { name: "acme/skills" })).toBeInTheDocument();
-    expect(calls("fetch_skill_source")[0]![1]).toEqual({ url: URL_A });
+    expect(calls("fetch_skill_source")[0]![1]).toEqual({ source: { url: URL_A, reference: null } });
     expect(screen.queryByText("New")).toBeNull();
 
     remote = { commit: "b".repeat(40), skills: ["csv", "pdf", "zip"] };
@@ -128,8 +133,8 @@ describe("skill sources", () => {
     page();
     await waitFor(() => expect(screen.getByTestId("sources-status")).toHaveTextContent("1 new skill"));
     expect(calls("fetch_skill_source")).toHaveLength(before);
-    await userEvent.click(screen.getByRole("button", { name: "Mark all as seen" }));
-    await waitFor(() => expect(stored()[0]!.seen).toEqual(["skills/csv", "skills/pdf", "skills/zip"]));
+    await userEvent.click(screen.getByRole("button", { name: /^Mark all/ }));
+    await waitFor(() => expect(stored()[0]!.seen.map(({ path }) => path)).toEqual(["skills/csv", "skills/pdf", "skills/zip"]));
     expect(screen.queryByText("New")).toBeNull();
   });
 
@@ -194,13 +199,13 @@ describe("installing a skill", () => {
     files.set(PDF, "mine\n");
     const panel = await openPdf();
     await userEvent.click(await within(panel).findByRole("checkbox", { name: "Claude Code" }));
-    expect(await within(panel).findByText(/has a different skill with this name/)).toBeInTheDocument();
+    expect(await within(panel).findByText(/has other content under this name/)).toBeInTheDocument();
     expect(await installButton(panel)).toBeDisabled();
-    await userEvent.click(within(panel).getByRole("checkbox", { name: "Replace the skill that is there" }));
+    await userEvent.click(within(panel).getByRole("checkbox", { name: "Replace what is there" }));
     await waitFor(async () => expect(await installButton(panel)).toBeEnabled());
     // Another choice of tools needs its own yes.
     await userEvent.click(within(panel).getByRole("checkbox", { name: /^Codex/ }));
-    await waitFor(() => expect(within(panel).getByRole("checkbox", { name: "Replace the skill that is there" })).not.toBeChecked());
+    await waitFor(() => expect(within(panel).getByRole("checkbox", { name: "Replace what is there" })).not.toBeChecked());
   });
 
   it("asks for a yes to critical findings", async () => {
@@ -209,7 +214,7 @@ describe("installing a skill", () => {
     await userEvent.click(await within(panel).findByRole("checkbox", { name: "Claude Code" }));
     await within(panel).findByText(/gets this skill/);
     expect(await installButton(panel)).toBeDisabled();
-    await userEvent.click(within(panel).getByRole("checkbox", { name: /want to install it anyway/ }));
+    await userEvent.click(within(panel).getByRole("checkbox", { name: /want to install anyway/ }));
     await waitFor(async () => expect(await installButton(panel)).toBeEnabled());
   });
 
@@ -225,5 +230,99 @@ describe("installing a skill", () => {
     await userEvent.click(screen.getByRole("button", { name: /^pdf/ }));
     expect(await screen.findByText(/its policy can't be read/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
+  });
+
+  it("follows an installed skill: installed, out of date, updated, edited and gone", async () => {
+    extra = [text("old.sh", "echo old\n")];
+    const panel = await openPdf();
+    await userEvent.click(await within(panel).findByRole("checkbox", { name: "Claude Code" }));
+    await waitFor(async () => expect(await installButton(panel)).toBeEnabled());
+    await userEvent.click(await installButton(panel));
+    expect(await screen.findByRole("button", { name: /^pdf.*Installed/ })).toHaveTextContent("In Claude Code");
+    expect(stored()[0]!.installed).toMatchObject([{ name: "pdf", surface: "claude-code", files: ["SKILL.md", "old.sh"] }]);
+    await userEvent.click(within(panel).getByRole("button", { name: "Close" }));
+
+    extra = [];
+    remote = { commit: "b".repeat(40), skills: ["pdf"], changed: ["pdf"] };
+    await userEvent.click(screen.getByRole("button", { name: "Check for new skills" }));
+    expect(await screen.findByText("Update available")).toBeInTheDocument();
+    expect(screen.getByTestId("sources-status")).toHaveTextContent("1 changed skill, 1 update");
+    await userEvent.click(screen.getByRole("button", { name: "Review the update" }));
+    const update = await screen.findByTestId("source-skill-panel");
+    expect(await within(update).findByText(/Removes old.sh/)).toBeInTheDocument();
+    const button = within(update).getByRole("button", { name: "Update" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    expect(await screen.findByRole("button", { name: /^pdf.*Installed/ })).toBeInTheDocument();
+    expect(files.get(PDF)).toContain("Second version");
+    expect(files.has(PDF.replace("SKILL.md", "old.sh"))).toBe(false);
+
+    files.set(PDF, "mine\n");
+    await userEvent.click(screen.getByRole("button", { name: "Check for new skills" }));
+    expect(await screen.findByText("Your copy differs")).toBeInTheDocument();
+    remote = { ...remote, folder: "moved" };
+    await userEvent.click(screen.getByRole("button", { name: "Check for new skills" }));
+    expect(await screen.findByText("moved/pdf")).toBeInTheDocument();
+    expect(screen.getByText("Your copy differs")).toBeInTheDocument();
+    remote = { commit: "c".repeat(40), skills: ["csv"] };
+    await userEvent.click(screen.getByRole("button", { name: "Check for new skills" }));
+    expect(await screen.findByTestId("gone")).toHaveTextContent("no longer in the repository: pdf");
+    expect(files.get(PDF)).toBe("mine\n");
+  });
+
+  it("installs several skills as one change, without the one the policy denies", async () => {
+    yaml = 'version: "1"\nmetadata:\n  name: me\n  description: d\npolicy:\n  skills:\n    denied-sources: ["acme/skills/skills/zip"]\n';
+    remote = { commit: "a".repeat(40), skills: ["csv", "pdf", "zip"] };
+    page();
+    await add("acme/skills");
+    await userEvent.click(await screen.findByRole("button", { name: "Select several" }));
+    for (const name of [/^csv/, /^pdf/, /^zip/]) await userEvent.click(screen.getByRole("button", { name }));
+    const panel = await screen.findByTestId("source-skill-panel");
+    await userEvent.click(await within(panel).findByRole("checkbox", { name: "Claude Code" }));
+    expect(await within(panel).findByText("Your policy does not allow this skill")).toBeInTheDocument();
+    const button = await within(panel).findByRole("button", { name: "Install 2 skills" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    await waitFor(() => expect(applyHomePlan).toHaveBeenCalledTimes(1));
+    expect(applyHomePlan.mock.calls[0]![1].resources.map((r: { name: string }) => r.name)).toEqual(["csv", "pdf"]);
+    await waitFor(() => expect(stored()[0]!.installed.map(({ name }) => name)).toEqual(["csv", "pdf"]));
+    expect(screen.queryByTestId("source-skill-panel")).toBeNull();
+  });
+});
+
+describe("finding and downloading", () => {
+  it("searches names, folders and descriptions", async () => {
+    remote = { commit: "a".repeat(40), skills: ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "pdf"] };
+    page();
+    await add("acme/skills");
+    await userEvent.type(await screen.findByLabelText("Search skills"), "does PDF");
+    expect(screen.getByTestId("sources-status")).toHaveTextContent("1 of 9 skills");
+    expect(screen.queryByRole("button", { name: /^a1/ })).toBeNull();
+  });
+
+  it("adds a branch beside the default one", async () => {
+    page();
+    await add("acme/skills");
+    await screen.findByRole("heading", { name: "acme/skills" });
+    await userEvent.type(screen.getByLabelText("Branch or tag"), "next");
+    await add("acme/skills");
+    expect(await screen.findByRole("heading", { name: "acme/skills (next)" })).toBeInTheDocument();
+    expect(calls("fetch_skill_source")[1]![1]).toEqual({ source: { url: URL_A, reference: "next" } });
+  });
+
+  it("cancels a download without an error, and adds nothing", async () => {
+    let stop: (reason: string) => void = () => undefined;
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((command: string, args: never) => {
+      if (command === "fetch_skill_source") return new Promise((_, reject) => (stop = reject));
+      if (command === "cancel_skill_source") stop("Cancelled.");
+      return answer(command, args);
+    });
+    page();
+    await add("acme/skills");
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("button", { name: "Add" })).toBeEnabled();
+    expect(screen.queryByText("Cancelled.")).toBeNull();
+    expect(files.has(LIST)).toBe(false);
   });
 });

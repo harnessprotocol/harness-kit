@@ -16,7 +16,7 @@ import { unwritableReason } from "./skill-sources.js";
  * - `install`: written by this change.
  * - `shared`: another chosen tool reads the same folder, so one write serves both.
  * - `same`: the tool already holds these files.
- * - `differs`: it holds a different skill of this name; left alone until `replace`.
+ * - `differs`: it holds other content under this name; left alone until `replace`.
  * - `refused`: cannot be written; `reason` says why.
  */
 export interface SkillInstallItem {
@@ -25,6 +25,8 @@ export interface SkillInstallItem {
   reason?: string;
   /** Files only the installed copy has. They stay. */
   keeps?: string[];
+  /** Files an earlier version of the skill wrote and this one no longer has. They are removed. */
+  removes?: string[];
 }
 
 export interface SkillInstallPlan {
@@ -40,7 +42,12 @@ export interface SkillInstallPlan {
 export async function planSkillInstall(
   fs: FsProvider,
   skill: { name: string; folder: InstalledFolder },
-  request: { to: readonly SurfaceId[]; replace: boolean },
+  request: {
+    to: readonly SurfaceId[];
+    replace: boolean;
+    /** Files an earlier install of this skill wrote for a tool. */
+    wrote?: (surface: SurfaceId) => readonly string[];
+  },
   opts: ObserveOptions,
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): Promise<SkillInstallPlan> {
@@ -109,13 +116,49 @@ export async function planSkillInstall(
       refuse(`its ${unreadable} cannot be read as text, so it could not be put back`);
       continue;
     }
-    const keeps = existed ? (await listFiles(fs, dir)).filter((path) => !files.has(path)) : [];
+    const extra = existed ? (await listFiles(fs, dir)).filter((path) => !files.has(path)) : [];
+    const wrote = new Set(request.wrote?.(surface));
+    const removes: string[] = [];
+    for (const path of extra) {
+      if (!wrote.has(path)) continue;
+      const target = fs.joinPath(dir, path);
+      if (await fs.isSymlink?.(target)) continue;
+      const before = await fs.readFile(target).catch(() => null);
+      if (before === null || before.includes("\uFFFD")) continue;
+      removes.push(path);
+      here.push({ path: target, before, after: null });
+    }
+    const keeps = extra.filter((path) => !removes.includes(path));
     const outcome = here.length === 0 ? "same" : existed && !request.replace ? "differs" : "install";
     planned.set(dir, outcome);
     if (outcome === "install") changes.push(...here);
-    items.push({ surface, outcome, ...(keeps.length > 0 && outcome !== "same" ? { keeps } : {}) });
+    items.push({
+      surface,
+      outcome,
+      ...(keeps.length > 0 && outcome !== "same" ? { keeps } : {}),
+      ...(removes.length > 0 ? { removes } : {}),
+    });
   }
   return { items, changes, leftOut };
+}
+
+/** The tools that hold something under this name in their user skills folder, switched on or off. */
+export async function skillHolders(
+  fs: FsProvider,
+  name: string,
+  surfaces: readonly SurfaceId[],
+  opts: ObserveOptions,
+  registry: readonly SurfaceDescriptor[] = SURFACES,
+): Promise<SurfaceId[]> {
+  const out: SurfaceId[] = [];
+  for (const surface of surfaces) {
+    const descriptor = registry.find((entry) => entry.id === surface);
+    const store = descriptor && (await resolveWriteStore(descriptor, "skill", "user", fs, opts.homeRoot, opts.platform));
+    const root = store && storePath(fs, store, opts);
+    // A folder that lost its files, such as after Undo, holds no skill.
+    if (root && (await listFiles(fs, fs.joinPath(root, name))).length > 0) out.push(surface);
+  }
+  return out;
 }
 
 async function firstLink(fs: FsProvider, home: string, dir: string, paths: Iterable<string>): Promise<string | null> {

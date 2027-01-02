@@ -681,15 +681,17 @@ export type { SkillPin } from "./updates/pins.js";
 export {
   SKILL_SOURCES_FILE,
   formatSkillSources,
-  isNewSkill,
   parseSkillSources,
+  sameSource,
+  skillNews,
+  skillSourceFrom,
   skillSourceLabel,
-  skillSourceUrl,
   sourceSkill,
   unwritableReason,
+  withInstalled,
   withSeen,
 } from "./sources/skill-sources.js";
-export type { SkillSource, SourceSkill } from "./sources/skill-sources.js";
-export { planSkillInstall } from "./sources/plan-skill-install.js";
+export type { InstalledFromSource, SkillSource, SourceSkill } from "./sources/skill-sources.js";
+export { planSkillInstall, skillHolders } from "./sources/plan-skill-install.js";
 export type { SkillInstallItem, SkillInstallPlan } from "./sources/plan-skill-install.js";
 export { skillSourceRefusal } from "./portability/source-policy.js";

@@ -588,9 +588,12 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 .hk-check-line { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; }
 
 /* Skill sources: one card per repository, its skills as a list of buttons. */
-.hk-source-add { display: flex; gap: 8px; align-items: flex-start; max-width: 640px; }
-.hk-source-add .hk-field { flex: 1; min-width: 0; }
+.hk-source-add { display: flex; gap: 8px; align-items: flex-start; max-width: 720px; }
+.hk-source-add > .hk-field { flex: 1; min-width: 0; }
+.hk-source-add .hk-source-branch { flex: 0 0 130px; }
 .hk-source-add > button { margin-top: 24px; flex-shrink: 0; }
+.hk-source-tools { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-top: 14px; }
+.hk-source-tools .hk-field { flex: 0 1 220px; }
 .hk-source { margin-top: 16px; }
 .hk-source-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .hk-source-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg-base); overflow-wrap: anywhere; }
@@ -610,7 +613,7 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 .hk-source-skills .hk-source-skill:hover { background: var(--hover-bg); }
 .hk-source-skill[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .hk-source-skill:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.hk-source-skill-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--fg-base); overflow-wrap: anywhere; }
+.hk-source-skill-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--fg-base); overflow-wrap: anywhere; }
 .hk-source-skill .hk-finding-code { margin: 0; color: var(--fg-muted); }
 .hk-source-skill-text {
   display: -webkit-box;

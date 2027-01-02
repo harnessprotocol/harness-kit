@@ -5,16 +5,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NodeFsProvider } from "../src/fs-node.js";
 import { skillSourceRefusal } from "../src/portability/source-policy.js";
 import type { InstalledFile, InstalledFolder } from "../src/security/installed.js";
-import { planSkillInstall } from "../src/sources/plan-skill-install.js";
+import { planSkillInstall, skillHolders } from "../src/sources/plan-skill-install.js";
 import {
   formatSkillSources,
-  isNewSkill,
+  skillNews,
   parseSkillSources,
-  skillSourceUrl,
+  skillSourceFrom,
   sourceSkill,
   unwritableReason,
+  withInstalled,
   withSeen,
 } from "../src/sources/skill-sources.js";
+import type { SkillSource } from "../src/sources/skill-sources.js";
 import type { SurfaceId } from "../src/surfaces/types.js";
 
 const file = (path: string, text = "x"): InstalledFile => ({ path, text, size: Buffer.byteLength(text), head: [] });
@@ -25,7 +27,7 @@ describe("source addresses", () => {
     [" https://GitHub.com/Acme/skills.git/ ", "https://github.com/acme/skills"],
     ["https://www.github.com/acme/skills", "https://github.com/acme/skills"],
     ["https://git.example.com:8443/Team/group/skills.git", "https://git.example.com:8443/Team/group/skills"],
-  ])("reads %s", (input, url) => expect(skillSourceUrl(input)).toBe(url));
+  ])("reads %s", (input, url) => expect(skillSourceFrom(input)).toEqual({ url }));
 
   it.each([
     "",
@@ -40,29 +42,50 @@ describe("source addresses", () => {
     "https://example.com/",
     "https://example.com/a?b=c",
     "https://example.com/a%2fb",
-  ])("refuses %s", (input) => expect(() => skillSourceUrl(input)).toThrow());
+  ])("refuses %s", (input) => expect(() => skillSourceFrom(input)).toThrow());
+});
+
+describe("branches and tags", () => {
+  it("takes one from its field or from a GitHub page", () => {
+    expect(skillSourceFrom("a/b", " next/one ")).toEqual({ url: "https://github.com/a/b", reference: "next/one" });
+    expect(skillSourceFrom("https://github.com/a/b/tree/v1.2/")).toEqual({ url: "https://github.com/a/b", reference: "v1.2" });
+    expect(skillSourceFrom("https://github.com/a/b/tree/v1", "v2").reference).toBe("v2");
+  });
+  it.each(["-x", "a..b", "a b", "a:b", "a//b", "a.lock", "@{u}"])("refuses %s", (name) => {
+    expect(() => skillSourceFrom("a/b", name)).toThrow("branch or tag");
+  });
 });
 
 describe("the sources file", () => {
+  const base: SkillSource = { url: "https://github.com/a/b", addedAt: "", checkedAt: "", seen: [{ path: "a", tree: "1" }], installed: [] };
+  const installed = { path: "a", tree: "1", name: "a", surface: "codex", files: ["SKILL.md"] };
+  const at = (path: string, tree: string) => ({ path, tree });
+
   it("round-trips, and refuses what it cannot read", () => {
-    const sources = [{ url: "https://github.com/a/b", addedAt: "2027-01-02T00:00:00Z", seen: ["x"] }];
+    const sources = [{ ...base, reference: "v1", installed: [installed] }];
     expect(parseSkillSources(formatSkillSources(sources))).toEqual(sources);
     expect(parseSkillSources(null)).toEqual([]);
-    expect(() => parseSkillSources('{"sources":[{"url":1}]}')).toThrow("not in the expected form");
+    const bad = [{ ...base, url: 1 }, { ...base, seen: ["a"] }, { ...base, installed: [{ ...installed, name: "../x" }] }];
+    for (const entry of bad) expect(() => parseSkillSources(JSON.stringify({ sources: [entry] }))).toThrow("not in the expected form");
   });
 
-  it("marks a skill new until it is seen, and again after it left and came back", () => {
-    let source = { url: "u", addedAt: "", seen: ["a"] };
-    expect([isNewSkill(source, "a"), isNewSkill(source, "b")]).toEqual([false, true]);
-    source = withSeen(source, ["a", "b"], ["b"]);
-    expect(source.seen).toEqual(["a", "b"]);
-    source = withSeen(source, ["a"], []);
-    expect(isNewSkill(source, "b")).toBe(true);
+  it("marks a skill new or changed until it is seen, and new again after it left and came back", () => {
+    expect([at("a", "1"), at("a", "2"), at("b", "1")].map((skill) => skillNews(base, skill))).toEqual([null, "changed", "new"]);
+    const listed = [at("a", "2"), at("b", "1")];
+    const opened = withSeen(base, listed, new Set(["b"]));
+    expect(listed.map((skill) => skillNews(opened, skill))).toEqual(["changed", null]);
+    expect(skillNews(withSeen(opened, [at("a", "2")], new Set()), at("b", "1"))).toBe("new");
+  });
+
+  it("keeps one install per name and tool", () => {
+    const first = withInstalled(base, [installed, { ...installed, surface: "claude-code" }]);
+    const second = withInstalled(first, [{ ...installed, tree: "2" }]);
+    expect(second.installed.map((item) => [item.surface, item.tree])).toEqual([["claude-code", "1"], ["codex", "2"]]);
   });
 });
 
 describe("what a repository says about a skill", () => {
-  const named = (name: string, path = "skills/folder") => sourceSkill("https://github.com/a/repo", path, `---\nname: ${name}\n---\n`).name;
+  const named = (name: string, path = "skills/folder") => sourceSkill("https://github.com/a/repo", { path, tree: "", manifest: `---\nname: ${name}\n---\n` }).name;
   it("takes only a name that is safe as a folder", () => {
     expect(named("pdf")).toBe("pdf");
     expect(named("../../.ssh")).toBe("folder");
@@ -78,15 +101,15 @@ describe("what a repository says about a skill", () => {
     ["'one line'", "one line"],
   ])("reads a description written as %j", (value, text) => {
     const manifest = `---\r\nname: x\r\ndescription: ${value}\r\n  a b\r\n\r\n  c\r\nlicense: MIT\r\n---\r\nBody\r\n`;
-    expect(sourceSkill("u", "x", manifest).description).toBe(text);
+    expect(sourceSkill("u", { path: "x", tree: "", manifest }).description).toBe(text);
   });
   it("stays quick on a manifest made to be slow", () => {
     const started = performance.now();
-    for (let i = 0; i < 200; i += 1) sourceSkill("u", "x", "---\n".repeat(2_000));
+    for (let i = 0; i < 200; i += 1) sourceSkill("u", { path: "x", tree: "", manifest: "---\n".repeat(2_000) });
     expect(performance.now() - started).toBeLessThan(1_000);
   });
   it("shows no hidden or direction characters", () => {
-    expect(sourceSkill("u", "x", "---\nname: x\ndescription: safe\u202E\u200Btxt\u0007 end\n---").description).toBe("safe txt end");
+    expect(sourceSkill("u", { path: "x", tree: "", manifest: "---\nname: x\ndescription: safe\u202E\u200Btxt\u0007 end\n---" }).description).toBe("safe txt end");
   });
   it.each([
     [{ ...file("a"), symlink: true }, "a link"],
@@ -144,6 +167,27 @@ describe("planSkillInstall", () => {
     expect(first.changes).toEqual([]);
     const second = await plan(["claude-code"], SKILL, true);
     expect(second.changes.map((c) => [c.before, c.after === null])).toEqual([["mine", false], [null, false]]);
+  });
+
+  it("removes what an earlier install wrote and the skill no longer has, and nothing else", async () => {
+    for (const path of ["SKILL.md", "old/a.sh", "mine.md"]) await put(`.claude/skills/pdf/${path}`, path);
+    const ask = (replace: boolean) =>
+      planSkillInstall(
+        fs,
+        { name: "pdf", folder: { files: SKILL, unlisted: 0 } },
+        { to: ["claude-code"], replace, wrote: () => ["SKILL.md", "old/a.sh", "gone.md"] },
+        { projectRoot: null, homeRoot: home, platform: "darwin" },
+      );
+    expect(await ask(false)).toMatchObject({ items: [{ outcome: "differs" }], changes: [] });
+    const result = await ask(true);
+    expect(result.items).toEqual([{ surface: "claude-code", outcome: "install", keeps: ["mine.md"], removes: ["old/a.sh"] }]);
+    expect(result.changes.filter((c) => c.after === null).map((c) => c.path.slice(home.length + 1))).toEqual([".claude/skills/pdf/old/a.sh"]);
+  });
+
+  it("names the tools that hold a skill", async () => {
+    await put(".claude/skills/pdf/SKILL.md", "x");
+    await mkdir(join(home, ".agents/skills/pdf/scripts"), { recursive: true });
+    expect(await skillHolders(fs, "pdf", ["claude-code", "codex"], { projectRoot: null, homeRoot: home, platform: "darwin" })).toEqual(["claude-code"]);
   });
 
   it("reports a skill that is already there", async () => {
