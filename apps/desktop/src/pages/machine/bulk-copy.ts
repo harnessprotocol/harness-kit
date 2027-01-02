@@ -84,7 +84,7 @@ export function describeItem({ outcome, plan, request }: BulkCopyItem): string {
     ...(plan.carriesSecret ? ["Contains a secret value, copied literally to this machine only."] : []),
     ...(plan.leavesOut ? [leavesOutText(plan.leavesOut)] : []),
   ];
-  const withNotes = (text: string) => [text, ...notes].join(". ").replace("..", ".");
+  const withNotes = (text: string) => (notes.length > 0 ? `${text}. ${notes.join(" ")}` : text);
   switch (outcome) {
     case "copy":
       return withNotes(plan.requiresConfirmation ? different : "added");
