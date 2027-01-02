@@ -70,6 +70,11 @@ jobs:
           done
           exit $FAILED
 
+      # `claude plugin validate` does not read evals. Sample answers, no model calls.
+      - name: Check the plugin evals
+        timeout-minutes: 5
+        run: node scripts/test-plugin-evals.mjs
+
   security-scan:
     runs-on: ubuntu-latest
     steps:

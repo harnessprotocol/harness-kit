@@ -119,7 +119,8 @@ jobs:
             --model "$EVAL_MODEL" \
             --no-publish \
             --max-cost-usd "$EVAL_MAX_COST_USD" \
-            --ablation none
+            --ablation none \
+            --scaffold
 
       - name: Upload results
         if: always() && steps.auth.outputs.available == 'true'

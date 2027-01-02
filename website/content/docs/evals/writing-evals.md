@@ -6,6 +6,8 @@ title: Writing Evals
 
 harness-kit ships an eval framework that measures skill quality across models. Official evals live in `evals/tasks/`. Plugin authors can ship their own evals alongside their skills (beta).
 
+> Claude Code has its own format, run with [`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals). It tests the whole plugin in a real session, including whether the skill starts when it should. The `lineage`, `rubber-ducky`, `docgen`, `explain` and `review` plugins use it, in `plugins/<name>/evals/<case>/`. The format below sends only `SKILL.md` to the model.
+
 ## Quickstart
 
 Add an `evals/tasks/` directory inside your plugin:
