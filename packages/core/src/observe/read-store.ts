@@ -18,6 +18,8 @@ import { fromDialect as fromMcpDialect, isNonServerEntry } from "../surfaces/mcp
 import { frontmatterName, frontmatterDescription } from "../import/read-skills.js";
 import { readCodexMarketplaces, readCodexMcp, readCodexPlugins } from "../codecs/toml-codex.js";
 import { readCopilotPlugins } from "../codecs/dir-copilot-plugins.js";
+import { readJsonHooks, readTomlHooks } from "../codecs/hooks.js";
+import { readCodexSubagent, readMarkdownSubagent } from "../codecs/subagents.js";
 import { readOpenCodeMcpConfig } from "../codecs/json-opencode.js";
 import {
   readClaudeEnabledPlugins,
@@ -74,6 +76,8 @@ export interface StoreEntry {
   installPath?: string;
   /** The entry is a symbolic link to a folder elsewhere. */
   linked?: true;
+  /** The file itself turns this entry off. */
+  off?: true;
 }
 
 /** Something the executor looked at but could not observe, with why. */
@@ -211,6 +215,9 @@ const EXECUTORS: Record<StoreFormatId, StoreExecutor> = {
   "json-claude-plugins": readClaudePluginsStore,
   "toml-codex-plugins": readCodexPluginsStore,
   "dir-copilot-plugins": readCopilotPluginsStore,
+  "json-hooks": readHooksStore,
+  "toml-hooks": readHooksStore,
+  "subagents-dir": readSubagentsDirStore,
 };
 
 /**
@@ -595,6 +602,112 @@ async function readMarkdownInstructionsStore(
     ],
     skipped: [],
   };
+}
+
+// ── hooks and subagents (read-only) ─────────────────────────────
+
+/** Names in a directory, links included, sorted. An unreadable directory reads as empty. */
+async function listDir(fs: FsProvider, path: string): Promise<string[]> {
+  try {
+    return [...(await (fs.readDirAll ? fs.readDirAll(path) : fs.readDir(path)))].sort();
+  } catch {
+    return [];
+  }
+}
+
+async function readHooksStore(
+  fs: FsProvider,
+  store: ConfigStore,
+  absolutePath: string,
+): Promise<StoreReadResult> {
+  const files = store.shape?.directory
+    ? (await listDir(fs, absolutePath))
+        .filter((name) => /\.json$/i.test(name))
+        .map((name) => fs.joinPath(absolutePath, name))
+    : [absolutePath];
+  const result = empty();
+  for (const file of files) {
+    const read = await readText(fs, file);
+    if (read.status === "missing") continue;
+    if (read.status === "unreadable") {
+      result.skipped.push({ file, reason: read.reason });
+      continue;
+    }
+    const hooks = store.formatId === "toml-hooks" ? readTomlHooks(read.content) : readJsonHooks(read.content);
+    const stamped = stampCodecResult(hooks, store, file);
+    result.entries.push(
+      ...(hooks.off ? stamped.entries.map((entry) => ({ ...entry, off: true as const })) : stamped.entries),
+    );
+    result.skipped.push(...stamped.skipped);
+  }
+  return result;
+}
+
+/** Bounds on a subagents folder, which a user may have pointed at something large. */
+const MAX_SUBAGENT_DEPTH = 5;
+const MAX_SUBAGENT_FILES = 500;
+
+async function readSubagentsDirStore(
+  fs: FsProvider,
+  store: ConfigStore,
+  absolutePath: string,
+): Promise<StoreReadResult> {
+  const result = empty();
+  const shape = store.shape?.subagents ?? "frontmatter";
+  const extension = shape === "toml" ? /\.toml$/i : /\.md$/i;
+  let files = 0;
+  let cut = false;
+
+  const walk = async (dir: string, parents: readonly string[]): Promise<void> => {
+    for (const name of await listDir(fs, dir)) {
+      if (cut) return;
+      const path = fs.joinPath(dir, name);
+      const linked = (await fs.isSymlink?.(path)) === true;
+      // Linked folders are not entered: one that points back up would never end.
+      if (!linked && (await fs.isDirectory(path))) {
+        if (parents.length + 1 < MAX_SUBAGENT_DEPTH) await walk(path, [...parents, name]);
+        continue;
+      }
+      if (!extension.test(name)) continue;
+      files += 1;
+      if (files > MAX_SUBAGENT_FILES) {
+        cut = true;
+        return;
+      }
+      const read = await readText(fs, path);
+      if (read.status !== "ok") {
+        if (read.status === "unreadable") result.skipped.push({ file: path, reason: read.reason });
+        else if (linked) {
+          result.skipped.push({
+            file: path,
+            reason: "is a link that cannot be read: it is broken, or leads outside the folders this app reads",
+          });
+        }
+        continue;
+      }
+      const parsed =
+        shape === "toml"
+          ? readCodexSubagent(read.content)
+          : readMarkdownSubagent(read.content, [...parents, name], shape);
+      if (parsed.status === "invalid") result.skipped.push({ file: path, reason: parsed.reason });
+      if (parsed.status !== "ok") continue;
+      result.entries.push({
+        kind: store.kind,
+        name: parsed.value.name,
+        value: parsed.value,
+        provenance: { file: path, formatId: store.formatId },
+        ...(linked ? { linked: true as const } : {}),
+      });
+    }
+  };
+  await walk(absolutePath, []);
+  if (cut) {
+    result.skipped.push({
+      file: absolutePath,
+      reason: `holds more than ${MAX_SUBAGENT_FILES} files; the rest are not listed`,
+    });
+  }
+  return result;
 }
 
 // ── codec dispatch (toml-codex / json-opencode) ─────────────────

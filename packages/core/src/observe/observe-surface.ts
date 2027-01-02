@@ -200,6 +200,7 @@ export async function observeSurface(
         ...(store.needsConfirmation ? { needsConfirmation: true as const } : {}),
         ...(entry.installPath !== undefined ? { installPath: entry.installPath } : {}),
         ...(entry.linked ? { linked: true as const } : {}),
+        ...(entry.off ? { off: true as const } : {}),
       });
     }
     skipped.push(...result.skipped);

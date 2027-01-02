@@ -3,7 +3,7 @@ import { Button, ErrorNotice } from "@harness-kit/ui";
 import { ArrowRight, X } from "lucide-react";
 import { open as openExternal } from "@tauri-apps/plugin-shell";
 import type { GridRow, MachineDiff, MachineGap, SurfaceId } from "@harness-kit/core";
-import { getSurface } from "@harness-kit/core";
+import { getSurface, isDisplayOnlyKind } from "@harness-kit/core";
 import { surfaceLabel } from "../../lib/surface-labels";
 import { errorDetails } from "../../lib/error-details";
 import { useToast } from "../../components/ToastProvider";
@@ -350,6 +350,11 @@ export function RowDrawer({
           over with that cell as the target. */}
       {baselineMissing ? (
         <BaselineMissingActions row={row} projectDir={baselineMissing.projectDir} />
+      ) : isDisplayOnlyKind(row.kind) ? (
+        <p style={{ margin: 0, padding: "0 18px 18px", fontSize: 12, color: "var(--fg-muted)" }}>
+          {KIND_LABELS[row.kind]} are listed here, not copied, because each tool writes them its own way. To
+          change one, edit its file.
+        </p>
       ) : (
         <RowActions
           key={`${row.key}|${initialTarget ?? ""}`}

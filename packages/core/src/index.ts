@@ -586,6 +586,7 @@ export {
 export { mergePolicyCeilings, evaluatePolicy, resolveProfileLayers, layerFingerprint } from "./portability/layers.js";
 export {
   PORTABLE_RESOURCE_KINDS,
+  isDisplayOnlyKind,
   TARGET_CAPABILITY_MATRIX,
   buildCapabilityMatrix,
   getTargetCapability,

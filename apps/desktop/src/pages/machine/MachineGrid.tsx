@@ -450,6 +450,7 @@ export function MachineGrid({
                     }}
                   >
                     <td
+                      title={row.name}
                       style={{
                         padding: "6px 8px",
                         fontSize: 12.5,

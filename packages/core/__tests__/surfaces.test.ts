@@ -60,6 +60,8 @@ describe("surface registry", () => {
       "mcp-server": ["json-mcpservers", "mcp-config", "toml-codex", "json-opencode"],
       permissions: ["json-generic"],
       plugin: ["json-claude-plugins", "toml-codex-plugins", "dir-copilot-plugins"],
+      hook: ["json-hooks", "toml-hooks"],
+      subagent: ["subagents-dir"],
     };
     for (const s of SURFACES) {
       for (const store of s.stores) {

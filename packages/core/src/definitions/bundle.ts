@@ -164,6 +164,8 @@ function validateProbe(value: unknown, path: string): DetectProbe {
   return probe;
 }
 
+const SUBAGENT_SHAPES = ["frontmatter", "frontmatter-or-file", "path", "path-dashes", "toml"] as const;
+
 function validateStore(value: unknown, path: string): ConfigStore {
   if (!isRecord(value)) {
     fail(`${path} must be an object (got ${describe(value)})`);
@@ -201,6 +203,13 @@ function validateStore(value: unknown, path: string): ConfigStore {
         fail(`${path}.shape.directory must be true when present (got ${describe(value.shape.directory)})`);
       }
       shape.directory = true;
+    }
+    if (value.shape.subagents !== undefined) {
+      const naming = requireString(value.shape.subagents, `${path}.shape.subagents`);
+      if (!isOneOf(naming, SUBAGENT_SHAPES)) {
+        fail(`${path}.shape.subagents must be one of ${SUBAGENT_SHAPES.join(", ")} (got ${describe(naming)})`);
+      }
+      shape.subagents = naming;
     }
     store.shape = shape;
   }

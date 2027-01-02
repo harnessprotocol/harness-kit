@@ -26,6 +26,8 @@ export const KIND_LABELS: Record<HarnessResourceKind, string> = {
   policy: "Policies",
   extends: "Extends",
   "native-extension": "Native extensions",
+  hook: "Hooks",
+  subagent: "Subagents",
 };
 
 /** `sha256:abcdef…` → `abcdef12` (short-hash for tooltips/drawer). */

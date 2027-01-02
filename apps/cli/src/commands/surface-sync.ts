@@ -6,6 +6,7 @@ import {
   applyPluginCellAction,
   buildAgentPrompt,
   buildMachineInventory,
+  isDisplayOnlyKind,
   CellActionError,
   createHomeTransactionRoot,
   planCellAction,
@@ -171,7 +172,7 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
   const seen = new Set(candidates.map((c) => `${c.kind}:${c.name}:${c.from}:${c.to}`));
   for (const diff of inventory.diffs) {
     const row = inventory.rows.find((candidate) => candidate.key === diff.row);
-    if (!row || !matchesOnly(only, row.kind, row.name)) continue;
+    if (!row || isDisplayOnlyKind(row.kind) || !matchesOnly(only, row.kind, row.name)) continue;
     // A diff pair is unordered; `--from` picks the winner. Without it there
     // is no basis to choose, and guessing is what AC-11's deferral warned
     // against — so an unfiltered run reports the diff and offers no action.

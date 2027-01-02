@@ -262,6 +262,23 @@ function canonicalizePlugin(value: unknown): unknown {
   };
 }
 
+/** hook canonical form. Tools spell one event `PreToolUse` or `preToolUse`; rows already join on that. */
+function canonicalizeHook(value: unknown): unknown {
+  if (!isRecord(value)) return deepCanonical(value);
+  return deepCanonical({ ...value, event: String(value.event).toLowerCase() });
+}
+
+/** subagent canonical form: `{ name, description, instructions }`, whitespace-normalized. */
+function canonicalizeSubagent(value: unknown): unknown {
+  if (!isRecord(value)) return deepCanonical(value);
+  const text = (field: unknown) => (typeof field === "string" ? normalizeText(field).trim() : "");
+  return {
+    description: text(value.description),
+    instructions: text(value.instructions),
+    name: text(value.name).toLowerCase(),
+  };
+}
+
 /** Default: deep key-sort + secret-placeholder pass over the raw value. */
 function canonicalizeGeneric(value: unknown): unknown {
   return deepCanonical(value);
@@ -283,6 +300,8 @@ const CANONICALIZERS: Record<HarnessResourceKind, Canonicalizer> = {
   policy: canonicalizeGeneric,
   extends: canonicalizeGeneric,
   "native-extension": canonicalizeGeneric,
+  hook: canonicalizeHook,
+  subagent: canonicalizeSubagent,
 };
 
 // ── public API ──────────────────────────────────────────────────

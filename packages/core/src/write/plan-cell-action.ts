@@ -4,7 +4,7 @@ import { readStore } from "../observe/read-store.js";
 import type { SkillStoreValue, StoreEntry } from "../observe/read-store.js";
 import type { HarnessResourceKind } from "../portability/types.js";
 import { linkOnPath } from "../portability/transaction.js";
-import { buildCapabilityMatrix, buildLossReport } from "../portability/capabilities.js";
+import { buildCapabilityMatrix, buildLossReport, isDisplayOnlyKind } from "../portability/capabilities.js";
 import type { HarnessResource, LossReport } from "../portability/types.js";
 import { looksLikeSecret } from "../portability/secrets.js";
 import { SURFACES } from "../surfaces/registry.js";
@@ -247,6 +247,9 @@ export async function planCellAction(
    */
   registry: readonly SurfaceDescriptor[] = SURFACES,
 ): Promise<CellActionPlan> {
+  if (isDisplayOnlyKind(request.kind)) {
+    return refuse(`a ${request.kind} is only listed: tools disagree on what it may hold, so it is not copied.`);
+  }
   // An instructions row is per scope, and the write goes to the request's
   // scope. A "Project instructions" row requested at user scope would copy
   // project text into the user's own file, so refuse it.

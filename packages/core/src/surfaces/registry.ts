@@ -81,6 +81,11 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
           { scope: "project", path: ".claude/settings.local.json" },
         ],
       },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".claude/settings.json" },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".claude/settings.json" },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".claude/settings.local.json" },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".claude/agents", shape: { directory: true, subagents: "frontmatter" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".claude/agents", shape: { directory: true, subagents: "frontmatter" } },
     ],
     notApplicable: [],
     marketplaces: [
@@ -293,6 +298,16 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       // for plugins installed without a marketplace. Read-only: installs go
       // through `copilot plugin`.
       { kind: "plugin", scope: "user", formatId: "dir-copilot-plugins", path: ".copilot/installed-plugins" },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".copilot/settings.json" },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".copilot/hooks", shape: { directory: true } },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".github/hooks", shape: { directory: true }, trustGated: true },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".github/copilot/settings.json", trustGated: true },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".github/copilot/settings.local.json", trustGated: true },
+      // The CLI also runs the hooks in a repository's Claude Code settings.
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".claude/settings.json", trustGated: true },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".claude/settings.local.json", trustGated: true },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".copilot/agents", shape: { directory: true, subagents: "path-dashes" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".github/agents", shape: { directory: true, subagents: "path-dashes" } },
     ],
     notApplicable: [],
     // `copilot plugin uninstall --help` documents its argument as
@@ -341,6 +356,12 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "plugin", scope: "user", formatId: "toml-codex-plugins", path: ".codex/config.toml" },
       { kind: "plugin", scope: "project", formatId: "toml-codex-plugins", path: ".codex/config.toml", trustGated: true },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".codex/hooks.json" },
+      { kind: "hook", scope: "user", formatId: "toml-hooks", path: ".codex/config.toml" },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".codex/hooks.json", trustGated: true },
+      { kind: "hook", scope: "project", formatId: "toml-hooks", path: ".codex/config.toml", trustGated: true },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".codex/agents", shape: { directory: true, subagents: "toml" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".codex/agents", shape: { directory: true, subagents: "toml" } },
     ],
     notApplicable: [],
     marketplaces: [
@@ -404,6 +425,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".cursor/skills" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".cursor/hooks.json" },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".cursor/hooks.json" },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".cursor/agents", shape: { directory: true, subagents: "frontmatter-or-file" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".cursor/agents", shape: { directory: true, subagents: "frontmatter-or-file" } },
     ],
     notApplicable: [],
   },
@@ -455,7 +480,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
     // into pi's native skill and instruction locations", never a gap to be
     // closed by a copy. Conflating the two would make a not-applicable cell
     // start appearing in gap lists.
-    notApplicable: ["plugin"],
+    notApplicable: ["plugin", "hook", "subagent"],
     pluginInstall: { kind: "unpack" },
   },
   opencode: {
@@ -488,6 +513,8 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".claude/skills" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".config/opencode/agents", shape: { directory: true, subagents: "path" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".opencode/agents", shape: { directory: true, subagents: "path" } },
     ],
     notApplicable: [],
     pluginInstall: { kind: "unpack" },
@@ -568,6 +595,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".gemini/skills" },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".agents/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".gemini/settings.json" },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".gemini/settings.json" },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".gemini/agents", shape: { directory: true, subagents: "frontmatter" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".gemini/agents", shape: { directory: true, subagents: "frontmatter" } },
     ],
     notApplicable: [],
   },
@@ -627,6 +658,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".grok/skills" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: "AGENTS.md" },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".grok/rules", shape: { directory: true } },
+      { kind: "hook", scope: "user", formatId: "json-hooks", path: ".grok/hooks", shape: { directory: true } },
+      { kind: "hook", scope: "project", formatId: "json-hooks", path: ".grok/hooks", shape: { directory: true } },
+      { kind: "subagent", scope: "user", formatId: "subagents-dir", path: ".grok/agents", shape: { directory: true, subagents: "frontmatter-or-file" } },
+      { kind: "subagent", scope: "project", formatId: "subagents-dir", path: ".grok/agents", shape: { directory: true, subagents: "frontmatter-or-file" } },
     ],
     notApplicable: [],
   },

@@ -21,6 +21,8 @@ export const HARNESS_RESOURCE_KINDS = [
   "policy",
   "extends",
   "native-extension",
+  "hook",
+  "subagent",
 ] as const;
 
 export type HarnessResourceKind = (typeof HARNESS_RESOURCE_KINDS)[number];
