@@ -4,8 +4,8 @@ import { RELEASES_URL } from './Hero';
 import { SETUP_PROMPT } from './prompt';
 
 const COMMANDS = [
-  ['Homebrew', 'The desktop app, from the terminal.', 'brew install --cask harnessprotocol/tap/harness-kit'],
-  ['npm', 'The command line tool.', 'npx @harnessprotocol/cli'],
+  ['Try the CLI', 'Any OS with Node.js 24. Nothing to install, and it asks before it writes.', 'npx @harnessprotocol/cli'],
+  ['Install the CLI', 'macOS and Linux. No Node.js needed.', 'curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install-cli.sh | sh'],
 ] as const;
 
 const STEPS = [
@@ -40,10 +40,10 @@ export function Install() {
           <div className="home-way">
             <h3>Desktop app</h3>
             <p>
-              Signed and notarized DMG for Apple silicon.{' '}
-              <Link href="/docs/getting-started/installation">How</Link>
+              Macs with Apple silicon, signed and notarized. Linux as an AppImage or .deb.{' '}
+              <Link href="/docs/getting-started/installation">All options</Link>
             </p>
-            <a className="home-btn is-quiet is-small" href={RELEASES_URL}>Download DMG</a>
+            <a className="home-btn is-quiet is-small" href={RELEASES_URL}>Download the app</a>
           </div>
           {COMMANDS.map(([name, blurb, cmd]) => (
             <div className="home-way" key={name}>

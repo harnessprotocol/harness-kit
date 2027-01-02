@@ -12,7 +12,7 @@ export function Hero() {
       <div className="home-hero-row">
         <p>Write your MCP servers, skills and rules once. harness-kit writes each tool&apos;s own files.</p>
         <div className="home-acts">
-          <a className="home-btn" href="#install">Download for Mac</a>
+          <a className="home-btn" href="#install">Install</a>
           <CopyButton className="home-btn is-quiet" text={SETUP_PROMPT} label="Copy setup prompt" />
         </div>
       </div>

@@ -34,7 +34,7 @@ Search `Harness Kit` or open from `/Applications/Harness Kit.app`.
 <Step>
 **Download the DMG**
 
-Download `HarnessKit-<version>-darwin-arm64.dmg` from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest). The desktop app is built for Apple silicon only.
+Download `HarnessKit-v<version>-darwin-arm64.dmg` from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest). The desktop app is built for Apple silicon only.
 </Step>
 <Step>
 **Drag to Applications**
@@ -53,14 +53,14 @@ Download the build for your CPU (`linux-x64` or `linux-arm64`) from [GitHub Rele
 **Debian or Ubuntu (.deb)**
 
 ```bash
-sudo apt install ./HarnessKit-<version>-linux-x64.deb
+sudo apt install ./HarnessKit-v<version>-linux-x64.deb
 ```
 
 **Any distribution (AppImage)**
 
 ```bash
-chmod +x HarnessKit-<version>-linux-x64.AppImage
-./HarnessKit-<version>-linux-x64.AppImage
+chmod +x HarnessKit-v<version>-linux-x64.AppImage
+./HarnessKit-v<version>-linux-x64.AppImage
 ```
 </Tab>
 
@@ -97,7 +97,7 @@ brew install --cask harnessprotocol/tap/harness-kit
 </Tabs>
 
 <Callout type="info" title="System requirements">
-  macOS 14 (Sonoma) or later, Apple Silicon (arm64). Intel builds are planned.
+  On a Mac: macOS 14 (Sonoma) or later with Apple silicon. On an Intel Mac or Windows, use the [CLI](#cli).
 </Callout>
 
 ---
@@ -179,10 +179,10 @@ Install the standalone binary (no Node.js required). The script picks the build 
 curl -fsSL https://raw.githubusercontent.com/harnessprotocol/harness-kit/main/install-cli.sh | sh
 ```
 
-Or download `harness-kit-<version>-<os>-<cpu>.tar.gz` from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest) yourself:
+Or download `harness-kit-v<version>-<os>-<cpu>.tar.gz` from [GitHub Releases](https://github.com/harnessprotocol/harness-kit/releases/latest) yourself:
 
 ```bash
-tar -xzf harness-kit-<version>-linux-x64.tar.gz
+tar -xzf harness-kit-v<version>-linux-x64.tar.gz
 sudo mv harness-kit /usr/local/bin/
 ```
 </Tab>

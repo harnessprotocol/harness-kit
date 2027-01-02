@@ -4,7 +4,7 @@ import { Wordmark } from '@/components/site/HarnessKitLogo';
 export function SiteFooter() {
   return (
     <footer className="relative bg-fd-card/60">
-      <div className="mx-auto grid max-w-6xl gap-12 px-6 py-12 text-sm sm:grid-cols-4">
+      <div className="mx-auto grid max-w-6xl gap-12 px-6 py-12 text-sm sm:grid-cols-5">
         {/* Brand */}
         <div className="sm:col-span-2">
           <div className="mb-3 text-fd-foreground">
@@ -20,7 +20,8 @@ export function SiteFooter() {
           <ul className="space-y-2 text-fd-muted-foreground">
             <li><Link href="/docs/getting-started/installation" className="transition-colors hover:text-fd-foreground no-underline">Get started</Link></li>
             <li><Link href="/explore" className="transition-colors hover:text-fd-foreground no-underline">Explore</Link></li>
-            <li><Link href="/docs/plugins/overview" className="transition-colors hover:text-fd-foreground no-underline">Plugins</Link></li>
+            <li><Link href="/marketplace" className="transition-colors hover:text-fd-foreground no-underline">Marketplace</Link></li>
+            <li><Link href="/tools" className="transition-colors hover:text-fd-foreground no-underline">Supported tools</Link></li>
           </ul>
         </div>
         {/* Community */}
@@ -30,7 +31,8 @@ export function SiteFooter() {
             <li>
               <a href="https://github.com/harnessprotocol/harness-kit" className="transition-colors hover:text-fd-foreground no-underline" target="_blank" rel="noreferrer">GitHub</a>
             </li>
-            <li><Link href="/docs" className="transition-colors hover:text-fd-foreground no-underline">Documentation</Link></li>
+            <li><a href="https://github.com/harnessprotocol/harness-kit/issues/new/choose" className="transition-colors hover:text-fd-foreground no-underline" target="_blank" rel="noreferrer">Report a bug</a></li>
+            <li><a href="https://github.com/harnessprotocol/harness-kit/blob/main/CONTRIBUTING.md" className="transition-colors hover:text-fd-foreground no-underline" target="_blank" rel="noreferrer">Contribute</a></li>
           </ul>
         </div>
         {/* Contact */}

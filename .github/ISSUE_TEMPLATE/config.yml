@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/harnessprotocol/harness-kit/security/policy
+    about: Do not open a public issue for a vulnerability. The policy says where to send it.
+  - name: Ask a question
+    url: https://github.com/harnessprotocol/harness-kit/discussions
+    about: Setup help, ideas and anything that is not a bug.

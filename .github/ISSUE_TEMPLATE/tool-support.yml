@@ -1,0 +1,22 @@
+name: Tool support
+description: Ask for a new AI coding tool, or report one whose config changed.
+labels: [enhancement]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing or out of date
+      placeholder: It now reads MCP servers from ...
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Link to the tool's own docs
+      description: Support is added from the vendor's documentation, so this link is the biggest help.

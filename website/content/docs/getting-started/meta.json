@@ -1,4 +1,4 @@
 {
   "title": "Getting Started",
-  "pages": ["architecture", "installation", "quick-start"]
+  "pages": ["installation", "quick-start", "architecture"]
 }

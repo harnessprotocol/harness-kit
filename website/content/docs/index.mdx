@@ -13,18 +13,26 @@ Every AI coding tool has its own setup folder — Claude Code's `~/.claude`, Gro
 
 Configure once. Observe what your AI actually does. Share your setup with a teammate in one file.
 
-## Quick install
+## Try it
+
+One command, no install (Node.js 24 or later). It shows what each AI coding tool on your machine holds and where they differ, and writes nothing until you say yes:
+
+```bash
+npx @harnessprotocol/cli
+```
+
+To keep it, see [Installation](/docs/getting-started/installation) for the desktop app and CLI. To add slash commands to Claude Code, install a plugin:
 
 ```
 /plugin marketplace add harnessprotocol/harness-kit
-/plugin install research@harness-kit
+/plugin install explain@harness-kit
 ```
 
 ## Explore
 
 <Cards>
   <Card title="Installation" description="Get up and running in under a minute." href="/docs/getting-started/installation" />
-  <Card title="Quick Start" description="Install a plugin and try it immediately." href="/docs/getting-started/quick-start" />
+  <Card title="Quick Start" description="Read the setup you already have into one file." href="/docs/getting-started/quick-start" />
   <Card title="Browse Plugins" description="17 plugins shipping today. Each packages a portable workflow." href="/docs/plugins/overview" />
   <Card title="Architecture" description="How skills, plugins, and the registry fit together." href="/docs/getting-started/architecture" />
   <Card title="Create a Plugin" description="Build your own plugin in minutes." href="/docs/guides/creating-plugins" />

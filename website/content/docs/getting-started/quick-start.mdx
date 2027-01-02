@@ -50,10 +50,11 @@ Nothing is written until you choose **Write it**, and an existing `harness.yaml`
 ### Install the CLI
 
 ```bash
-brew install harness-kit
+brew install harnessprotocol/tap/harness-kit      # macOS or Linux with Homebrew
+npm install -g @harnessprotocol/cli               # any OS with Node.js 24+
 ```
 
-See [Installation](/docs/getting-started/installation) for npm, binary, and nightly options.
+See [Installation](/docs/getting-started/installation) for the install script, which needs neither, and nightly builds.
 </Step>
 
 <Step>
@@ -123,7 +124,7 @@ Writes native config files for every AI tool `harness import` detected — `.cla
 </Steps>
 
 <Callout type="info" title="What harness import can and can't reconstruct yet">
-  Every adapter's real read-back support is listed on the [homepage capability matrix](/) — generated straight from
+  Every adapter's real read-back support is listed on the [tool support page](/tools) — generated straight from
   the adapter code, not hand-maintained. Instructions, MCP servers, and (for some tools) permissions round-trip
   today; skills, subagents, hooks, and model config are export-only for now on most tools.
 </Callout>
