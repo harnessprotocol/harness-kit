@@ -73,7 +73,7 @@ See the [plugins docs](https://code.claude.com/docs/en/plugins) for what's possi
 `author.name` and `license` must match the plugin's `marketplace.json` entry. Two more files sit in the plugin folder, and CI checks for both:
 
 - `README.md`: at least 40 words, not counting code blocks. Say what the plugin reads, runs and changes. It becomes the description if the plugin is listed in Anthropic's directory.
-- `.claude-plugin/icon.png`: square, 512 px or larger. Add a glyph to `scripts/plugin-icons.mjs` and run `node scripts/plugin-icons.mjs <plugin-name>`.
+- `.claude-plugin/icon.png`: square, 512 to 2048 px, under 2 MB. Add a glyph to `scripts/plugin-icons.mjs` and run `node scripts/plugin-icons.mjs <plugin-name>`.
 
 ### 3. Register it in the marketplace
 

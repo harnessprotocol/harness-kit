@@ -76,14 +76,15 @@ Conventional commits with imperative present tense:
 
 ## CI
 
-Two checks run on every PR:
+These manifest checks run on every PR, along with builds, tests and a security scan:
 
 | Check | What it validates |
 |-------|------------------|
 | JSON manifests valid | `marketplace.json` and all `plugin.json` files parse without error |
 | Version alignment | `version` in `plugin.json` and `marketplace.json` must match exactly |
+| Listing details | `author` and `license` are set and match `marketplace.json`, and the plugin folder has a `README.md` and a square icon |
 
-Both must pass before merge.
+All must pass before merge.
 
 ## Pre-Submit Checklist
 

@@ -17,7 +17,7 @@ Land a pull request without surprises. `/merge-pr` checks that CI passes and no 
 ## What it reads, runs and changes
 
 - Asks before it rebases, pushes or merges. Deleting the branch afterwards is optional.
-- Runs a bundled Python script, `guard.py`, that checks the repository, branch and commit before each step.
+- Runs a bundled Python script, `guard.py`, that checks the repository, branch and commit before each step. If you approve a sync, the script also rebases the branch and force-pushes it with a lease.
 - Uses your signed-in `gh` command to talk to GitHub. A merge can start your repository's deployment workflows.
 
 ## Requirements

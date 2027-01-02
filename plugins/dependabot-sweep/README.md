@@ -17,8 +17,9 @@ Clear a repository's open Dependabot security alerts in one run. `/dependabot-sw
 ## What it reads, runs and changes
 
 - **It pushes, opens a pull request and merges without asking again.** Running the command is your consent, so it only starts when you type it.
-- It stops and asks for a major version bump of a direct dependency, an alert with no patch, or checks that still fail after one fix.
-- Changes dependency manifests and lockfiles on a `fix/dependabot-security-alerts` branch.
+- It fixes what it can, then asks about the rest, such as a major version bump of a direct dependency, an alert with no patch, or checks that still fail after one fix.
+- To check a fix, it installs the dependencies and may run the project's build or tests, so package install scripts can run.
+- Changes dependency manifests and lockfiles on a `fix/dependabot-security-alerts` branch, and deletes that branch after the merge.
 - Uses your signed-in `gh` command for GitHub, and your package manager contacts its own registry.
 
 ## Requirements

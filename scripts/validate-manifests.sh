@@ -162,7 +162,8 @@ for plugin in marketplace['plugins']:
     folder = Path('plugins') / name
     manifest = json.loads((folder / '.claude-plugin/plugin.json').read_text())
 
-    author = (manifest.get('author') or {}).get('name')
+    author = manifest.get('author')
+    author = author.get('name') if isinstance(author, dict) else None
     if not author or author != plugin.get('author', {}).get('name'):
         errors.append(f'{name}: author.name must be set and match marketplace.json')
     if not manifest.get('license') or manifest['license'] != plugin.get('license'):
@@ -172,7 +173,7 @@ for plugin in marketplace['plugins']:
     if not readme.is_file():
         errors.append(f'{name}: {readme} is missing')
     else:
-        words = len(re.sub(r'(?ms)^```.*?^```', '', readme.read_text(encoding='utf-8')).split())
+        words = len(re.sub(r'(?ms)^(```|~~~).*?(?:^\1|\Z)', '', readme.read_text(encoding='utf-8')).split())
         if words < 40:
             errors.append(f'{name}: {readme} has {words} words outside code blocks, needs 40')
 

@@ -42,7 +42,9 @@ svg{display:block;width:${SIZE}px;height:${SIZE}px;fill:none;stroke:${PAPER};str
 .a{stroke:${LIME}}.a.f{fill:${LIME}}.p.f{fill:${PAPER}}.ring{stroke:${PINE}}
 </style><svg viewBox="-5 -5 34 34">${glyph}</svg>`;
 
-const plugins = readdirSync(join(root, "plugins"));
+const plugins = readdirSync(join(root, "plugins"), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
 const missing = plugins.filter((name) => !GLYPHS[name]);
 if (missing.length > 0) throw new Error(`No glyph for ${missing.join(", ")}. Add one to GLYPHS.`);
 const names = process.argv.length > 2 ? process.argv.slice(2) : plugins;

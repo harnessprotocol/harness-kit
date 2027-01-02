@@ -42,7 +42,7 @@ Create `plugins/<plugin-name>/.claude-plugin/plugin.json`:
 `author.name` and `license` must match the plugin's `marketplace.json` entry. Two more files sit in the plugin folder, and CI checks for both:
 
 - `README.md`: at least 40 words, not counting code blocks. Say what the plugin reads, runs and changes. It becomes the description if the plugin is listed in Anthropic's directory.
-- `.claude-plugin/icon.png`: square, 512 px or larger. Add a glyph to `scripts/plugin-icons.mjs` and run `node scripts/plugin-icons.mjs <plugin-name>`.
+- `.claude-plugin/icon.png`: square, 512 to 2048 px, under 2 MB. Add a glyph to `scripts/plugin-icons.mjs` and run `node scripts/plugin-icons.mjs <plugin-name>`.
 
 ## 2a. Declare Environment Requirements
 
@@ -351,11 +351,12 @@ Versions in `plugin.json` and `marketplace.json` must always match.
 
 ## CI Validation
 
-Two checks run on every PR:
+These manifest checks run on every PR, along with builds, tests and a security scan:
 
 | Check | What it validates |
 |-------|------------------|
 | JSON manifests valid | `marketplace.json` and all `plugin.json` files parse without error |
 | Version alignment | `version` in `plugin.json` and `marketplace.json` must match exactly |
+| Listing details | `author` and `license` are set and match `marketplace.json`, and the plugin folder has a `README.md` and a square icon |
 
-Both must pass before merge.
+All must pass before merge.

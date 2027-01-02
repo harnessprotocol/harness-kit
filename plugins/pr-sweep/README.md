@@ -17,7 +17,8 @@ Clear your pull request backlog in one pass. `/pr-sweep` finds every open pull r
 ## What it reads, runs and changes
 
 - Shows the full list and waits for your confirmation before it changes anything.
-- After you confirm, it can merge ready pull requests, delete their branches, rebase branches that are behind, and push fixes for lint or format failures.
+- After that one confirmation it can merge pull requests, including ones that only Claude has reviewed and ones it has just rebased or fixed, and delete their branches.
+- It rebases branches that are behind and force-pushes them with a lease. It also pushes fixes for lint, format, import or typo failures.
 - Leaves drafts alone, and reports requested changes instead of resolving them.
 - Uses your signed-in `gh` command, with access to every repository that account can reach.
 

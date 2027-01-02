@@ -19,7 +19,7 @@ See how you use Claude Code. The skill builds an interactive dashboard of tokens
 ## What it reads, runs and changes
 
 - Type the full name. `/stats` on its own opens Claude Code's built-in command.
-- Runs a bundled Python script that reads usage data and session transcripts in `~/.claude`.
+- Runs a bundled Python script that reads usage data, command history and session transcripts in `~/.claude`.
 - Writes one private HTML file with project names, model names, dates and counts. It leaves out message text, full paths and session IDs.
 - Makes no network requests. The chart library is included. Delete the file when you no longer need it.
 

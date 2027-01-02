@@ -10,7 +10,7 @@ Know when Claude Code needs you. On macOS with iTerm2, a small hook script sends
 
 ## Usage
 
-There is no command to type. Add the two hooks from the [setup steps](https://harnesskit.ai/docs/plugins/productivity/iterm-notify) to your Claude Code settings, and notifications start with your next session.
+There is no command to type. Add the plugin's `scripts/notify.sh` to your Claude Code settings as a `Notification` and a `Stop` hook, with the full path to the script.
 
 ## What it reads, runs and changes
 

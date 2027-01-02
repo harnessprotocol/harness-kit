@@ -292,6 +292,8 @@ Use this structure (see recent merged PRs in the GitHub repo for examples):
 | File | Purpose |
 |------|---------|
 | plugins/x/.claude-plugin/plugin.json | Plugin manifest |
+| plugins/x/.claude-plugin/icon.png | Directory icon |
+| plugins/x/README.md | Listing text: what it reads, runs and changes |
 | plugins/x/skills/x/SKILL.md | Skill definition |
 | plugins/x/skills/x/README.md | Human-facing docs |
 

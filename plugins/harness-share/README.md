@@ -13,7 +13,7 @@ Keep one AI coding setup and use it everywhere. Describe your plugins, MCP serve
 ```
 /harness-setup        # guided first run
 /harness-export       # write harness.yaml from what you have installed
-/harness-import       # install from a shared harness.yaml
+/harness-import       # choose plugins from a shared harness.yaml
 /harness-compile      # write each tool's native files
 /harness-sync         # find and fix differences between tools
 /harness-validate     # check a harness.yaml against the schema
@@ -22,7 +22,11 @@ Keep one AI coding setup and use it everywhere. Describe your plugins, MCP serve
 ## What it reads, runs and changes
 
 - Writes configuration files in your project, such as `CLAUDE.md`, `AGENTS.md` and `.mcp.json`. `/harness-compile --dry-run` shows the output without writing it.
-- `/harness-export` lists MCP server names only. Its helper script discards configuration values, so credentials do not reach `harness.yaml`.
+- Can change tool permissions in `.claude/settings.json` and OpenCode's configuration.
+- Reads installed skills in your project and home folder, such as `~/.claude/skills`, and copies skills into other tools' folders.
+- `/harness-export` reads MCP server names only. Its helper script discards the configuration values.
+- `/harness-sync` reads full MCP server settings. It can show them in the conversation and copy them into `harness.yaml`, so move any credentials written there into environment variables first.
+- `/harness-import` prints the install commands for you to run. It can also write MCP configuration, instructions and skills for your other tools.
 - `/harness-validate` installs `jsonschema` and `pyyaml` from PyPI in a temporary folder and downloads the schema from GitHub.
 - `/harness-setup` asks before it installs the `@harnessprotocol/cli` package from npm.
 

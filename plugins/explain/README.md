@@ -1,6 +1,6 @@
 # explain
 
-Understand unfamiliar code quickly. `/explain` takes a file, folder, function or idea and returns the same six sections each time: summary, key components, how it connects, patterns, gotchas, and where to start a change.
+Understand unfamiliar code quickly. `/explain` takes a file, folder, function or idea and explains it in layers. Files and functions get six sections: summary, key components, how it connects, patterns, gotchas, and where to start a change. Folders and broad ideas get a map first, then you choose where to look closer.
 
 ## Install
 

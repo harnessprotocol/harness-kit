@@ -16,9 +16,10 @@ Go from finished code to a reviewed pull request. `/open-pr` runs your tests, pu
 
 ## What it reads, runs and changes
 
+- **Claude may start it by itself** when you say you are done or when it finishes a plan. It then pushes and opens the pull request without asking again.
 - Runs the project's own test command, and stops if a test fails.
 - Pushes the current branch and opens the pull request with your signed-in `gh` command.
-- May commit and push small fixes for review findings or failing lint and format checks.
+- Commits and pushes fixes for blocking review findings, and small fixes for failing lint, format, import or typo checks.
 
 ## Requirements
 
