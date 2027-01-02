@@ -12,10 +12,14 @@ import type { IndexItem, IndexSnapshot, ItemKind, SortKey, TopicCount } from '@/
 import { kitReason, readySkills } from '@/lib/index-api/kit';
 import { SelectButton } from './tray';
 
+// On a phone each filter group is one row that scrolls sideways, so results start on the first screen.
+const PHONE_ROW = 'max-sm:-mx-6 sm:flex-wrap max-sm:overflow-x-auto max-sm:px-6 max-sm:[scrollbar-width:none]';
+
 // The crawled, scanned and signed index (packages/index-service). Every field is
 // third-party text: it renders as text and links only to GitHub or our own detail page.
-// A card shows the scan only when the first-pass scan found something critical, as a flag a person
-// has not reviewed yet ("Flagged by automated checks"); the detail page has the report.
+// A card shows the scan when the first-pass scan found something critical, as a flag a person has
+// not reviewed yet ("Flagged by automated checks"), or when there was none ("Not scanned"); the
+// detail page has the report.
 
 const KINDS: Array<{ value: '' | ItemKind; label: string }> = [
   { value: '', label: 'All' },
@@ -107,6 +111,15 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
   const [updatedAt, setUpdatedAt] = useState<string | null>(snapshot?.stats?.updatedAt ?? null);
   const input = useRef<HTMLInputElement>(null);
   const shown = useRef<string | null>(snapshot ? '' : null);
+
+  // A link can turn on a filter that sits past the edge of its row on a phone.
+  useEffect(() => {
+    for (const row of document.querySelectorAll('[data-phone-row]')) {
+      const on = row.querySelector('[aria-pressed="true"], [aria-selected="true"]')?.getBoundingClientRect();
+      const edge = row.getBoundingClientRect();
+      if (on && (on.left < edge.left || on.right > edge.right)) row.scrollLeft += on.left - edge.left - 24;
+    }
+  }, [tag, kind, kit, kitAvailable, topics]);
 
   useEffect(() => {
     const initial = readUrl();
@@ -250,7 +263,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
 
   return (
     <div>
-      <header className="mb-10 flex flex-wrap items-end justify-between gap-8">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-4 sm:mb-10 sm:gap-8">
         <div className="min-w-0 flex-[1_1_420px]">
           <h1 className="font-display mb-3 text-4xl font-bold tracking-tight text-fd-foreground sm:text-5xl">Marketplace</h1>
           <p className="text-lg text-fd-muted-foreground">
@@ -284,8 +297,8 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
         </div>
       </header>
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-        <div role="tablist" aria-label="Kind" className="flex flex-wrap gap-x-8 gap-y-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 sm:mb-6 sm:gap-y-4">
+        <div role="tablist" aria-label="Kind" data-phone-row className={`flex gap-x-5 gap-y-3 sm:gap-x-8 ${PHONE_ROW}`}>
           {KINDS.map((k) => {
             const active = !kit && kind === k.value;
             const n = counts[k.value];
@@ -296,7 +309,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                 role="tab"
                 aria-selected={active}
                 title={!active && typeof n === 'number' ? `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}` : undefined}
-                className={`cursor-pointer pb-2 text-lg transition-colors ${focusRing} ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap pb-2 text-base sm:text-lg transition-colors ${focusRing} ${
                   active ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'
                 }`}
                 onClick={() => {
@@ -317,13 +330,13 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
           {(kitAvailable || kit) && (
             <button type="button" role="tab" aria-selected={kit}
               onClick={() => { setKit(true); setKind('skill'); setHas(''); setOffset(0); }}
-              className={`cursor-pointer pb-2 text-lg ${focusRing} ${kit ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}>
+              className={`shrink-0 cursor-pointer whitespace-nowrap pb-2 text-base sm:text-lg ${focusRing} ${kit ? 'font-semibold text-fd-foreground shadow-[inset_0_-2px_0_var(--accent-text)]' : 'text-fd-muted-foreground hover:text-fd-foreground'}`}>
               Ready to add
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-3 max-sm:w-full max-sm:justify-between sm:gap-x-6">
+        <div role="group" aria-label="Sort" className="flex flex-wrap gap-x-2.5 gap-y-2 text-[13px] sm:gap-x-5 sm:text-[15px]">
           {SORTS.map((o) => (
             <button
               key={o.value}
@@ -381,7 +394,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
       )}
 
       {topics.length > 0 ? (
-        <div role="group" aria-label="Topic" className="mb-10 flex flex-wrap gap-2">
+        <div role="group" aria-label="Topic" data-phone-row className={`flex gap-2 max-sm:mb-4 sm:mb-10 ${PHONE_ROW}`}>
           {byFamily(topics).map((t) => {
             const active = tag === t.tag;
             const count = t.count.toLocaleString();
@@ -392,7 +405,7 @@ export function IndexBrowser({ snapshot }: { snapshot: IndexSnapshot | null }) {
                 type="button"
                 aria-pressed={active}
                 title={active ? undefined : `${count} ${t.count === 1 ? 'item' : 'items'}`}
-                className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-sm transition-[background-color] ${focusRing} ${
+                className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm transition-[background-color] ${focusRing} ${
                   active ? 'font-medium' : 'bg-[color-mix(in_oklch,var(--chip)_10%,transparent)] hover:bg-[color-mix(in_oklch,var(--chip)_18%,transparent)]'
                 }`}
                 style={
@@ -542,6 +555,9 @@ function CardShell({ children, footer }: { children: React.ReactNode; footer: Re
 // Detail links skip prefetch: the item page is one static shell that loads its data in the
 // browser, so prefetching 24 of them per page fetched nothing useful.
 function KitStatus({ item }: { item: IndexItem }) {
+  // The add command takes skills. Plugins and MCP servers install from their own page, so a card
+  // that only says the command cannot take them reads as if they could not be installed.
+  if (item.kind !== 'skill') return null;
   const reason = kitReason(item);
   if (reason === undefined) return null;
   return <span className={reason ? 'text-xs text-fd-muted-foreground' : 'text-xs font-medium text-fd-foreground'}>{reason ?? 'Ready to add'}</span>;
@@ -600,6 +616,7 @@ function IndexCard({ item }: { item: IndexItem }) {
         </p>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fd-muted-foreground">
           <KitStatus item={item} />
+          {item.scanStatus === 'not-scanned' && <span>Not scanned</span>}
           {item.license && <span>{item.license}</span>}
           {marketplaces > 0 && <span>In {marketplaces} {marketplaces === 1 ? 'marketplace' : 'marketplaces'}</span>}
           {item.scanStatus === 'critical' && (
@@ -717,6 +734,7 @@ function IndexRow({ item }: { item: IndexItem }) {
               )}
             </span>
             <span className="block truncate text-sm text-fd-muted-foreground">{item.description || 'No description.'}</span>
+            {item.scanStatus === 'not-scanned' && <span className="mr-3 text-xs text-fd-muted-foreground">Not scanned</span>}
             <KitStatus item={item} />
           </span>
         </Link>
