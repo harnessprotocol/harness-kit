@@ -115,7 +115,7 @@ describe("copying several rows", () => {
 
   it("leaves a different version alone until asked, and asks again when the choice changes", async () => {
     files.set(`${HOME}/.gemini/settings.json`, JSON.stringify({ mcpServers: { one: { command: "mine" } } }));
-    await open("mcp-server:one", "mcp-server:two");
+    const { onApplied } = await open("mcp-server:one", "mcp-server:two");
     await pick("Gemini CLI (legacy)");
     expect(await screen.findByText(/has a different version \(command\), left alone/)).toBeVisible();
     await userEvent.click(screen.getByRole("checkbox", { name: "Replace the version that differs too" }));
@@ -124,7 +124,7 @@ describe("copying several rows", () => {
     await pick("Codex");
     expect(await screen.findByText(/left alone/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /^Copy 2 resources/ }));
-    await waitFor(() => expect(writes().length).toBeGreaterThan(0));
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
     const servers = JSON.parse(files.get(`${HOME}/.gemini/settings.json`)!).mcpServers;
     expect(servers.one.command).toBe("mine");
     expect(servers.two.command).toBe("two");
