@@ -16,6 +16,7 @@ import {
   resourcesToProfile,
   buildPermissionsText,
   findMarkerBlock,
+  maskProse,
   parseHarness,
   parseNativeExtensionBlock,
   profileToResources,
@@ -37,6 +38,7 @@ import type {
   PortabilityState,
   ReconciliationPlan,
   ReconciliationResolution,
+  RemovedSecret,
   SurfaceId,
 } from "@harness-kit/core";
 import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
@@ -66,6 +68,8 @@ export interface ReconciliationContext {
   plan: ReconciliationPlan;
   /** Variables that stand for a literal credential in a tool's own file. */
   hiddenVariables: string[];
+  /** Secrets left out of what this plan copies into harness.yaml. */
+  removedSecrets: RemovedSecret[];
 }
 
 export function timestamp(): string {
@@ -387,7 +391,12 @@ async function captureModifiedManagedInstructions(
         result.set(resourceKey, base);
         continue;
       }
-      value[owned.slot] = marker;
+      const clean = maskProse(marker);
+      if ((base.value as Record<string, unknown>)[owned.slot] === clean) {
+        result.set(resourceKey, base);
+        continue;
+      }
+      value[owned.slot] = clean;
       modified = true;
     }
     if (modified) {
@@ -426,6 +435,7 @@ export async function buildReconciliationContext(
     servers: known.filter(resource => resource.identity.kind === "mcp-server")
       .map(resource => ({ name: resource.alias, value: resource.value })),
     env: known.filter(resource => resource.identity.kind === "env").map(resource => resource.value as EnvDeclaration),
+    other: known.filter(resource => ["instructions", "permissions"].includes(resource.identity.kind)).map(resource => resource.value),
   });
   // Native MCP references tell us the name, never the declaration's original
   // description or sensitivity. Only import placeholders for newly seen names.
@@ -466,10 +476,20 @@ export async function buildReconciliationContext(
   const resolved = resolutions.length > 0 ? resolveReconciliationPlan(initial, resolutions) : initial;
   // Declare a generated variable only when the tool's version of its server is used.
   const skipped = new Set(resolutions.filter(entry => entry.resolution === "skip").map(entry => entry.conflictId));
-  const used = variableNames([
+  const copied = [
     ...resolved.operations.filter(entry => entry.direction === "capture-current").map(entry => entry.current),
-    ...resolved.conflicts.map(entry => entry.current),
     ...initial.conflicts.filter(entry => skipped.has(entry.id)).map(entry => entry.current),
+  ];
+  const secretUrl = copied.find(entry => entry?.identity.kind === "mcp-server" && native.secretUrls.includes(entry.alias));
+  if (secretUrl) {
+    throw new Error(
+      `a tool's own file has a password or key in the URL of MCP server '${secretUrl.alias}', and apply would copy it. ` +
+      "Send the key in a header instead, or make the URL in that file match harness.yaml. Nothing was changed.",
+    );
+  }
+  const used = variableNames([
+    ...copied,
+    ...resolved.conflicts.map(entry => entry.current),
   ].filter(resource => resource?.identity.kind === "mcp-server").map(resource => resource!.value));
   const unused = new Set(native.added.filter(name => !used.has(name)));
   const plan = unused.size === 0 ? resolved : {
@@ -487,6 +507,8 @@ export async function buildReconciliationContext(
     initialPlan: initial,
     plan,
     hiddenVariables: native.variables,
+    removedSecrets: native.removed.filter(entry => entry.path.startsWith("mcp-servers.") || plan.operations.some(operation =>
+      operation.direction === "capture-current" && operation.identity.kind === entry.path.split(".")[0])),
   };
 }
 

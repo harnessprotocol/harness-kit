@@ -1,70 +1,41 @@
-import type { EnvDeclaration, HarnessConfig } from "../types.js";
+import type { EnvDeclaration, HarnessConfig, HarnessInstructions, HarnessPermissions } from "../types.js";
 import { stableSerialize } from "./resource-model.js";
+import {
+  CREDENTIAL_VALUE,
+  INLINE_SENSITIVE_FLAG,
+  REFERENCE,
+  SENSITIVE_FLAG,
+  SENSITIVE_KEY,
+  isSensitiveQueryParam,
+  looksLikeSecret,
+  type SecretSanitizationFinding,
+} from "./secret-patterns.js";
+import { Scrubber, maskProse } from "./secret-scrubber.js";
 
-export interface SecretSanitizationFinding {
+export { maskProse } from "./secret-scrubber.js";
+
+export {
+  SECRET_REFERENCE,
+  SENSITIVE_KEY,
+  isSecretReference,
+  isSensitiveQueryParam,
+  looksLikeSecret,
+  sanitizeCommandArgs,
+  type SecretSanitizationFinding,
+} from "./secret-patterns.js";
+
+/** A secret taken out where harness.yaml cannot hold a variable. */
+export interface RemovedSecret {
   path: string;
-  variable: string;
+  /** The rule or server was left out, or the secret in the text was masked. */
+  action: "omitted" | "masked";
 }
 
 export interface SecretSanitizationResult {
   config: HarnessConfig;
   findings: SecretSanitizationFinding[];
-}
-
-// Substring patterns for compound names (api_key, apiKey, client-secret, …)
-// plus token-boundary patterns for short bare words (key, pat, auth,
-// credential) that would over-match as substrings (KEYSPACE, path, author).
-// The token boundary is "start/end or a non-alphanumeric" — `\b` treats `_`
-// as a word character, so it would miss MY_KEY.
-export const SENSITIVE_KEY = /(?:authorization|token|api[-_]?key|access[-_]?key|client[-_]?secret|password|passwd|private[-_]?key|secret|(?:^|[^a-z0-9])(?:key|pat|auth|credentials?)(?:[^a-z0-9]|$))/i;
-/** Shared by capsule.ts and native-extensions.ts. Accepts `$X`, `${X}`, `${env:X}`, `env:X`, `secret://…`. */
-export const SECRET_REFERENCE = /^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}|env:[A-Za-z_][A-Za-z0-9_]*|secret:\/\/[^\s]+)$/;
-/** An auth header that is a scheme and a `${NAME}`, such as `Bearer ${TOKEN}`. It names a variable and holds no secret. */
-const SCHEME_REFERENCE = /^(?:Bearer|Basic|Token)\s+\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/i;
-const REFERENCE = { test: (value: string): boolean => SECRET_REFERENCE.test(value) || SCHEME_REFERENCE.test(value) };
-const CREDENTIAL_VALUE = /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[A-Z0-9]{16}\b|:\/\/[^\s/:]+:[^\s/@]+@|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,})/;
-const SENSITIVE_FLAG = /^--?(?:authorization|token|auth[-_]?token|api[-_]?key|access[-_]?token|access[-_]?key|client[-_]?secret|password|passwd|private[-_]?key|secret)$/i;
-const INLINE_SENSITIVE_FLAG = /^(--?(?:authorization|token|auth[-_]?token|api[-_]?key|access[-_]?token|access[-_]?key|client[-_]?secret|password|passwd|private[-_]?key|secret)=)(.+)$/i;
-
-/** Is this value an env/secret reference (`$X`, `${X}`, `${env:X}`, `env:X`, `secret://…`) rather than secret material? */
-export function isSecretReference(value: string): boolean {
-  return REFERENCE.test(value);
-}
-
-/**
- * Value-level secret heuristic, shared with observe/normalize.ts: does this
- * key/value pair look like credential material? Reuses the same key-name and
- * value-shape patterns sanitizeCapturedSecrets applies during capture. A
- * value that is already an env/secret REFERENCE contains no secret material
- * and its identity is semantic, so it is never treated as a secret.
- */
-export function looksLikeSecret(key: string, value: string): boolean {
-  if (value.length === 0 || REFERENCE.test(value)) return false;
-  return SENSITIVE_KEY.test(key) || CREDENTIAL_VALUE.test(value);
-}
-
-/**
- * Sanitize a command's argument list against the same patterns
- * sanitizeCapturedSecrets applies to arrays, but with a caller-chosen
- * placeholder instead of env-var references (observe/normalize.ts uses the
- * fixed "<secret>" placeholder so secret rotations never change a digest):
- * - inline sensitive flags (`--api-key=VALUE`) keep the flag name, replace
- *   the value — a flag RENAME still diffs;
- * - a bare sensitive flag (`--token`) placeholders the NEXT element;
- * - an element matching a credential value shape is placeholdered.
- * Order is preserved; values that are already REFERENCEs stay verbatim.
- * Additive helper — sanitizeCapturedSecrets behavior is unchanged.
- */
-export function sanitizeCommandArgs(args: string[], placeholder: string): string[] {
-  return args.map((arg, index) => {
-    const inline = arg.match(INLINE_SENSITIVE_FLAG);
-    if (inline && !REFERENCE.test(inline[2])) return `${inline[1]}${placeholder}`;
-    const followsSensitiveFlag = index > 0 && SENSITIVE_FLAG.test(args[index - 1]);
-    if ((followsSensitiveFlag || CREDENTIAL_VALUE.test(arg)) && arg.length > 0 && !REFERENCE.test(arg)) {
-      return placeholder;
-    }
-    return arg;
-  });
+  /** Secrets in permission rules, instructions and server URLs, where harness.yaml cannot hold a variable. */
+  removed: RemovedSecret[];
 }
 
 /**
@@ -122,13 +93,49 @@ function declaredField(description: string | undefined): string | undefined {
 }
 
 /**
+ * Takes secrets out of permission rules, which are saved with the command that
+ * was allowed. Nothing expands a variable there. An allow rule is left out, so
+ * the tool asks again; any other rule gets a wildcard, which only makes it stricter.
+ */
+function cleanPermissions(permissions: HarnessPermissions, removed: RemovedSecret[]): HarnessPermissions {
+  if (!permissions.tools) return permissions;
+  const scrubber = new Scrubber({ name: () => "HARNESS_SECRET", commands: true });
+  const tools = Object.fromEntries(Object.entries(permissions.tools).map(([list, rules]) => [
+    list,
+    !Array.isArray(rules) ? rules : rules.flatMap((rule, index) => {
+      if (typeof rule !== "string") return [rule];
+      // `Tool(specifier)`: judge the specifier on its own.
+      const open = rule.endsWith(")") ? rule.indexOf("(") + 1 : 0;
+      const end = open > 0 ? rule.length - 1 : rule.length;
+      const inner = rule.slice(open, end);
+      const clean = scrubber.walk(inner) as string;
+      if (clean === inner) return [rule];
+      const path = `permissions.tools.${list}.${index}`;
+      removed.push({ path, action: list === "allow" ? "omitted" : "masked" });
+      return list === "allow" ? [] : [rule.slice(0, open) + clean.replaceAll("${HARNESS_SECRET}", "*") + rule.slice(end)];
+    }),
+  ]));
+  return { ...permissions, tools };
+}
+
+function cleanInstructions(instructions: HarnessInstructions, removed: RemovedSecret[]): HarnessInstructions {
+  return Object.fromEntries(Object.entries(instructions).map(([slot, text]) => {
+    if (typeof text !== "string") return [slot, text];
+    const clean = maskProse(text);
+    if (clean !== text) removed.push({ path: `instructions.${slot}`, action: "masked" });
+    return [slot, clean];
+  }));
+}
+
+/**
  * The variable for a captured field. A field already declared by an earlier
  * capture (its declaration description names the path) keeps that variable, so
  * re-capture is stable; any other field gets a name no declaration or earlier
  * finding uses.
  */
-function nameFor(path: string[], taken: Set<string>, known: Map<string, string>): string {
-  const existing = known.get(path.join("."));
+function nameFor(path: string[], taken: Set<string>, known: Map<string, string[]>): string {
+  // Each declaration is used once: one string can hold two secrets.
+  const existing = known.get(path.join("."))?.shift();
   if (existing !== undefined) {
     taken.add(existing);
     return existing;
@@ -146,7 +153,7 @@ function sanitizeValue(
   path: string[],
   findings: SecretSanitizationFinding[],
   taken: Set<string>,
-  known: Map<string, string>,
+  known: Map<string, string[]>,
   forceSensitive = false,
 ): unknown {
   if (typeof value === "string") {
@@ -194,17 +201,55 @@ function sanitizeValue(
   return value;
 }
 
-/** Replace captured credential values with local variable declarations. */
-export function sanitizeCapturedSecrets(config: HarnessConfig): SecretSanitizationResult {
+/** The schema takes only a plain URI as a server's `url`, so a credential in one has no variable form. */
+function hasSecretUrl(server: unknown): boolean {
+  const url = (server as { url?: unknown } | null)?.url;
+  if (typeof url !== "string") return false;
+  return sanitizeValue(url, ["url"], [], new Set(), new Map()) !== url ||
+    new Scrubber({ name: () => "HARNESS_SECRET", commands: true }).walk(url) !== url;
+}
+
+/**
+ * Replace captured credential values with local variable declarations. A server
+ * with a credential in its `url` is left out, unless `keepSecretUrls` asks for
+ * a variable there, for output that is not checked against the schema.
+ */
+export function sanitizeCapturedSecrets(
+  config: HarnessConfig,
+  options: { keepSecretUrls?: boolean } = {},
+): SecretSanitizationResult {
   const findings: SecretSanitizationFinding[] = [];
   // Names declared for a different field are taken; a field's own prior declaration is reused.
   const taken = new Set((config.env ?? []).map((entry) => entry.name));
-  const known = new Map<string, string>();
+  const known = new Map<string, string[]>();
   for (const entry of config.env ?? []) {
     const field = declaredField(entry.description);
-    if (field !== undefined && !known.has(field)) known.set(field, entry.name);
+    if (field !== undefined) known.set(field, [...(known.get(field) ?? []), entry.name]);
   }
-  const sanitized = sanitizeValue(config, [], findings, taken, known) as HarnessConfig;
+  const removed: RemovedSecret[] = [];
+  const { instructions, permissions, ...rest } = config;
+  const servers = rest["mcp-servers"];
+  if (servers && !options.keepSecretUrls) {
+    const secretUrls = Object.keys(servers).filter((name) => hasSecretUrl(servers[name]));
+    if (secretUrls.length > 0) {
+      rest["mcp-servers"] = Object.fromEntries(Object.entries(servers).filter(([name]) => !secretUrls.includes(name)));
+      removed.push(...secretUrls.map((name) => ({ path: `mcp-servers.${name}.url`, action: "omitted" as const })));
+    }
+  }
+  const clean = sanitizeValue(rest, [], findings, taken, known) as HarnessConfig;
+  if (clean["mcp-servers"]) {
+    // Commands, arguments and URLs can hold a secret next to other text.
+    const scrubber = new Scrubber({ name: (path) => nameFor(path, taken, known), commands: true });
+    clean["mcp-servers"] = scrubber.walk(clean["mcp-servers"], ["mcp-servers"]) as HarnessConfig["mcp-servers"];
+    findings.push(...scrubber.findings);
+  }
+  const replaced: Partial<HarnessConfig> = {
+    ...(instructions ? { instructions: cleanInstructions(instructions, removed) } : {}),
+    ...(permissions ? { permissions: cleanPermissions(permissions, removed) } : {}),
+  };
+  // Keep the key order of the input.
+  const sanitized = Object.fromEntries(Object.entries(config)
+    .map(([key, value]) => [key, { [key]: value, ...clean, ...replaced }[key]])) as unknown as HarnessConfig;
   const declarations = new Map<string, EnvDeclaration>(
     (sanitized.env ?? []).map((entry) => [entry.name, entry]),
   );
@@ -219,13 +264,19 @@ export function sanitizeCapturedSecrets(config: HarnessConfig): SecretSanitizati
     }
   }
   if (declarations.size > 0) sanitized.env = [...declarations.values()];
-  return { config: sanitized, findings };
+  return { config: sanitized, findings, removed };
+}
+
+/** The text with every `${NAME}` blanked, to compare two strings apart from their variable names. */
+function maskReferences(text: string): string {
+  return text.replace(/\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}/g, "${}");
 }
 
 /** Where the sanitizer hid a literal, use the reference `known` has at the same place. */
 function adoptReferences(sanitized: unknown, raw: unknown, known: unknown): unknown {
   if (typeof sanitized === "string") {
     if (sanitized === raw || typeof known !== "string") return sanitized;
+    if (maskReferences(sanitized) === maskReferences(known)) return known;
     const flag = sanitized.match(INLINE_SENSITIVE_FLAG)?.[1];
     const reference = flag === undefined ? known : known.startsWith(flag) ? known.slice(flag.length) : "";
     return REFERENCE.test(reference) ? known : sanitized;
@@ -253,6 +304,9 @@ export interface NativeSecretReferences {
   variables: string[];
   /** The ones declared here because no profile declares them. */
   added: string[];
+  removed: RemovedSecret[];
+  /** Servers kept as they are, with a credential in their URL. Comparing them is fine; copying them is not. */
+  secretUrls: string[];
 }
 
 /** Names of the variables a value refers to. */
@@ -263,72 +317,80 @@ export function variableNames(value: unknown): Set<string> {
 }
 
 /**
- * Replace literal credentials in MCP servers read from a tool's own files, so
- * that reconciling them never copies a secret into harness.yaml or another
- * tool. A literal where a known server has a reference becomes that reference:
- * the two then count as the same server. A server that already equals a known
- * one is left alone, literal included, because nothing is copied.
+ * Take literal credentials out of what was read from a tool's own files, so
+ * that reconciling never copies a secret into harness.yaml or another tool. A
+ * literal where a known server has a reference becomes that reference: the two
+ * then count as the same server. Anything that already equals a known value is
+ * left alone, literal included, because nothing is copied.
  */
 export function referenceNativeSecrets(
   native: HarnessConfig,
-  known: { servers: Array<{ name: string; value: unknown }>; env: EnvDeclaration[] },
+  known: {
+    servers: Array<{ name: string; value: unknown }>;
+    env: EnvDeclaration[];
+    /** Known `instructions` and `permissions` values. */
+    other?: unknown[];
+  },
 ): NativeSecretReferences {
-  const servers = native["mcp-servers"];
-  if (!servers) return { config: native, variables: [], added: [] };
   const nativeEnv = native.env ?? [];
+  const servers = native["mcp-servers"];
   const declared = new Set([...known.env, ...nativeEnv].map((entry) => entry.name));
+  // Without a server of the same name there is nothing to compare it with, so it is left out.
+  const secretUrls = Object.keys(servers ?? {}).filter((name) =>
+    hasSecretUrl(servers![name]) && known.servers.some((server) => server.name === name));
+  const isKnown = (value: unknown): boolean =>
+    (known.other ?? []).some((entry) => stableSerialize(entry) === stableSerialize(value));
   const sanitized = sanitizeCapturedSecrets({
     version: native.version,
-    "mcp-servers": servers,
+    ...(servers ? { "mcp-servers": servers } : {}),
+    ...(native.instructions && !isKnown(native.instructions) ? { instructions: native.instructions } : {}),
+    ...(native.permissions && !isKnown(native.permissions) ? { permissions: native.permissions } : {}),
     env: [...known.env, ...nativeEnv],
   });
-  const chosen = Object.fromEntries(Object.entries(servers).map(([name, raw]) => {
+  const cleanServers = sanitized.config["mcp-servers"] ?? {};
+  const kept = Object.entries(servers ?? {}).filter(([name]) => Object.hasOwn(cleanServers, name) || secretUrls.includes(name));
+  const chosen = Object.fromEntries(kept.map(([name, raw]) => {
+    if (secretUrls.includes(name)) return [name, raw];
     const matches = known.servers.filter((server) => server.name === name).map((server) => server.value);
     if (matches.some((value) => stableSerialize(value) === stableSerialize(raw))) return [name, raw];
-    const clean = sanitized.config["mcp-servers"]![name];
+    const clean = cleanServers[name];
     const adopted = matches.map((value) => ({ value, result: adoptReferences(clean, raw, value) }));
     const same = adopted.find((entry) => stableSerialize(entry.value) === stableSerialize(entry.result));
     return [name, (same ?? adopted.at(-1))?.result ?? clean];
-  })) as typeof servers;
+  })) as NonNullable<HarnessConfig["mcp-servers"]>;
   const variables = new Set<string>();
   for (const [name, server] of Object.entries(chosen)) {
-    const before = variableNames(servers[name]);
+    const before = variableNames(servers![name]);
     for (const variable of variableNames(server)) if (!before.has(variable)) variables.add(variable);
   }
   const added = (sanitized.config.env ?? []).filter((entry) =>
     !declared.has(entry.name) && variables.has(entry.name));
+  const { instructions, permissions } = sanitized.config;
   return {
     config: {
       ...native,
-      "mcp-servers": chosen,
+      ...(servers ? { "mcp-servers": chosen } : {}),
+      ...(instructions ? { instructions } : {}),
+      ...(permissions ? { permissions } : {}),
       ...(nativeEnv.length + added.length > 0 ? { env: [...nativeEnv, ...added] } : {}),
     },
     variables: [...variables],
     added: added.map((entry) => entry.name),
+    removed: sanitized.removed.filter((entry) => !secretUrls.some((name) => entry.path === `mcp-servers.${name}.url`)),
+    secretUrls,
   };
 }
 
-// ── URL sanitization ────────────────────────────────────────────
-
-const SENSITIVE_QUERY_TOKENS = new Set([
-  "key",
-  "apikey",
-  "token",
-  "accesstoken",
-  "secret",
-  "signature",
-  "sig",
-  "password",
-  "auth",
-  "bearer",
-]);
-
-export function isSensitiveQueryParam(name: string): boolean {
-  return name
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .some((token) => SENSITIVE_QUERY_TOKENS.has(token));
+/** One sentence per secret that `sanitizeCapturedSecrets` took out, without its value. */
+export function describeRemovedSecrets(removed: RemovedSecret[]): string[] {
+  return removed.map(({ path, action }) => path.startsWith("mcp-servers.")
+    ? `${path} holds a password or key, so the server was left out of harness.yaml. To include it, send the key in a header instead.`
+    : action === "omitted"
+    ? `${path} holds a password or key, so the rule was left out. Your tool asks again before it runs that command.`
+    : `${path} holds a password or key, so the value was replaced.`);
 }
+
+// ── URL sanitization ────────────────────────────────────────────
 
 /**
  * Sanitize a URL's embedded secrets while keeping everything semantic:

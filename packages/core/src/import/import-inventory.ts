@@ -9,6 +9,7 @@ import { observeMachine, type MachineInventory } from "../observe/machine-invent
 import type { ObserveOptions } from "../observe/observe-surface.js";
 import { normalizeObservation, SECRET_PLACEHOLDER, type NormalizedResource } from "../observe/normalize.js";
 import { CURRENT_PROTOCOL_VERSION } from "../utils/protocol-version.js";
+import { sanitizeCapturedSecrets, type RemovedSecret } from "../portability/secrets.js";
 import { isRecord } from "../utils/is-record.js";
 
 export interface InventoryImportMeta {
@@ -23,6 +24,8 @@ export interface InventoryImportResult {
   inventory: MachineInventory;
   harnessConfig: HarnessConfig;
   harnessYaml: string;
+  /** Secrets taken out where harness.yaml cannot hold a variable. */
+  removedSecrets: RemovedSecret[];
 }
 
 function referenceName(raw: string): string {
@@ -131,11 +134,19 @@ export async function importFromInventory(
   const resources = observations.flatMap(normalizeObservation);
 
   const mcpServers: Record<string, McpServer> = {};
+  const secretUrls: RemovedSecret[] = [];
   const ordered = [...resources.filter((r) => r.scope === "project"), ...resources.filter((r) => r.scope !== "project")];
   for (const resource of ordered) {
     // One that is turned off would be written without that, which turns it on.
     if (resource.kind !== "mcp-server" || resource.off || resource.name in mcpServers) continue;
-    const server = toMcpServerNamed(resource.name, resource.canonicalForm);
+    // harness.yaml cannot hold a variable in a URL, so a server with a secret there is left out.
+    const form = resource.canonicalForm;
+    if (isRecord(form) && typeof form.url === "string" && form.url.includes(SECRET_PLACEHOLDER)) {
+      const path = `mcp-servers.${resource.name}.url`;
+      if (!secretUrls.some((entry) => entry.path === path)) secretUrls.push({ path, action: "omitted" });
+      continue;
+    }
+    const server = toMcpServerNamed(resource.name, form);
     if (server) mcpServers[resource.name] = server;
   }
   const sortedServers = Object.fromEntries(Object.entries(mcpServers).sort(([a], [b]) => a.localeCompare(b)));
@@ -155,7 +166,8 @@ export async function importFromInventory(
   };
 
   declareImportedVariables(harnessConfig);
-  return { inventory, harnessConfig, harnessYaml: stringifyYaml(harnessConfig, { lineWidth: 0 }) };
+  const { config, removed } = sanitizeCapturedSecrets(harnessConfig);
+  return { inventory, harnessConfig: config, harnessYaml: stringifyYaml(config, { lineWidth: 0 }), removedSecrets: [...secretUrls, ...removed] };
 }
 
 /**
@@ -169,7 +181,7 @@ export async function importFromInventory(
 export function withInventorySections(
   scan: ImportProjectResult,
   inventoryConfig: HarnessConfig,
-): ImportProjectResult {
+): ImportProjectResult & { removedSecrets: RemovedSecret[] } {
   const { "mcp-servers": _scanServers, permissions: _scanPermissions, ...rest } = scan.harnessConfig;
   const harnessConfig: HarnessConfig = {
     ...rest,
@@ -178,5 +190,6 @@ export function withInventorySections(
     ...(inventoryConfig.permissions ? { permissions: inventoryConfig.permissions } : {}),
   };
   declareImportedVariables(harnessConfig);
-  return { ...scan, harnessConfig, harnessYaml: stringifyYaml(harnessConfig, { lineWidth: 0 }) };
+  const { config, removed } = sanitizeCapturedSecrets(harnessConfig);
+  return { ...scan, harnessConfig: config, harnessYaml: stringifyYaml(config, { lineWidth: 0 }), removedSecrets: removed };
 }

@@ -3,7 +3,7 @@ import { access, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import chalk from "chalk";
 import { confirm } from "@inquirer/prompts";
-import { importProjectValidated, redactForDisplay, sanitizeCapturedSecrets } from "@harness-kit/core";
+import { describeRemovedSecrets, importProjectValidated, redactForDisplay, sanitizeCapturedSecrets } from "@harness-kit/core";
 import type { ImportFindings, ImportProjectResult, HarnessConfig } from "@harness-kit/core";
 import { NodeFsProvider } from "@harness-kit/core/node";
 
@@ -240,6 +240,7 @@ export async function importCommand(flags: ImportFlags): Promise<void> {
   finalConfig = sanitized.config;
   const { stringify } = await import("yaml");
   finalYaml = stringify(finalConfig, { lineWidth: 0 });
+  for (const line of describeRemovedSecrets(sanitized.removed)) console.log(chalk.yellow(line));
   if (sanitized.findings.length > 0) {
     console.log("");
     console.log(

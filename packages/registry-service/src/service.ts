@@ -398,6 +398,7 @@ export class RegistryService {
       ? validateCapsule(capsuleInput.manifest, capsuleInput.files).findings
       : (() => {
           const validation = validateHarness(profileInput!.profile);
+          const literalSecrets = sanitizeCapturedSecrets(profileInput!.profile);
           return [
           ...(!validation.valid
             ? validation.errors.map((error) => ({
@@ -407,7 +408,7 @@ export class RegistryService {
                 detail: error.message,
               }))
             : []),
-          ...sanitizeCapturedSecrets(profileInput!.profile).findings.map((finding) => ({
+          ...[literalSecrets.findings, literalSecrets.removed].flat().map((finding) => ({
             severity: "block" as const,
             code: "credential-value" as const,
             path: finding.path,

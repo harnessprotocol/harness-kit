@@ -10,7 +10,7 @@ import {
   importMachine,
   redactFieldForDisplay,
   redactForDisplay,
-  sanitizeCapturedSecrets,
+  describeRemovedSecrets,
   validateHarness,
   withInventorySections,
 } from "@harness-kit/core";
@@ -292,11 +292,9 @@ export async function startCommand(flags: StartFlags = {}, deps: StartDeps = {})
     name: "personal",
     description: "Built from this machine's AI tool config by harness-kit.",
   });
-  const combined = withInventorySections(scan, fromInventory.harnessConfig).harnessConfig;
-  const config: HarnessConfig = sanitizeCapturedSecrets({
-    ...combined,
-    scope: "personal",
-  }).config;
+  const combined = withInventorySections(scan, fromInventory.harnessConfig);
+  const config: HarnessConfig = { ...combined.harnessConfig, scope: "personal" };
+  const removed = [...fromInventory.removedSecrets, ...combined.removedSecrets];
   const validation = validateHarness(config);
   if (!validation.valid) {
     const detail = validation.errors.map((e) => `${e.path}: ${e.message}`).join("; ");
@@ -361,6 +359,7 @@ export async function startCommand(flags: StartFlags = {}, deps: StartDeps = {})
 
   log(chalk.bold("One harness.yaml for all of them") + chalk.dim(`  ${output}`));
   for (const line of summarizeConfig(config)) log(`  ${line}`);
+  for (const line of describeRemovedSecrets(removed)) log(chalk.yellow(`  ${line}`));
   log("");
 
   const fullFile = () => {

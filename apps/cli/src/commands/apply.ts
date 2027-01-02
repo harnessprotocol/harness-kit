@@ -6,6 +6,7 @@ import {
   checkRetiredSettings,
   compile,
   computeFileHash,
+  describeRemovedSecrets,
   digestValue,
   nextPortabilityState,
   parseNativeExtensionBlock,
@@ -326,7 +327,10 @@ export async function applyCommand(path: string, flags: ApplyFlags, options: App
     initialConflicts,
     resolutions,
   );
-  const environmentWarnings = localEnvironmentWarnings(resources, context.hiddenVariables);
+  const environmentWarnings = [
+    ...localEnvironmentWarnings(resources, context.hiddenVariables),
+    ...describeRemovedSecrets(context.removedSecrets),
+  ];
   const native = await planNativeFiles(
     context.root,
     context.targets,

@@ -121,6 +121,62 @@ describe.sequential("portability CLI workflows", () => {
       await expectNoSecret();
     });
 
+    it("leaves a server with a key in its URL out of every other file", async () => {
+      const native = (key: string) => JSON.stringify({ mcpServers: {
+        db: { type: "http", url: `https://api.example.com/mcp?team=a${key}` },
+        ok: { command: "npx" },
+      } });
+      const withKey = native(`&api_key=${secret}`);
+      const log = vi.spyOn(console, "log");
+      await writeFile(".mcp.json", withKey);
+      await captureCommand({ yes: true });
+      expect(log.mock.calls.join()).toContain("mcp-servers.db.url holds a password or key");
+      const captured = await readFile("harness.yaml", "utf8");
+      expect(captured).toContain("ok:");
+      expect(captured).not.toContain("db:");
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      await applyCommand("harness.yaml", { target: "gemini,claude-code", yes: true });
+      await expectNoSecret();
+      expect(await readFile("harness.yaml", "utf8")).toBe(captured);
+      // The tool keeps its own server.
+      expect(await readFile(".mcp.json", "utf8")).toContain(secret);
+    });
+
+    it("refuses to copy a URL with a key over the same server in harness.yaml", async () => {
+      const profile = 'version: "1"\nmetadata: {name: s, description: Test}\nmcp-servers: {db: {transport: http, url: "https://api.example.com/mcp"}}\n';
+      const native = JSON.stringify({ mcpServers: { db: { type: "http", url: `https://api.example.com/mcp?api_key=${secret}` } } });
+      await writeFile("harness.yaml", profile);
+      await writeFile(".mcp.json", native);
+      const id = "divergent-change:mcp-server:db";
+      await expect(applyCommand("harness.yaml", { target: "gemini", yes: true })).rejects.toThrow(id);
+      for (const choice of ["use-current", "skip"]) {
+        await expect(applyCommand("harness.yaml", { target: "gemini", resolve: [`${id}=${choice}`], yes: true })).rejects.toThrow("in the URL of MCP server 'db'");
+      }
+      await applyCommand("harness.yaml", { target: "gemini", resolve: [`${id}=use-desired`], yes: true });
+      await expect(applyCommand("harness.yaml", { target: "gemini", yes: true })).rejects.toThrow("in the URL of MCP server 'db'");
+      await expectNoSecret();
+      expect(await readFile("harness.yaml", "utf8")).toBe(profile);
+      expect(await readFile(".mcp.json", "utf8")).toBe(native);
+    });
+
+    it("keeps secrets in permission rules and CLAUDE.md out of what apply writes", async () => {
+      await mkdir(".claude");
+      const settings = JSON.stringify({ permissions: { allow: ["Bash(ls:*)", `Bash(API_TOKEN=${secret} curl:*)`] } });
+      const memory = `# Rules\n\nAPI_KEY=${secret}-${secret}\n`;
+      await writeFile(".claude/settings.json", settings);
+      await writeFile("CLAUDE.md", memory);
+      await writeFile("harness.yaml", 'version: "1"\nmetadata: {name: s, description: Test}\nmcp-servers: {db: {transport: stdio, command: npx}}\n');
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      expect(log.mock.calls.join()).toContain("permissions.tools.allow.1 holds a password or key");
+      await applyCommand("harness.yaml", { target: "gemini", yes: true });
+      expect(await readFile("harness.yaml", "utf8")).toContain("Bash(ls:*)");
+      await expectNoSecret();
+      expect(await readFile("AGENTS.md", "utf8")).not.toContain(secret);
+      expect(await readFile(".claude/settings.json", "utf8")).toBe(settings);
+      expect(await readFile("CLAUDE.md", "utf8")).toBe(memory);
+    });
+
     it("captures a server harness.yaml does not have by variable name", async () => {
       await writeFile("harness.yaml", 'version: "1"\nmetadata: {name: s, description: Test}\ninstructions: {operational: Hi}\n');
       await writeFile(".mcp.json", server(secret));
