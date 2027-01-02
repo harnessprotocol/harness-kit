@@ -66,7 +66,6 @@ const NAV_SECTIONS = [
   { id: "fleet", label: "Fleet", icon: <Server size={16} strokeWidth={1.7} /> },
   { id: "configure", label: "Configure", icon: <Layers size={16} strokeWidth={1.7} /> },
   { id: "drift", label: "Drift", icon: <GitCompare size={16} strokeWidth={1.7} />, badge: <StatusChip variant="danger" hideDot>3</StatusChip> },
-  { id: "comparator", label: "Comparator", icon: <Activity size={16} strokeWidth={1.7} /> },
   { id: "observatory", label: "Observatory", icon: <Activity size={16} strokeWidth={1.7} /> },
   { id: "marketplace", label: "Marketplace", icon: <Store size={16} strokeWidth={1.7} /> },
 ];

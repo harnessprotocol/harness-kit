@@ -112,36 +112,6 @@ pub fn run() {
             commands::git::check_git_repo,
             commands::git::check_for_updates,
             commands::git::trigger_rebuild,
-            // Evaluation
-            commands::evaluation::save_evaluation,
-            commands::evaluation::get_evaluations,
-            commands::evaluation::update_evaluation_score,
-            // Pairwise voting
-            commands::pairwise::create_evaluation_session,
-            commands::pairwise::get_evaluation_session,
-            commands::pairwise::reveal_evaluation_session,
-            commands::pairwise::save_pairwise_vote,
-            commands::pairwise::get_pairwise_votes,
-            commands::pairwise::get_pairwise_analytics,
-            commands::pairwise::delete_pairwise_vote,
-            // Export + Analytics
-            commands::export::export_comparison_json,
-            commands::export::get_comparator_analytics,
-            // Comparator sessions
-            commands::comparator::save_comparison,
-            commands::comparator::update_comparison_title,
-            commands::comparator::update_comparison_status,
-            commands::comparator::list_comparisons,
-            commands::comparator::get_comparison,
-            commands::comparator::delete_comparison,
-            commands::comparator::tag_comparison_task_type,
-            commands::comparator::get_harness_recommendations,
-            // Comparator panels
-            commands::comparator_panels::save_panel,
-            commands::comparator_panels::update_panel_result,
-            commands::comparator_panels::save_file_diffs,
-            commands::comparator_panels::get_comparison_diffs,
-            commands::comparator_panels::get_panel_diffs,
             // Security
             commands::security::read_permissions,
             commands::security::update_permissions,
@@ -182,8 +152,6 @@ pub fn run() {
             commands::sync::sync_create_backup,
             commands::sync::sync_list_backups,
             commands::sync::sync_restore_backup,
-            // Harness detection (used by Comparator's setup)
-            commands::harnesses::detect_harnesses,
             commands::installed_tools::detect_installed_tools,
             // Files of one installed skill or plugin, for the Machine scan
             commands::installed_item::read_installed_item,

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { fireEvent } from "@testing-library/react";
-import { shortcutPaths, visibleNav } from "../../nav";
+import { NAV, shortcutPaths } from "../../nav";
 import { useGlobalShortcuts } from "../useGlobalShortcuts";
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -24,10 +24,7 @@ function renderShortcuts(overrides?: { navigate?: AnyMock }) {
   return { navigate };
 }
 
-// localStorage is cleared before every test (src/test-setup.ts), so the
-// comparator lab is off and this reflects the same set useGlobalShortcuts
-// computes internally via getLabs().
-const paths = shortcutPaths(visibleNav({ comparator: false }));
+const paths = shortcutPaths(NAV);
 
 // ── Tests ─────────────────────────────────────────────────────
 
@@ -52,14 +49,6 @@ describe("out-of-bounds key does nothing", () => {
   it("⌘0 does not call navigate", () => {
     const { navigate } = renderShortcuts();
     fireEvent.keyDown(document, metaKey("0"));
-    expect(navigate).not.toHaveBeenCalled();
-  });
-});
-
-describe("labs-gated shortcuts", () => {
-  it("⌘5 does nothing while the comparator lab is off", () => {
-    const { navigate } = renderShortcuts();
-    fireEvent.keyDown(document, metaKey("5"));
     expect(navigate).not.toHaveBeenCalled();
   });
 });

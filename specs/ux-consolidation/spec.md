@@ -164,7 +164,7 @@ From the adversarial review of main at 047e79d1 ("Harness Kit Red Team"). These 
 
 Defaults are what the plan assumes until answered. Criteria tagged with the question stay implementable under the default.
 
-- Q1 (resolved). Comparator is kept, not deleted with Agents and the resilience profiles; its nav entry shows only with Settings › Labs on. The /comparator route itself is not guarded. Shipped in Phase 1.
+- Q1 (resolved). Comparator is kept, not deleted with Agents and the resilience profiles; its nav entry shows only with Settings › Labs on. The /comparator route itself is not guarded. Shipped in Phase 1. **Superseded 2027-01-02:** the Comparator was removed. `/comparator` redirects to `/machine`, and its saved rows stay in `comparator.db`. AC-8 and AC-42 no longer apply.
 - Q2 (resolved). Fleet retires into Machine; /fleet redirects. Shipped in Phase 1.
 - [NEEDS CLARIFICATION: Q3. Keep the name "Machine" for the home (default) or rename it ("This computer", "Overview")? Default: keep, with the subtitle doing the explaining.]
 - Q4 (resolved 2026-09-27). Team baseline is git-only: the selected project's committed `harness.yaml`, read from the local checkout; URL fetch waits on the signed-definitions transport. The personal profile stays at `~/.claude/harness.yaml`. See AC-55. (2026-11-16: personal profile moved to ~/.harness/harness.yaml (John); ~/.claude/harness.yaml is a read-only fallback.)

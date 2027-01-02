@@ -40,36 +40,6 @@ fn main() {
                 "check_git_repo",
                 "check_for_updates",
                 "trigger_rebuild",
-                // Evaluation
-                "save_evaluation",
-                "get_evaluations",
-                "update_evaluation_score",
-                // Pairwise voting
-                "create_evaluation_session",
-                "get_evaluation_session",
-                "reveal_evaluation_session",
-                "save_pairwise_vote",
-                "get_pairwise_votes",
-                "get_pairwise_analytics",
-                "delete_pairwise_vote",
-                // Export + Analytics
-                "export_comparison_json",
-                "get_comparator_analytics",
-                // Comparator — sessions
-                "save_comparison",
-                "update_comparison_title",
-                "update_comparison_status",
-                "list_comparisons",
-                "get_comparison",
-                "delete_comparison",
-                "tag_comparison_task_type",
-                "get_harness_recommendations",
-                // Comparator — panels
-                "save_panel",
-                "update_panel_result",
-                "save_file_diffs",
-                "get_comparison_diffs",
-                "get_panel_diffs",
                 // Security
                 "read_permissions",
                 "update_permissions",
@@ -106,8 +76,7 @@ fn main() {
                 // Harness file
                 "read_harness_file",
                 "write_harness_file",
-                // Harness detection (used by Fleet)
-                "detect_harnesses",
+                // Installed tools, for the Machine scan
                 "detect_installed_tools",
                 // Files of one installed skill or plugin, for the Machine scan
                 "read_installed_item",

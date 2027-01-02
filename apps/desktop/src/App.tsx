@@ -19,7 +19,6 @@ const ConfigFilePage = lazy(() => import("./pages/harness/ConfigFilePage"));
 const MarketplacePage = lazy(() => import("./pages/marketplace/MarketplacePage"));
 const DashboardPage = lazy(() => import("./pages/observatory/DashboardPage"));
 const SessionsPage = lazy(() => import("./pages/observatory/SessionsPage"));
-const ComparatorPage = lazy(() => import("./pages/comparator/ComparatorPage"));
 const PermissionsPage = lazy(() => import("./pages/security/PermissionsPage"));
 const MachinePage = lazy(() => import("./pages/machine/MachinePage"));
 
@@ -100,11 +99,9 @@ export default function App() {
             <Route path="observatory" element={<DashboardPage />} />
             <Route path="observatory/sessions" element={<SessionsPage />} />
 
-            {/* Retired route */}
+            {/* Retired routes */}
             <Route path="agents" element={<Navigate to="/machine" replace />} />
-
-            {/* Comparator */}
-            <Route path="comparator" element={<ComparatorPage />} />
+            <Route path="comparator/*" element={<Navigate to="/machine" replace />} />
 
             {/* Security — retired routes (AC-10); Permissions moved under
                 Claude Code, Secrets/Activity moved under Settings. */}

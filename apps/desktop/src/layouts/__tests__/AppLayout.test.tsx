@@ -4,7 +4,7 @@ import { clearAllProfileDrafts, clearProfileDraft, setProfileDraft } from "../..
 import { invoke } from "@tauri-apps/api/core";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import AppLayout from "../AppLayout";
-import { NAV, visibleNav } from "../../nav";
+import { NAV } from "../../nav";
 import { getCurrentProjectDir, getRecentProjectDirs } from "../../lib/project-dir";
 import { tooltipText } from "../../test-utils/tooltip";
 
@@ -91,20 +91,21 @@ describe("sidebar layout — vibrancy regression guard", () => {
 describe("sidebar renders all nav sections", () => {
   it("renders every section label", () => {
     renderLayout();
-    for (const entry of visibleNav({ comparator: false })) {
+    for (const entry of NAV) {
       expect(screen.getByText(entry.label)).toBeInTheDocument();
     }
   });
 
   it("shows the shortcut badge that matches the key", () => {
     renderLayout();
-    for (const entry of visibleNav({ comparator: false })) {
+    for (const entry of NAV) {
       if (!entry.shortcut) continue;
       expect(screen.getByText(`⌘${entry.shortcut}`)).toBeInTheDocument();
     }
   });
 
-  it("omits Comparator until the lab is on", () => {
+  it("does not show the removed Comparator, even if its Labs switch was on", () => {
+    localStorage.setItem("harness-kit-labs-comparator", "true");
     renderLayout();
     expect(screen.queryByText("Comparator")).not.toBeInTheDocument();
   });

@@ -3,12 +3,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { open } from "@tauri-apps/plugin-shell";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { visibleNav } from "../nav";
+import { NAV } from "../nav";
 import {
   getFontSize, setFontSize, FONT_SIZE_MIN, FONT_SIZE_MAX,
   getDensity, setDensity,
   getDefaultSection, setDefaultSection,
-  getLabs, setLab, getLedgerLab, setLedgerLab,
+  getLedgerLab, setLedgerLab,
   getMarkdownFont, setMarkdownFont,
   getConfirmSave, setConfirmSave,
   getConfigFilesDetailLevel, setConfigFilesDetailLevel,
@@ -239,8 +239,6 @@ function GeneralTab({ onOpenFeedback }: { onOpenFeedback: () => void }) {
     // Don't set rebuilding false on success — the app restarts
   }
 
-  const navEntries = visibleNav(getLabs());
-
   return (
     <div style={{ padding: "20px 24px", maxWidth: "640px" }}>
       {/* Header */}
@@ -357,7 +355,7 @@ function GeneralTab({ onOpenFeedback }: { onOpenFeedback: () => void }) {
             onChange={(e) => handleDefaultSection(e.target.value)}
             style={{ width: "auto", minWidth: "140px" }}
           >
-            {navEntries.map((entry) => (
+            {NAV.map((entry) => (
               <option key={entry.id} value={entry.path}>
                 {entry.label}
               </option>
@@ -599,7 +597,6 @@ function GeneralTab({ onOpenFeedback }: { onOpenFeedback: () => void }) {
 // ── Labs tab ─────────────────────────────────────────────────
 
 function LabsTab() {
-  const [labs, setLabsState] = useState(getLabs);
   const [ledger, setLedgerState] = useState(getLedgerLab);
 
   return (
@@ -621,21 +618,6 @@ function LabsTab() {
 
       <div>
         <SectionHeader>Labs</SectionHeader>
-
-        <SettingRow
-          label="Comparator"
-          description="Results and voting only. In-app execution is unavailable in this build."
-        >
-          <Toggle
-            id="lab-comparator"
-            checked={labs.comparator}
-            aria-label="Comparator"
-            onChange={(on) => {
-              setLab("comparator", on);
-              setLabsState(getLabs());
-            }}
-          />
-        </SettingRow>
 
         <SettingRow
           label="Reconciliation ledger"

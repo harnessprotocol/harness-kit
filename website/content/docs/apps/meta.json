@@ -1,4 +1,4 @@
 {
   "title": "Desktop App",
-  "pages": ["machine", "observatory", "comparator", "command-palette"]
+  "pages": ["machine", "observatory", "command-palette"]
 }
