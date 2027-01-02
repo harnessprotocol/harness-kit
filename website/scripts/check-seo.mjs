@@ -1,13 +1,13 @@
 // Run after `next build`. Every exported page must name its own harnesskit.ai address as
-// canonical, and the sitemap must list exactly the indexable pages.
+// canonical, except the ?id= pages, and the sitemap must list exactly the other pages.
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
 const base = 'https://harnesskit.ai';
-// Empty without ?id=, so they stay out of the sitemap.
-const unlisted = new Set(['/marketplace/item', '/marketplace/compare', '/marketplace/kit']);
+// Empty without ?id=: out of the sitemap, and no address that would drop the id when shared.
+const byId = new Set(['/marketplace/item', '/marketplace/compare', '/marketplace/kit']);
 
 const problems = [];
 const listed = new Set([...readFileSync(join(out, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]));
@@ -17,11 +17,12 @@ const pages = readdirSync(out, { recursive: true })
 
 for (const { file, path } of pages) {
   const url = base + path;
-  const canonicals = [...readFileSync(join(out, file), 'utf8').matchAll(/<link rel="canonical" href="([^"]*)"/g)].map((m) => m[1]);
-  // An item's canonical link depends on ?id=, so the page sets it in the browser.
-  const expected = path === '/marketplace/item' ? [] : [url];
+  const html = readFileSync(join(out, file), 'utf8');
+  const canonicals = [...html.matchAll(/<link rel="canonical" href="([^"]*)"/g)].map((m) => m[1]);
+  const expected = byId.has(path) ? [] : [url];
   if (canonicals.join() !== expected.join()) problems.push(`${file}: canonical is ${canonicals.join() || 'missing'}, expected ${expected.join() || 'none'}`);
-  if (unlisted.has(path) === listed.has(url)) problems.push(`${url}: ${listed.has(url) ? 'should not be' : 'missing'} in the sitemap`);
+  if (byId.has(path) && html.includes('<meta property="og:url"')) problems.push(`${file}: og:url would drop the id`);
+  if (byId.has(path) === listed.has(url)) problems.push(`${url}: ${listed.has(url) ? 'should not be' : 'missing'} in the sitemap`);
   listed.delete(url);
 }
 for (const url of listed) problems.push(`${url}: in the sitemap but not built`);
