@@ -121,8 +121,8 @@ const CURRENT_DIGEST_SQL = `coalesce(
 
 /**
  * What a search looks through: an item's name, repo and description as words(), so "code review"
- * finds code-review and an MCP server's name counts word by word. Migration 023 indexes exactly
- * this expression; a test holds the two together.
+ * finds code-review and an MCP server's name counts word by word. Migration 023 stores exactly
+ * this expression as items.search_words; a test holds the two together.
  */
 export const SEARCH_WORDS_SQL = `to_tsvector('simple', regexp_replace(lower(CASE WHEN kind = 'mcp-server' THEN regexp_replace(name, '^(io\\.github|[^./]+)\\.', '', 'i') ELSE name END || ' ' || coalesce(repo, '') || ' ' || description), '[[:space:]!-/:-@[-\`{-~]+', ' ', 'g'))`;
 

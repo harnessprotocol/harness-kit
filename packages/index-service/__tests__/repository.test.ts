@@ -974,9 +974,9 @@ describe("migrate", () => {
 });
 
 describe("search words", () => {
-  it("migration 023 indexes exactly the expression in the code", () => {
+  it("migration 023 stores exactly the expression in the code", () => {
     const sql = readFileSync(new URL("../migrations/023_search_words.sql", import.meta.url), "utf8");
-    expect(sql).toContain(`  ${SEARCH_WORDS_SQL}\n);`);
+    expect(sql).toContain(`  ${SEARCH_WORDS_SQL}\n) STORED;`);
   });
 
   it("every vendor namespace has the two labels the search order compares", () => {
