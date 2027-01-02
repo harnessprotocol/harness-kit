@@ -450,7 +450,6 @@ export function MachineGrid({
                     }}
                   >
                     <td
-                      title={row.name}
                       style={{
                         padding: "6px 8px",
                         fontSize: 12.5,
@@ -467,7 +466,14 @@ export function MachineGrid({
                         ) : (
                           <Square size={13} className="hk-row-check" aria-hidden="true" />
                         ))}
-                      {row.name}
+                      {/* A hook's name holds its whole command, which the column cuts off. */}
+                      {row.kind === "hook" ? (
+                        <Tooltip content={row.name}>
+                          <span>{row.name}</span>
+                        </Tooltip>
+                      ) : (
+                        row.name
+                      )}
                       {rowFindings && <RowFindingLine findings={rowFindings} />}
                       {updates?.has(row.key) && <span className="hk-row-update">Update available</span>}
                     </td>
