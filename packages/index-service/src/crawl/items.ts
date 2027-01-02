@@ -1,5 +1,5 @@
 import { fileDigest, skillDirectoryDigest } from "@harness-kit/core";
-import { DEFAULT_CAPS, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
+import { capsFor, INDEX_CAPS, MAX_TEXT_BYTES, type Caps, type ExtractedFile, type RepoExtract } from "../archive.js";
 import { basename, type DiscoveredItem } from "../sources/common.js";
 import { cleanText } from "../text.js";
 import { isValidItemId } from "../ids.js";
@@ -45,7 +45,7 @@ const decoder = new TextDecoder("utf-8");
 export function excerptOf(files: ExtractedFile[]): string | undefined {
   const source = files.find((f) => f.path.toLowerCase() === "readme.md") ?? files.find((f) => f.path === "SKILL.md");
   if (!source) return undefined;
-  const body = cleanText(decoder.decode(source.bytes).replace(FRONTMATTER, "")).trim();
+  const body = cleanText(decoder.decode(source.bytes.subarray(0, MAX_TEXT_BYTES)).replace(FRONTMATTER, "")).trim();
   return body === "" ? undefined : clamp(body, EXCERPT_MAX).trim();
 }
 
@@ -86,7 +86,8 @@ function relativeTo(root: string, path: string): string | undefined {
  * Applies per-item caps and link rejection to one item, counting the repo's
  * large (not kept) files and link entries that fall under the item's root.
  */
-export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extras: Pick<RepoExtract, "large" | "links" | "unread">, caps: Caps): string | undefined {
+export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extras: Pick<RepoExtract, "large" | "links" | "unread">, limits: Caps): string | undefined {
+  const caps = capsFor(item.kind, limits);
   for (const l of extras.links) {
     const rel = relativeTo(item.path, l.path);
     if (rel !== undefined) return cleanText(`${l.type}: ${rel}`);
@@ -95,9 +96,9 @@ export function itemCapBreach(item: DiscoveredItem, files: ExtractedFile[], extr
   const paths = [...files.map((f) => f.path), ...large.map((f) => relativeTo(item.path, f.path)!)];
   if (paths.some((p) => p.split("/").length > caps.maxDepth)) return "cap:maxDepth";
   if (paths.length > caps.maxFiles) return "cap:maxFiles";
-  if (large.length > 0 || files.some((f) => f.bytes.byteLength > caps.maxFileBytes)) return "cap:maxFileBytes";
   // An unread file is in `files` with no bytes: its size counts here.
   const unread = (extras.unread ?? []).filter((f) => relativeTo(item.path, f.path) !== undefined);
+  if (large.length > 0 || unread.some((f) => f.size > caps.maxFileBytes) || files.some((f) => f.bytes.byteLength > caps.maxFileBytes)) return "cap:maxFileBytes";
   const total = [...large, ...unread].reduce((n, f) => n + f.size, files.reduce((n, f) => n + f.bytes.byteLength, 0));
   if (total > caps.maxTotalBytes) return "cap:maxTotalBytes";
   // Never version an item with a file we did not read: its digest and archive would be wrong.
@@ -110,7 +111,7 @@ export function planItem(
   item: DiscoveredItem,
   licensed: boolean,
   extras: Pick<RepoExtract, "large" | "links" | "unread"> = { large: [], links: [] },
-  caps: Caps = DEFAULT_CAPS,
+  caps: Caps = INDEX_CAPS,
 ): PlannedItem {
   const files = rootFiles(item);
   const loc = itemId(repo, item.path);

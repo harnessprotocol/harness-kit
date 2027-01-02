@@ -70,6 +70,11 @@ describe("pickCover", () => {
     expect(pick("![".repeat(60_000) + "<img ".repeat(30_000))).toBeUndefined();
     expect(Date.now() - start).toBeLessThan(3000);
   });
+
+  it("passes over a picture larger than 1 MiB", () => {
+    expect(pick("![a](a.png)", blob("a.png", 1024 * 1024 + 1))).toBeUndefined();
+  });
+
 });
 
 describe("renderCover", () => {

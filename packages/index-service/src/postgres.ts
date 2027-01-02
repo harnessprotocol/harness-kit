@@ -4,7 +4,7 @@ import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository
 import { readInstall } from "./install.js";
 import { BAR } from "./crawl/bar.js";
 import { HIDDEN_KEYS, OFFICIAL_KEYS } from "./crawl/curation.js";
-import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, SIZE_SKIPS } from "./types.js";
+import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type IndexEventType, type Item, type ItemCover, type ItemKind, type ItemSkip, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ContentCounts, type ContentFilter, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, ITEM_SIZE_SKIPS, SIZE_SKIPS } from "./types.js";
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -918,6 +918,15 @@ export class PostgresIndexRepository implements IndexRepository {
 
   async clearRepoEtags(): Promise<number> {
     const result = await this.db.query("UPDATE crawl_state SET etag = NULL WHERE key LIKE 'repo:%' AND etag IS NOT NULL");
+    return result.rowCount ?? 0;
+  }
+
+  async clearSizeSkippedEtags(): Promise<number> {
+    const result = await this.db.query(
+      `UPDATE crawl_state SET etag = NULL WHERE etag IS NOT NULL AND key IN
+         (SELECT 'repo:' || lower(repo) FROM items WHERE status = 'active' AND kind = 'plugin' AND repo IS NOT NULL AND last_skip->>'reason' = ANY($1::text[]))`,
+      [[...ITEM_SIZE_SKIPS]],
+    );
     return result.rowCount ?? 0;
   }
 

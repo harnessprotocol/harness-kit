@@ -1,4 +1,5 @@
-import type { ExtractedFile } from "../archive.js";
+import { parse } from "yaml";
+import { MAX_TEXT_BYTES, type ExtractedFile } from "../archive.js";
 import type { ItemKind } from "../types.js";
 import { cleanText } from "../text.js";
 
@@ -25,8 +26,19 @@ export interface ExcludedItem {
 export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/(?!\.\.?$)(?!.*\.[gG][iI][tT]$)[A-Za-z0-9._-]{1,100}$/;
 
 const decoder = new TextDecoder("utf-8");
+/** A manifest's text; "" past MAX_TEXT_BYTES, which no parser here accepts as a manifest. */
 export function text(file: ExtractedFile): string {
+  if (file.bytes.byteLength > MAX_TEXT_BYTES) return "";
   return decoder.decode(file.bytes);
+}
+
+/** YAML parsing slows down much faster than its input grows; real frontmatter is a few KiB. */
+const MAX_YAML_CHARS = 64 * 1024;
+
+/** Parses untrusted YAML; throws when it is longer than MAX_YAML_CHARS. */
+export function yaml(src: string): unknown {
+  if (src.length > MAX_YAML_CHARS) throw new Error("YAML too long");
+  return parse(src, { maxAliasCount: 50 });
 }
 
 export function dirname(path: string): string {

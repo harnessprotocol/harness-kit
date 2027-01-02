@@ -155,6 +155,8 @@ export interface IndexRepository {
   forgetCover(key: string): Promise<void>;
   /** Drops every repo's stored etag, so the next crawls read each repo again. Returns how many. */
   clearRepoEtags(): Promise<number>;
+  /** Clears the etag of every repo with an active plugin last skipped for an ITEM_SIZE_SKIPS reason. Returns how many. */
+  clearSizeSkippedEtags(): Promise<number>;
   /**
    * Inserts or replaces the signature for (kind, subject, keyId). A version signature is stored
    * only while its item exists and is not delisted: returns false, storing nothing, otherwise.

@@ -2,7 +2,7 @@ import { createGunzip } from "node:zlib";
 import { Readable, Transform } from "node:stream";
 import tar from "tar-stream";
 
-/** Per-item caps: what one indexed item (and the scan job's packed archive) may hold. */
+/** Per-item caps. DEFAULT_CAPS bounds a skill the CLI installs; the index service sets larger ones. */
 export interface Caps {
   maxFiles: number;
   maxFileBytes: number;

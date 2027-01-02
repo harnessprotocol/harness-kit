@@ -83,6 +83,8 @@ export interface IndexDetail {
     keyId: string;
   } | null;
   scan: ScanView | null;
+  /** Why the item has no version to scan. Absent from older API versions. */
+  skipped?: 'too-large' | 'link' | null;
   /** Context cost and access. Null or absent for a version scanned before they were recorded. */
   facts?: ItemFacts | null;
 }

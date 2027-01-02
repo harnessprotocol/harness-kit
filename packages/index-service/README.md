@@ -45,7 +45,11 @@ One container image (`packages/index-service/Dockerfile`, built from the reposit
 | `node dist/migrate.js` | schema owner | job `index-migrate` |
 | `node dist/admin.js <command>` | operator | run by an operator, not deployed |
 
-Size `index-crawl` at 2 GiB of memory or more. A repo is held in memory while it is processed: up to 64 MiB of kept file bytes (`keepTotalBytes`). A repo over that is unpacked again, holding only the manifests and then the files of the items within their caps; an item that still does not fit is skipped as `cap:repoKeptBytes` and kept. Add the compressed archive (up to 256 MiB, briefly twice that as it downloads), the decompressed tar stream and the packed archives. Cloud Run's 512 MiB default is too small.
+Size `index-crawl` at 2 GiB of memory or more. A repo is held in memory while it is processed: up to 112 MiB of kept file bytes (`INDEX_REPO_BOUNDS.keepTotalBytes`). A repo over that is unpacked again, holding only the manifests and then the files of the items within their caps; an item that still does not fit is skipped as `cap:repoKeptBytes` and kept. Add the compressed archive (up to 256 MiB, briefly twice that as it downloads), the decompressed tar stream and the packed archives. Cloud Run's 512 MiB default is too small.
+
+A plugin may hold 10,000 files, 25 MiB a file and 100 MiB in total (`INDEX_CAPS` in `src/archive.ts`); a skill or workflow 1,000 files, 1 MiB and 10 MiB, as the CLI accepts no more. Neither may hold links. One over a limit, or holding a link, is listed without a version, scan or signature, and its page says why. When the limits change, the next crawl clears the etags of repos with a plugin skipped for size, so they are read again in star order. Only files up to 1 MiB are read as text (`MAX_TEXT_BYTES`). A larger one is hashed and archived but counts as not scanned, and a script or Markdown file that large gets a warning that says so.
+
+Size `index-scan` at 1 GiB of memory or more: an archive is unpacked and scanned in memory, and a 66 MiB plugin with 5,283 files took 470 MiB and 4 seconds (measured 2027-01-02).
 
 Required env per bin is listed under "Environment per bin".
 
@@ -121,7 +125,7 @@ All responses are JSON, `GET`/`HEAD` only, CORS open. Errors are `{ "error": "<c
 - `GET /api/v1/items?q=&kind=&tag=&sort=&limit=&offset=` and `GET /api/v1/plugins`: active items with a scan label and topic `tags`. `tag` is one topic from `src/topics.ts`; `sort` is `popular` (default), `new` (first seen) or `recent` (last activity). `limit` max 100, default 24. An item lists at most 100 `sources`; `sourcesTotal` gives the full count when there are more.
 - `GET /api/v1/tags?kind=`: active items per topic tag, most first.
 - `GET /api/v1/stats`: active items per kind, their total, and `updatedAt` (when the newest event was written, the index's last change).
-- `GET /api/v1/items/:id`: `{ item, current, blocked, install, signed, latest, scan }`. `install` holds validated install facts or null: a plugin's own marketplace (`marketplaceRepo`, `marketplaceName`, `plugin`), or an MCP server's https remotes and npm/PyPI stdio packages. It is third-party data: validate it again before building a command. `latest` holds the signed record, signature and key id. `blocked` is true when the blocklist has an entry for the item with no digest or with the current digest.
+- `GET /api/v1/items/:id`: `{ item, current, blocked, install, signed, latest, scan, skipped }`. `skipped` says why an item has no version: `too-large`, `link`, or null. `install` holds validated install facts or null: a plugin's own marketplace (`marketplaceRepo`, `marketplaceName`, `plugin`), or an MCP server's https remotes and npm/PyPI stdio packages. It is third-party data: validate it again before building a command. `latest` holds the signed record, signature and key id. `blocked` is true when the blocklist has an entry for the item with no digest or with the current digest.
 - `GET /api/v1/items/:id/versions`: versions newest first, each with `current` and `blocked`.
 - `GET /api/v1/items/:id/versions/:digest`: one version's signed envelope, current or earlier. `:digest` is the folder digest or its first 12 characters or more.
 - `GET /api/v1/events?since=&limit=`: event log (`new-item`, `new-version`, `delisted`, `blocked`, `unblocked`, `missing`) with `next` cursor.

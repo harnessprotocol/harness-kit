@@ -108,6 +108,9 @@ export type CandidateSource = "seed" | "reference" | "search" | "known" | "mcp";
 /** Repo skips a later reader can get past, so those repos are queued ahead of the rest. */
 export const SIZE_SKIPS = ["cap:archive", "cap:repoKeptBytes"] as const;
 
+/** Item skips that larger per-item caps can lift. */
+export const ITEM_SIZE_SKIPS = ["cap:maxFiles", "cap:maxFileBytes", "cap:maxTotalBytes", "cap:repoKeptBytes"] as const;
+
 /** A repo to walk, as pendingCandidates lists it. */
 export interface Candidate {
   name: string;

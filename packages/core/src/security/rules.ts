@@ -396,12 +396,19 @@ export function detectEnvVarExfiltration(context: ScanContext): RuleResult {
   for (const pattern of exfiltrationPatterns) {
     let match;
     const regex = new RegExp(pattern);
+    // Judged once per line: a long line can hold thousands of matches.
+    let lineEnd = -1;
+    let sends = false;
     while ((match = regex.exec(content)) !== null) {
       // A secret in an auth header or used as the URL is how an API is called; the
       // read itself is already reported above as a warning.
-      const lineStart = content.lastIndexOf("\n", match.index) + 1;
-      const lineEnd = content.indexOf("\n", match.index);
-      if (!sendsSecretAsData(content.slice(lineStart, lineEnd === -1 ? undefined : lineEnd))) continue;
+      if (match.index > lineEnd) {
+        const lineStart = content.lastIndexOf("\n", match.index) + 1;
+        const next = content.indexOf("\n", match.index);
+        lineEnd = next === -1 ? content.length : next;
+        sends = sendsSecretAsData(content.slice(lineStart, lineEnd));
+      }
+      if (!sends) continue;
       const lineNumber = lineAt(match.index);
       const snippet = extractCodeSnippet(content, match.index, match[0].length);
 

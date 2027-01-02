@@ -6,8 +6,9 @@ import { posix } from "node:path";
 import sharp from "sharp";
 import type { ExtractedFile, RepoExtract } from "../archive.js";
 
-/** Smaller than this is an icon or a badge. Larger than the archive keeps (1 MiB) never gets here. */
+/** Smaller than MIN_BYTES is an icon or a badge; README.md promises nothing over MAX_BYTES is copied. */
 const MIN_BYTES = 8 * 1024;
+const MAX_BYTES = 1024 * 1024;
 /** How much of a README is searched, and how many images in it are looked at. */
 const MAX_README_CHARS = 100_000;
 const MAX_REFS = 20;
@@ -120,7 +121,10 @@ function readmeImages(files: ExtractedFile[], repo: string, root: string): strin
  * licensed apart. `all` is every path in the repo; `sizeOf` is undefined for a file not held.
  */
 export function coverPath(files: ExtractedFile[], sizeOf: (path: string) => number | undefined, all: string[], repo: string, root: string): string | undefined {
-  return readmeImages(files, repo, root).find((path) => (sizeOf(path) ?? 0) >= MIN_BYTES && !separatelyLicensed(path, root, all));
+  return readmeImages(files, repo, root).find((path) => {
+    const size = sizeOf(path) ?? 0;
+    return size >= MIN_BYTES && size <= MAX_BYTES && !separatelyLicensed(path, root, all);
+  });
 }
 
 /** `extracted` is the whole repo; `root` is the item's folder in it. */

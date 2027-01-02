@@ -7,6 +7,7 @@ import type { IndexRepository } from "../repository.js";
  * - `search:<query>`: no longer written; the `sweep_slices` table replaced it
  * - `gate:wide`: cursor = items search finds have added toward WIDE_GATE_ITEMS, or "open" once
  *   `admin resume-wide` lifted the gate
+ * - `caps:items`: cursor = JSON of the per-item caps the last run used (`rereadOnNewCaps`)
  * - `stats:markCopies`: cursor = milliseconds the last run's markCopies took
  * - `digest:<digest>`: cursor = id of an item that held this tree when it was indexed (dedupe);
  *   a copy joins it only while that item is active and its current version is still this tree
@@ -17,6 +18,7 @@ import type { IndexRepository } from "../repository.js";
  * - `pending-new:<item id>`: cursor "1" between writing a new item and its new-item event
  */
 export const WIDE_GATE_KEY = "gate:wide";
+export const CAPS_KEY = "caps:items";
 export const MARK_COPIES_KEY = "stats:markCopies";
 /**
  * Items search finds may add before the crawl stops walking new ones, until an operator has

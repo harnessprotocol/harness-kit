@@ -14,7 +14,7 @@ import sharp from "sharp";
 import { crawl, CRAWL_RULES, LISTED_OVERDUE_MS, type CrawlDeps } from "../src/crawl.js";
 import { licenseAllowsExcerpt } from "../src/licenses.js";
 import { packFiles } from "../src/crawl/pack.js";
-import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS } from "../src/archive.js";
+import { extractArchive, DEFAULT_CAPS, DEFAULT_REPO_BOUNDS, INDEX_CAPS } from "../src/archive.js";
 import { ArchiveTooLarge, RateLimited, SEARCH_PAGE_SIZE, type GitHubApi, type HeadResult, type RepoMeta, type SearchKind, type SearchPage } from "../src/github.js";
 import { MAX_CODE_SIZE, SWEEP_CYCLE_MS, SWEEP_QUERIES, sweepKey, type SweepQuery } from "../src/crawl/sweep.js";
 import { runAdmin } from "../src/bin/admin.js";
@@ -1009,6 +1009,14 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(await repo.getItem("gh:o/big/skills/b")).toMatchObject({ lastSkip: { reason: "cap:repoKeptBytes" } });
     });
 
+    it("reads small items before a large one whose path sorts first", async () => {
+      const files = { ...big(), "skills/a/data.txt": "y".repeat(3500), "skills/b/SKILL.md": skill("b", "B", "Body B."), "skills/b/run.sh": "z".repeat(600) };
+      const gh = new FakeGitHub({ "o/big": { commit: "c1", files } });
+      await crawl(deps(gh, { repoBounds: bounds }));
+      expect(await repo.latestVersion("gh:o/big/skills/b")).toMatchObject({ commit: "c1" });
+      expect(await repo.getItem("gh:o/big/skills/a")).toMatchObject({ lastSkip: { reason: "cap:repoKeptBytes" } });
+    });
+
     it("reports the item cap, not the read limit, for an item over its own cap", async () => {
       const gh = new FakeGitHub({ "o/big": { commit: "c1", files: { ...big(), "skills/a/data.txt": filler } } });
       const report = await crawl(deps(gh, { repoBounds: bounds, caps: { ...DEFAULT_CAPS, maxTotalBytes: 2000 } }));
@@ -1024,6 +1032,34 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       expect(report.skipped).toEqual({ "cap:maxTotalBytes": 1 });
       expect(await repo.getItem("gh:o/mk/plug")).toMatchObject({ status: "active", lastSkip: { reason: "cap:maxTotalBytes" } });
     });
+  });
+
+  it("versions a whole-repo plugin of 1,200 files with a 2 MiB picture", async () => {
+    const files: Record<string, string> = { ".claude-plugin/plugin.json": JSON.stringify({ name: "p" }), "demo.gif": "g".repeat(2 * 1024 * 1024) };
+    for (let i = 0; i < 1200; i++) files[`docs/${i}.md`] = "x";
+    const report = await crawl(deps(new FakeGitHub({ "o/plug": { commit: "c1", files } })));
+    expect(report.skipped).toEqual({});
+    expect(await repo.latestVersion("gh:o/plug")).toMatchObject({ commit: "c1", files: 1202 });
+  });
+
+  it("keeps the CLI's smaller limits for a skill", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ...PDF, "skills/pdf/big.txt": "x".repeat(1024 * 1024 + 1) } } });
+    const report = await crawl(deps(gh));
+    expect(report.skipped).toEqual({ "cap:maxFileBytes": 1 });
+    expect(await repo.latestVersion("gh:o/a/skills/pdf")).toBeNull();
+  });
+
+  it("reads a plugin skipped for size again once the caps change, though its head has not moved", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ".claude-plugin/plugin.json": JSON.stringify({ name: "a" }) } } });
+    const small = { ...INDEX_CAPS, maxTotalBytes: 1 };
+    await crawl(deps(gh, { caps: small }));
+    const id = "gh:o/a";
+    expect((await repo.getItem(id))!.lastSkip?.reason).toBe("cap:maxTotalBytes");
+    await crawl(deps(gh, { caps: small }));
+    expect((await repo.getCrawlState("repo:o/a"))?.etag).toBeDefined();
+    await crawl(deps(gh));
+    expect(await repo.latestVersion(id)).toMatchObject({ commit: "c1" });
+    expect((await repo.getItem(id))!.lastSkip).toBeUndefined();
   });
 
   it("unlicensed repo stores no excerpt", async () => {

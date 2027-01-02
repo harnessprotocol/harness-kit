@@ -56,6 +56,15 @@ export interface ScanDirectoryOptions {
    * assigned in `assigned_severity`. The index passes MEASURED_RULES for listed items.
    */
   measuredRules?: ReadonlySet<string>;
+  /**
+   * Largest file the text rules read. A larger one counts as not scanned and, unless it is binary,
+   * gets a finding that says so: a warning for a script or instructions, else info.
+   */
+  maxTextBytes?: number;
+  /** Most findings kept per severity; one more says that others were left out. */
+  maxFindings?: number;
+  /** Awaited before each file. Throwing ends the scan, so a caller can bound its time. */
+  beforeFile?: () => Promise<void>;
 }
 
 const MANIFEST_PATH = ".claude-plugin/plugin.json";
@@ -95,21 +104,44 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
   }
 
   const findings: SecurityFinding[] = [];
+  const maxFindings = options.maxFindings ?? Infinity;
+  const kept = new Map<string, number>();
+  let omitted = 0;
+  /** Adds one file's findings, repeats dropped first so they cannot use up the limit. */
+  const keep = (list: SecurityFinding[], found: SecurityFinding[]) => {
+    for (const f of maxFindings === Infinity ? found : dedupeFindings(found)) {
+      const n = kept.get(f.severity) ?? 0;
+      if (n >= maxFindings) omitted++;
+      else {
+        kept.set(f.severity, n + 1);
+        list.push(f);
+      }
+    }
+  };
   const { files, symlinks, unreadable } = await collectFiles(dir, fs);
   let scannedFiles = 0;
   const installTargets = new Set<string>();
   const runTargets = new Set<string>();
+  const tooLarge = new Set<string>();
   const staticFindings: SecurityFinding[] = [];
   const add = (_filePath: string, found: SecurityFinding[]) => {
-    for (const f of found) staticFindings.push(f);
+    keep(staticFindings, found);
   };
 
   for (const filePath of files) {
     // A symlink may point outside the folder; count it, never read through it.
     if (symlinks.has(filePath) || unreadable.has(filePath)) continue;
+    await options.beforeFile?.();
     if (fs.readBytes) {
       try {
-        add(filePath, detectBinary(filePath, await fs.readBytes(fs.joinPath(dir, filePath))));
+        const bytes = await fs.readBytes(fs.joinPath(dir, filePath));
+        add(filePath, detectBinary(filePath, bytes));
+        if (options.maxTextBytes !== undefined && bytes.byteLength > options.maxTextBytes) {
+          tooLarge.add(filePath);
+          const unread = unreadFinding(filePath, bytes, options.maxTextBytes);
+          if (unread) keep(findings, [unread]);
+          continue;
+        }
       } catch {
         // The text read below counts an unreadable file.
       }
@@ -131,16 +163,18 @@ export async function scanDirectory(options: ScanDirectoryOptions): Promise<Secu
     // rules over it would double-report the env vars it declares.
     if (kind === "plugin" && filePath === MANIFEST_PATH) continue;
 
-    for (const f of runSecurityRules({ pluginName: manifest.name, filePath, content })) {
-      findings.push(f);
-    }
+    keep(findings, runSecurityRules({ pluginName: manifest.name, filePath, content }));
   }
 
   // Files an install script names, checked once all the config has been read.
   for (const target of installTargets) {
-    if (!files.includes(target) || symlinks.has(target) || unreadable.has(target)) continue;
+    if (!files.includes(target) || symlinks.has(target) || unreadable.has(target) || tooLarge.has(target)) continue;
     const content = await readText(fs, fs.joinPath(dir, target), true);
     if (content !== null) add(target, detectInstallTokenUse(target, content));
+  }
+
+  if (omitted > 0) {
+    findings.push({ id: findingId(), severity: "info", category: "binary_content", message: `${omitted} more findings are not listed` });
   }
 
   // Code under test is shown as information, unless a command runs it by itself. A binary
@@ -273,6 +307,20 @@ async function readText(fs: FsProvider, path: string, forceText: boolean): Promi
   } catch {
     return null;
   }
+}
+
+/** Why a file over the read limit was not scanned; undefined for a binary, which the rules never read. */
+function unreadFinding(filePath: string, bytes: Uint8Array, limit: number): SecurityFinding | undefined {
+  const runs = alwaysText(filePath) || (bytes[0] === 0x23 && bytes[1] === 0x21);
+  if (!runs && (BINARY_EXTENSIONS.some((ext) => filePath.toLowerCase().endsWith(ext)) || bytes.subarray(0, SNIFF_BYTES).includes(0))) return undefined;
+  return {
+    id: findingId(),
+    severity: runs ? "warning" : "info",
+    category: "binary_content",
+    message: `File not scanned: it is over ${Math.round(limit / 1024)} KiB`,
+    file_path: filePath,
+    recommendation: "Read this file yourself before you rely on the scan.",
+  };
 }
 
 function emptyManifest(): PluginManifest {

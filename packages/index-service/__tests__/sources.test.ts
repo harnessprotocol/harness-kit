@@ -157,6 +157,20 @@ describe("findItemsInRepo", () => {
   });
 });
 
+describe("oversized manifests", () => {
+  it("does not parse frontmatter over 64 KiB, or a manifest over 1 MiB", () => {
+    const keys = Array.from({ length: 10_000 }, (_, i) => `k${i}: v`).join("\n");
+    const out = findItemsInRepo("o/r", [
+      f("skills/a/SKILL.md", `---\nname: a-name\n${keys}\n---\nx`),
+      f("x.harness.yaml", `kind: fragment\n${keys}`),
+      f(".claude-plugin/marketplace.json", " ".repeat(1024 * 1024 + 1)),
+    ]);
+    expect(out.items.map((i) => [i.path, i.name])).toEqual([["skills/a", "a"]]);
+    expect(out.errors).toEqual(expect.arrayContaining(["invalid-frontmatter:skills/a/SKILL.md", "invalid-yaml:x.harness.yaml"]));
+    expect(out.errors.some((e) => e.startsWith("invalid-manifest"))).toBe(true);
+  });
+});
+
 describe("fetchMcpRegistry", () => {
   const entry = (name: string, extra: Record<string, unknown> = {}) => ({
     server: { name, description: `desc ${name}`, version: "1.0.0", ...extra },
