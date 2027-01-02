@@ -47,10 +47,11 @@ it sits in a protected folder such as Documents.
 ## The summary strip
 
 The strip above the grid shows counts for Resources, Gaps, Differs, Drift and installed
-tools, and for security findings. Select **Gaps**, **Differs** or **Findings** to filter
-the grid to those rows.
+tools. Select **Gaps** or **Differs** to filter the grid to those rows.
 
 ## Security findings
+
+_Coming in the next desktop release. It is not in 0.21.1._
 
 After each scan of your machine, the app runs the same scanner as `harness-kit scan`
 over every installed skill, plugin and MCP server. It runs on your machine, and nothing
@@ -60,6 +61,7 @@ A row with a finding names it under the resource, such as **Runs on install**,
 **Hidden text** or **Redirects traffic**. Hover to see them all. Click the row and the
 drawer lists each finding with its file, line and the text that matched, along with how
 many files were read. Lower-risk observations are in the drawer under notes.
+The strip also counts findings, and **Findings** filters the grid to those rows.
 
 Three limits to know about:
 
@@ -76,7 +78,6 @@ Click a row to open the drawer. Click a cell and the drawer opens with that cell
 as the target. The drawer shows:
 
 - where the resource lives, with scope, file and a short digest
-- what the security scan found in each copy
 - the differences between copies, field by field
 - a **From** and **To** choice, with the copy that most tools agree on as the default
   source
