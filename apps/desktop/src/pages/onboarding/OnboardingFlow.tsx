@@ -102,7 +102,7 @@ function ScanStep({ scanSeconds, scanError }: { scanSeconds: number | null; scan
           : "Reading your existing harness configs"}
       </h1>
       <p className="hk-onboard-scan-sub">
-        Looking for Claude Code, Cursor, Copilot, and other AI coding tool configs already on this machine.
+        Looking for Claude Code, Codex, Copilot, Grok Build and other AI coding tools on this machine.
       </p>
     </div>
   );
@@ -301,13 +301,13 @@ function PreviewStep({
 }) {
   return (
     <div className="hk-onboard-preview">
-      <div className="hk-onboard-section-label">Synthesized from your existing configs</div>
+      <div className="hk-onboard-section-label">Built from the config you already have</div>
       <h1 className="hk-onboard-preview-title">harness.yaml</h1>
       <p className="hk-onboard-lede">
-        Every value below carries provenance back to the file it came from
         {reveal && reveal.convergence.sources.length > 0
-          ? ` — ${reveal.convergence.sources.map((s) => s.name).join(", ")}.`
-          : "."}
+          ? `Read from ${reveal.convergence.sources.map((s) => s.name).join(", ")}. `
+          : ""}
+        Nothing is written until you confirm.
       </p>
       <Card className="hk-onboard-editor-card" padding="none">
         <Suspense fallback={<div className="hk-onboard-editor-loading">Loading preview…</div>}>

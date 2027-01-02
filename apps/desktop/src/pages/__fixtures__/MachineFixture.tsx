@@ -63,7 +63,7 @@ export default function MachineFixture() {
         <div>
           <h1 className="hk-page-title">Machine</h1>
           <p className="hk-page-subtitle">
-            Every AI-harness resource on this machine, across all supported surfaces.
+            What each AI coding tool on this machine has, side by side.
           </p>
         </div>
       </div>

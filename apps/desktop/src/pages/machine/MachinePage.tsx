@@ -258,6 +258,8 @@ export default function MachinePage() {
     [inventory, selectedRow],
   );
 
+  const detectedCount = inventory?.surfaces.filter((surface) => surface.detected).length ?? 0;
+
   return (
     // AC-19: while the drawer is open the page reserves its width (app.css),
     // so no grid column sits under it; the grid scrolls instead.
@@ -266,7 +268,7 @@ export default function MachinePage() {
         <div>
           <h1 className="hk-page-title">Machine</h1>
           <p className="hk-page-subtitle">
-            Every AI-harness resource on this machine, across all supported surfaces.
+            What each AI coding tool on this machine has, side by side.
           </p>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
@@ -335,9 +337,11 @@ export default function MachinePage() {
         toolCount={
           inventory
             ? // The columns the grid shows by default: installed tools.
-            inventory.surfaces.filter((surface) => surface.detected).length
+            detectedCount
             : null
         }
+        hasGaps={(filterCounts?.gaps ?? 0) > 0}
+        onShowGaps={() => changeFilter("gaps")}
       />
 
       {inventory && (
@@ -414,8 +418,12 @@ export default function MachinePage() {
                     <div style={{ marginTop: 20 }}>
                       <EmptyState
                         icon={<ScanSearch size={28} strokeWidth={1.5} />}
-                        title="Nothing observed"
-                        description="No harness resources were found in this machine's config stores. Choose a project in the title bar to include project-scope stores in the scan."
+                        title={detectedCount === 0 ? "No AI coding tools found" : "Nothing set up yet"}
+                        description={
+                          detectedCount === 0
+                            ? "Harness Kit looks for Claude Code, Codex, Copilot, Grok Build and others. Install one, open it once, then rescan. To see a project's own config, choose it in the title bar."
+                            : "Your tools are installed but have no instructions, MCP servers or skills yet. Add some from the Marketplace, or choose a project in the title bar to see its config."
+                        }
                       />
                     </div>
                   ) : (
