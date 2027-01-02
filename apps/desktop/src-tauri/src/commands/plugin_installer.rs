@@ -407,15 +407,22 @@ mod tests {
     mod run {
         use super::super::*;
         use std::ffi::OsString;
-        use std::os::unix::fs::PermissionsExt;
 
         /// A temp dir holding a fake `claude` script; returns it with a PATH
         /// that puts it first.
         fn fake_claude(body: &str) -> (tempfile::TempDir, OsString) {
             let dir = tempfile::tempdir().unwrap();
             let bin = dir.path().join("claude");
-            std::fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A child writes the script. If this process held it open for writing,
+            // a test forking at that moment would inherit the handle, and Linux
+            // refuses to run a file someone can still write ("Text file busy").
+            let wrote = std::process::Command::new("/bin/sh")
+                .args(["-c", "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh"])
+                .arg(format!("#!/bin/sh\n{body}\n"))
+                .arg(&bin)
+                .status()
+                .unwrap();
+            assert!(wrote.success());
             let path = std::env::join_paths([dir.path(), Path::new("/usr/bin"), Path::new("/bin")]).unwrap();
             (dir, path)
         }
