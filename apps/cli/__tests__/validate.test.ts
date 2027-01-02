@@ -64,6 +64,7 @@ describe("validate command", () => {
     expect(env.exitCode).toBe(1);
     expect(env.getError()).toContain("No harness.yaml found");
     expect(env.getError()).toContain("harness.yaml");
+    expect(env.getError()).toContain("harness-kit import");
   });
 
   it("handles parse errors gracefully", async () => {

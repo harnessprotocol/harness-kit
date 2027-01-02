@@ -6,8 +6,12 @@
 
 - **The marketplace index scans larger plugins**, and item pages say why a plugin was not scanned.
 
+- **Clearer first steps in the CLI.** `--help` starts from the five commands most people need, a missing `harness.yaml` says how to make one, and `harness-kit start` points at `sync` when a tool is missing something.
+
 ### Fixed
 
+- **`harness-kit sync --yes` copies every resource in one run.** Copying two or more MCP servers into the same config file wrote the first and failed the rest with `user-modified-outside`.
+- **`harness-kit init` without a terminal** says so and points at `import`. It printed a prompt-library error.
 - **Exporting a plugin as a zip leaves out symlinks**, as folder export already did. A link could put a file from outside the plugin into the zip, and a broken link stopped the export.
 - **The GitHub Action runs the current CLI.** From v0.14.0 to v0.21.1 it ran CLI 0.13.1 unless you set `cli-version`.
 - **harness-share 0.5.2:** `/harness-import` takes a marketplace's name from its `marketplace.json` and no longer assumes the repository name.

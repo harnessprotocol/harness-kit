@@ -62,7 +62,7 @@ let pendingTelemetry: Promise<void> | undefined;
 
 program
   .name("harness-kit")
-  .description("Capture, reconcile, govern, and apply portable harness configurations")
+  .description("One setup for every AI coding tool")
   .version(__CLI_VERSION__)
   .option("--no-color", "Disable colored output")
   .hook("preAction", (thisCommand) => {
@@ -668,7 +668,19 @@ program.allowExcessArguments(true).action(async (_flags, command: Command) => {
   await startCommand();
 });
 
-program.addHelpText('after', '\nRun harness-kit with no command to scan your AI coding tools.\nDocs: https://harnesskit.ai/docs\n');
+program.addHelpText(
+  "after",
+  `
+Start here:
+  harness-kit            See what each AI coding tool on this machine holds
+  harness-kit sync       Preview copying what each tool is missing (--yes writes)
+  harness-kit import     Build a project's harness.yaml from the config it has
+  harness-kit compile    Write each tool's files from harness.yaml
+  harness-kit check      Exit 1 when those files no longer match, for CI
+
+Docs: https://harnesskit.ai/docs
+`,
+);
 
 /** Wait for the telemetry send, never longer than the cap. maybeSendTelemetry cannot reject. */
 async function waitForTelemetry(): Promise<void> {

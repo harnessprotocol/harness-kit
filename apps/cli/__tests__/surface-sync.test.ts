@@ -83,6 +83,26 @@ describe.sequential("cross-surface sync", () => {
     expect(after.mcpServers.postgres).toMatchObject({ type: "stdio", command: "pg-mcp" });
   });
 
+  it("writes several resources into one file in a single run", async () => {
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          postgres: { type: "stdio", command: "pg-mcp" },
+          github: { type: "stdio", command: "gh-mcp" },
+          linear: { type: "http", url: "https://mcp.linear.app/mcp" },
+        },
+      }),
+    );
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await surfaceSyncCommand({ only: ["mcp-server"], from: "claude-code", yes: true });
+    expect(env.consoleLog.join("\n")).toContain("Applied 6 action(s).");
+    const grok = JSON.parse(await readFile(join(home, ".cursor", "mcp.json"), "utf8"));
+    expect(Object.keys(grok.mcpServers).sort()).toEqual(["github", "linear", "postgres"]);
+    const codex = await readFile(join(home, ".codex", "config.toml"), "utf8");
+    for (const name of ["github", "linear", "postgres"]) expect(codex).toContain(`[mcp_servers.${name}]`);
+  });
+
   it("honours --dry-run even alongside --yes", async () => {
     const before = await readFile(join(home, ".cursor", "mcp.json"), "utf8");
     await surfaceSyncCommand({ to: ["grok-build"], yes: true, dryRun: true });

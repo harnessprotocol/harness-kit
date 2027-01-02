@@ -27,7 +27,7 @@ import type {
 import { NodeFsProvider, NodeProcessRunner } from "@harness-kit/core/node";
 import { defaultStatePath, SqliteStateStore } from "../state/sqlite-store.js";
 import { resolveDefinitions } from "../definitions/resolve-definitions.js";
-import { cliObserveOptions, timestamp } from "./portability-common.js";
+import { cliObserveOptions, readOptional, timestamp } from "./portability-common.js";
 
 export interface SurfaceSyncFlags {
   from?: string;
@@ -235,6 +235,10 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
   // Confirmation gate: --yes is the CLI's explicit confirmation (AC-34).
   const applied: string[] = [];
   const failed: Array<{ cli: string; reason: string }> = [];
+  // What this run left in each file it wrote. Every plan was made before the
+  // first write, so a second action on the same file (two MCP servers into one
+  // config) holds a stale preimage and has to be planned again.
+  const written = new Map<string, string | null>();
   try {
     for (const action of actionable) {
       const stamp = timestamp();
@@ -266,8 +270,21 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
           ...(scope === "project" ? { projectRoot: cwd } : {}),
           confirmed: true,
         };
+        const plan = await currentPlan(action, written, () =>
+          planCellAction(
+            fs,
+            { kind: action.kind, name: action.name, from: action.from, to: action.to, scope },
+            opts,
+            definitions.surfaces,
+          ),
+        );
+        if (plan.noop) {
+          // An earlier action wrote a file both tools read, so this is done.
+          applied.push(action.cli);
+          continue;
+        }
         const result = await applyCellAction(
-          action.plan,
+          plan,
           {
             fs,
             timestamp: stamp,
@@ -280,7 +297,8 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
         // manifest is anchored wherever applyFileTransaction put it: the
         // project root when any change is project-rooted, else home.
         // Hardcoding home made a project-scope apply unrollbackable by id.
-        const changes = rebaseForLedger(action.plan.changes, applyOptions);
+        for (const change of plan.changes) written.set(change.path, change.after);
+        const changes = rebaseForLedger(plan.changes, applyOptions);
         await recordAppliedTransaction(result, changes, {
           transactionId: stamp,
           appliedAt: new Date().toISOString(),
@@ -313,6 +331,30 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
     for (const failure of failed) console.log(`  failed  ${failure.cli}\n          ${failure.reason}`);
   }
   if (failed.length > 0) throw new Error(`${failed.length} action(s) failed`);
+}
+
+/**
+ * The plan to apply now. Re-plans only when an earlier action in this run
+ * wrote one of the same files and that file still holds exactly what we left:
+ * if someone else edited it since, the original plan is kept so its stale
+ * preimage is still reported as an outside edit. A new plan that would replace
+ * content the previewed one did not is refused, since nobody agreed to that.
+ */
+async function currentPlan(
+  action: PlannedAction,
+  written: ReadonlyMap<string, string | null>,
+  replan: () => Promise<CellActionPlan>,
+): Promise<CellActionPlan> {
+  const shared = action.plan.changes.filter((change) => written.has(change.path));
+  if (shared.length === 0) return action.plan;
+  for (const change of shared) {
+    if ((await readOptional(change.path)) !== written.get(change.path)) return action.plan;
+  }
+  const plan = await replan();
+  if (plan.supported && !plan.noop && plan.overwrites && !action.plan.overwrites) {
+    throw new Error("another action in this run wrote a different version here. Run harness-kit sync again to review it");
+  }
+  return plan;
 }
 
 /**

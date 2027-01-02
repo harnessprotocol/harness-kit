@@ -390,7 +390,12 @@ export async function startCommand(flags: StartFlags = {}, deps: StartDeps = {})
 
   await write(home, output, harnessYaml);
   log(chalk.green(`Wrote ${output}`));
-  log(chalk.dim("Next: harness-kit status --global shows your tools against it."));
+  log("");
+  log("Next:");
+  if (inventory.gaps.length > 0) {
+    log(`  harness-kit sync              ${chalk.dim("preview copying what each tool is missing (--yes writes)")}`);
+  }
+  log(`  harness-kit status --global   ${chalk.dim("check your tools against this file")}`);
   return { output, outcome: "written", inventory, harnessYaml };
 }
 

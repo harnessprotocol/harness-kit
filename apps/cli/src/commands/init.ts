@@ -295,6 +295,10 @@ export async function initSkillCommand(name: string): Promise<void> {
 export async function initCommand(outputPath: string): Promise<void> {
   const resolved = resolve(outputPath);
 
+  if (!process.stdin.isTTY) {
+    throw new Error("init asks questions, so it needs a terminal. To build a harness.yaml without prompts, run harness-kit import.");
+  }
+
   // Check if harness.yaml already exists
   let exists = false;
   try {
