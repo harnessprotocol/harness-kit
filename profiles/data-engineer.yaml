@@ -32,7 +32,7 @@ plugins:
     description: Topic-focused session orientation
   - name: capture
     source: harnessprotocol/harness-kit
-    version: 0.4.1
+    version: 0.5.0
     description: Capture session insights for later reflection
   - name: explain
     source: harnessprotocol/harness-kit

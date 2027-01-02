@@ -1,7 +1,7 @@
 {
   "name": "stats",
   "description": "Interactive dashboard for Claude Code usage — tokens, sessions, models, and activity patterns",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": { "name": "harnessprotocol", "url": "https://github.com/harnessprotocol" },
   "license": "Apache-2.0",
   "category": "productivity",

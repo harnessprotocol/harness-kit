@@ -9,7 +9,7 @@ description: macOS desktop notifications and iTerm2 badge management for Claude 
 
 macOS desktop notifications and iTerm2 badge management for Claude Code lifecycle events. Know when Claude needs your attention or finishes a task — without watching the terminal.
 
-**This plugin is not a slash command.** It provides a hook script that must be wired into `~/.claude/settings.json`. See the wiring instructions below.
+**This plugin is not a slash command.** It adds hooks that run by themselves once it is installed.
 
 ## Requirements
 
@@ -33,30 +33,11 @@ macOS desktop notifications and iTerm2 badge management for Claude Code lifecycl
 
 Clicking the macOS notification focuses the iTerm2 window where Claude is running.
 
-## Wiring
+## Setup
 
-After install, add the hook to `~/.claude/settings.json`:
+Nothing to wire. The plugin's hooks load when it is installed, and run only inside iTerm2.
 
-```json
-{
-  "hooks": {
-    "Notification": [{
-      "hooks": [{
-        "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh"
-      }]
-    }],
-    "Stop": [{
-      "hooks": [{
-        "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh"
-      }]
-    }]
-  }
-}
-```
-
-Both events use the same script — it reads `hook_event_name` from stdin JSON to determine behavior.
+If you added `notify.sh` to `~/.claude/settings.json` by hand for an earlier version, remove it, or you will get each notification twice.
 
 ## Badge Label
 

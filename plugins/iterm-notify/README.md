@@ -10,11 +10,11 @@ Know when Claude Code needs you. On macOS with iTerm2, a small hook script sends
 
 ## Usage
 
-There is no command to type. Add the plugin's `scripts/notify.sh` to your Claude Code settings as a `Notification` and a `Stop` hook, with the full path to the script.
+There is no command to type. Notifications start with your next session in iTerm2.
 
 ## What it reads, runs and changes
 
-- Does nothing until you add the hooks to your own Claude Code settings.
+- Runs a small script each time Claude Code sends a notification or finishes a response. Outside iTerm2 the script does nothing.
 - Reads the notification text from Claude Code and an optional label file, `~/.claude/iterm-badge-label.txt`.
 - Controls iTerm2 through AppleScript. Makes no network requests.
 

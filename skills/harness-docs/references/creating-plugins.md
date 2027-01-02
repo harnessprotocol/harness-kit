@@ -220,7 +220,7 @@ Use the Agent tool with agent `code-explorer` to map the directory structure.
 
 ## Hook Scripts (Optional)
 
-Place hooks under `scripts/`. Hooks are NOT auto-configured on install — users must wire them manually in `~/.claude/settings.json`:
+Place scripts under `scripts/`. Hooks in `hooks/hooks.json` load when the plugin is installed:
 
 ```json
 {
@@ -228,12 +228,14 @@ Place hooks under `scripts/`. Hooks are NOT auto-configured on install — users
     "Stop": [{
       "hooks": [{
         "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/my-hook.sh"
+        "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/my-hook.sh"
       }]
     }]
   }
 }
 ```
+
+`${CLAUDE_PLUGIN_ROOT}` works there, but not in a user's own `~/.claude/settings.json`. If a hook costs money or sends data, leave it off until the user sets an environment variable, and say so in the README.
 
 Hook best practices:
 - Read hook input from stdin (JSON with `session_id`, `transcript_path`, `cwd`)

@@ -51,28 +51,21 @@ Extracts only technical facts — implementation details, file paths, APIs, sche
 | Component | Purpose |
 |-----------|---------|
 | `/capture` skill | Manual, on-demand staging from within a conversation |
-| `session-end.sh` | Automated Stop hook that runs a reflection prompt at session end |
+| `session-end.sh` | Optional hook that runs a reflection prompt when a session ends |
 
 ## Setup
 
-### Wire the Stop hook
+### Turn on automatic capture
 
-Add to `~/.claude/settings.json`:
+Automatic capture is off by default, because it sends part of each conversation to Claude and counts towards your usage. To turn it on, add this to `~/.claude/settings.json`:
 
 ```json
 {
-  "hooks": {
-    "Stop": [{
-      "hooks": [{
-        "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/session-end.sh"
-      }]
-    }]
-  }
+  "env": { "HARNESS_CAPTURE_AUTO": "1" }
 }
 ```
 
-After `plugin install capture@harness-kit`, `${CLAUDE_PLUGIN_ROOT}` resolves to the installed plugin directory.
+If you wired `session-end.sh` by hand for an earlier version, remove that hook first, or sessions are captured twice.
 
 The hook reads the session transcript, runs a reflection prompt via `claude -p`, and writes a staging file to `~/.claude/capture/staging/<session-id>.md`. See `scripts/session-reflection-prompt.md` for the prompt — replace it with your own to customize what gets extracted.
 
@@ -80,7 +73,7 @@ See `scripts/session-end.sh` for configurable environment variables (`HARNESS_CA
 
 ## Staging File Format
 
-Both the skill and the hook write to the same file in this format:
+`/capture` appends to `session-staging.md` in this format. Automatic capture writes one file per session, in the format its reflection prompt sets.
 
 ```markdown
 # Session Staging
@@ -91,33 +84,28 @@ Facts staged here are consumed by the daily reflection and written to the knowle
 <!-- source: manual -->
 - SQLite chosen over Postgres for local-first storage
 - harness-kit domain purchased at harnesskit.ai
-
-## 2026-03-08 23:59
-<!-- source: hook -->
-- Implemented capture plugin with 4 argument types
-- Updated marketplace.json and install.sh
 ```
 
 ## Pipeline
 
 ```
-Manual /capture  ──┐
-                  ├──▶  session-staging.md  ──▶  daily reflection  ──▶  knowledge graph
-Auto Stop hook ──┘
+Manual /capture    ──▶  session-staging.md  ──┐
+                                              ├──▶  your review or reflection  ──▶  knowledge graph
+Automatic capture  ──▶  capture/staging/    ──┘
 ```
 
-The Stop hook deduplicates against manual entries: if `<!-- source: manual -->` entries exist for today, it includes them in the summary prompt with "do NOT repeat these facts."
+The two go to separate files, so a fact can appear in both.
 
 ## Design Notes
 
 ### Why manual staging?
 
-The Stop hook auto-summarizes at session end — useful, but it misses nuance. You might know mid-session that a particular decision is worth capturing precisely. `/capture decisions` or `/capture specific text` lets you control what gets remembered while the context is fresh.
+Automatic capture summarizes at session end — useful, but it misses nuance. You might know mid-session that a particular decision is worth capturing precisely. `/capture decisions` or `/capture specific text` lets you control what gets remembered while the context is fresh.
 
-### Why the same pipeline?
+### Why two sources?
 
-Both sources feed the same staging file, which the daily reflection processes uniformly. You get the benefits of automation (nothing falls through) plus the precision of manual capture (important things get captured right).
+Automatic capture catches what you forget to save. Manual capture records the important things in your own words.
 
 ### Why append-only?
 
-The staging file is a write-ahead log — entries accumulate until the reflection runs. Modifying existing entries would corrupt the audit trail and break deduplication logic.
+The staging file is a write-ahead log — entries accumulate until the reflection runs. Modifying existing entries would corrupt the audit trail.

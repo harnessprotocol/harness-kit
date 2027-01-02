@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # notify.sh — macOS desktop notifications and iTerm2 badge management for Claude Code
 #
-# Wired as a Claude Code hook (Notification + Stop events). Receives JSON on stdin.
+# Runs from hooks/hooks.json on Notification and Stop events. Receives JSON on stdin.
 #
 # Prerequisites:
 #   - iTerm2 (https://iterm2.com)
@@ -12,6 +12,12 @@
 #                              badge label prefix (default: ~/.claude/iterm-badge-label.txt)
 #                              Write the current project or topic name to this file to
 #                              label the badge. Leave unset or empty for a plain ⚡ badge.
+
+# The hook loads wherever the plugin is installed. Outside iTerm2, leave at once: the AppleScript
+# below would otherwise open iTerm2. tmux replaces TERM_PROGRAM, so read LC_TERMINAL there. Elsewhere
+# LC_TERMINAL proves nothing: an editor started from iTerm2 inherits it.
+[ "$TERM_PROGRAM" = "iTerm.app" ] || { [ -n "$TMUX" ] && [ "$LC_TERMINAL" = "iTerm2" ]; } || exit 0
+command -v osascript >/dev/null && command -v jq >/dev/null || exit 0
 
 INPUT=$(cat)
 EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // "unknown"')

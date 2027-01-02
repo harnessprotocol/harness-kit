@@ -18,7 +18,7 @@ None.
 | Component | Purpose |
 |-----------|---------|
 | `/capture` skill | Manual, on-demand staging from within a conversation |
-| `session-end.sh` | Automated Stop hook that summarizes sessions at exit |
+| `session-end.sh` | Optional hook that summarizes each session when it ends |
 
 ## What It Does
 
@@ -62,43 +62,31 @@ Extracts only explicit decisions — architectural choices, plans confirmed, app
 
 Extracts only implementation details, file paths, APIs, schemas, commands.
 
-## Setting Up the Stop Hook
+## Automatic Capture
 
-The Stop hook automatically summarizes sessions at exit. Add to `~/.claude/hooks.json`:
+Automatic capture is off by default, because it sends part of each conversation to Claude and counts towards your usage. To turn it on, add this to `~/.claude/settings.json`:
 
 ```json
 {
-  "hooks": {
-    "Stop": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/path/to/plugins/capture/scripts/session-end.sh"
-          }
-        ]
-      }
-    ]
-  }
+  "env": { "HARNESS_CAPTURE_AUTO": "1" }
 }
 ```
 
-The `"matcher": ""` field is an empty string, which means the hook fires on every Stop event regardless of context. To restrict it to specific projects, set `matcher` to a glob pattern matching the project path.
+When a session with at least three prompts ends, the plugin sends up to 30,000 characters of it to Claude and saves the summary to `~/.claude/capture/staging/<session-id>.md`. It runs at most 3 times an hour and 10 times a day. `scripts/session-end.sh` lists the variables that change these limits or restrict capture to some projects.
 
-After `plugin install capture@harness-kit`, the script is at `~/.claude/plugins/capture/scripts/session-end.sh`. For a local clone, use the absolute path to `plugins/capture/scripts/session-end.sh`.
-
-The hook reads the Stop event payload, finds the session transcript, summarizes it, and appends to the staging file. It deduplicates against `<!-- source: manual -->` entries from the same day.
+If you wired `session-end.sh` by hand for an earlier version, remove that hook first, or sessions are captured twice.
 
 ## Pipeline
 
 ```
-Manual /capture  ──┐
-                  ├──▶  session-staging.md  ──▶  daily reflection  ──▶  knowledge graph
-Auto Stop hook ──┘
+Manual /capture    ──▶  session-staging.md  ──┐
+                                              ├──▶  your review or reflection  ──▶  knowledge graph
+Automatic capture  ──▶  capture/staging/    ──┘
 ```
 
 ## Staging File Format
+
+`/capture` appends to `session-staging.md` in this format. Automatic capture writes one file per session, in the format its reflection prompt sets.
 
 ```markdown
 # Session Staging
@@ -109,24 +97,19 @@ Facts staged here are consumed by the daily reflection.
 <!-- source: manual -->
 - SQLite chosen over Postgres for local-first storage
 - harness-kit domain purchased at harnesskit.ai
-
-## 2026-03-08 23:59
-<!-- source: hook -->
-- Implemented capture plugin with 4 argument types
-- Updated marketplace.json and install.sh
 ```
 
 ## Design Notes
 
 ### Why manual staging?
 
-The Stop hook auto-summarizes at session end — useful, but it misses nuance. `/capture decisions` lets you control what gets remembered while context is fresh.
+Automatic capture summarizes at session end — useful, but it misses nuance. `/capture decisions` lets you control what gets remembered while context is fresh.
 
-### Why the same pipeline?
+### Why two sources?
 
-Both sources feed the same staging file, processed uniformly by the daily reflection. Automation catches everything; manual capture adds precision.
+Automatic capture catches what you forget to save. Manual capture records the important things in your own words.
 
 ### Why append-only?
 
-The staging file is a write-ahead log. Modifying existing entries would corrupt the audit trail and break deduplication logic.
+The staging file is a write-ahead log. Modifying existing entries would corrupt the audit trail.
 

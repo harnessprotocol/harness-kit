@@ -25,30 +25,11 @@ Clicking the macOS notification focuses the iTerm2 window where Claude is runnin
 /plugin install iterm-notify@harness-kit
 ```
 
-## Wiring
+## Setup
 
-Add to `~/.claude/settings.json`:
+Nothing to wire. The plugin's hooks load when it is installed, and run only inside iTerm2.
 
-```json
-{
-  "hooks": {
-    "Notification": [{
-      "hooks": [{
-        "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh"
-      }]
-    }],
-    "Stop": [{
-      "hooks": [{
-        "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/notify.sh"
-      }]
-    }]
-  }
-}
-```
-
-Both events use the same script — it reads `hook_event_name` from the JSON input to determine behavior.
+If you added `notify.sh` to `~/.claude/settings.json` by hand for an earlier version, remove it, or you will get each notification twice.
 
 ## Environment variables
 

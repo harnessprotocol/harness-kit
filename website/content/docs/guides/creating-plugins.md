@@ -290,15 +290,17 @@ See [Understanding Agents](/docs/concepts/agents) for the full frontmatter field
 
 ## 5b. Add Hook Scripts (Optional)
 
-If your plugin includes lifecycle hooks (scripts that fire on Claude Code events like `Stop` or `Notification`), place them under `scripts/`:
+If your plugin runs scripts on Claude Code events like `Stop` or `Notification`, declare the hooks in `hooks/hooks.json` and put the scripts under `scripts/`:
 
 ```
 plugins/<plugin-name>/
+├── hooks/
+│   └── hooks.json
 ├── scripts/
 │   └── my-hook.sh
 ```
 
-Hooks are NOT auto-configured on install. Users must manually wire them in `~/.claude/settings.json`:
+Hooks in `hooks/hooks.json` load when the plugin is installed:
 
 ```json
 {
@@ -306,14 +308,14 @@ Hooks are NOT auto-configured on install. Users must manually wire them in `~/.c
     "Stop": [{
       "hooks": [{
         "type": "command",
-        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/my-hook.sh"
+        "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/my-hook.sh"
       }]
     }]
   }
 }
 ```
 
-Document the wiring in your plugin's README.
+`${CLAUDE_PLUGIN_ROOT}` works there, but not in a user's own `~/.claude/settings.json`. If a hook costs money or sends data, leave it off until the user sets an environment variable, and say so in the README.
 
 ### Hook best practices
 

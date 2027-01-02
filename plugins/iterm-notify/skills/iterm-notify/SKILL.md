@@ -1,6 +1,6 @@
 ---
 name: iterm-notify
-description: macOS desktop notifications and iTerm2 badge management for Claude Code lifecycle events. Not a slash command — this plugin provides hook scripts. See README for wiring instructions.
+description: macOS desktop notifications and iTerm2 badge management for Claude Code lifecycle events. Not a slash command — this plugin provides hooks that run by themselves.
 user-invocable: false
 ---
 
@@ -8,7 +8,7 @@ user-invocable: false
 
 Provides `notify.sh` — a hook script that fires on Claude Code `Notification` and `Stop` events.
 
-**Not a slash command.** Wire it in `~/.claude/settings.json` — see README.
+**Not a slash command.** The plugin's `hooks/hooks.json` runs it.
 
 ## What it does
 
@@ -26,6 +26,6 @@ Provides `notify.sh` — a hook script that fires on Claude Code `Notification` 
 - `terminal-notifier`: `brew install terminal-notifier`
 - `jq`: `brew install jq`
 
-## Wiring
+## Setup
 
-See README for setup instructions.
+None. The hooks load with the plugin and do nothing outside iTerm2.
