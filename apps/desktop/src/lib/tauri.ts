@@ -444,12 +444,11 @@ export interface DriftAcknowledgement {
 /**
  * Drift acknowledgements now live in the SHARED ~/.harness/harness.db
  * alongside the rollback ledger (AC-37), not in the desktop's private
- * comparator.db. `migrateDriftAcknowledgements` copies anything the old
- * database still holds; it is idempotent and never deletes the source, so
- * calling it on every mount is safe and cheap.
+ * comparator.db. `migrateDriftAcknowledgements` copies what the old database
+ * holds, once, and never deletes the source; later calls do nothing.
  */
-export async function migrateDriftAcknowledgements(legacyDb: string): Promise<number> {
-  return invoke<number>("migrate_drift_acknowledgements", { legacyDb });
+export async function migrateDriftAcknowledgements(): Promise<number> {
+  return invoke<number>("migrate_drift_acknowledgements");
 }
 
 export async function acknowledgeDriftItem(key: {

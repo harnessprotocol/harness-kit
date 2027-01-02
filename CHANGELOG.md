@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- **Drift items you acknowledged before 0.13.0 are acknowledged again.** 0.13.0 moved acknowledgements to `~/.harness/harness.db` but looked for the old ones in the wrong folder, so they were never copied. They are now copied once.
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.
 - **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. A server an earlier version copied now shows as different from the original, and `harness-kit sync --from claude-code --to codex` (or the tool you copied from) previews the repair; add `--yes` to write it.
 - **`Authorization: Bearer ${NAME}` keeps its variable name** when your setup is read into `harness.yaml`. It was replaced by a made-up `HARNESS_…` variable.
