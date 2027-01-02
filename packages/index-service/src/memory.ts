@@ -150,7 +150,7 @@ export class MemoryIndexRepository implements IndexRepository {
     const reasons: readonly string[] = ITEM_SIZE_SKIPS;
     const keys = new Set<string>();
     for (const i of this.items.values()) {
-      if (i.status === "active" && i.repo !== undefined && i.lastSkip && reasons.includes(i.lastSkip.reason)) keys.add(`repo:${i.repo.toLowerCase()}`);
+      if (i.status === "active" && i.kind === "plugin" && i.repo !== undefined && i.lastSkip && reasons.includes(i.lastSkip.reason)) keys.add(`repo:${i.repo.toLowerCase()}`);
     }
     let n = 0;
     for (const key of keys) {

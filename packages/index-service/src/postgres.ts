@@ -924,7 +924,7 @@ export class PostgresIndexRepository implements IndexRepository {
   async clearSizeSkippedEtags(): Promise<number> {
     const result = await this.db.query(
       `UPDATE crawl_state SET etag = NULL WHERE etag IS NOT NULL AND key IN
-         (SELECT 'repo:' || lower(repo) FROM items WHERE status = 'active' AND repo IS NOT NULL AND last_skip->>'reason' = ANY($1::text[]))`,
+         (SELECT 'repo:' || lower(repo) FROM items WHERE status = 'active' AND kind = 'plugin' AND repo IS NOT NULL AND last_skip->>'reason' = ANY($1::text[]))`,
       [[...ITEM_SIZE_SKIPS]],
     );
     return result.rowCount ?? 0;

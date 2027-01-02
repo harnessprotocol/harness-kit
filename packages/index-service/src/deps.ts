@@ -140,7 +140,7 @@ export function readPinned(files: Array<{ path: string; bytes: Uint8Array }>): {
       } else if (name === "package.json") {
         const data = record(JSON.parse(read()));
         if (Object.keys(record(data?.dependencies) ?? {}).length > 0) manifestDirs.add(dir);
-      } else if (name === "pyproject.toml" && /^\s*dependencies\s*=|^\[tool\.poetry\.dependencies\]/m.test(read())) {
+      } else if (name === "pyproject.toml" && /^[ \t]*dependencies[ \t]*=|^\[tool\.poetry\.dependencies\]/m.test(read())) {
         manifestDirs.add(dir);
       }
     } catch {

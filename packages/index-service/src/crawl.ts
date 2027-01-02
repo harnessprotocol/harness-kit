@@ -247,7 +247,7 @@ class Crawler {
   }
 
   /**
-   * When the per-item caps are not those of the last run, clears the etags of repos holding an item
+   * When the per-item caps are not those of the last run, clears the etags of repos holding a plugin
    * skipped for its size, so this run and the next ones read them again, most stars first.
    */
   async rereadOnNewCaps(): Promise<void> {

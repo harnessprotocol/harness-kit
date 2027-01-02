@@ -128,17 +128,17 @@ for (const harness of harnesses) {
       expect(await repo.lastEventAt()).toBe("2026-12-03T10:00:00.000Z");
     });
 
-    it("clears the etags only of repos with an active item skipped for size", async () => {
+    it("clears the etags only of repos with an active plugin skipped for size", async () => {
       const at = "2026-12-28T00:00:00.000Z";
-      const skips = { big: "cap:maxFiles", linked: "symlink: a", deep: "cap:maxDepth", gone: "cap:maxFiles" };
+      const skips = { big: "cap:maxFiles", skill: "cap:maxFiles", linked: "symlink: a", deep: "cap:maxDepth", gone: "cap:maxFiles" };
       for (const [name, reason] of Object.entries(skips)) {
-        await repo.upsertItem(item(name, 1, { repo: `Acme/${name}`, lastSkip: { reason, commit: "c", at }, ...(name === "gone" ? { status: "missing" as const } : {}) }));
+        await repo.upsertItem(item(name, 1, { kind: name === "skill" ? "skill" : "plugin", repo: `Acme/${name}`, lastSkip: { reason, commit: "c", at }, ...(name === "gone" ? { status: "missing" as const } : {}) }));
         await repo.putCrawlState({ key: `repo:acme/${name}`, cursor: "{}", etag: "e", updatedAt: at });
       }
       expect(await repo.clearSizeSkippedEtags()).toBe(1);
       expect(await repo.getCrawlState("repo:acme/big")).toMatchObject({ cursor: "{}" });
       expect((await repo.getCrawlState("repo:acme/big"))?.etag).toBeUndefined();
-      for (const name of ["linked", "deep", "gone"]) expect((await repo.getCrawlState(`repo:acme/${name}`))?.etag).toBe("e");
+      for (const name of ["skill", "linked", "deep", "gone"]) expect((await repo.getCrawlState(`repo:acme/${name}`))?.etag).toBe("e");
       expect(await repo.clearSizeSkippedEtags()).toBe(0);
     });
 

@@ -1,6 +1,5 @@
-import { parse } from "yaml";
 import type { ExtractedFile } from "../archive.js";
-import { basename, dirname, filesUnder, isUnder, str, text, type DiscoveredItem, type ExcludedItem } from "./common.js";
+import { basename, dirname, filesUnder, isUnder, str, text, yaml, type DiscoveredItem, type ExcludedItem } from "./common.js";
 import { MARKETPLACE_PATH } from "./marketplace.js";
 import { NOT_OFFERED } from "./plugins.js";
 import { APP_SKILL, TEST_FOLDER } from "../crawl/bar.js";
@@ -20,7 +19,7 @@ export function isCollection(files: ExtractedFile[], topical: boolean): boolean 
 function frontmatter(src: string): Record<string, unknown> | undefined {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(src.replace(/^﻿/, ""));
   if (!m) return undefined;
-  const doc = parse(m[1], { maxAliasCount: 50 });
+  const doc = yaml(m[1]!);
   return doc && typeof doc === "object" && !Array.isArray(doc) ? (doc as Record<string, unknown>) : undefined;
 }
 

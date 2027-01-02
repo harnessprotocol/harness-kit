@@ -1,7 +1,7 @@
 import { fileDigest, MEASURED_RULES, scanDirectory, scanLabel, skillDirectoryDigest } from "@harness-kit/core";
 import type { SecurityReport } from "@harness-kit/shared";
 import { ArchiveFs } from "./archive-fs.js";
-import { INDEX_CAPS, extractArchive } from "./archive.js";
+import { INDEX_CAPS, MAX_TEXT_BYTES, extractArchive } from "./archive.js";
 import type { BlobStore } from "./blobs.js";
 import { checkDependencies, type DependencyReport } from "./deps.js";
 import { drift, inventory, type Drift, type Inventory } from "./drift.js";
@@ -12,6 +12,8 @@ import { cleanDeep, cleanText } from "./text.js";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 const MAX_ERROR_CHARS = 500;
+/** Findings stored per severity. A file listing many addresses gives one finding for each. */
+const MAX_FINDINGS = 5000;
 
 export interface ScanJobDeps {
   repo: IndexRepository;
@@ -55,7 +57,7 @@ class StorageError extends Error {}
 const MAX_ATTEMPTS = 3;
 const DEFAULT_JOB_TIMEOUT_MS = 60_000;
 
-async function scanOne(job: ScanJob, deps: ScanJobDeps): Promise<SecurityReport> {
+async function scanOne(job: ScanJob, deps: ScanJobDeps, signal: AbortSignal): Promise<SecurityReport> {
   const { blobs, repo } = deps;
   let archive: Uint8Array | null;
   try {
@@ -75,9 +77,20 @@ async function scanOne(job: ScanJob, deps: ScanJobDeps): Promise<SecurityReport>
   // manifest makes it a plugin, anything else is scanned as a skill folder.
   const kind = extracted.files.some((f) => f.path === MANIFEST) ? "plugin" : "skill";
   const fs = new ArchiveFs(extracted.files);
-  const report = await scanDirectory({ dir: fs.root, fs, kind, measuredRules: MEASURED_RULES });
+  const report = await scanDirectory({
+    dir: fs.root, fs, kind,
+    measuredRules: MEASURED_RULES,
+    maxTextBytes: MAX_TEXT_BYTES,
+    maxFindings: MAX_FINDINGS,
+    // Lets the job's timer fire between files, and stops the scan once it has.
+    beforeFile: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      signal.throwIfAborted();
+    },
+  });
   // Stored beside the scan so comparing items needs no archive read (facts.ts).
-  const facts = itemFacts(extracted.files);
+  // A file too large to read stands in as one NUL, which the facts count as unreadable.
+  const facts = itemFacts(extracted.files.map((f) => (f.bytes.byteLength > MAX_TEXT_BYTES ? { path: f.path, bytes: new Uint8Array(1) } : f)));
   const stored: StoredReport & { facts: typeof facts } = { ...report, facts };
   stored.inventory = inventory(extracted.files, stored);
   // Drift is extra: a lookup that fails (the column is not migrated yet) must not cost the scan.
@@ -101,16 +114,20 @@ async function scanOne(job: ScanJob, deps: ScanJobDeps): Promise<SecurityReport>
 class JobTimeout extends Error {}
 
 /**
- * Rejects with JobTimeout after `ms`. A synchronous CPU hang cannot be preempted in this
+ * Rejects with JobTimeout after `ms`. The scan stops at its next file. A hang inside one file cannot be preempted in this
  * process; it is bounded by the Cloud Run task timeout plus the attempts bound (a job
  * that keeps killing the process is abandoned on its fourth claim).
  */
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+function withTimeout<T>(start: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout;
+  const ctl = new AbortController();
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new JobTimeout("scan timed out")), ms);
+    timer = setTimeout(() => {
+      ctl.abort(new JobTimeout("scan timed out"));
+      reject(new JobTimeout("scan timed out"));
+    }, ms);
   });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([start(ctl.signal), timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -135,7 +152,7 @@ export async function runScanJob(deps: ScanJobDeps): Promise<{ scanned: number; 
         failed++;
       } else {
         try {
-          report = await withTimeout(scanOne(job, deps), timeoutMs);
+          report = await withTimeout((signal) => scanOne(job, deps, signal), timeoutMs);
           scanned++;
         } catch (error) {
           if (error instanceof StorageError) {

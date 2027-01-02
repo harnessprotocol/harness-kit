@@ -1,6 +1,5 @@
-import { parse } from "yaml";
 import type { ExtractedFile } from "../archive.js";
-import { basename, str, text, type DiscoveredItem } from "./common.js";
+import { basename, str, text, yaml, type DiscoveredItem } from "./common.js";
 
 function isHarnessFile(path: string): boolean {
   const b = basename(path);
@@ -14,7 +13,7 @@ export function findFragments(repo: string, files: ExtractedFile[]): { items: Di
     if (!isHarnessFile(file.path)) continue;
     let doc: unknown;
     try {
-      doc = parse(text(file), { maxAliasCount: 50 });
+      doc = yaml(text(file));
     } catch {
       errors.push(`invalid-yaml:${file.path}`);
       continue;

@@ -1042,11 +1042,18 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.latestVersion("gh:o/plug")).toMatchObject({ commit: "c1", files: 1202 });
   });
 
-  it("reads a repo skipped for size again once the caps change, though its head has not moved", async () => {
-    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF }, "o/b": { commit: "b1", files: { "SKILL.md": skill("b", "B") } } });
+  it("keeps the CLI's smaller limits for a skill", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ...PDF, "skills/pdf/big.txt": "x".repeat(1024 * 1024 + 1) } } });
+    const report = await crawl(deps(gh));
+    expect(report.skipped).toEqual({ "cap:maxFileBytes": 1 });
+    expect(await repo.latestVersion("gh:o/a/skills/pdf")).toBeNull();
+  });
+
+  it("reads a plugin skipped for size again once the caps change, though its head has not moved", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ".claude-plugin/plugin.json": JSON.stringify({ name: "a" }) } } });
     const small = { ...INDEX_CAPS, maxTotalBytes: 1 };
     await crawl(deps(gh, { caps: small }));
-    const id = "gh:o/a/skills/pdf";
+    const id = "gh:o/a";
     expect((await repo.getItem(id))!.lastSkip?.reason).toBe("cap:maxTotalBytes");
     await crawl(deps(gh, { caps: small }));
     expect((await repo.getCrawlState("repo:o/a"))?.etag).toBeDefined();
