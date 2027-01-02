@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom";
+import { configure } from "@testing-library/react";
 import { beforeEach } from "vitest";
+
+// The default second is too short for heavy pages on a busy CI runner.
+configure({ asyncUtilTimeout: 4000 });
 
 /** In-memory Storage. Node 22+ ships a file-backed localStorage that shadows
  *  jsdom's and, with --localstorage-file, is shared by every vitest worker. */
