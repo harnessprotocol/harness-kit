@@ -10,6 +10,7 @@ const ALL_ROUTES = [
   "/harness/settings", // retired route; redirects to /harness/file (AC-41)
   "/harness/permissions",
   "/marketplace",
+  "/sources",
   "/observatory",
   "/observatory/sessions",
   "/comparator",

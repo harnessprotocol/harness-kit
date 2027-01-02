@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Skill sources in the desktop app.** Add any Git repository by its `https://` address, read its skills with a security scan of each, and install the ones you want for several tools as one change with one Undo. Skills added since you last looked are marked New.
 - **Security findings in the desktop app's Machine grid.** Every installed skill, plugin and MCP server is scanned on your machine. Findings are named in the grid, with the file, line and matched text in the drawer.
 - **Turn a skill or MCP server off for one tool** from the Machine grid, and back on, without deleting it. You see the change before it is written and can undo it in Settings › Activity.
 - **Skill updates in the desktop app.** Check installed skills for newer marketplace versions, compare any version with your copy file by file, and pin the version you want to keep.
@@ -26,6 +27,7 @@
 
 ### Fixed
 
+- **Skill descriptions written over several lines** are read whole. A description that starts with `>` or `|` showed as that one character.
 - **Skills installed as symbolic links are listed**, in the Machine grid, `status`, `diff` and `sync`. `npx skills` installs them that way for most tools, so they looked missing. Nothing is written through a link, and a skill another tool links to is not renamed to turn it off.
 - **MCP servers copied to Codex get their secrets and headers.** Codex does not expand `${NAME}`, so a copied server received that text as its token, and HTTP headers were dropped. Copies now use `env_vars`, `bearer_token_env_var`, `env_http_headers` and `http_headers`, and stop when Codex has no equivalent, which includes SSE servers. Codex servers that use those fields are now read too. A server an earlier version copied now shows as different from the original, and `harness-kit sync --from claude-code --to codex` (or the tool you copied from) previews the repair; add `--yes` to write it.
 - **`Authorization: Bearer ${NAME}` keeps its variable name** when your setup is read into `harness.yaml`. It was replaced by a made-up `HARNESS_…` variable.

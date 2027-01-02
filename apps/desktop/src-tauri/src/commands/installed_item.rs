@@ -38,13 +38,13 @@ const LIMITS: Limits = Limits { files: 5_000, file_bytes: 1024 * 1024, total_byt
 #[derive(Debug, Serialize)]
 pub struct InstalledFile {
     /// Relative to the folder, `/`-separated.
-    path: String,
-    size: u64,
-    head: Vec<u8>,
+    pub(crate) path: String,
+    pub(crate) size: u64,
+    pub(crate) head: Vec<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    text: Option<String>,
+    pub(crate) text: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    symlink: bool,
+    pub(crate) symlink: bool,
 }
 
 #[derive(Debug, Serialize)]

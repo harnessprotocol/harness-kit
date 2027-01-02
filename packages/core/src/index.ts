@@ -676,3 +676,20 @@ export { UpdateError, checkSkillUpdate, fetchSkillVersion, installedDigest } fro
 export type { IndexOptions, SkillFiles, SkillUpdate, SkillVersion, UpdateState } from "./updates/versions.js";
 export { SKILL_PINS_FILE, isSkillPinned, parseSkillPins, setSkillPin } from "./updates/pins.js";
 export type { SkillPin } from "./updates/pins.js";
+
+// Git repositories added as skill sources
+export {
+  SKILL_SOURCES_FILE,
+  formatSkillSources,
+  isNewSkill,
+  parseSkillSources,
+  skillSourceLabel,
+  skillSourceUrl,
+  sourceSkill,
+  unwritableReason,
+  withSeen,
+} from "./sources/skill-sources.js";
+export type { SkillSource, SourceSkill } from "./sources/skill-sources.js";
+export { planSkillInstall } from "./sources/plan-skill-install.js";
+export type { SkillInstallItem, SkillInstallPlan } from "./sources/plan-skill-install.js";
+export { skillSourceRefusal } from "./portability/source-policy.js";

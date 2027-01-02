@@ -585,6 +585,58 @@ tr:focus-within .hk-cell[data-variant="gap"]::after { content: none; }
 .hk-bulk-targets legend { margin-bottom: 6px; padding: 0; }
 .hk-bulk-targets label { display: flex; align-items: center; gap: 6px; }
 .hk-bulk-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hk-check-line { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; }
+
+/* Skill sources: one card per repository, its skills as a list of buttons. */
+.hk-source-add { display: flex; gap: 8px; align-items: flex-start; max-width: 640px; }
+.hk-source-add .hk-field { flex: 1; min-width: 0; }
+.hk-source-add > button { margin-top: 24px; flex-shrink: 0; }
+.hk-source { margin-top: 16px; }
+.hk-source-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.hk-source-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg-base); overflow-wrap: anywhere; }
+.hk-source-skills { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 8px; }
+.hk-source-skills .hk-source-skill {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  text-align: left;
+  cursor: pointer;
+}
+.hk-source-skills .hk-source-skill:hover { background: var(--hover-bg); }
+.hk-source-skill[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.hk-source-skill:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hk-source-skill-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--fg-base); overflow-wrap: anywhere; }
+.hk-source-skill .hk-finding-code { margin: 0; color: var(--fg-muted); }
+.hk-source-skill-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.hk-source-file {
+  max-height: 320px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--fg-base);
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .hk-row-check { flex-shrink: 0; margin-right: 6px; vertical-align: -2px; color: var(--accent-text); }
 
 /* One line under the summary strip while a Gaps/Differs filter is on. */

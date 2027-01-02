@@ -17,6 +17,7 @@ const PluginExplorerPage = lazy(() => import("./pages/harness/PluginExplorerPage
 const ClaudeMdPage = lazy(() => import("./pages/harness/ClaudeMdPage"));
 const ConfigFilePage = lazy(() => import("./pages/harness/ConfigFilePage"));
 const MarketplacePage = lazy(() => import("./pages/marketplace/MarketplacePage"));
+const SkillSourcesPage = lazy(() => import("./pages/sources/SkillSourcesPage"));
 const DashboardPage = lazy(() => import("./pages/observatory/DashboardPage"));
 const SessionsPage = lazy(() => import("./pages/observatory/SessionsPage"));
 const PermissionsPage = lazy(() => import("./pages/security/PermissionsPage"));
@@ -96,6 +97,7 @@ export default function App() {
 
             {/* Marketplace */}
             <Route path="marketplace/:slug?" element={<MarketplacePage />} />
+            <Route path="sources" element={<SkillSourcesPage />} />
             <Route path="observatory" element={<DashboardPage />} />
             <Route path="observatory/sessions" element={<SessionsPage />} />
 

@@ -47,8 +47,11 @@ export function frontmatterName(content: string, fallback: string): string {
 
 /** Extract the frontmatter `description:` from a SKILL.md, if present. */
 export function frontmatterDescription(content: string): string | undefined {
-  const match = content.match(/^---\r?\n[\s\S]*?^description:\s*([^\r\n]+)$/m);
-  return match?.[1]?.trim().replace(/^['"]|['"]$/g, "") || undefined;
+  const match = content.match(/^---\r?\n[\s\S]*?^description:[^\S\r\n]*([^\r\n]*)((?:\r?\n(?:[^\S\r\n][^\r\n]*)?)*)/m);
+  const value = match?.[1]?.trim();
+  // A block value (`>` or `|`, with its options, or nothing) is the indented lines below it.
+  if (value !== undefined && /^([>|][-+\d]*)?$/.test(value)) return match![2]!.trim().replace(/\s+/g, " ") || undefined;
+  return value?.replace(/^['"]|['"]$/g, "") || undefined;
 }
 
 function relativeTo(root: string, path: string): string {

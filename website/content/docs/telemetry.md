@@ -95,6 +95,7 @@ This is separate from the daily event above, and the opt-outs above do not chang
 - **The marketplace index** (the API behind harnesskit.ai/marketplace and `harness-kit add`) keeps its request logs: the time, URL (including search text), user agent, referrer, status and your IP address. They are kept for 60 days. Each day they are rolled up into counts per day, action, item and search text, with no IP addresses, and the counts are kept.
 - `harness-kit add` tells the index it is the CLI by sending the user agent `harness-kit-cli`, so the report can count version requests. These requests happen before confirmation. A visitor may cancel, a verification may fail, or one command may request several items. The report cannot confirm a completed installation.
 - From the next desktop release, **Check for updates** on the Machine page asks the index about each skill with a source on record, so those sources, including the names of any private repositories, appear in the same logs. The app asks only after you select it. **Show changes** also downloads files from GitHub.
+- From the next desktop release, **Add** and **Check for new skills** on the Skill sources page download the repositories you listed from their own hosts. Nothing about them is sent to us.
 
 ## Where the code lives
 

@@ -24,5 +24,6 @@ pub mod installed_tools;
 pub mod fs_guarded;
 pub mod plugin_installer;
 pub mod share;
+pub mod skill_sources;
 #[cfg(test)]
 mod ipc_contract;

@@ -152,6 +152,9 @@
               "path": "$HOME/.harness/skill-pins.json"
             },
             {
+              "path": "$HOME/.harness/skill-sources.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -482,6 +485,9 @@
             },
             {
               "path": "$HOME/.harness/skill-pins.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-sources.json"
             },
             {
               "path": "$HOME/.junie"
@@ -816,6 +822,9 @@
               "path": "$HOME/.harness/skill-pins.json"
             },
             {
+              "path": "$HOME/.harness/skill-sources.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -1146,6 +1155,9 @@
             },
             {
               "path": "$HOME/.harness/skill-pins.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-sources.json"
             },
             {
               "path": "$HOME/.junie"
@@ -1498,6 +1510,9 @@
               "path": "$HOME/.harness/skill-pins.json"
             },
             {
+              "path": "$HOME/.harness/skill-sources.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -1828,6 +1843,9 @@
             },
             {
               "path": "$HOME/.harness/skill-pins.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-sources.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2162,6 +2180,9 @@
               "path": "$HOME/.harness/skill-pins.json"
             },
             {
+              "path": "$HOME/.harness/skill-sources.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -2492,6 +2513,9 @@
             },
             {
               "path": "$HOME/.harness/skill-pins.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-sources.json"
             },
             {
               "path": "$HOME/.junie"
@@ -2823,6 +2847,9 @@
               "path": "$HOME/.harness/skill-pins.json"
             },
             {
+              "path": "$HOME/.harness/skill-sources.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -3150,6 +3177,9 @@
             },
             {
               "path": "$HOME/.harness/skill-pins.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-sources.json"
             },
             {
               "path": "$HOME/.junie"
@@ -3481,6 +3511,9 @@
               "path": "$HOME/.harness/skill-pins.json"
             },
             {
+              "path": "$HOME/.harness/skill-sources.json"
+            },
+            {
               "path": "$HOME/.junie"
             },
             {
@@ -3808,6 +3841,9 @@
             },
             {
               "path": "$HOME/.harness/skill-pins.json"
+            },
+            {
+              "path": "$HOME/.harness/skill-sources.json"
             },
             {
               "path": "$HOME/.junie"

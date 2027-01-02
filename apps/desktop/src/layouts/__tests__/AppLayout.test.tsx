@@ -379,6 +379,7 @@ describe("sidebar marks the current section (AC-61)", () => {
     ["/observatory/sessions", "Claude Code"],
     ["/marketplace", "Marketplace"],
     ["/marketplace/some-slug", "Marketplace"],
+    ["/sources", "Marketplace"],
     ["/preferences", "Settings"],
     ["/preferences/secrets", "Settings"],
   ];

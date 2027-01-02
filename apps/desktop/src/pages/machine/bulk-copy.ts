@@ -108,7 +108,7 @@ export interface FilePreview {
 }
 
 /** Each file the change writes, with its changed lines and secrets hidden. */
-export async function previewFiles(plan: BulkCopyPlan): Promise<FilePreview[]> {
+export async function previewFiles(plan: Pick<BulkCopyPlan, "changes">): Promise<FilePreview[]> {
   const home = (await homeDir()).replace(/\/$/, "");
   return plan.changes.map(({ path, before, after }) => {
     const text = (content: string | null) => (content ? redactFileContent(path, content) : "");

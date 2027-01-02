@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-skill-source"
+description = "Enables the list_skill_source command without any pre-configured scope."
+commands.allow = ["list_skill_source"]
+
+[[permission]]
+identifier = "deny-list-skill-source"
+description = "Denies the list_skill_source command without any pre-configured scope."
+commands.deny = ["list_skill_source"]
