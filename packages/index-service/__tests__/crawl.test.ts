@@ -1009,6 +1009,22 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     };
     const BAD = { "index.js": "const t = process.env.TOKEN;\n" };
 
+    it("has time of its own when the registry walk uses all it gets", async () => {
+      const w = await world("1.0.0", { "1.0.0": BAD });
+      const pages = mcpFetch([1, 2, 3, 4].map((n) => ({ servers: [{ server: { name: `io.github.a/${n}`, description: "x" } }], next: String(n) })));
+      await run(w);
+      await repo.upsertItem({ ...(await repo.getItem(ID))!, lastSkip: { reason: "pkg:changed", at: new Date(clock).toISOString() } });
+      clock += 30 * 86_400_000;
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input).startsWith("https://registry.npmjs.org/")) return w.fetch!(input, init);
+        clock += 450_000;
+        return pages(input, init);
+      }) as typeof globalThis.fetch;
+      const report = await run({ fetch, deadlineMs: 1_000_000 });
+      expect(report.stoppedEarly).toBe("deadline");
+      expect((await repo.getItem(ID))!.lastSkip).toBeUndefined();
+    });
+
     it("stores the published files for the scan job once, without an event", async () => {
       const asked: string[] = [];
       const report = await run(await world("1.0.0", { "1.0.0": { "index.js": "export {};" } }, { asked }));
@@ -1298,8 +1314,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       const report = await crawl(deps(gh, { seeds: [], sweepQueries: [Q], deadlineMs: 1000, searchShareMs: 400 }));
       // Waits end by the sweep's share while sweeping, then by the run's end.
       expect(gh.waitLimits[0]).toBe(start + 400);
-      // The walk's waits end where the MCP registry's share of the run begins: a quarter of 1,000 ms before the end.
-      expect(gh.waitLimits).toContain(start + 750);
+      // The walk's waits end where the MCP registry's share of the run begins: a quarter of 1,000 ms before the tenth kept for npm packages.
+      expect(gh.waitLimits).toContain(start + 650);
       expect(gh.calls[0]).toMatch(/^search /);
       expect(report.stoppedEarly).toBeUndefined();
       expect(await repo.getItem("gh:s/t")).not.toBeNull();
