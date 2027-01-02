@@ -2,6 +2,141 @@
 
 ## Unreleased
 
+### Changed
+
+- **The marketplace index scans larger plugins**, and item pages say why a plugin was not scanned.
+
+### Fixed
+
+- **Exporting a plugin as a zip leaves out symlinks**, as folder export already did. A link could put a file from outside the plugin into the zip, and a broken link stopped the export.
+- **The GitHub Action runs the current CLI.** From v0.14.0 to v0.21.1 it ran CLI 0.13.1 unless you set `cli-version`.
+- **harness-share 0.5.2:** `/harness-import` takes a marketplace's name from its `marketplace.json` and no longer assumes the repository name.
+
+## 0.21.1 — 2026-12-28
+
+0.21.0 was tagged but never published. Its changes ship here.
+
+### Added
+
+- **More checks in `harness-kit scan`.** The scan now reports hidden text and terminal escapes, config that runs commands or turns permissions off, install scripts, binary files, locked archives, credential store access and persistence. A folder that passed before may now show findings.
+- **Install from a marketplace item page.** Pick your AI tool to get a prompt to paste or commands to run.
+- **Explore page.** `/explore` on the website now shows the app's screens, with controls you can click.
+
+### Fixed
+
+- **Personal skills for Devin and Cline go where those tools read them.** Devin's now go to `~/.agents/skills` (was `~/.windsurf/skills`) and Cline's to `~/.cline/skills` (was `~/.agents/skills`). Copies already in the old folders are left in place, and `skills discover --global` still lists `~/.windsurf/skills`. Importing from your home folder now reads `~/.agents/skills` too. Project folders are unchanged.
+
+## 0.20.0 — 2026-12-16
+
+### Added
+
+- **Marketplace discovery.** The **Ready to add** view shows pinned install commands for eligible skills and groups results across repositories. The full Skills view, table view, and plugin filters help compare results.
+- **Project checks.** The CLI checks project MCP servers and supported native permission settings for drift. It flags settings that need manual review.
+
+### Fixed
+
+- Capture and apply preserve profile names and managed instruction boundaries. Removing a managed block leaves personal notes and other profiles in place.
+- **Harness Export** asks before inspecting project MCP settings, lists server names by source, and lets users review public settings and environment references before writing a profile.
+- **Merge PR** verifies the repository, branch, and reviewed commit before syncing. Rewriting branch history requires separate approval.
+- **Stats** renders charts offline and keeps reports in private files. Reports omit full project paths and session IDs.
+
+Portable Harness Protocol v1 profiles still work. See the [v0.20.0 release notes and downloads](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.20.0).
+
+## 0.19.0 — 2026-12-14
+
+### Added
+
+- **The website marketplace covers the full index**, with topic tags, sorting, side-by-side comparison and item covers.
+- **`harness-kit add`** adds marketplace skills to `harness.yaml`. The marketplace gives one command for the items you select.
+- **Signed index records are verified**, and older versions stay available.
+
+### Changed
+
+- The marketplace lists identical copies of a skill once, and marks stars that belong to a whole repository.
+
+See the [v0.19.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.19.0).
+
+## 0.18.0 — 2026-12-13
+
+### Changed
+
+- **The macOS app and CLI are signed and notarized.**
+
+See the [v0.18.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.18.0).
+
+## 0.17.0 — 2026-12-11
+
+### Added
+
+- **One-command scan.** Running the CLI with no command scans this machine. The desktop app opens on the Machine view.
+- **More builds.** The CLI ships for Linux and Intel Macs, and the desktop app for Linux.
+- **`/harness-setup` skill** in harness-share.
+- **The public marketplace index** can be browsed on the website.
+
+### Fixed
+
+- The security scan no longer rates every read of a secret environment variable as critical.
+
+See the [v0.17.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.17.0).
+
+## 0.16.1 — 2026-12-11
+
+### Fixed
+
+- **The CLI never prints credentials** found in existing tool configs.
+
+See the [v0.16.1 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.16.1).
+
+## 0.16.0 — 2026-12-09
+
+### Changed
+
+- Shorter website homepage, and a green theme in the desktop app.
+
+See the [v0.16.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.16.0).
+
+## 0.15.0 — 2026-12-09
+
+### Added
+
+- **Crawled marketplace index**, the service behind marketplace search.
+
+### Fixed
+
+- A file with a NUL byte could bypass the security scanner.
+
+See the [v0.15.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.15.0).
+
+## 0.14.0 — 2026-12-08
+
+### Added
+
+- **Nine more tools**, and the new names Grok Build and Devin.
+- **The desktop app installs plugins** from the Marketplace and the Machine view.
+- **Profiles, sharing and team baselines** in the desktop app.
+- **Anonymous usage telemetry** in the CLI and desktop app, which you can turn off.
+
+### Fixed
+
+- Cursor and VS Code configs use `${env:NAME}` for environment variables.
+- One unreadable skill no longer fails the whole machine scan.
+
+See the [v0.14.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.14.0).
+
+## 0.13.1 — 2026-11-11
+
+### Added
+
+- **The CLI is on npm** as `@harnessprotocol/cli`. `@harness-kit/cli`, which earlier docs named, is not this project.
+
+### Fixed
+
+- The GitHub Action works.
+
+See the [v0.13.1 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.13.1).
+
+## 0.13.0 — 2026-11-08
+
 ### Breaking
 
 - **`harness-kit sync` is now cross-surface resource sync; plugin installation moved to `harness-kit install`.** The two grammars share no flags — the old verb took only `--frozen`/`--locked`, the new one takes `--from/--to/--only/--scope/--dry-run/--yes` — and bare `sync` now *reports* and writes nothing, so an existing scripted `harness-kit sync` prints a gap report instead of installing rather than doing something unexpected. `sync --frozen`/`--locked` error with the mapping to `install`. No deprecation alias: there is no silent-behavior-change path for one to protect against.
@@ -54,35 +189,18 @@
 - CLI bundling preserves `node:` import prefixes (tsup's `removeNodeProtocol` default silently broke `node:sqlite` in dist while tests stayed green); a dist smoke test now runs the built artifact.
 - **pr-sweep and harness-import frontmatter now parses as YAML.** Each `description` contained `: ` in an unquoted scalar, which strict YAML parsers reject; both now use a folded block. pr-sweep 0.2.2, harness-share 0.4.1.
 
-## 0.21.1 — 2026-12-28
+See the [v0.13.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.13.0).
 
-0.21.0 was tagged but never published. Its changes ship here.
-
-### Added
-
-- **More checks in `harness-kit scan`.** The scan now reports hidden text and terminal escapes, config that runs commands or turns permissions off, install scripts, binary files, locked archives, credential store access and persistence. A folder that passed before may now show findings.
-- **Install from a marketplace item page.** Pick your AI tool to get a prompt to paste or commands to run.
-- **Explore page.** `/explore` on the website now shows the app's screens, with controls you can click.
-
-### Fixed
-
-- **Personal skills for Devin and Cline go where those tools read them.** Devin's now go to `~/.agents/skills` (was `~/.windsurf/skills`) and Cline's to `~/.cline/skills` (was `~/.agents/skills`). Copies already in the old folders are left in place, and `skills discover --global` still lists `~/.windsurf/skills`. Importing from your home folder now reads `~/.agents/skills` too. Project folders are unchanged.
-
-## 0.20.0 — 2026-12-16
+## 0.12.0 — 2026-08-29
 
 ### Added
 
-- **Marketplace discovery.** The **Ready to add** view shows pinned install commands for eligible skills and groups results across repositories. The full Skills view, table view, and plugin filters help compare results.
-- **Project checks.** The CLI checks project MCP servers and supported native permission settings for drift. It flags settings that need manual review.
+- **Harness Protocol v2**, which still reads and migrates v1 files.
+- **Capture, reconcile, apply and roll back** a whole harness across 8 tools, with conflicts and losses reported first.
+- **Organization registry (preview)** with policies, releases, rollout rings and audit history, plus an admin console.
+- **Fleet and Drift views** in the desktop app.
 
-### Fixed
-
-- Capture and apply preserve profile names and managed instruction boundaries. Removing a managed block leaves personal notes and other profiles in place.
-- **Harness Export** asks before inspecting project MCP settings, lists server names by source, and lets users review public settings and environment references before writing a profile.
-- **Merge PR** verifies the repository, branch, and reviewed commit before syncing. Rewriting branch history requires separate approval.
-- **Stats** renders charts offline and keeps reports in private files. Reports omit full project paths and session IDs.
-
-Portable Harness Protocol v1 profiles still work. See the [v0.20.0 release notes and downloads](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.20.0).
+See the [v0.12.0 release](https://github.com/harnessprotocol/harness-kit/releases/tag/v0.12.0).
 
 ## 0.11.0 — 2026-07-27
 

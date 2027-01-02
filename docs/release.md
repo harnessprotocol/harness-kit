@@ -14,7 +14,7 @@ Manual runs check manifests, dependencies, builds, the packed CLI, Homebrew inst
 
 ## Approved release only
 
-1. Review the changelog and commit nonempty notes at `docs/releases/v<version>.md`. Set the `cli-version` default in `action.yml` to the same version. Freeze a green commit. A release tag on that commit starts the same checks as the rehearsal. Coordinate the release window with an npm maintainer.
+1. Move the Unreleased entries in `CHANGELOG.md` into a `## <version> — <date>` section. Commit nonempty notes at `docs/releases/v<version>.md`. Set the `cli-version` default in `action.yml` to the same version. Freeze a green commit. A release tag on that commit starts the same checks as the rehearsal. Coordinate the release window with an npm maintainer.
 2. After assembly passes, the workflow stages the tested archive with provenance. A maintainer checks the package, version and source and approves it on npm with 2FA. Approval makes the package public.
 3. The workflow waits about 30 minutes for the exact version and SHA-512 integrity on `latest` for stable releases or `next` for prereleases. It downloads and tests the published package in a clean directory. GitHub assets, Homebrew and the Kit production docs follow only after that check passes. Prereleases create a GitHub prerelease and leave the stable tap and production docs alone.
 4. Confirm the GitHub notes and checksums. For stable releases, check both tap recipes and the separate production docs run. Verify a clean install from each channel.
