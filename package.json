@@ -28,12 +28,12 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4",
-    "turbo": "^2.11.14"
+    "turbo": "^2.11.17"
   },
   "pnpm": {
     "overrides": {
       "picomatch": ">=4.0.4",
-      "dompurify": ">=3.3.2",
+      "dompurify": ">=3.5.2",
       "vite": ">=6.4.2",
       "esbuild": ">=0.28.1",
       "hono": ">=4.12.21",
