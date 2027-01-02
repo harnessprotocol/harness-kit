@@ -118,6 +118,21 @@ describe.sequential("cross-surface sync", () => {
     expect(await readFile(join(home, ".codex", "config.toml"), "utf8")).toContain('env_vars = ["GH_TOKEN"]');
   });
 
+  it("copies from a tool that has the server on when another has it switched off", async () => {
+    await mkdir(join(home, ".harness", "off"), { recursive: true });
+    const entry = { type: "stdio", command: "gh-mcp" };
+    await writeFile(
+      join(home, ".harness", "off", "servers.json"),
+      JSON.stringify({ version: 1, servers: [{ surface: "claude-code", file: ".claude.json", name: "gh", entry }] }),
+    );
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await writeFile(join(home, ".codex", "config.toml"), '[mcp_servers.gh]\ncommand = "gh-mcp"\n');
+    await surfaceSyncCommand({ only: ["mcp-server:gh"], yes: true });
+    const grok = JSON.parse(await readFile(join(home, ".cursor", "mcp.json"), "utf8"));
+    expect(grok.mcpServers.gh.command).toBe("gh-mcp");
+    expect(await readFile(join(home, ".claude.json"), "utf8")).not.toContain("gh-mcp");
+  });
+
   it("honours --dry-run even alongside --yes", async () => {
     const before = await readFile(join(home, ".cursor", "mcp.json"), "utf8");
     await surfaceSyncCommand({ to: ["grok-build"], yes: true, dryRun: true });

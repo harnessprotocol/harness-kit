@@ -179,6 +179,7 @@ each tool, and the changed lines of every file with secret values hidden. Nothin
 written until you select **Copy**.
 
 - A tool that has a different version is left alone unless you tick the box to replace it.
+- A tool where you turned the resource off is left alone. Turn it on there first.
 - A resource with a security finding shows the finding's name, so you don't spread it
   unseen.
 - All files are written together or not at all. If one changed since the preview, nothing

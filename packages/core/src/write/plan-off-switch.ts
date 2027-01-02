@@ -302,6 +302,23 @@ async function readOffSkills(fs: FsProvider, dir: string): Promise<Array<{ name:
   return out;
 }
 
+/** Whether the user switched this skill or server off for this tool, in the home folder. */
+export async function isSwitchedOff(
+  fs: FsProvider,
+  descriptor: SurfaceDescriptor,
+  kind: string,
+  name: string,
+  opts: ObserveOptions,
+): Promise<boolean> {
+  if (kind !== "skill" && kind !== "mcp-server") return false;
+  const user = { ...opts, projectRoot: null };
+  // Only the stores that can hold it: this runs once per copied cell.
+  const narrowed = { ...descriptor, stores: descriptor.stores.filter((store) => store.kind === kind) };
+  const { resources } = await withOffState(fs, await observeSurface(fs, narrowed, user), narrowed, user);
+  const wanted = `${kind}:${name.toLowerCase().trim()}`;
+  return resources.some((r) => r.off === true && normalizeResource(r).identityKey === wanted);
+}
+
 // ── plan ────────────────────────────────────────────────────────
 
 function containsSecret(value: unknown, key = ""): boolean {

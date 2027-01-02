@@ -135,7 +135,7 @@ type Canonicalizer = (value: unknown) => unknown;
 
 /**
  * mcp-server canonical form:
- * `{ transport, command?, args?, env?, url?, headers?, bearerTokenEnvVar?, enabled? }`
+ * `{ transport, command?, args?, env?, url?, headers?, bearerTokenEnvVar?, notExpanded?, enabled? }`
  * - transport made EXPLICIT: implicit-stdio shapes (claude's `{command,...}`
  *   with no transport/type key) canonicalize to `transport: "stdio"`, so the
  *   same server captured from `.claude.json` and `.cursor/mcp.json` digests
@@ -181,6 +181,7 @@ function canonicalizeMcpServer(raw: unknown): unknown {
   if (typeof value.url === "string") result.url = sanitizeUrl(value.url, SECRET_PLACEHOLDER);
   if (isRecord(value.headers)) result.headers = canonicalStringMap(value.headers);
   if (typeof value.bearerTokenEnvVar === "string") result.bearerTokenEnvVar = value.bearerTokenEnvVar;
+  if (Array.isArray(value.notExpanded)) result.notExpanded = value.notExpanded.map(String);
   if (value.enabled === false) result.enabled = false;
   return result;
 }

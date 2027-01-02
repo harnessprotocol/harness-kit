@@ -152,7 +152,8 @@ export async function surfaceSyncCommand(flags: SurfaceSyncFlags): Promise<void>
   for (const gap of inventory.gaps as MachineGap[]) {
     const row = inventory.rows.find((candidate) => candidate.key === gap.row);
     if (!row || !matchesOnly(only, row.kind, row.name)) continue;
-    const sources = from ? gap.presentOn.filter((surface) => surface === from) : gap.presentOn;
+    // Without --from, copy from a tool that has it on; one that is off may have no entry to read.
+    const sources = gap.presentOn.filter((surface) => (from ? surface === from : !row.cells[surface].off));
     const targets = to.length > 0 ? gap.missingOn.filter((surface) => to.includes(surface)) : gap.missingOn;
     for (const target of targets) {
       const source = sources[0];

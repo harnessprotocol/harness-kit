@@ -20,6 +20,7 @@ import type {
 import { isRecord } from "../utils/is-record.js";
 import { relativeTo } from "../utils/relative-to.js";
 import { findAnySyncBlock, textOutsideSyncBlock } from "../compile/markers.js";
+import { isSwitchedOff } from "./plan-off-switch.js";
 import { planStoreWrite, resolveWriteStore, unsupportedKindReason } from "./write-store.js";
 import { diffCanonicalForms } from "../observe/machine-inventory.js";
 import type { FieldDelta } from "../observe/machine-inventory.js";
@@ -263,6 +264,11 @@ export async function planCellAction(
   }
   const found = await findEntry(fs, request.from, request.kind, request.name, opts, registry);
   if (!found) {
+    // A tool with no switch of its own has its entry set aside, so the file no longer holds it.
+    const source = getSurfaceFrom(registry, request.from);
+    if (request.scope === "user" && (await isSwitchedOff(fs, source, request.kind, request.name, opts))) {
+      return refuse(`'${request.name}' is turned off in ${source.label}. Copy it from a tool that has it on.`);
+    }
     return refuse(
       `'${request.name}' (${request.kind}) is absent on ${request.from} — nothing to copy.`,
     );
@@ -370,6 +376,19 @@ export async function planCellAction(
 
   // A change whose after equals its before is not a change.
   const changes = written.changes.filter((change) => change.after !== change.before);
+
+  // Writing the entry or SKILL.md again would turn it back on without saying so.
+  if (changes.length > 0 && request.scope === "user") {
+    const descriptor = getSurfaceFrom(registry, request.to);
+    if (await isSwitchedOff(fs, descriptor, request.kind, request.name, opts)) {
+      return {
+        ...refuse(`'${request.name}' is turned off in ${descriptor.label}. Turn it on there first.`, loss),
+        value: found.entry.value,
+        source,
+        target,
+      };
+    }
+  }
 
   // The engine refuses to write through a link; say so before Apply does.
   const root = targetStore.scope === "user" ? opts.homeRoot : opts.projectRoot!;

@@ -107,4 +107,37 @@ describe("planBulkCopy", () => {
     expect(await fs.exists(join(home, ".agents"))).toBe(false);
     expect(await fs.exists(join(home, ".codex"))).toBe(false);
   });
+
+  it("leaves a tool alone where the resource is turned off, and says so", async () => {
+    await put(".codex/config.toml", '[mcp_servers.one]\ncommand = "one"\nenabled = false\n');
+    await put(".cursor/mcp.json", '{"mcpServers":{}}');
+    await put(
+      ".harness/off/servers.json",
+      JSON.stringify({ version: 1, servers: [{ surface: "grok-build", file: ".cursor/mcp.json", name: "one", entry: { command: "one" } }] }),
+    );
+    const result = await plan(["mcp-server:one"], ["codex", "grok-build"], true);
+    expect(outcomes(result)).toEqual(["one codex refused", "one grok-build refused"]);
+    expect(result.items[0]!.plan.reason).toBe("'one' is turned off in OpenAI Codex. Turn it on there first.");
+    expect(result.changes).toEqual([]);
+  });
+
+  it("says the source is turned off when its entry was set aside", async () => {
+    const entry = { command: "three" };
+    await put(
+      ".harness/off/servers.json",
+      JSON.stringify({ version: 1, servers: [{ surface: "claude-code", file: ".claude.json", name: "three", entry }] }),
+    );
+    const result = await plan(["mcp-server:three"], ["gemini"]);
+    expect(result.items[0]!.plan.reason).toBe("'three' is turned off in Claude Code. Copy it from a tool that has it on.");
+  });
+
+  it("repairs a Codex server whose reference 0.21 wrote as text", async () => {
+    await put(".claude.json", JSON.stringify({ mcpServers: { one: { command: "one", env: { KEY: "${KEY}" } } } }));
+    await put(".codex/config.toml", '[mcp_servers.one]\ncommand = "one"\nenv = { KEY = "${KEY}" }\n');
+    expect(outcomes(await plan(["mcp-server:one"], ["codex"]))).toEqual(["one codex needs-confirmation"]);
+    const result = await plan(["mcp-server:one"], ["codex"], true);
+    expect(result.items[0]!.plan.overwrites?.map((delta) => delta.path)).toEqual(["notExpanded"]);
+    expect(result.changes[0]!.after).toContain('env_vars = ["KEY"]');
+    expect(result.changes[0]!.after).not.toContain("${KEY}");
+  });
 });
