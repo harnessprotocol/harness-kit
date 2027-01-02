@@ -981,6 +981,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   await crawler.loadJudged();
   await crawler.rereadOnNewCaps();
   const registryEnd = started + Math.min(MCP_SHARE_MS, deps.deadlineMs / 4);
+  let registryError: unknown;
   const registry = crawlMcp({
     repo: deps.repo,
     fetch: deps.fetch,
@@ -990,6 +991,10 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     count: (key, n) => crawler.count(key, n),
     judged: crawler.judged,
     unlisted: (reason) => crawler.unlisted(reason),
+  }).catch((e: unknown) => {
+    // Thrown at the end: a failed registry step must not keep the repos from being walked.
+    registryError = e ?? new Error("MCP Registry step failed");
+    return undefined;
   });
   const sweepFinds = async () => {
     if ((deps.sweepQueries ?? SWEEP_QUERIES).length === 0) return;
@@ -999,7 +1004,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     crawler.phaseEnd = undefined;
   };
   const [mcp] = await Promise.all([registry, sweepFinds()]);
-  report.mcp = mcp.mcp;
+  if (mcp) report.mcp = mcp.mcp;
   if (crawler.runOver()) stopped = "deadline";
   else {
     crawler.phaseEnd = started + deps.deadlineMs - Math.min(MCP_PACKAGES_SHARE_MS, deps.deadlineMs / 10);
@@ -1017,7 +1022,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   report.listed = await deps.repo.listedFreshness(new Date(deps.now().getTime() - LISTED_OVERDUE_MS).toISOString());
   if (crawler.gateClosed()) report.wideGateClosed = true;
 
-  if (mcp.stoppedByDeadline) stopped ??= "deadline";
+  if (mcp?.stoppedByDeadline) stopped ??= "deadline";
   // The walk ended before the time kept for the packages.
   if (!crawler.runOver()) {
     // Stars first: they decide which packages are read.
@@ -1032,6 +1037,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
   report.markCopiesMs = deps.now().getTime() - copiesStarted;
   await writeState(deps.repo, MARK_COPIES_KEY, crawler.at(), { cursor: String(report.markCopiesMs) });
   await sweep();
+  if (registryError !== undefined) throw registryError;
   return finish(stopped);
 }
 

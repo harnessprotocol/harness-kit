@@ -781,6 +781,20 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.getItem("mcp:io.a/one")).not.toBeNull();
   });
 
+  it("MCP-SHARE: a failed registry step fails the run after its repos are walked", async () => {
+    const gh = new FakeGitHub({ "o/a": { commit: "c1", files: PDF } });
+    const failing = new Proxy(crawlRepo, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop);
+        if (prop === "putCrawlState") return async (s: { key: string }) => { if (s.key === "mcp:ids") throw new Error("registry write"); return (value as Function).call(target, s); };
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await expect(crawl(deps(gh, { repo: failing }))).rejects.toThrow("registry write");
+    expect(gh.calls).toContain("archive o/a");
+    expect((await repo.getCrawlState("repo:o/a"))?.etag).toBeDefined();
+  });
+
   it("MCP-SHARE: the MCP registry is read while the sweep waits for a search", async () => {
     const gh = new FakeGitHub({});
     const search = gh.search.bind(gh);
@@ -2532,8 +2546,8 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
       urls.length = 0;
       await crawl(deps(new FakeGitHub({}), { fetch: mcpFetch([{ servers: [server("io.github.a/one")] }], { urls }) }));
       expect(urls).toHaveLength(1);
-      // Ten minutes before the last run began, for clock skew.
-      expect(new URL(urls[0]!).searchParams.get("updated_since")).toBe(new Date(firstRun - 10 * 60_000).toISOString());
+      // Seven hours before the last run began: entries the run before first saw are read again.
+      expect(new URL(urls[0]!).searchParams.get("updated_since")).toBe(new Date(firstRun - 7 * 3_600_000).toISOString());
     });
 
     it("SR-20: an entry the registry deleted is unlisted as missing and not blocked", async () => {
