@@ -45,10 +45,11 @@ export function words(text: string): string {
 
 /** A search as typed. A pasted web address loses its scheme, and a GitHub one all but owner/repo. */
 export function queryText(q: string | undefined): string {
-  const text = (q ?? "").trim();
-  const repo = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)(?:\/([^/?#\s]+))?\S*$/i.exec(text);
-  if (repo) return repo[2] ? `${repo[1]}/${repo[2].replace(/\.git$/i, "")}` : repo[1]!;
-  return text.replace(/^https?:\/\//i, "");
+  const text = (q ?? "").trim().replace(/^https?:\/\//i, "");
+  const path = text.replace(/^(?:www\.)?github\.com\//i, "");
+  if (path === text || /\s/.test(path)) return path;
+  const [owner, repo] = path.split(/[?#]/, 1)[0]!.split("/");
+  return repo ? `${owner}/${repo.replace(/\.git$/i, "")}` : owner!;
 }
 
 /** The label that starts a registry name (com.stripe/mcp) or a bare namespace (io.github.acme). Without a slash only common ones count: next.js is no namespace. */
