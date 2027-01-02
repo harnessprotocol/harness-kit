@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: api-reference
+context:
+  add_dirs: [repo]

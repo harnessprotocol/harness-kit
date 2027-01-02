@@ -113,6 +113,20 @@ The `.github/workflows/evals.yml` workflow runs when started by hand from the Ac
 - Runs full evals if API key available
 - Opens PR with updated results, if it called a model
 
+## Plugin evals
+
+Some plugins also carry cases for [`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals), in `plugins/<name>/evals/`. These run the skill in a real Claude Code session, so they can check that the right skill starts, that it stays out of the way when it should, and what its subagents do.
+
+```bash
+# Free: tests the graders against hand-written answers, with no model
+node scripts/test-plugin-evals.mjs
+
+# Calls the model on your account
+claude plugin eval plugins/lineage --ablation none --max-cost-usd 2
+```
+
+CI runs the first one. It proves that a case loads and that its graders tell a good answer from a bad one, not that the skill works. Each new case needs a good and a bad answer in `scripts/plugin-eval-samples.mjs`. `.github/workflows/plugin-evals.yml` does the paid runs, when started by hand or on a pull request with the `run-evals` label.
+
 ## Directory structure
 
 ```

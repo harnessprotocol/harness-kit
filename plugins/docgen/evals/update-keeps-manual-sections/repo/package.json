@@ -1,0 +1,8 @@
+{
+  "name": "parcel-tracker",
+  "version": "2.0.0",
+  "description": "Command line tool that prints where a parcel is",
+  "bin": { "parcel": "./cli.js" },
+  "engines": { "node": ">=22" },
+  "license": "MIT"
+}
