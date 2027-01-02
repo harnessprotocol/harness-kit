@@ -360,6 +360,8 @@ See the [secrets management guide](website/content/docs/guides/secrets-managemen
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for plugin guidelines, skill conventions and the PR process. To run the desktop app locally, use `pnpm dev:desktop`. Its design rules are in [`apps/desktop/DESIGN.md`](apps/desktop/DESIGN.md).
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 Questions: [contact@harnesskit.ai](mailto:contact@harnesskit.ai). Security reports: [security@harnesskit.ai](mailto:security@harnesskit.ai) (see [SECURITY.md](SECURITY.md)).
 
 ## License
