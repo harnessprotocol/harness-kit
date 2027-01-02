@@ -61,8 +61,7 @@ where no tool reads them. Accuracy comes first; new harnesses follow in the same
 - **AC-6** WHEN observing `copilot-vscode` THE SYSTEM SHALL read both the portable files
   (workspace `.mcp.json`, `~/.copilot/mcp-config.json`; `mcpServers`, `${NAME}`) and the
   deprecated files (`.vscode/mcp.json`, user-profile `mcp.json`; `servers`, `${env:NAME}`).
-  WHEN writing project MCP THE SYSTEM SHALL write `.mcp.json` if VS Code's user settings set
-  `chat.mcp.workspaceRootConfig.enabled` to true, and `.vscode/mcp.json` otherwise.
+  WHEN writing MCP THE SYSTEM SHALL write the portable files only.
 - **AC-7** WHEN observing `copilot-cli` THE SYSTEM SHALL read project MCP from `.mcp.json`
   and `.github/mcp.json`, read installed plugins from `~/.copilot/installed-plugins/`, and
   read skills from `.agents/skills` and `~/.agents/skills` as well.

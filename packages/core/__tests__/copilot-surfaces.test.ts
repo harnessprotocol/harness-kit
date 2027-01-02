@@ -34,40 +34,23 @@ const SERVER = { transport: "stdio" as const, command: "pg-mcp", args: ["--local
 describe("resolveWriteStore: copilot-vscode project MCP target (C4)", () => {
   const vscode = getSurface("copilot-vscode");
 
-  it("writes .vscode/mcp.json when the experimental setting is absent", async () => {
-    const fs = new MockFsProvider({}, PROJECT, HOME);
-    const store = await resolveWriteStore(vscode, "mcp-server", "project", fs, HOME);
-    expect(store?.path).toBe(".vscode/mcp.json");
+  it("writes .mcp.json on every platform, whether or not the experimental setting is on", async () => {
+    for (const files of [{}, { [SETTINGS]: `{"chat.mcp.workspaceRootConfig.enabled": false}` }]) {
+      const fs = new MockFsProvider(files, PROJECT, HOME);
+      for (const platform of ["darwin", "linux", "win32"] as const) {
+        expect((await resolveWriteStore(vscode, "mcp-server", "project", fs, HOME, platform))?.path).toBe(".mcp.json");
+      }
+    }
   });
 
-  it("writes .mcp.json when chat.mcp.workspaceRootConfig.enabled is true", async () => {
-    const fs = new MockFsProvider(
-      {
-        // JSONC: a comment and a trailing comma, as VS Code allows.
-        [SETTINGS]: `{\n  // opt in\n  "chat.mcp.workspaceRootConfig.enabled": true,\n}\n`,
-      },
-      PROJECT,
-      HOME,
-    );
-    const store = await resolveWriteStore(vscode, "mcp-server", "project", fs, HOME);
-    expect(store?.path).toBe(".mcp.json");
-  });
-
-  it("falls back to .vscode/mcp.json when the setting is false, or the settings file is unreadable", async () => {
-    const off = new MockFsProvider({ [SETTINGS]: `{"chat.mcp.workspaceRootConfig.enabled": false}` }, PROJECT, HOME);
-    expect((await resolveWriteStore(vscode, "mcp-server", "project", off, HOME))?.path).toBe(".vscode/mcp.json");
-    const broken = new MockFsProvider({ [SETTINGS]: `{ not json` }, PROJECT, HOME);
-    expect((await resolveWriteStore(vscode, "mcp-server", "project", broken, HOME))?.path).toBe(".vscode/mcp.json");
-  });
-
-  it("follows the platform's settings path", async () => {
-    const fs = new MockFsProvider(
-      { [`${HOME}/.config/Code/User/settings.json`]: `{"chat.mcp.workspaceRootConfig.enabled": true}` },
-      PROJECT,
-      HOME,
-    );
-    expect((await resolveWriteStore(vscode, "mcp-server", "project", fs, HOME, "linux"))?.path).toBe(".mcp.json");
-    expect((await resolveWriteStore(vscode, "mcp-server", "project", fs, HOME, "darwin"))?.path).toBe(".vscode/mcp.json");
+  it("refuses a write to the deprecated .vscode/mcp.json", async () => {
+    const legacy = vscode.stores.find((s) => s.path === ".vscode/mcp.json")!;
+    const plan = await planStoreWrite(new MockFsProvider({}, PROJECT, HOME), legacy, `${PROJECT}/.vscode/mcp.json`, {
+      kind: "mcp-server",
+      name: "pg",
+      value: SERVER,
+    });
+    expect(plan.supported).toBe(false);
   });
 
   it("returns null when the surface has no store of that kind and scope", async () => {
@@ -79,23 +62,17 @@ describe("resolveWriteStore: copilot-vscode project MCP target (C4)", () => {
 describe("copilot-vscode user scope (C11)", () => {
   const vscode = getSurface("copilot-vscode");
 
-  it("user-scope copilot-vscode write targets profile mcp.json, never ~/.copilot/mcp-config.json", async () => {
+  it("writes ~/.copilot/mcp-config.json, the file it shares with Copilot CLI, in the CLI's shape", async () => {
     const fs = new MockFsProvider({}, PROJECT, HOME);
     const store = await resolveWriteStore(vscode, "mcp-server", "user", fs, HOME);
-    expect(store?.path).toBe("Library/Application Support/Code/User/mcp.json");
-    expect(store?.shape?.rootKey).toBe("servers");
-  });
-
-  it("declares ~/.copilot/mcp-config.json as read-only on this surface, and a write to it is refused", async () => {
-    const shared = vscode.stores.find((s) => s.scope === "user" && s.path === ".copilot/mcp-config.json");
-    expect(shared?.writable).toBe(false);
-    const fs = new MockFsProvider({}, PROJECT, HOME);
-    const plan = await planStoreWrite(fs, shared!, `${HOME}/.copilot/mcp-config.json`, {
-      kind: "mcp-server",
-      name: "pg",
-      value: SERVER,
-    });
-    expect(plan.supported).toBe(false);
+    expect(store?.path).toBe(".copilot/mcp-config.json");
+    const write = { kind: "mcp-server" as const, name: "pg", value: SERVER };
+    const path = `${HOME}/.copilot/mcp-config.json`;
+    const fromCode = await planStoreWrite(fs, store!, path, write);
+    const cli = await resolveWriteStore(getSurface("copilot-cli"), "mcp-server", "user", fs, HOME);
+    const fromCli = await planStoreWrite(fs, cli!, path, write);
+    if (!fromCode.supported || !fromCli.supported) throw new Error("write refused");
+    expect(fromCode.changes[0]!.after).toBe(fromCli.changes[0]!.after);
   });
 
   it("copilot-cli stays the write target for ~/.copilot/mcp-config.json", async () => {
@@ -104,11 +81,10 @@ describe("copilot-vscode user scope (C11)", () => {
     expect(store?.path).toBe(".copilot/mcp-config.json");
   });
 
-  it("does not list the shared file as a writable store of copilot-vscode in the write scope", () => {
-    const scope = homeWriteScope("darwin", [{ ...vscode, stores: vscode.stores }]);
-    expect(isWritableHomePath(".copilot/mcp-config.json", scope)).toBe(false);
-    expect(isWritableHomePath("Library/Application Support/Code/User/mcp.json", scope)).toBe(true);
-    // The settings file is read for writeWhen, never written.
+  it("keeps VS Code's own user files out of the write scope", () => {
+    const scope = homeWriteScope("darwin", [vscode]);
+    expect(isWritableHomePath(".copilot/mcp-config.json", scope)).toBe(true);
+    expect(isWritableHomePath("Library/Application Support/Code/User/mcp.json", scope)).toBe(false);
     expect(isWritableHomePath("Library/Application Support/Code/User/settings.json", scope)).toBe(false);
   });
 });
@@ -146,7 +122,7 @@ describe("copilot MCP files: reads and writes", () => {
     for (const s of cliProject) expect(s.trustGated).toBe(true);
   });
 
-  it("writes the portable shape to .mcp.json and the deprecated shape to .vscode/mcp.json", async () => {
+  it("writes the portable shape to .mcp.json", async () => {
     const vscode = getSurface("copilot-vscode");
     const fs = new MockFsProvider({}, PROJECT, HOME);
     const env = { transport: "stdio" as const, command: "x", env: { KEY: "${KEY}" } };
@@ -156,13 +132,6 @@ describe("copilot MCP files: reads and writes", () => {
     if (!p.supported) throw new Error(p.reason);
     expect(JSON.parse(p.changes[0]!.after!)).toEqual({
       mcpServers: { x: { type: "stdio", command: "x", env: { KEY: "${KEY}" } } },
-    });
-
-    const legacy = vscode.stores.find((s) => s.path === ".vscode/mcp.json")!;
-    const l = await planStoreWrite(fs, legacy, `${PROJECT}/.vscode/mcp.json`, { kind: "mcp-server", name: "x", value: env });
-    if (!l.supported) throw new Error(l.reason);
-    expect(JSON.parse(l.changes[0]!.after!)).toEqual({
-      servers: { x: { type: "stdio", command: "x", env: { KEY: "${env:KEY}" } } },
     });
   });
 

@@ -120,7 +120,7 @@ A tool is present if any path in its "Detected by" column exists. Steps 5.5, 6 a
 | Tool | Detected by | Skills directory | Project MCP file |
 |---|---|---|---|
 | Grok Build (was Cursor) | `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/` | `.cursor/skills/` | `.cursor/mcp.json` |
-| GitHub Copilot | `.github/`, `.github/skills/`, `.vscode/mcp.json` | `.github/skills/` | `.vscode/mcp.json` |
+| GitHub Copilot | `.github/`, `.github/skills/`, `.vscode/mcp.json` | `.github/skills/` | `.mcp.json` |
 | Codex | `.codex/` | `.agents/skills/` | none (skip) |
 | OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `.opencode/skills/` | `opencode.json` or `opencode.jsonc` |
 | Devin (was Windsurf) | `.devin/`, `.windsurf/` | `.windsurf/skills/` | `.devin/mcp_config.json` |
@@ -178,7 +178,7 @@ If platforms were confirmed in Step 5.5, also write to platform-specific MCP con
 - Write each confirmed tool's "Project MCP file" from the table.
 - Codex, Cline or Goose confirmed: **skip** — none has a project-level MCP file harness-kit writes (Codex's `.codex/config.toml` is trust-gated; Cline and Goose keep MCP at user scope). Print the same warning the compiler uses rather than writing anything: `Warning: <Tool>: MCP config is global-only, skipping project-level write`
 
-Most project-level files use the `mcpServers` JSON structure below. The exceptions keep servers under their own key: `.vscode/mcp.json` uses `servers`, OpenCode uses `mcp.servers` (`command` array, `environment`), Kilo uses `mcp`, Zed uses `context_servers`, Amp uses `amp.mcpServers`, and Grok Build CLI uses TOML `[mcp_servers.<name>]`. For those, `harness compile` from the harness CLI writes each file in its own format and keeps comments:
+Most project-level files use the `mcpServers` JSON structure below. The exceptions keep servers under their own key: OpenCode uses `mcp.servers` (`command` array, `environment`), Kilo uses `mcp`, Zed uses `context_servers`, Amp uses `amp.mcpServers`, and Grok Build CLI uses TOML `[mcp_servers.<name>]`. For those, `harness compile` from the harness CLI writes each file in its own format and keeps comments:
 
 ```json
 {

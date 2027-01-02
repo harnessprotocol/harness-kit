@@ -435,7 +435,7 @@ describe("RowDrawer registry facts (AC-19)", () => {
 
   it("shows the verification date and opens vendor docs through the shell helper", () => {
     renderRow(copilotRow());
-    expect(screen.getByText("Verified Dec 7, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Verified Jan 2, 2027")).toBeInTheDocument();
     const link = screen.getAllByRole("link")[0];
     fireEvent.click(link);
     expect(openExternal).toHaveBeenCalledWith(link.getAttribute("href"));

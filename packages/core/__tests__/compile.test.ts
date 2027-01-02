@@ -53,7 +53,9 @@ describe("compile", () => {
 
     // Copilot files
     expect(result.files.some((f) => f.path === ".github/copilot-instructions.md")).toBe(true);
-    expect(result.files.some((f) => f.path === ".vscode/mcp.json")).toBe(true);
+    // Claude Code and Copilot share .mcp.json, so it is planned once.
+    expect(result.files.filter((f) => f.path === ".mcp.json")).toHaveLength(1);
+    expect(result.files.some((f) => f.path === ".vscode/mcp.json")).toBe(false);
   });
 
   it("throws on invalid harness.yaml", async () => {

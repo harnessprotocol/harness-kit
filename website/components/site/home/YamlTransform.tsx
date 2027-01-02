@@ -18,9 +18,9 @@ const OUTPUTS = [
 }`,
   },
   {
-    tool: 'Copilot (VS Code)',
-    file: '.vscode/mcp.json',
-    body: `"servers": {
+    tool: 'Grok Build',
+    file: '.cursor/mcp.json',
+    body: `"mcpServers": {
   "github": {
     "type": "stdio",
     "command": "docker",

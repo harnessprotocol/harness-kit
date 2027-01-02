@@ -143,7 +143,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
   },
   "copilot-vscode": {
     label: "GitHub Copilot (VS Code)",
-    verifiedAt: "2026-12-07",
+    verifiedAt: "2027-01-02",
     docs: ["https://code.visualstudio.com/docs/agents/reference/mcp-configuration"],
     family: "copilot",
     priority: true,
@@ -168,9 +168,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
       },
     ],
     stores: [
-      // Portable workspace file. VS Code reads it only while the experimental
-      // `chat.mcp.workspaceRootConfig.enabled` setting is on (C4), so it is the
-      // write target only then; otherwise writes go to `.vscode/mcp.json`.
+      // The Copilot harness reads this file directly, whether or not the
+      // experimental `chat.mcp.workspaceRootConfig.enabled` setting is on: that
+      // setting only offers it in VS Code's guided setup.
       {
         kind: "mcp-server",
         scope: "project",
@@ -178,22 +178,9 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         path: ".mcp.json",
         syntax: "jsonc",
         mcp: COPILOT_PORTABLE_DIALECT,
-        writeWhen: {
-          file: "Library/Application Support/Code/User/settings.json",
-          pathByPlatform: {
-            darwin: "Library/Application Support/Code/User/settings.json",
-            linux: ".config/Code/User/settings.json",
-            win32: "AppData/Roaming/Code/User/settings.json",
-          },
-          scope: "user",
-          // A flat key: VS Code settings.json keys are dotted names, not nested objects.
-          jsonPath: ["chat.mcp.workspaceRootConfig.enabled"],
-          equals: true,
-        },
       },
-      // Deprecated "Local harness" file; the vendor removes it in Feb 2027.
-      // Stays on json-mcpservers: that format keeps compile output byte-equal
-      // and migrates leftover `mcpServers` roots (env-refs tests pin both).
+      // The deprecated Local harness's file, which the vendor removes in Feb
+      // 2027. Still read, so existing servers show up and can be copied out.
       {
         kind: "mcp-server",
         scope: "project",
@@ -201,6 +188,7 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         path: ".vscode/mcp.json",
         shape: { rootKey: "servers", envRefDialect: "vscode" },
         deprecatedAfter: "2027-02",
+        writable: false,
       },
       { kind: "instructions", scope: "project", formatId: "markdown-instructions", path: ".github/copilot-instructions.md" },
       {
@@ -215,9 +203,18 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         writable: false,
       },
       { kind: "skill", scope: "project", formatId: "skills-dir", path: ".github/skills" },
-      // User profile file (the default profile). Deprecated with the project
-      // file; still the only user-scope file stock VS Code reads, so it is the
-      // user-scope write target (C11).
+      // The user file VS Code and Copilot CLI share. VS Code's guided setup
+      // writes it as "Copilot Global".
+      {
+        kind: "mcp-server",
+        scope: "user",
+        formatId: "mcp-config",
+        path: ".copilot/mcp-config.json",
+        syntax: "json",
+        mcp: COPILOT_CLI_DIALECT,
+      },
+      // The default profile's Local harness file, deprecated with the project
+      // one and read-only for the same reason.
       {
         kind: "mcp-server",
         scope: "user",
@@ -230,20 +227,10 @@ const SURFACE_TABLE: Record<SurfaceId, Omit<SurfaceDescriptor, "id">> = {
         },
         shape: { rootKey: "servers", envRefDialect: "vscode" },
         deprecatedAfter: "2027-02",
+        writable: false,
         // VS Code profiles keep per-profile copies of User/ — inventory from
         // the default profile dir may be incomplete.
         needsConfirmation: true,
-      },
-      // The portable user file. Copilot CLI owns writes to it: a write from
-      // here would silently change the CLI too (C11).
-      {
-        kind: "mcp-server",
-        scope: "user",
-        formatId: "mcp-config",
-        path: ".copilot/mcp-config.json",
-        syntax: "json",
-        mcp: COPILOT_CLI_DIALECT,
-        writable: false,
       },
     ],
     notApplicable: [],

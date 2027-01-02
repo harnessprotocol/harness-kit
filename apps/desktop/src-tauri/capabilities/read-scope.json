@@ -176,9 +176,6 @@
               "path": "$HOME/Library/Application Support/Code/User/mcp.json"
             },
             {
-              "path": "$HOME/Library/Application Support/Code/User/settings.json"
-            },
-            {
               "path": "$HOME/.agents/skills"
             },
             {
@@ -440,9 +437,6 @@
             },
             {
               "path": "$HOME/Library/Application Support/Code/User/mcp.json"
-            },
-            {
-              "path": "$HOME/Library/Application Support/Code/User/settings.json"
             },
             {
               "path": "$HOME/.agents/skills"
@@ -708,9 +702,6 @@
               "path": "$HOME/Library/Application Support/Code/User/mcp.json"
             },
             {
-              "path": "$HOME/Library/Application Support/Code/User/settings.json"
-            },
-            {
               "path": "$HOME/.agents/skills"
             },
             {
@@ -972,9 +963,6 @@
             },
             {
               "path": "$HOME/Library/Application Support/Code/User/mcp.json"
-            },
-            {
-              "path": "$HOME/Library/Application Support/Code/User/settings.json"
             },
             {
               "path": "$HOME/.agents/skills"
@@ -1135,9 +1123,6 @@
               "path": "$HOME/.config/Code/User/mcp.json"
             },
             {
-              "path": "$HOME/.config/Code/User/settings.json"
-            },
-            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -1399,9 +1384,6 @@
             },
             {
               "path": "$HOME/.config/Code/User/mcp.json"
-            },
-            {
-              "path": "$HOME/.config/Code/User/settings.json"
             },
             {
               "path": "$HOME/.config/amp"
@@ -1667,9 +1649,6 @@
               "path": "$HOME/.config/Code/User/mcp.json"
             },
             {
-              "path": "$HOME/.config/Code/User/settings.json"
-            },
-            {
               "path": "$HOME/.config/amp"
             },
             {
@@ -1931,9 +1910,6 @@
             },
             {
               "path": "$HOME/.config/Code/User/mcp.json"
-            },
-            {
-              "path": "$HOME/.config/Code/User/settings.json"
             },
             {
               "path": "$HOME/.config/amp"
@@ -2325,9 +2301,6 @@
               "path": "$HOME/AppData/Roaming/Code/User/mcp.json"
             },
             {
-              "path": "$HOME/AppData/Roaming/Code/User/settings.json"
-            },
-            {
               "path": "$HOME/.agents/skills"
             },
             {
@@ -2586,9 +2559,6 @@
             },
             {
               "path": "$HOME/AppData/Roaming/Code/User/mcp.json"
-            },
-            {
-              "path": "$HOME/AppData/Roaming/Code/User/settings.json"
             },
             {
               "path": "$HOME/.agents/skills"
@@ -2851,9 +2821,6 @@
               "path": "$HOME/AppData/Roaming/Code/User/mcp.json"
             },
             {
-              "path": "$HOME/AppData/Roaming/Code/User/settings.json"
-            },
-            {
               "path": "$HOME/.agents/skills"
             },
             {
@@ -3112,9 +3079,6 @@
             },
             {
               "path": "$HOME/AppData/Roaming/Code/User/mcp.json"
-            },
-            {
-              "path": "$HOME/AppData/Roaming/Code/User/settings.json"
             },
             {
               "path": "$HOME/.agents/skills"

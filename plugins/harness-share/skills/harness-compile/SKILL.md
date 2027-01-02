@@ -1,6 +1,6 @@
 ---
 name: harness-compile
-description: Use when user invokes /harness-compile or wants to compile a harness.yaml into native config files for any of the 17 supported targets (Claude Code, Grok Build, GitHub Copilot, Codex, OpenCode, Devin, Gemini CLI, Junie, Grok Build CLI, Antigravity, Zed, Cline, Goose, Kilo Code, Kiro, Qwen Code, Amp). Generates CLAUDE.md, AGENT.md, .mcp.json, .cursor/rules/, .vscode/mcp.json, AGENTS.md, and related files from a single harness.yaml source. Supports --target, --dry-run, and --clean flags.
+description: Use when user invokes /harness-compile or wants to compile a harness.yaml into native config files for any of the 17 supported targets (Claude Code, Grok Build, GitHub Copilot, Codex, OpenCode, Devin, Gemini CLI, Junie, Grok Build CLI, Antigravity, Zed, Cline, Goose, Kilo Code, Kiro, Qwen Code, Amp). Generates CLAUDE.md, AGENT.md, .mcp.json, .cursor/rules/, .github/copilot-instructions.md, AGENTS.md, and related files from a single harness.yaml source. Supports --target, --dry-run, and --clean flags.
 disable-model-invocation: true
 ---
 
@@ -20,7 +20,7 @@ Cursor is now **Grok Build** and Windsurf is now **Devin**. The old ids `cursor`
 |---|---|---|---|---|
 | `claude-code` | Claude Code | `CLAUDE.md`, `.claude/`, `.mcp.json` | `.mcp.json` | (plugin system) |
 | `grok-build` | Grok Build (was Cursor) | `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/` | `.cursor/mcp.json` | `.cursor/skills/` |
-| `copilot` | GitHub Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.vscode/mcp.json` | `.github/skills/` |
+| `copilot` | GitHub Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.mcp.json` | `.github/skills/` |
 | `codex` | OpenAI Codex | `.codex/` | none (global `~/.codex/config.toml`) | `.agents/skills/` |
 | `opencode` | OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `opencode.json` or `opencode.jsonc` | `.opencode/skills/` |
 | `devin` | Devin (was Windsurf) | `.devin/`, `.windsurf/` | `.devin/mcp_config.json` | `.windsurf/skills/` |
@@ -177,9 +177,9 @@ The frontmatter goes before the `<!-- BEGIN ... -->` marker block.
 
 ### Step 4: Compile MCP servers
 
-If the harness has a `mcp-servers:` section, write each confirmed target's MCP config to its "Project MCP file" from the target reference. Copilot writes `.mcp.json` instead of `.vscode/mcp.json` when VS Code's `chat.mcp.workspaceRootConfig.enabled` setting is on.
+If the harness has a `mcp-servers:` section, write each confirmed target's MCP config to its "Project MCP file" from the target reference. Claude Code and Copilot share `.mcp.json`, so write it once. Never write `.vscode/mcp.json`: VS Code has deprecated it. If it defines one of the same servers, tell the user to remove that entry so the server does not load twice.
 
-The files Claude Code, Grok Build, Copilot (`.mcp.json`), Devin, Gemini CLI, Junie, Antigravity, Kiro and Qwen Code read use the `mcpServers` JSON structure below. The others keep servers under their own key: Copilot's `.vscode/mcp.json` uses `servers`, OpenCode uses `mcp.servers` (a `command` array, `environment` and `{env:NAME}`), Grok Build CLI uses TOML `[mcp_servers.<name>]`, Zed uses `context_servers`, Kilo uses `mcp`, and Amp uses `amp.mcpServers`. Prefer `harness compile` from the harness CLI for those: it writes each file in its own format and keeps comments and fields you added by hand. For the `mcpServers` files, translate from harness YAML:
+The files Claude Code, Grok Build, Copilot, Devin, Gemini CLI, Junie, Antigravity, Kiro and Qwen Code read use the `mcpServers` JSON structure below. The others keep servers under their own key: OpenCode uses `mcp.servers` (a `command` array, `environment` and `{env:NAME}`), Grok Build CLI uses TOML `[mcp_servers.<name>]`, Zed uses `context_servers`, Kilo uses `mcp`, and Amp uses `amp.mcpServers`. Prefer `harness compile` from the harness CLI for those: it writes each file in its own format and keeps comments and fields you added by hand. For the `mcpServers` files, translate from harness YAML:
 - YAML key `transport` → JSON key `type`
 - Omit any harness-specific YAML keys that have no MCP JSON equivalent
 

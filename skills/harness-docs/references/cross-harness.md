@@ -16,7 +16,7 @@ Every target after `copilot` in the table reads its instructions from one shared
 |---|---|---|---|---|
 | `claude-code` | Claude Code | `CLAUDE.md`, `.claude/`, `.mcp.json` | `.mcp.json` | (plugin system) |
 | `grok-build` | Grok Build (was Cursor) | `.cursor/`, `.cursor/rules/`, `.cursor/mcp.json`, `.cursor/skills/` | `.cursor/mcp.json` | `.cursor/skills/` |
-| `copilot` | GitHub Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.vscode/mcp.json` | `.github/skills/` |
+| `copilot` | GitHub Copilot | `.github/`, `.vscode/mcp.json`, `.github/skills/` | `.mcp.json` | `.github/skills/` |
 | `codex` | OpenAI Codex | `.codex/` | none (global `~/.codex/config.toml`) | `.agents/skills/` |
 | `opencode` | OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `opencode.json` or `opencode.jsonc` | `.opencode/skills/` |
 | `devin` | Devin (was Windsurf) | `.devin/`, `.windsurf/` | `.devin/mcp_config.json` | `.windsurf/skills/` |

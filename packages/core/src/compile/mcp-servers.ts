@@ -157,6 +157,29 @@ export async function resolveProjectMcpStore(
 }
 
 /**
+ * A deprecated project file the tool may still load next to the one compile
+ * writes (Copilot's `.vscode/mcp.json`): a server in both can start twice.
+ */
+async function deprecatedDuplicates(target: SurfaceId, fs: FsProvider, names: string[]): Promise<string[]> {
+  const warnings: string[] = [];
+  for (const store of getSurface(target).stores) {
+    if (store.kind !== "mcp-server" || store.scope !== "project") continue;
+    if (store.deprecatedAfter === undefined || store.writable !== false) continue;
+    const path = fs.joinPath(fs.cwd(), store.path);
+    if (!(await fs.exists(path))) continue;
+    // VS Code allows comments in this file, so read it as JSONC.
+    const root = store.mcp?.root ?? [store.shape?.rootKey ?? "mcpServers"];
+    const entries = readMcpMap(await fs.readFile(path), "jsonc", root).entries;
+    const defined = names.filter((name) => Object.prototype.hasOwnProperty.call(entries, name));
+    if (defined.length === 0) continue;
+    warnings.push(
+      `${getTarget(target).label}: ${store.path} is deprecated and still defines ${defined.map((n) => `'${n}'`).join(", ")}. Remove ${defined.length === 1 ? "it" : "them"} there so the server does not load twice.`,
+    );
+  }
+  return warnings;
+}
+
+/**
  * Write each surface's project MCP servers through that surface's own store
  * and dialect (the same writers Machine sync uses), so a compiled entry is
  * byte-identical to a synced one and fields the user added by hand survive.
@@ -204,6 +227,8 @@ export async function compileMcpServers(
         `Moved ${moved} server(s) from "mcpServers" to "${store.shape?.rootKey ?? "mcpServers"}" in ${store.path} (VS Code reads only "${store.shape?.rootKey ?? "mcpServers"}").`,
       );
     }
+
+    warnings.push(...(await deprecatedDuplicates(target, fs, Object.keys(mcpServers))));
 
     const pending = new Map<string, string>();
     const before = new Map<string, string | null>();

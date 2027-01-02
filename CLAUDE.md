@@ -173,7 +173,7 @@ Never write a whole token-shaped string (GitHub, Google, Stripe, npm, Slack, web
 
 The personal profile lives at `~/.harness/harness.yaml` (`PERSONAL_PROFILE_PATH` in core). `~/.claude/harness.yaml` is a read-only fallback; never write it. The desktop reads it only through the Rust `read_harness_file` command, because the webview fs scope does not cover `~/.harness/harness.yaml`.
 
-Cursor and VS Code get `${env:NAME}`; harness.yaml and every other target keep `${NAME}`. The dialect is surface/target metadata (`envRefDialect`); VS Code predefined variables like `${workspaceFolder}` are never rewritten.
+Grok Build (`.cursor/mcp.json`) gets `${env:NAME}`; harness.yaml and most other targets keep `${NAME}`, including Copilot. VS Code's deprecated `.vscode/mcp.json` is read in the `${env:NAME}` form and never written. Codex takes variable names in fields of its own (`codecs/toml-codex.ts`). The dialect is surface/target metadata (`envRefDialect`); VS Code predefined variables like `${workspaceFolder}` are never rewritten.
 
 ## Desktop generated registry data
 
