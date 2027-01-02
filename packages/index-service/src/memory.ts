@@ -1,9 +1,10 @@
 import { readInstall } from "./install.js";
+import { namePatterns, type NamePatterns } from "./text.js";
 import { scanStatusOf } from "./signing.js";
 import type { IndexRepository, ListedFreshness, RefreshLane } from "./repository.js";
 import { topicTags } from "./topics.js";
 import { verdict } from "./crawl/bar.js";
-import { curatedRepo } from "./crawl/curation.js";
+import { curatedRepo, isVendorName, VENDOR_WEIGHT } from "./crawl/curation.js";
 import type { SecurityReport } from "@harness-kit/shared";
 import { type McpOffers, type SecuritySignal, type SignalChange, type SignalInput, type ContentFilter, type BlockEntry, type CrawlState, type FlagName, type Flags, type IndexEvent, type Item, type ItemStatus, type ScanJob, type ScanRecord, type ScanSummary, type SearchQuery, type SignableVersion, type UnsignedVersionPage, type TagCountQuery, type SignatureKind, type StoredSignature, type Version, type ItemKind, type ContentCounts, type Candidate, type CandidateInfo, type CandidateSource, type BarReasonName, type WatchChange, type RepoHead, type SweepSlice, type CostReport, CONTENT_FILTERS, ITEM_SIZE_SKIPS, SIZE_SKIPS } from "./types.js";
 
@@ -11,6 +12,16 @@ const EVENT_TYPES = new Set<string>(["new-item", "new-version", "delisted", "blo
 
 function tokens(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/** How well an item's name or repo matches a query. The same points as in src/postgres.ts. */
+function namePoints(item: Item, patterns: NamePatterns): number {
+  const test = (pattern: string, text: string) => new RegExp(pattern, "i").test(text);
+  const named = (p: { name: string; mcp: string }) => test(item.kind === "mcp-server" ? p.mcp : p.name, item.name);
+  if (named(patterns.exact)) return 1000;
+  if (named(patterns.phrase)) return 100;
+  if (item.repo !== undefined && test(patterns.repo, item.repo)) return 60;
+  return patterns.each.length > 0 && patterns.each.every(named) ? 40 : 0;
 }
 
 export interface MemoryIndexOptions {
@@ -194,6 +205,7 @@ export class MemoryIndexRepository implements IndexRepository {
   async searchItems(q: SearchQuery): Promise<{ items: Item[]; total: number }> {
     const query = (q.q?.trim() ?? "").toLowerCase();
     const queryTokens = tokens(query);
+    const patterns = namePatterns(query);
     const recentCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const scored: Array<{ item: Item; score: number }> = [];
     for (const item of this.items.values()) {
@@ -210,12 +222,12 @@ export class MemoryIndexRepository implements IndexRepository {
         const all = new Set([...tokens(item.name), ...tokens(item.description)]);
         if (!queryTokens.every((t) => all.has(t))) continue;
       }
-      const name = item.name.toLowerCase();
+      const mcp = item.kind === "mcp-server";
       const score =
-        (query && name === query ? 1000 : 0) +
-        (query && name.includes(query) ? 100 : 0) +
-        // An item below its repo root only shares the repo's stars.
-        Math.log(1 + (item.stars ?? 0)) * (item.path === undefined ? 1 : 0.5) +
+        (patterns ? namePoints(item, patterns) : 0) +
+        // An item below its repo root, and an MCP server, only shares the repo's stars.
+        Math.log(1 + (item.stars ?? 0)) * (item.path === undefined && !mcp ? 1 : 0.5) +
+        (mcp && isVendorName(item.name) ? VENDOR_WEIGHT : 0) +
         (item.lastActivity && Date.parse(item.lastActivity) > recentCutoff ? 1 : 0);
       scored.push({ item, score });
     }
@@ -252,6 +264,18 @@ export class MemoryIndexRepository implements IndexRepository {
     return { counts, unchecked };
   }
 
+  async copyRepoFacts(): Promise<number> {
+    let changed = 0;
+    for (const [id, item] of this.items) {
+      const c = item.kind === "mcp-server" && item.repo !== undefined ? this.candidates.get(item.repo.toLowerCase()) : undefined;
+      if (!c?.checkedAt || c.gone || (item.stars === c.stars && item.lastActivity === c.pushedAt)) continue;
+      const { stars: _stars, lastActivity: _activity, ...rest } = item;
+      this.items.set(id, { ...rest, ...(c.stars !== undefined ? { stars: c.stars } : {}), ...(c.pushedAt !== undefined ? { lastActivity: c.pushedAt } : {}) });
+      changed++;
+    }
+    return changed;
+  }
+
   async markCopies(): Promise<number> {
     const groups = new Map<string, Item[]>();
     for (const item of this.items.values()) {
@@ -261,7 +285,7 @@ export class MemoryIndexRepository implements IndexRepository {
     }
     let changed = 0;
     for (const group of groups.values()) {
-      const shown = [...group].sort((a, b) => (b.stars ?? -1) - (a.stars ?? -1) || Number(ownsRemote(b)) - Number(ownsRemote(a)) || canonical(a, b))[0]!;
+      const shown = [...group].sort((a, b) => Number(ownsRemote(b)) - Number(ownsRemote(a)) || (b.stars ?? -1) - (a.stars ?? -1) || canonical(a, b))[0]!;
       for (const item of group) {
         const mark = item === shown ? { copies: group.length } : { copyOf: shown.id, copies: 1 };
         const old = this.marks.get(item.id) ?? { copies: 1 };

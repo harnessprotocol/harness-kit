@@ -52,9 +52,9 @@ export function formatStars(n?: number): string | null {
   return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
 }
 
-/** Stars belong to the repository; an item below its root (gh:owner/repo/path) only shares them. */
+/** Stars belong to the repository; an item below its root (gh:owner/repo/path) or an MCP server only shares them. */
 export function sharesRepoStars(id: string): boolean {
-  return id.startsWith('gh:') && id.split('/').length > 2;
+  return id.startsWith('mcp:') || id.startsWith('gh:') && id.split('/').length > 2;
 }
 
 function readUrl() {

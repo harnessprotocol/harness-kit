@@ -304,6 +304,8 @@ async function storeEntry(opts: Opts, s: McpServerRecord, malware: string | unde
       ...(s.repo ? { repo: s.repo } : {}),
       sources: existing ? (existing.sources.includes(MCP_SOURCE) ? existing.sources : [...existing.sources, MCP_SOURCE]) : [MCP_SOURCE],
       firstSeen: existing?.firstSeen ?? at,
+      // Of the same repo, until the crawl's copyRepoFacts reads them again.
+      ...(s.repo && existing?.repo === s.repo ? { ...(existing.stars !== undefined ? { stars: existing.stars } : {}), ...(existing.lastActivity ? { lastActivity: existing.lastActivity } : {}) } : {}),
       ...status,
       ...(install ? { install } : {}),
     };

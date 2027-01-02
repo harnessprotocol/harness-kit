@@ -1007,6 +1007,7 @@ export async function crawl(deps: CrawlDeps): Promise<CrawlReport> {
     report.mcp = mcp.mcp;
     if (mcp.stoppedByDeadline) stopped = "deadline";
   } else if (stopped === undefined) stopped = "deadline";
+  await deps.repo.copyRepoFacts();
   const copiesStarted = deps.now().getTime();
   await deps.repo.markCopies();
   report.markCopiesMs = deps.now().getTime() - copiesStarted;

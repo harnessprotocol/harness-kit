@@ -28,7 +28,7 @@ describe("gone repos", () => {
 describe("one listing per remote URL", () => {
   it("shows the publisher whose domain serves the URL, and leaves templated URLs alone", async () => {
     const repo = new MemoryIndexRepository();
-    await repo.upsertItem(server("com.aaa/copy", { install: remote("https://mcp.acme.com/mcp") }));
+    await repo.upsertItem(server("com.aaa/copy", { stars: 500, install: remote("https://mcp.acme.com/mcp") }));
     await repo.upsertItem(server("com.acme/own", { install: remote("https://mcp.acme.com/mcp") }));
     await repo.upsertItem(server("com.one/t", { install: remote("https://{host}/mcp") }));
     await repo.upsertItem(server("com.two/t", { install: remote("https://{host}/mcp") }));
@@ -48,7 +48,7 @@ describe.skipIf(!process.env.INDEX_TEST_DATABASE_URL)("postgres", () => {
     await pg.recordRefresh(new Map([["o/gone", null], ["o/back", { head: null, stars: 4 }]]), AT);
     expect((await pg.getCandidate("o/gone"))?.gone).toBe(true);
     expect((await pg.getCandidate("o/back"))?.gone).toBeUndefined();
-    await pg.upsertItem(server("com.aaa/copy", { install: remote("https://mcp.acme.com/mcp") }));
+    await pg.upsertItem(server("com.aaa/copy", { stars: 500, install: remote("https://mcp.acme.com/mcp") }));
     await pg.upsertItem(server("com.acme/own", { install: remote("https://mcp.acme.com/mcp") }));
     await pg.upsertItem(server("com.one/t", { install: remote("https://{host}/mcp") }));
     await pg.upsertItem(server("com.two/t", { install: remote("https://{host}/mcp") }));
