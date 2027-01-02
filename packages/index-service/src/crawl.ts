@@ -23,8 +23,11 @@ import { CAPS_KEY, MARK_COPIES_KEY, WIDE_GATE_ITEMS, WIDE_GATE_KEY, noCoverKey, 
 
 /** Bump when src/sources/ finds more in the same tree: repos read under older rules are read again. */
 export const CRAWL_RULES = 2;
-/** Time the sweep gets at the start of a run, at most half the run; the walk gets the rest. */
-export const SEARCH_SHARE_MS = 15 * 60_000;
+/**
+ * Time the sweep gets at the start of a run, at most half the run. With the shares below it leaves the
+ * walk at least 9 of the default 40 minutes; at 15 minutes it left 2, or about 23 repos a run.
+ */
+export const SEARCH_SHARE_MS = 8 * 60_000;
 export const ITEM_TIMEOUT_MS = 120_000;
 /** Most items taken from one repo, first by path; the rest are counted as `cap:repoItems`. */
 export const MAX_REPO_ITEMS = 500;
@@ -180,6 +183,11 @@ function ownerOf(repo: string): string {
   return repo.slice(0, repo.indexOf("/")).toLowerCase();
 }
 
+/** Takes one of each list in turn, `a` first, then what is left of the longer one. */
+function inTurn<T>(a: readonly T[], b: readonly T[]): T[] {
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [...a.slice(i, i + 1), ...b.slice(i, i + 1)]).flat();
+}
+
 function reportKey(reason: string): string {
   if (reason.startsWith("cap:")) return reason;
   const i = reason.indexOf(":");
@@ -256,7 +264,7 @@ class Crawler {
 
   /**
    * When the per-item caps are not those of the last run, clears the etags of repos holding a plugin
-   * skipped for its size, so this run and the next ones read them again, most stars first.
+   * skipped for its size, so this run and the next ones read them again, in turn with the other repos.
    */
   async rereadOnNewCaps(): Promise<void> {
     const caps = JSON.stringify(this.deps.caps ?? INDEX_CAPS);
@@ -447,13 +455,14 @@ class Crawler {
     }
   }
 
-  /** Checks known repos cheaply, then walks those that changed, in pendingCandidates order. */
+  /** Checks known repos cheaply, then walks those that changed: `unread` ones and the rest in turn. */
   async walkRepos(refreshEnd: number): Promise<void> {
     await this.repo.addCandidates(this.deps.seeds ?? loadSeeds(), "seed", this.at());
     await this.refresh(refreshEnd);
     await this.judge();
     // Held back in the query, so finds waiting on the gate cannot crowd indexed repos out of the limit.
-    for (const c of await this.repo.pendingCandidates(CRAWL_RULES, this.deps.pendingLimit ?? PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS, this.gateClosed())) {
+    const pending = await this.repo.pendingCandidates(CRAWL_RULES, this.deps.pendingLimit ?? PENDING_LIMIT, this.at(), FAIL_BACKOFF_MS, this.gateClosed());
+    for (const c of inTurn(pending.filter((c) => c.unread), pending.filter((c) => !c.unread))) {
       if (c.head !== undefined) this.heads.set(c.name.toLowerCase(), c.head);
       if (this.enqueue(c.name) && c.newFind) this.newFinds.add(c.name.toLowerCase());
     }

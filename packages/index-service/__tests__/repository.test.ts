@@ -163,9 +163,31 @@ for (const harness of harnesses) {
       const order = async (limit: number) => (await repo.pendingCandidates(2, limit, at, 0)).map((c) => c.name);
       expect(await order(10)).toEqual(["acme/Archive", "acme/Kept", "acme/Popular", "acme/Reread", "acme/Files"]);
       expect(await order(2)).toEqual(["acme/Archive", "acme/Kept"]);
+      expect((await repo.pendingCandidates(2, 10, at, 0)).map((c) => c.unread ?? false)).toEqual([true, true, false, false, false]);
       // One failed re-read gives up the front place, so a repo that always times out cannot hold it.
       await repo.markWalked("acme/Archive", undefined, 2, at, true);
       expect(await order(10)).toEqual(["acme/Kept", "acme/Popular", "acme/Archive", "acme/Reread", "acme/Files"]);
+    });
+
+    it("queues repos with an active plugin skipped for size first, until they are read again", async () => {
+      const at = "2026-12-01T00:00:00.000Z";
+      const names = ["Acme/Popular", "Acme/Plugin", "Acme/Skill", "Acme/Linked", "Acme/Gone"];
+      await repo.addCandidates(names, "search", at);
+      await repo.recordRefresh(
+        new Map(names.map((n, i) => [n, { head: "h", stars: 100 - i * 10, pushedAt: at, archived: false, topical: true }])),
+        at,
+      );
+      const skipped = (name: string, reason: string, over = {}) =>
+        repo.upsertItem(item(name, 1, { kind: "plugin", repo: `Acme/${name}`, lastSkip: { reason, commit: "c", at }, ...over }));
+      await skipped("Plugin", "cap:maxFileBytes");
+      await skipped("Skill", "cap:maxFiles", { kind: "skill" });
+      await skipped("Linked", "symlink: a");
+      await skipped("Gone", "cap:maxFiles", { status: "missing" });
+      const order = async () => (await repo.pendingCandidates(2, 10, at, 0)).map((c) => c.name);
+      expect(await order()).toEqual(["Acme/Plugin", "Acme/Popular", "Acme/Skill", "Acme/Linked", "Acme/Gone"]);
+      // Still over the limit after a read: the etag says it was read.
+      await repo.putCrawlState({ key: "repo:acme/plugin", etag: "e", updatedAt: at });
+      expect(await order()).toEqual(["Acme/Popular", "Acme/Plugin", "Acme/Skill", "Acme/Linked", "Acme/Gone"]);
     });
 
     it("install facts round-trip through upsertItem", async () => {

@@ -157,14 +157,20 @@ export class MemoryIndexRepository implements IndexRepository {
     return n;
   }
 
-  async clearSizeSkippedEtags(): Promise<number> {
+  /** Lowercased names of repos with an active plugin last skipped for an ITEM_SIZE_SKIPS reason. */
+  private sizeSkippedRepos(): Set<string> {
     const reasons: readonly string[] = ITEM_SIZE_SKIPS;
-    const keys = new Set<string>();
+    const repos = new Set<string>();
     for (const i of this.items.values()) {
-      if (i.status === "active" && i.kind === "plugin" && i.repo !== undefined && i.lastSkip && reasons.includes(i.lastSkip.reason)) keys.add(`repo:${i.repo.toLowerCase()}`);
+      if (i.status === "active" && i.kind === "plugin" && i.repo !== undefined && i.lastSkip && reasons.includes(i.lastSkip.reason)) repos.add(i.repo.toLowerCase());
     }
+    return repos;
+  }
+
+  async clearSizeSkippedEtags(): Promise<number> {
     let n = 0;
-    for (const key of keys) {
+    for (const repo of this.sizeSkippedRepos()) {
+      const key = `repo:${repo}`;
       const state = this.crawl.get(key);
       if (state?.etag === undefined) continue;
       const { etag: _etag, ...rest } = state;
@@ -657,8 +663,10 @@ export class MemoryIndexRepository implements IndexRepository {
   }
 
   async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
+    const skipped = this.sizeSkippedRepos();
     const unread = (key: string) =>
-      !this.crawl.get(`repo:${key}`)?.etag && SIZE_SKIPS.some((r) => this.crawl.get(`repo-skip:${key}`)?.cursor?.includes(`"reason":"${r}"`));
+      !this.crawl.get(`repo:${key}`)?.etag &&
+      (skipped.has(key) || SIZE_SKIPS.some((r) => this.crawl.get(`repo-skip:${key}`)?.cursor?.includes(`"reason":"${r}"`)));
     return [...this.candidates.entries()]
       .filter(([, c]) => c.watch === undefined && c.source !== "mcp")
       .filter(([, c]) => !(holdNewFinds && c.source === "search" && c.done === undefined))
@@ -678,6 +686,7 @@ export class MemoryIndexRepository implements IndexRepository {
         ...(c.stars !== undefined ? { stars: c.stars } : {}),
         ...(c.head !== undefined ? { head: c.head } : {}),
         ...(c.source === "search" && c.done === undefined ? { newFind: true } : {}),
+        ...(c.unread ? { unread: true } : {}),
         firstSeen: c.discoveredAt,
         listed: isListed(c),
       }));

@@ -830,23 +830,26 @@ export class PostgresIndexRepository implements IndexRepository {
   }
 
   async pendingCandidates(rules: number, limit: number, now: string, backoffMs: number, holdNewFinds = false): Promise<Candidate[]> {
-    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean; discovered_at: Date; listed: boolean }>(
-      `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find, c.discovered_at, c.done IS NOT NULL AS listed
+    const result = await this.db.query<{ name: string; stars: number | null; head: string | null; new_find: boolean; discovered_at: Date; listed: boolean; unread: boolean }>(
+      `SELECT c.name, c.stars, c.head, (c.source = 'search' AND c.done IS NULL) AS new_find, c.discovered_at, c.done IS NOT NULL AS listed,
+         (c.fails = 0 AND s.etag IS NULL AND (COALESCE(k.cursor LIKE ANY($6::text[]), false) OR c.key IN
+           (SELECT lower(repo) FROM items WHERE status = 'active' AND kind = 'plugin' AND repo IS NOT NULL AND last_skip->>'reason' = ANY($7::text[])))) AS unread
        FROM candidates c LEFT JOIN crawl_state s ON s.key = 'repo:' || c.key
        LEFT JOIN crawl_state k ON k.key = 'repo-skip:' || c.key
        WHERE c.watch IS NULL AND c.source <> 'mcp'
          AND (c.head IS NULL OR c.done IS DISTINCT FROM c.head OR c.rules IS DISTINCT FROM $1 OR s.etag IS NULL)
          AND (c.fails = 0 OR c.walked_at IS NULL OR c.walked_at <= $3::timestamptz - make_interval(secs => c.fails * $4::double precision / 1000))
          AND NOT ($5 AND c.source = 'search' AND c.done IS NULL)
-       ORDER BY (c.fails = 0 AND s.etag IS NULL AND COALESCE(k.cursor LIKE ANY($6::text[]), false)) DESC,
+       ORDER BY unread DESC,
          c.stars DESC NULLS LAST, c.walked_at ASC NULLS FIRST, c.seq LIMIT $2`,
-      [rules, limit, now, backoffMs, holdNewFinds, SIZE_SKIPS.map((reason) => `%"reason":"${reason}"%`)],
+      [rules, limit, now, backoffMs, holdNewFinds, SIZE_SKIPS.map((reason) => `%"reason":"${reason}"%`), [...ITEM_SIZE_SKIPS]],
     );
     return result.rows.map((r) => ({
       name: r.name,
       ...(r.stars !== null ? { stars: r.stars } : {}),
       ...(r.head !== null ? { head: r.head } : {}),
       ...(r.new_find ? { newFind: true } : {}),
+      ...(r.unread ? { unread: true } : {}),
       firstSeen: iso(r.discovered_at),
       listed: r.listed,
     }));

@@ -1182,6 +1182,18 @@ describe.each(harnesses)("crawl ($name)", (harness) => {
     expect(await repo.latestVersion("gh:o/a/skills/pdf")).toBeNull();
   });
 
+  it("walks repos with a plugin skipped for size in turn with the other repos", async () => {
+    const plugin = (name: string) => ({ ".claude-plugin/plugin.json": JSON.stringify({ name, description: "d" }), "a.md": "a", "b.md": "b" });
+    const big = ["big/a", "big/b", "big/c"];
+    const gh = new FakeGitHub(Object.fromEntries(big.map((n) => [n, { commit: "c1", files: plugin(n.slice(4)) }])));
+    await crawl(deps(gh, { seeds: big, caps: { ...DEFAULT_CAPS, maxFiles: 2 } }));
+    for (const n of ["new/a", "new/b"]) gh.repos[n] = { commit: "n1", files: plugin(n.slice(4)) };
+    gh.calls.length = 0;
+    await crawl(deps(gh, { seeds: [...big, "new/a", "new/b"] }));
+    const walked = gh.calls.filter((c) => c.startsWith("archive ")).map((c) => c.split(" ")[1]!.split("@")[0]);
+    expect(walked).toEqual(["big/a", "new/a", "big/b", "new/b", "big/c"]);
+  });
+
   it("reads a plugin skipped for size again once the caps change, though its head has not moved", async () => {
     const gh = new FakeGitHub({ "o/a": { commit: "c1", files: { ".claude-plugin/plugin.json": JSON.stringify({ name: "a" }) } } });
     const small = { ...INDEX_CAPS, maxTotalBytes: 1 };
